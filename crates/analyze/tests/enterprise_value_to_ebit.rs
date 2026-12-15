@@ -923,7 +923,11 @@ fn enterprise_value_is_handed_over_under_no_name_of_its_own() {
             .into_iter()
             .filter(|name| name.contains("enterprise_value"))
             .collect();
-        let expected: &[&str] = if period == year() { &[NAME] } else { &[] };
+        let expected: &[&str] = if period == year() {
+            &[NAME, "enterprise_value_to_ebitda"]
+        } else {
+            &[]
+        };
         assert_eq!(
             holding.iter().map(|name| &**name).collect::<Vec<_>>(),
             expected,

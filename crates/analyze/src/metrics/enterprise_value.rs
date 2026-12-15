@@ -2,8 +2,8 @@
 //! the market's value of the common shares plus short-term and long-term debt
 //! less cash and equivalents and short-term investments. Every metric that
 //! reads it reads it from this module, and none writes the addition itself:
-//! `enterprise_value_to_ebit`, and `enterprise_value_to_ebitda` when it is
-//! built. What it is, what it does not count and which metrics read it is
+//! `enterprise_value_to_ebit` and `enterprise_value_to_ebitda`. What it is,
+//! what it does not count and which metrics read it is
 //! `docs/adr/enterprise-value-and-its-multiples.md`'s, under the method
 //! version.
 //!
@@ -345,12 +345,15 @@ mod tests {
     }
 
     #[test]
-    fn no_entry_is_named_for_enterprise_value_and_one_multiple_holds_its_characters() {
+    fn no_entry_is_named_for_enterprise_value_and_the_two_multiples_hold_its_characters() {
         let holding: Vec<&str> = DERIVATIONS
             .iter()
             .map(|derivation| derivation.entry.name)
             .filter(|name| name.contains("enterprise_value"))
             .collect();
-        assert_eq!(holding, ["enterprise_value_to_ebit"]);
+        assert_eq!(
+            holding,
+            ["enterprise_value_to_ebit", "enterprise_value_to_ebitda"]
+        );
     }
 }
