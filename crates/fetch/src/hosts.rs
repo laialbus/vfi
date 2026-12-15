@@ -20,8 +20,12 @@ pub const ALLOWED_HOSTS: &[(&str, Upstream)] = &[
     // EDGAR's JSON: company submissions, company facts, and the frames.
     ("data.sec.gov", Upstream::Edgar),
     // Tiingo's end-of-day prices.
-    ("api.tiingo.com", Upstream::Tiingo),
+    (TIINGO_HOST, Upstream::Tiingo),
 ];
+
+/// The host Tiingo's prices come from, and the one its spent record is opened
+/// for.
+pub const TIINGO_HOST: &str = "api.tiingo.com";
 
 /// Whose a listed host is. Not [`crate::Source`], which is the one request a
 /// record came from.

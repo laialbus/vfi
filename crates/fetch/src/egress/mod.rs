@@ -267,6 +267,11 @@ impl<T: Transport, C: Credential> Egress<T, C> {
         &self.transport
     }
 
+    /// The pace every request here takes its turn from.
+    pub(crate) fn pace(&self) -> &Pace<C> {
+        &self.pace
+    }
+
     /// Fetch `url`, if its host is one this source answers at, when the pace
     /// says it may leave.
     ///
@@ -280,6 +285,16 @@ impl<T: Transport, C: Credential> Egress<T, C> {
     /// is owed a wait for. And a request the transport then fails on may well
     /// have arrived anyway, so it costs its turn like any other.
     pub fn fetch(&mut self, url: &str) -> Result<Response, Error> {
+        self.fetch_noting(url, || ())
+    }
+
+    /// [`Egress::fetch`], calling `leaving` once the request's turn has come and
+    /// before the transport is handed it. A URL that is refused never calls it.
+    pub(crate) fn fetch_noting(
+        &mut self,
+        url: &str,
+        leaving: impl FnOnce(),
+    ) -> Result<Response, Error> {
         let host = host_of(url).map_err(|why| Error::Unreadable {
             url: url.to_owned(),
             why,
@@ -302,6 +317,7 @@ impl<T: Transport, C: Credential> Egress<T, C> {
         }
 
         self.pace.release();
+        leaving();
 
         let request = Cleared {
             url,
