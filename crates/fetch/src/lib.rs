@@ -52,9 +52,10 @@
 //! because a step, a reason, and a verdict mean something beside the ledger
 //! they belong to and very little without it.
 //!
-//! What asking a price source has cost goes on record through [`price::spent`],
-//! one entry per request, so a free tier's allowance holds across sessions. It
-//! is a module of its own for the same reason the ledger is.
+//! A price source is asked through [`price`], and what asking has cost goes on
+//! record through [`price::spent`], one entry per request, so a free tier's
+//! allowance holds across sessions. Each is a module of its own for the same
+//! reason the ledger is.
 
 mod company;
 mod edgar;
@@ -76,7 +77,7 @@ pub use edgar::{
 };
 pub use egress::{ApiKey, Cleared, Egress, Error, Https, KeyNotAHeaderValue, Response, Transport};
 pub use filing::{Filing, History};
-pub use hosts::{ALLOWED_HOSTS, Upstream};
+pub use hosts::{ALLOWED_HOSTS, TIINGO_HOST, Upstream};
 pub use pace::{Clock, Pace, SystemClock};
 pub use policy::{
     DECLARATION_HEADER, Declaration, MAX_REQUESTS_PER_SECOND, MINIMUM_SPACING, TIINGO_DAILY_WINDOW,

@@ -118,6 +118,12 @@ impl<C> Pace<C> {
         *next = (*next).max(Some(moment));
     }
 
+    /// What time it is on this pace's own clock, the one [`Pace::hold_until`]
+    /// takes a moment on.
+    pub(crate) fn now(&self) -> Instant {
+        self.0.clock.now()
+    }
+
     /// Take the next turn, and hold the caller until it comes.
     ///
     /// The turn is taken under the lock and waited out from outside it. That
