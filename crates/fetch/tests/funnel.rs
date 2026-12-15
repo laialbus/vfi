@@ -28,7 +28,9 @@ use vfi_fetch::ledger::{
     Filer, FilerKey, FilerLedger, InMemory, Journal, Pass, Reason, Record, Step, Unkept, Verdict,
     When,
 };
-use vfi_fetch::{Cleared, Declaration, Egress, History, Pace, Response, Transport};
+use vfi_fetch::{
+    ALLOWED_HOSTS, Cleared, Declaration, Egress, History, Pace, Response, Transport, Upstream,
+};
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -1178,4 +1180,39 @@ fn a_history_is_handed_on_only_once_its_verdict_is_on_record() {
             submissions_url(320193),
         ]
     );
+}
+
+/// Screening spends none of a price source's allowance: every step of a pass
+/// runs here, and each request it sends is to a host of EDGAR's.
+#[test]
+fn a_whole_pass_asks_edgar_and_no_price_source() {
+    let mut edgar = asking(
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            ),
+    );
+    let mut retrieved = Vec::new();
+
+    funnel::run(&mut edgar, &mut InMemory::new(), &sweep(), |history| {
+        retrieved.push(history);
+    })
+    .expect("nothing refused");
+
+    assert_eq!(retrieved.len(), 1, "the pass did not reach its last step");
+    for url in &edgar.transport().asked {
+        let host = url.split('/').nth(2).expect("a URL names a host");
+        assert!(
+            ALLOWED_HOSTS.contains(&(host, Upstream::Edgar)),
+            "screening asked {url}"
+        );
+        assert_ne!(host, "api.tiingo.com");
+    }
 }

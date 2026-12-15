@@ -95,7 +95,7 @@ fn declaration() -> Declaration {
 
 /// A URL on a host the list allows, read off the list rather than written here.
 fn listed_url() -> String {
-    let host = ALLOWED_HOSTS
+    let (host, _) = ALLOWED_HOSTS
         .first()
         .expect("the list allows no host, so there is nothing to fetch from");
     format!("https://{host}/cgi-bin/browse-edgar")

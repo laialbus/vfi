@@ -8,16 +8,22 @@
 //! on the same queue, and a second `Pace` for one source is a second allowance
 //! nobody granted.
 //!
+//! Which source is in the type, as what that source's requests carry: a
+//! `Pace<ApiKey>` is Tiingo's and a `Pace` is EDGAR's, so the chokepoint of one
+//! cannot be built over the pace of the other.
+//!
 //! The clock is a parameter for the same reason storage is an interface: a
 //! bound that can only be watched by waiting for it can only be proved by
 //! spending the time, and a proof that costs real seconds is one somebody later
 //! deletes rather than waits for.
 
+use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::policy;
+use crate::egress::ApiKey;
+use crate::policy::{self, Declaration};
 
 /// What time it is, to whatever this is a pace against.
 ///
@@ -54,8 +60,15 @@ impl Clock for SystemClock {
 ///
 /// Cloning shares it. Everything a clone knows lives behind the one `Arc`, so
 /// two handles cannot each think they are first.
-#[derive(Clone)]
-pub struct Pace(Arc<Turns>);
+pub struct Pace<C = Declaration>(Arc<Turns>, PhantomData<fn() -> C>);
+
+// Written out because a derived one would ask that `C` be `Clone`, and a key is
+// not.
+impl<C> Clone for Pace<C> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0), PhantomData)
+    }
+}
 
 struct Turns {
     clock: Box<dyn Clock>,
@@ -76,19 +89,24 @@ impl Pace {
     pub fn system() -> Self {
         Self::new(SystemClock)
     }
+}
 
+impl Pace<ApiKey> {
     /// Tiingo's pace against `clock`.
     pub fn tiingo(clock: impl Clock + 'static) -> Self {
         Self::spaced(clock, policy::TIINGO_MINIMUM_SPACING)
     }
+}
 
+impl<C> Pace<C> {
     /// Private, so that no caller makes a pace at a rate no source published.
     fn spaced(clock: impl Clock + 'static, spacing: Duration) -> Self {
-        Self(Arc::new(Turns {
+        let turns = Turns {
             clock: Box::new(clock),
             spacing,
             next: Mutex::new(None),
-        }))
+        };
+        Self(Arc::new(turns), PhantomData)
     }
 
     /// Let no turn come before `moment`, which is on this pace's own clock.

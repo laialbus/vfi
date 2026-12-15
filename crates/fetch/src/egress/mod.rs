@@ -15,23 +15,31 @@
 //!
 //! Being the one way out is also what makes this the place the source's access
 //! policy is kept: a request takes its turn from the shared [`Pace`] here, and
-//! leaves carrying the declaration the [`Egress`] was built with. A transport
-//! neither counts nor declares — it is handed a [`Cleared`] that already says
-//! what to send.
+//! leaves carrying what the [`Egress`] was built with, which is the user's
+//! declaration to EDGAR and the user's key to Tiingo. A transport neither counts
+//! nor declares — it is handed a [`Cleared`] that already says what to send.
+//!
+//! An [`Egress`] is one source's. Its type names what its requests carry, and
+//! that fixes the hosts it reaches and the pace it takes, so neither source can
+//! be sent the other's header or asked at the other's rate.
 //!
 //! That is what this directory is for. Code that talks to a real source belongs
 //! here, underneath the check; everything else in the crate belongs outside it,
 //! where the ban holds.
 
+mod credential;
 mod https;
 
 use std::fmt;
 use std::io;
 
-use crate::hosts;
+use crate::hosts::{self, Upstream};
 use crate::pace::Pace;
-use crate::policy::{self, Declaration};
+use crate::policy::Declaration;
 
+use credential::Credential;
+
+pub use credential::{ApiKey, KeyNotAHeaderValue};
 pub use https::Https;
 
 /// The scheme a fetch speaks, and the only one. A list of hosts is a statement
@@ -45,11 +53,21 @@ const SCHEME: &str = "https://";
 /// It is made in one place — [`Egress::fetch`], after the check — so holding
 /// one is evidence the check happened. That is why there is no constructor: a
 /// `Cleared::new` would be a way to state the conclusion without the premise.
-#[derive(Debug)]
 pub struct Cleared<'a> {
     url: &'a str,
     host: &'a str,
-    declaration: &'a str,
+    header: (&'static str, &'a str),
+}
+
+/// Without the header's value, which may be the user's key.
+impl fmt::Debug for Cleared<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Cleared")
+            .field("url", &self.url)
+            .field("host", &self.host)
+            .field("header", &self.header.0)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Cleared<'a> {
@@ -90,8 +108,12 @@ impl<'a> Cleared<'a> {
     /// protocol underneath needs. A transport sends these and does not decide
     /// which of them matter: the policy is read in one place, and this is that
     /// place saying what it came to.
+    ///
+    /// To Tiingo the value is the user's key, and this is the only way out of
+    /// the crate for it. A transport writes it to the cleared host and puts it
+    /// nowhere else, an error it returns included.
     pub fn headers(&self) -> [(&'static str, &'a str); 1] {
-        [(policy::DECLARATION_HEADER, self.declaration)]
+        [self.header]
     }
 }
 
@@ -136,7 +158,8 @@ pub enum Error {
         /// What could not be read out of it.
         why: &'static str,
     },
-    /// The host is not on the list. Nothing was sent and nothing was opened.
+    /// The list does not name the host for the source this chokepoint asks.
+    /// Nothing was sent and nothing was opened.
     Withheld {
         /// The host that was withheld.
         host: String,
@@ -159,7 +182,7 @@ impl fmt::Display for Error {
             Error::Withheld { host } => {
                 write!(
                     f,
-                    "{host}: withheld, because it is not a host this stage may reach"
+                    "{host}: withheld, because it is not a host this request may reach"
                 )
             }
             Error::Unreachable { host, why } => write!(f, "{host}: not reached, because {why}"),
@@ -177,14 +200,32 @@ impl std::error::Error for Error {
 }
 
 /// The chokepoint itself, holding the transport that requests leave through.
-pub struct Egress<T> {
+///
+/// `C` is what its requests carry, and an `Egress<T>` that does not say is
+/// EDGAR's. Neither source's can be built over the other's pace:
+///
+/// ```compile_fail,E0308
+/// # use vfi_fetch::{ApiKey, Egress, Pace, Transport};
+/// fn crossed<T: Transport>(transport: T, key: ApiKey) {
+///     let _ = Egress::tiingo(transport, key, Pace::system());
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// # use vfi_fetch::{Declaration, Egress, Pace, SystemClock, Transport};
+/// fn crossed<T: Transport>(transport: T, who: Declaration) {
+///     let _ = Egress::new(transport, who, Pace::tiingo(SystemClock));
+/// }
+/// ```
+pub struct Egress<T, C = Declaration> {
     transport: T,
-    declaration: Declaration,
-    pace: Pace,
+    credential: C,
+    pace: Pace<C>,
 }
 
 impl<T: Transport> Egress<T> {
-    /// Take `transport`, and be the only way anything reaches it.
+    /// EDGAR's chokepoint: take `transport`, and be the only way anything
+    /// reaches it.
     ///
     /// `declaration` is who the source is told is asking, and it goes on every
     /// request this sends. `pace` is the rate those requests may leave at;
@@ -193,11 +234,32 @@ impl<T: Transport> Egress<T> {
     pub fn new(transport: T, declaration: Declaration, pace: Pace) -> Self {
         Self {
             transport,
-            declaration,
+            credential: declaration,
             pace,
         }
     }
+}
 
+impl<T: Transport> Egress<T, ApiKey> {
+    /// Tiingo's chokepoint, the same way: `key` goes on every request this sends
+    /// and `pace` is the one shared by everything asking under that key.
+    ///
+    /// A key no header can carry is refused here, so there is no chokepoint to
+    /// send it through.
+    pub fn tiingo(
+        transport: T,
+        key: ApiKey,
+        pace: Pace<ApiKey>,
+    ) -> Result<Self, KeyNotAHeaderValue> {
+        Ok(Self {
+            transport,
+            credential: key.sendable()?,
+            pace,
+        })
+    }
+}
+
+impl<T: Transport, C: Credential> Egress<T, C> {
     /// The transport, to read what it has been given. Lending it out hands over
     /// no way to send: [`Transport::send`] wants a [`Cleared`], and they are
     /// made here.
@@ -205,8 +267,8 @@ impl<T: Transport> Egress<T> {
         &self.transport
     }
 
-    /// Fetch `url`, if its host is one this stage may reach, when the pace says
-    /// it may leave.
+    /// Fetch `url`, if its host is one this source answers at, when the pace
+    /// says it may leave.
     ///
     /// The list is read first and the transport is touched only after it
     /// answers, so a host it does not allow is refused with nothing sent and
@@ -223,9 +285,19 @@ impl<T: Transport> Egress<T> {
             why,
         })?;
 
-        if !hosts::allows(host) {
+        if hosts::source_of(host) != Some(C::SOURCE) {
             return Err(Error::Withheld {
                 host: host.to_owned(),
+            });
+        }
+
+        // A line break in the path would write a `Host` of its own above the
+        // real one, and whatever answers for the cleared host could route the
+        // key by it. Asked of Tiingo's alone, because only they carry a secret.
+        if C::SOURCE == Upstream::Tiingo && !url.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return Err(Error::Unreadable {
+                url: url.to_owned(),
+                why: "a space, a control character or anything past ASCII in it could name a second",
             });
         }
 
@@ -234,7 +306,7 @@ impl<T: Transport> Egress<T> {
         let request = Cleared {
             url,
             host,
-            declaration: self.declaration.as_str(),
+            header: (C::HEADER, self.credential.value()),
         };
         self.transport
             .send(request)
@@ -281,6 +353,7 @@ fn host_of(url: &str) -> Result<&str, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::{Cleared, host_of};
+    use crate::policy::DECLARATION_HEADER;
 
     /// What a transport asks the cleared host for. Cut where that host ends, so
     /// a URL the check read one way cannot be asked for another.
@@ -306,7 +379,7 @@ mod tests {
             let cleared = Cleared {
                 url,
                 host: host_of(url).expect("a URL the check clears"),
-                declaration: "VFI vfi@example.invalid",
+                header: (DECLARATION_HEADER, "VFI vfi@example.invalid"),
             };
 
             assert_eq!(cleared.target(), target, "{url}");
