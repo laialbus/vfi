@@ -64,6 +64,8 @@ use std::cmp::Ordering;
 use vfi_contracts::analyze_store::Reasons;
 
 use super::liabilities_to_assets::ZERO_TOTAL_ASSETS;
+use super::market_capitalisation::market_capitalisation;
+use super::reading::Reads;
 use super::reading::year::year;
 use super::working_capital::working_capital;
 use super::{Computing, Derivation, declined, read};
@@ -80,6 +82,17 @@ use crate::arithmetic::Number;
 /// for a filer no filing describes." And "`liabilities_to_assets` gives a
 /// signed figure there, and keeps doing so."
 pub(super) const NEGATIVE_TOTAL_ASSETS: &str = "negative_total_assets";
+
+/// Total liabilities at the instant the year closes at are zero, and no ratio
+/// to zero is defined.
+pub(super) const ZERO_TOTAL_LIABILITIES: &str = "zero_total_liabilities";
+
+/// Total liabilities at the instant the year closes at are below zero.
+///
+/// The condition is the record's own decision: "a total below zero is no
+/// total, and X4 over it would be a market value over no claim, with the
+/// divisor's sign."
+pub(super) const NEGATIVE_TOTAL_LIABILITIES: &str = "negative_total_liabilities";
 
 /// The numbers `derivation`'s inputs state at the year `computing` is at, each
 /// read as the derivation names; or the year test's one reason, and no read
@@ -135,6 +148,48 @@ pub(super) fn ebit_to_total_assets(
     over_total_assets(operating_income, total_assets)
 }
 
+/// The fourth ratio: market capitalisation, at `close` and the count read at
+/// the instant the year closes at, over total liabilities there; or the first
+/// that holds of the market capitalisation term's two conditions,
+/// [`ZERO_TOTAL_LIABILITIES`] and [`NEGATIVE_TOTAL_LIABILITIES`]. Total
+/// liabilities above total assets are a value.
+///
+/// Source: the copy's page 9, "X4 = market value equity/book value of total
+/// liabilities,", and for what the ratio measures, page 11: "The measure shows
+/// how much the firm’s assets can decline in value (measured by market value of
+/// equity plus debt) before the liabilities exceed the assets and the firm
+/// becomes insolvent." Market capitalisation's own source is cited at
+/// [`market_capitalisation`].
+///
+/// The denominator is v2's `total_liabilities`, and never total debt, which is
+/// the record's own decision. Page 11: "Equity is measured by the combined
+/// market value of all shares of stock, preferred and common, while
+/// liabilities include both current and long term."
+/// `docs/adr/which-other-period-a-metric-reads.md` titles the row "the book
+/// value of total debt", and its table fixes "only the instant a balance is
+/// read at". The copy uses the word "debt" beside this same denominator, on
+/// page 12: "It also appears to be a more effective predictor of bankruptcy
+/// than a similar, more commonly used ratio; net worth/total debt (book
+/// values)."
+///
+/// The numerator leaves out the preferred claim that page 11 counts, which is
+/// the record's own decision: for a filer with preferred outstanding, "X4
+/// reads low, and the score reads low".
+pub(super) fn market_value_of_equity_to_total_liabilities(
+    close: &Number,
+    shares_outstanding: &Reads,
+    total_liabilities: &Number,
+) -> Result<Number, Reasons> {
+    let market_value_of_equity = market_capitalisation(close, shares_outstanding)?.mean();
+    match total_liabilities.sign() {
+        Ordering::Equal => Err(declined(ZERO_TOTAL_LIABILITIES)),
+        Ordering::Less => Err(declined(NEGATIVE_TOTAL_LIABILITIES)),
+        Ordering::Greater => Ok(market_value_of_equity
+            .divided(total_liabilities)
+            .expect("total liabilities are above zero")),
+    }
+}
+
 /// `term` over `total_assets`, or the first of the divisor's two conditions
 /// that holds. A negative term is a value, and gives its ratio with its sign:
 /// in the copy's Table 1, page 13, "Variable Means and Test Significance", the
@@ -153,12 +208,18 @@ fn over_total_assets(term: &Number, total_assets: &Number) -> Result<Number, Rea
 
 #[cfg(test)]
 mod tests {
-    use super::NEGATIVE_TOTAL_ASSETS;
+    use super::{NEGATIVE_TOTAL_ASSETS, NEGATIVE_TOTAL_LIABILITIES, ZERO_TOTAL_LIABILITIES};
     use crate::metrics::DERIVATIONS;
 
     #[test]
     fn the_condition_on_total_assets_is_named_as_the_record_names_it() {
         assert_eq!(NEGATIVE_TOTAL_ASSETS, "negative_total_assets");
+    }
+
+    #[test]
+    fn the_conditions_on_total_liabilities_are_named_as_the_record_names_them() {
+        assert_eq!(ZERO_TOTAL_LIABILITIES, "zero_total_liabilities");
+        assert_eq!(NEGATIVE_TOTAL_LIABILITIES, "negative_total_liabilities");
     }
 
     #[test]
@@ -173,7 +234,8 @@ mod tests {
             [
                 "altman_working_capital_to_total_assets",
                 "altman_retained_earnings_to_total_assets",
-                "altman_ebit_to_total_assets"
+                "altman_ebit_to_total_assets",
+                "altman_market_value_of_equity_to_total_liabilities"
             ]
         );
     }

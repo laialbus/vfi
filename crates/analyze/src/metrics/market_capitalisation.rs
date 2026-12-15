@@ -2,8 +2,8 @@
 //! valuation date times common shares outstanding. Every metric that reads it
 //! reads it from this module, and none writes the product itself:
 //! `price_to_common_book`, `price_to_sales` and `price_to_free_cash_flow`,
-//! enterprise value in [`super::enterprise_value`], and Altman's X₄ when it
-//! is built. What it is, and which metrics read it, is
+//! enterprise value in [`super::enterprise_value`], and Altman's X₄ in
+//! [`super::altman`]. What it is, and which metrics read it, is
 //! `docs/adr/market-capitalisation-and-the-equity-multiples.md`'s, under the
 //! method version.
 //!
@@ -217,12 +217,21 @@ mod tests {
         );
     }
 
+    /// The one name that holds `market_value` names a ratio that reads the
+    /// term, and not the term.
     #[test]
     fn no_entry_is_named_for_market_capitalisation() {
-        for derivation in DERIVATIONS {
-            let name = derivation.entry.name;
-            assert!(!name.contains("market_cap"), "{name}");
-            assert!(!name.contains("market_value"), "{name}");
-        }
+        let holding = |words: &str| -> Vec<&str> {
+            DERIVATIONS
+                .iter()
+                .map(|derivation| derivation.entry.name)
+                .filter(|name| name.contains(words))
+                .collect()
+        };
+        assert!(holding("market_cap").is_empty());
+        assert_eq!(
+            holding("market_value"),
+            ["altman_market_value_of_equity_to_total_liabilities"]
+        );
     }
 }
