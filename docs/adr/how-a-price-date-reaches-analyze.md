@@ -1,9 +1,9 @@
 # A price's trading date and a split's date cross to analyze as RFC 3339 `full-date`, which `fetch-analyze` v2 states and the provider in fetch writes; a source date it cannot read as one day makes the answer `unreadable`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-14, by `M5-84`
-- **Decided:**
+- **Decided:** 2026-12-14, by the decider
 - **Touches:** two contracts, `fetch-analyze` and `analyze-store`, each at a
   new v2. Both v1 files stay frozen. Four accepted sentences are superseded:
   - `price-provider.md`: "So every answer also carries the split factors the
@@ -229,3 +229,29 @@ This applies anchor 3 and edits no anchor.
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Structural, and within reach: the meaning of two contract
+  fields, published as new versions beside frozen ones. It edits no anchor,
+  gate, schema or milestone scope, and adds no field and no reason. Flagged
+  for later human review, as the tier requires. The task that publishes the
+  bytes touches a protected path and merges only under the owner's label.
+- **Checked:**
+  - Every quotation against the file it names: all found as printed.
+  - Both v1 files, for any other line that says "as published" or names the
+    v1 crossing. The tables miss none.
+  - The recorded answers, which the proposer could not see: all 25 rows carry
+    the one form accepted here, and none falls on a weekend. The two splits
+    and two dividends among them stand on the days the decider remembers for
+    them; no source was opened to confirm those days.
+  - Each alternative as argued.
+- **Verdict and why:** accepted. The rival, crossing ten characters under v1,
+  writes the same code and is cheaper today. It loses because v1 would then
+  say something untrue of what crosses, and would still promise analyze no
+  form, so the next source could cause the same silent absence. Fetch is the
+  right place: how a source spells a day is a fact about the source.
+- **Left open:** nothing goes red if the two stages' grammars part until one
+  test runs through both, and that waits on the crate that calls analyze. The
+  failure until then is an absence and never a wrong number.
+- **What would have changed it:** a recorded row whose time was not midnight,
+  or whose day was not a trading day. Either would have made the day itself a
+  question, and this form could not be read off the source at all.
