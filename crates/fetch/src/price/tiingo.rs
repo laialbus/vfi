@@ -73,6 +73,38 @@ pub enum Reply {
 impl<T: Transport> Tiingo<T> {
     /// Ask through `transport` under `key`, at `pace`, which is the one shared
     /// by everything asking under that key.
+    ///
+    /// This is the one public way to Tiingo's chokepoint, so a request sent
+    /// there is on a spent record before it leaves. The chokepoint cannot be
+    /// built around it:
+    ///
+    /// ```compile_fail,E0624
+    /// # use vfi_fetch::price::Tiingo;
+    /// # use vfi_fetch::{ApiKey, Egress, Pace, SystemClock, Transport};
+    /// fn built<T: Transport>(transport: T, key: ApiKey) {
+    ///     let _ = Egress::tiingo(transport, key, Pace::tiingo(SystemClock));
+    /// }
+    /// ```
+    ///
+    /// Nor can this be built over EDGAR's pace:
+    ///
+    /// ```compile_fail,E0308
+    /// # use vfi_fetch::price::Tiingo;
+    /// # use vfi_fetch::{ApiKey, Egress, Pace, SystemClock, Transport};
+    /// fn built<T: Transport>(transport: T, key: ApiKey) {
+    ///     let _ = Tiingo::new(transport, Some(key), Pace::system());
+    /// }
+    /// ```
+    ///
+    /// What compiles differs from each only in the call:
+    ///
+    /// ```
+    /// # use vfi_fetch::price::Tiingo;
+    /// # use vfi_fetch::{ApiKey, Egress, Pace, SystemClock, Transport};
+    /// fn built<T: Transport>(transport: T, key: ApiKey) {
+    ///     let _ = Tiingo::new(transport, Some(key), Pace::tiingo(SystemClock));
+    /// }
+    /// ```
     pub fn new(transport: T, key: Option<ApiKey>, pace: Pace<ApiKey>) -> Self {
         let egress = match key {
             None => Err(Reason::NoKey {}),

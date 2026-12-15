@@ -29,6 +29,8 @@
 
 mod credential;
 mod https;
+#[cfg(test)]
+mod per_source;
 
 use std::fmt;
 use std::io;
@@ -202,14 +204,9 @@ impl std::error::Error for Error {
 /// The chokepoint itself, holding the transport that requests leave through.
 ///
 /// `C` is what its requests carry, and an `Egress<T>` that does not say is
-/// EDGAR's. Neither source's can be built over the other's pace:
-///
-/// ```compile_fail,E0308
-/// # use vfi_fetch::{ApiKey, Egress, Pace, Transport};
-/// fn crossed<T: Transport>(transport: T, key: ApiKey) {
-///     let _ = Egress::tiingo(transport, key, Pace::system());
-/// }
-/// ```
+/// EDGAR's. Tiingo's is built only inside [`crate::price::Tiingo`], which puts
+/// every request on a spent record before it leaves. EDGAR's cannot be built
+/// over Tiingo's pace:
 ///
 /// ```compile_fail,E0308
 /// # use vfi_fetch::{Declaration, Egress, Pace, SystemClock, Transport};
@@ -246,7 +243,7 @@ impl<T: Transport> Egress<T, ApiKey> {
     ///
     /// A key no header can carry is refused here, so there is no chokepoint to
     /// send it through.
-    pub fn tiingo(
+    pub(crate) fn tiingo(
         transport: T,
         key: ApiKey,
         pace: Pace<ApiKey>,
