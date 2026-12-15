@@ -157,7 +157,7 @@ fn exchange<S: Read + Write>(mut stream: S, request: &Cleared<'_>) -> io::Result
 
 /// The request, as the bytes that go out.
 ///
-/// Three headers beyond the declaration, and each is about the protocol rather
+/// Three headers beyond the source's own, and each is about the protocol rather
 /// than about who is asking. `Host` is what HTTP/1.1 requires and is the host
 /// the list cleared. `Accept-Encoding: identity` is because a body is handed
 /// back as it arrived and undecoded, so what arrives has to be the document
@@ -362,7 +362,7 @@ fn cut_short(what: &'static str) -> io::Error {
 mod tests {
     use std::io::{self, Read, Write};
 
-    use super::super::{Cleared, Response, host_of};
+    use super::super::{ApiKey, Cleared, Credential, Response, host_of};
     use super::{Https, exchange};
     use crate::policy::DECLARATION_HEADER;
 
@@ -439,7 +439,7 @@ mod tests {
         Cleared {
             url,
             host: host_of(url).expect("a URL the check clears"),
-            declaration: WHO,
+            header: (DECLARATION_HEADER, WHO),
         }
     }
 
@@ -656,6 +656,57 @@ mod tests {
             "{:?}",
             exchanged.asked
         );
+    }
+
+    /// Every way an exchange over this transport ends, under a key. The key goes
+    /// out once, in its own header, under no declaration and to no host a
+    /// redirect names; what comes back to the caller holds no part of it.
+    #[test]
+    fn a_key_is_on_the_wire_once_and_in_nothing_that_comes_back() {
+        const INVENTED: &str = "INVENTED0KEY0FOR0TESTS";
+        let key = ApiKey::new(INVENTED);
+
+        for answer in [
+            &b"HTTP/1.1 302 Found\r\nLocation: https://prices.example/x\r\n\r\n"[..],
+            &b""[..],
+            &b"nothing that is an answer\r\n\r\n"[..],
+            &b"HTTP/1.1 200 OK\r\nContent-Length: some\r\n\r\n"[..],
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n[{"[..],
+        ] {
+            let mut held = Held {
+                answer,
+                read: 0,
+                asked: Vec::new(),
+            };
+            let url = "https://api.tiingo.com/tiingo/daily/VFIQ/prices";
+            let answered = exchange(
+                &mut held,
+                &Cleared {
+                    url,
+                    host: host_of(url).expect("a URL the check clears"),
+                    header: (ApiKey::HEADER, key.value()),
+                },
+            );
+
+            assert_eq!(
+                String::from_utf8(held.asked).expect("a request written in ASCII"),
+                format!(
+                    "GET /tiingo/daily/VFIQ/prices HTTP/1.1\r\nHost: api.tiingo.com\r\n\
+                     Authorization: Token {INVENTED}\r\n\
+                     Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+                )
+            );
+            match answered {
+                Ok(answer) => assert_eq!(answer.status, 302),
+                Err(why) => {
+                    let printed = format!("{why} {why:?}");
+                    for part in INVENTED.as_bytes().windows(3) {
+                        let part = str::from_utf8(part).expect("the invented key is ASCII");
+                        assert!(!printed.contains(part), "{part} is in {printed}");
+                    }
+                }
+            }
+        }
     }
 
     /// The one thing about the connecting half that costs no connection: the

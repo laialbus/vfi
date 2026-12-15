@@ -24,6 +24,9 @@
 //! list before anything is opened and takes its turn from a [`Pace`] against the
 //! rate the source publishes.
 //!
+//! The [`Egress`] is EDGAR's, so a price cannot be recorded: Tiingo's licence is
+//! for internal use only and this repository is public.
+//!
 //! Who is asking arrives as an argument, and there is no default to fall back on
 //! when it is missing. A declaration names a person and how to reach them, which
 //! is the user's to supply and never the engine's to hold: nothing here reads an
@@ -191,8 +194,52 @@ fn stopped(why: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+    use std::{env, fs, io, process};
 
-    use super::recording_path;
+    use vfi_fetch::{Cleared, Declaration, Egress, Pace, Response, Transport};
+
+    use super::{record, recording_path};
+
+    /// Answers every request with a document, so a request that got out would
+    /// leave a file behind.
+    #[derive(Default)]
+    struct Answering {
+        sent: usize,
+    }
+
+    impl Transport for Answering {
+        fn send(&mut self, _request: Cleared<'_>) -> io::Result<Response> {
+            self.sent += 1;
+            Ok(Response {
+                status: 200,
+                body: b"a document, if this were a real source".to_vec(),
+            })
+        }
+    }
+
+    #[test]
+    fn edgar_is_recorded_and_tiingo_is_neither_asked_nor_written() {
+        let case = env::temp_dir().join(format!("vfi-record-{}", process::id()));
+        let _ = fs::remove_dir_all(&case);
+        let who =
+            Declaration::new("VFI test suite nobody@example.invalid").expect("names somebody");
+        let mut edgar = Egress::new(Answering::default(), who, Pace::system());
+
+        for url in [
+            "https://api.tiingo.com/tiingo/daily/VFIQ/prices",
+            "https://API.TIINGO.COM/tiingo/daily/VFIQ/prices",
+        ] {
+            assert!(record(&mut edgar, &case, url).is_err(), "{url}");
+        }
+        assert_eq!(edgar.transport().sent, 0);
+        assert!(!case.exists(), "something was written for a price");
+
+        let written = record(&mut edgar, &case, "https://www.sec.gov/files/x.json");
+        assert_eq!(edgar.transport().sent, 1);
+        assert!(written.expect("EDGAR is recorded").path.exists());
+
+        let _ = fs::remove_dir_all(&case);
+    }
 
     /// The mapping the harness reads: host first, then the path, under the case
     /// as it was given.

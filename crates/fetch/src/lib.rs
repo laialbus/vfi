@@ -12,12 +12,14 @@
 //! and needs no transport at all — is not something the compiler can see, and
 //! the `egress` gate in `scripts/gates.sh` is what reads the workspace for it.
 //!
-//! The same seam is where the source's published access policy is kept:
-//! requests leave no faster than [`MAX_REQUESTS_PER_SECOND`], counted by a
-//! [`Pace`] that callers share rather than each keep, and every one of them
+//! The same seam is where each source's published access policy is kept:
+//! requests to EDGAR leave no faster than [`MAX_REQUESTS_PER_SECOND`], counted
+//! by a [`Pace`] that callers share rather than each keep, and every one of them
 //! carries the [`Declaration`] of who is asking. That declaration names a
 //! person and how to reach them, so it is the user's to supply and arrives as
-//! a parameter.
+//! a parameter. Requests to Tiingo leave at Tiingo's pace carrying the user's
+//! [`ApiKey`], which arrives the same way. An [`Egress`] is one source's or the
+//! other's by type, so neither header reaches the other source.
 //!
 //! What reaches a real source is [`Https`], and it sits inside the chokepoint
 //! because that is the one place the gate allows a connection to be opened. It
@@ -72,9 +74,9 @@ pub use edgar::{
     Directory, Entry, Listed, Metadata, Retrieved, Seeds, Unretrieved, company_facts,
     filing_history, history, metadata, seed_set,
 };
-pub use egress::{Cleared, Egress, Error, Https, Response, Transport};
+pub use egress::{ApiKey, Cleared, Egress, Error, Https, KeyNotAHeaderValue, Response, Transport};
 pub use filing::{Filing, History};
-pub use hosts::ALLOWED_HOSTS;
+pub use hosts::{ALLOWED_HOSTS, Upstream};
 pub use pace::{Clock, Pace, SystemClock};
 pub use policy::{
     DECLARATION_HEADER, Declaration, MAX_REQUESTS_PER_SECOND, MINIMUM_SPACING, TIINGO_DAILY_WINDOW,

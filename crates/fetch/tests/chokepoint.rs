@@ -54,6 +54,7 @@ fn listed() -> &'static str {
     ALLOWED_HOSTS
         .first()
         .expect("the list allows no host, so there is nothing to fetch from")
+        .0
 }
 
 /// Who these cases say is asking. A declaration is the user's to supply, and
