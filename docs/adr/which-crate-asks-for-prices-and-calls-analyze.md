@@ -1,9 +1,9 @@
 # A new crate beside the pipeline, `vfi-valuation`, takes a shortlist's histories, pairs each filer with a ticker EDGAR's map lists for it, the user's choice where it lists several, asks the price provider at the history's period ends, assembles the crossing and calls analyze, through three new edges onto fetch, analyze and the contracts crate
 
-- **Status:** Deferred, needs a human
+- **Status:** Accepted
 - **Authority:** Constitutional
 - **Proposed:** 2026-12-15, by `M5-91`
-- **Decided:**
+- **Decided:** 2026-12-15, by the owner (human), on the decider's deferral
 - **Touches:** the dependency gate and the layout. Three lines enter
   `allowed_edges`, the first edges from a crate onto the stages. A third crate
   that is not a stage enters `docs/layout.md`. The record also settles a
@@ -609,3 +609,9 @@ By the decider, not the proposer.
 - **For the human:** accepting means agreeing that a crate above the stages may
   call them, and that the gate may list its three edges. The task that builds it
   then changes `scripts/gates.sh` and needs the `human-approved` label.
+- **The owner's decision:** Accepted on 2026-12-15, as proposed: the crate above
+  the stages, its three edges in the gate, and the user's choice among the
+  tickers EDGAR lists. The owner was told that a preferred chosen by mistake
+  gives wrong figures that look right, and that the ticker used should always
+  show beside them. The pull request that builds it still needs the
+  `human-approved` label.
