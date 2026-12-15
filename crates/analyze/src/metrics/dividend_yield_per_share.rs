@@ -98,15 +98,27 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
 };
 
 /// The year test, so that a year's price is the only one read, then the
-/// figure and the price read side by side, then the two conditions in formula
-/// order and the one division. A dividend of zero is no condition: over a
-/// close above zero it is the figure zero.
+/// figure and the price read side by side, then the quotient.
 fn dividend_yield_per_share(computing: &Computing) -> Result<Number, Reasons> {
     year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let ([dividends_declared_per_share], close) = beside_the_close(
         read(computing, &DIVIDEND_YIELD_PER_SHARE),
         computing.close_at_valuation_date(),
     )?;
+    dividend_yield(&dividends_declared_per_share, &close)
+}
+
+/// A year's dividends declared per common share over `close`, or the first of
+/// the two conditions that holds, in formula order. A dividend of zero is no
+/// condition: over a close above zero it is the figure zero.
+///
+/// This is the one place a dividend is set over a close. The caller says
+/// which close: the valuation date's for a year's current yield, and a year's
+/// own in [`super::dividend_yield_at_own_close`].
+pub(super) fn dividend_yield(
+    dividends_declared_per_share: &Number,
+    close: &Number,
+) -> Result<Number, Reasons> {
     if dividends_declared_per_share.sign() == Ordering::Less {
         return Err(declined(NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE));
     }
@@ -114,7 +126,7 @@ fn dividend_yield_per_share(computing: &Computing) -> Result<Number, Reasons> {
         return Err(declined(NON_POSITIVE_CLOSE));
     }
     Ok(dividends_declared_per_share
-        .divided(&close)
+        .divided(close)
         .expect("the close is above zero"))
 }
 

@@ -33,6 +33,7 @@ mod dividend_payout_on_earnings;
 mod dividend_payout_on_free_cash_flow;
 mod dividend_payout_per_share;
 mod dividend_streak;
+mod dividend_yield_at_own_close;
 mod dividend_yield_per_share;
 mod ebitda;
 mod enterprise_value;
@@ -62,6 +63,7 @@ mod price_to_free_cash_flow;
 mod price_to_sales;
 mod quick_ratio;
 mod reading;
+mod relative_dividend_yield_per_share;
 mod retention_per_share;
 mod return_on_assets;
 mod return_on_capital_employed;
@@ -107,6 +109,7 @@ const DERIVATIONS: &[Derivation] = &[
     dividend_yield_per_share::DIVIDEND_YIELD_PER_SHARE,
     enterprise_value_to_ebit::ENTERPRISE_VALUE_TO_EBIT,
     enterprise_value_to_ebitda::ENTERPRISE_VALUE_TO_EBITDA,
+    relative_dividend_yield_per_share::RELATIVE_DIVIDEND_YIELD_PER_SHARE,
     piotroski_f_roa::PIOTROSKI_F_ROA,
     piotroski_f_cfo::PIOTROSKI_F_CFO,
     piotroski_f_accrual::PIOTROSKI_F_ACCRUAL,

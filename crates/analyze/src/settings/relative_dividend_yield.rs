@@ -73,10 +73,6 @@ impl Settings {
         Ok(self)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no metric reads the relative yield's years yet")
-    )]
     pub(crate) fn relative_dividend_yield_years(&self) -> NonZeroU16 {
         self.relative_dividend_yield_years.0
     }
