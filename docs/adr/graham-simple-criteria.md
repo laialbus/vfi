@@ -144,8 +144,7 @@ earnings is
   summary, which also keeps the floor what "even when" says it is, a
   multiple allowed beyond what the doubling would pay. Under it, the rates 5%
   and 7% enter nowhere; only 2, 10 and 7 do. The other reading is under
-  Alternatives. No month of 2026 in the series the setting names falls in
-  the band.
+  Alternatives.
 
 **Which earnings.** Page 37 states the rule as an earnings yield and as a
 multiple, in answer to Butler's contrast of "the price/earnings ratio" with
@@ -167,8 +166,8 @@ reads no price.
   is, for the same reasons, in the same order: M(*r*) is above zero at every
   *r* the setting admits. At one setting it orders filers exactly as the
   price/earnings ratio does. What it adds is where 1 falls: a stock at 9
-  times earnings is above Graham's buying point at a yield of 6.06% and below
-  it at 4%.
+  times earnings is above Graham's buying point at an invented yield of 6%,
+  where the multiple is 8.33…, and below it at 4%, where it is 10.
 
 ### The working capital rule
 
@@ -220,53 +219,49 @@ a setting, by the analyze record's definition.
 
 - **Meaning:** the current yield on AAA-rated bonds, which the earnings rule
   doubles.
-- **Unit:** a rate per year, a fraction of one: `0.0606` is 6.06 percent.
+- **Unit:** a rate per year, a fraction of one: `0.08` is 8 percent.
 - **Domain:** rates above zero, the existing `ABOVE_ZERO`. The doubling
   divides by the yield. No yield at or below zero is one the rule was stated
   over.
-- **Preset:** `0.0606`, Moody's Seasoned Aaa Corporate Bond Yield for
-  November 2026, 6.06 percent.
-- **Source:** Moody's, Moody's Seasoned Aaa Corporate Bond Yield [AAA],
-  retrieved from FRED, Federal Reserve Bank of St. Louis,
-  <https://fred.stlouisfed.org/series/AAA>, read on 2026-12-15, live data
-  with no stable digest: "Nov 2026: 6.06", "Units: Percent , Not Seasonally
-  Adjusted", "Frequency: Monthly", "Updated: Dec 1, 2026", "These instruments
-  are based on bonds with maturities 20 years and above."
-- **Reason:** the copy names "AAA bonds" and no series. This is the one
-  published series of AAA bond yields a run can open, and its history agrees
-  with what page 37 says of the rate: its March 1976 figure is 8.52, "above
-  seven percent as they are now", and 500 of its 684 monthly figures from
-  1919 to 1975 are below 5, "in most years the interest rate was less than
-  five percent". That shows the series fits the copy's statements. It does
-  not show it is the one Graham read. The latest month is taken because the
-  rule asks for "the current" rate.
+- **Preset:** `0.08`. No source fixes it, so this is the record's own
+  decision, as the preset of `discounted_cash_flow_growth_rate` is. At any
+  yield of 1 ÷ 14 or above, M(*r*) is the floor of 7, so every yield there
+  gives the same figures, and `0.08` is a short decimal clearly inside that
+  range. The decimal itself changes no figure; only the range does.
+- **Reason, as a user reads it:** this is not today's AAA yield. It is a
+  yield high enough that the earnings rule pays its least, 7 times earnings,
+  so every earnings buying point at the preset is the lowest the rule ever
+  sets, and no filer passes at the preset that would fail at the current
+  yield. Replace it with the current AAA yield to see the rule as Graham
+  stated it. One series a user can look up is Moody's Seasoned Aaa Corporate
+  Bond Yield.
 
-**The preset goes stale.** It is the record's largest risk.
+**Why no current yield is the preset.** The series of AAA bond yields this
+run could open is Moody's, served by FRED. It cannot be
+compiled into the engine; see Alternatives. The lead ruled it out in review
+of this record's pull request, #477, on the cautious side of the owner's
+ruling that no real Tiingo response is committed
+(`sessions/2026-12-14-lead.md`). The copy names "AAA bonds" and no series,
+so no other source fixes the yield either.
 
-- The series moved from 5.30 to 6.12 within 2026. M(*r*) moves with it from
-  9.43 to 8.17, so a year's drift moves every earnings buying point by up to
-  13 percent.
-- Analyze cannot see a stale setting, having no clock. The shell shows the
-  preset's reason, which names its month, so a user can.
-- Moving the preset to a later month is a preset change, and no version bump,
-  since every result records the value it used. That is how
-  `discounted_cash_flow_discount_rate` already handles Damodaran's January
-  figure.
+**What the preset costs.** At the preset every earnings buying point is 7
+times the year's earnings. At any yield the rule allows at most 10 times. So
+the preset's point is never less than seven-tenths of the point at the
+current yield, and never more than it: a user who leaves the preset sees
+buying points the same as, or up to 30 percent below, the rule's at today's
+yield, and the ratios correspondingly higher. The error runs one way, toward
+caution.
+
+**The yield a user sets goes stale.**
+
+- Analyze cannot see a stale setting, having no clock. The preset never goes
+  stale, since it claims no current rate. A yield the user sets does, and
+  only the user can see its age.
+- Moving the preset is a preset change, and no version bump, since every
+  result records the value it used.
 - One yield serves every year. Every year's buying point is at the yield set,
   never at the yield of that year, as every year's price/earnings ratio is at
   today's close.
-
-**The licence is the owner's to rule.** FRED marks the series "Copyrighted:
-Citation Required", and its notes carry Moody's terms: "MOODY’S INFORMATION
-MAY NOT BE COPIED OR OTHERWISE REPRODUCED ... IN WHOLE OR IN PART ... WITHOUT
-MOODY’S PRIOR WRITTEN CONSENT." The repository is public. Whether one monthly
-figure, cited as FRED asks, may stand as a preset is the kind of question
-the owner ruled for Tiingo's answers in `sessions/2026-12-14-lead.md`, and it
-is not this record's. If the owner rules
-it may not, the preset needs another reason. The one the copy itself gives:
-at any yield of 1 ÷ 14 or above, M(*r*) is 7, the strictest the rule allows,
-so a preset there claims no current rate, never goes stale, and makes every
-buying point as low as the rule ever sets it. That is under Alternatives.
 
 ### What a metric is here, and what a screen is
 
@@ -370,7 +365,9 @@ no catalogue field is added. They are written for the owner first.
 **`graham_aaa_bond_yield`, the setting.** What the safest corporate bonds pay
 a year. Graham asks a stock to earn, for each dollar of its price, twice what
 such a bond pays. The higher the yield, the less he pays for a dollar of
-earnings, never less than 7 dollars and never more than 10.
+earnings, never less than 7 dollars and never more than 10. Its preset is
+not today's yield: it is a yield high enough that the rule pays its least.
+Replace it with the current one.
 
 **`graham_earnings_buying_point`.**
 - *Measures:* the highest price per share Graham's earnings rule pays for
@@ -380,9 +377,11 @@ earnings, never less than 7 dollars and never more than 10.
   is per share, so it compares only with the same filer's own price. A $40
   buying point is not better than a $20 one.
 - *Misleads:* it is one year, as reported. A one-time gain raises it, and a
-  peak year of a cyclical business raises it just before earnings fall. A
-  stale yield moves every figure. A filer reporting in another currency is
-  set against a United States bond yield. A loss gives no buying point.
+  peak year of a cyclical business raises it just before earnings fall. At
+  the preset it is the lowest point the rule ever sets, up to 30 percent
+  below the point at today's yield. A stale yield moves every figure. A
+  filer reporting in another currency is set against a United States bond
+  yield. A loss gives no buying point.
 
 **`price_to_graham_earnings_buying_point`.**
 - *Measures:* today's price as a multiple of that buying point, which is the
@@ -445,13 +444,11 @@ Piotroski's score, Altman's Z-score and these two rules. Each is a published
 method for picking stocks out of a list by a stated test on the filings,
 from a source a run can open. The owner ruled the same before this record
 was written. That ruling is the owner's, and the record does not stand in
-for it. The record leaves to the owner:
-
-- whether Moody's figure may stand as the preset (above)
-- whether the working capital rule, read as the interview prints it, should
-  carry Graham's name while his books are said to read it otherwise, or
-  wait for an open copy that settles it
-- when an open copy of the book's tests appears, whether they join
+for it. The working capital rule carries Graham's name because the owner
+ruled on the interview's working capital rule by name; its meaning says that
+no other liability is subtracted, though his books are said to read it
+otherwise. The record leaves to the owner one thing: when an open copy of the
+book's tests appears, whether they join.
 
 ### The method version
 
@@ -471,9 +468,8 @@ Structural, argued against the template's tiers:
   tier names, as every metric record before this one was.
 - **Not Constitutional.** No anchor, gate, protected path or tier moves. The
   scope of GOALS.md does not move either: the owner has already ruled what
-  "the established screens" holds, and this record applies the ruling. The
-  one question in its reach that is the owner's, the licence of the preset,
-  it leaves to the owner, and the first task waits on it.
+  "the established screens" holds, and this record applies the ruling. No
+  question in its reach is left to wait on the owner.
 
 ### The implementing tasks, in order
 
@@ -483,10 +479,11 @@ premises. The file lists are as of `5ed1dcc`.
 1. **The setting.** Owns `crates/analyze/src/settings/graham.rs`,
    `crates/analyze/src/settings/mod.rs`, and the 34 files under
    `crates/analyze/tests/` that name `relative_dividend_yield_years`, each of
-   which pins the premises' list. **Exclusive.** Waits on this record and on
-   the owner's ruling on the licence. Proof: the preset is `0.0606` and
-   written `0.0606`; zero and a negative rate are refused and never clamped;
-   a rate set is the value used and recorded.
+   which pins the premises' list. **Exclusive.** Waits on this record. Proof:
+   the preset is `0.08` and written `0.08`, and its reason says it is not
+   today's yield and names the series a user can look up; zero and a negative
+   rate are refused and never clamped; a rate set is the value used and
+   recorded.
 2. **The earnings pair.** Owns `crates/analyze/src/constants/graham.rs`,
    `crates/analyze/src/constants/mod.rs`,
    `crates/analyze/src/metrics/graham_earnings_buying_point.rs`,
@@ -537,13 +534,19 @@ premises. The file lists are as of `5ed1dcc`.
   the multiple between 10 and 7 as well. Not taken: between 7% and 1 ÷ 14
   it pays less than the doubling itself, which turns the floor Graham set
   "even when" rates were high into a cut. It moves a figure by at most 2%,
-  in a band no 2026 month entered. The decider may prefer it.
-- **A preset that claims no current rate.** A yield of 1 ÷ 14 or above sets
-  the multiple at its floor of 7 for every filer, so it cannot go stale and
-  copies no Moody's figure. Not taken first: a first-time user would see
-  every earnings buying point about 15 percent below the one at November
-  2026's yield, and the rule asks for "the current" rate. It is the
-  fallback if the owner rules the figure out.
+  and only for a yield inside that band. The decider may prefer it.
+- **The latest month of Moody's Seasoned Aaa yield, read from FRED, as the
+  preset.** It is the one open series of AAA bond yields, and it would show
+  the rule at a current rate. Rejected: Moody's notice on the series reads
+  "MOODY’S INFORMATION MAY NOT BE COPIED OR OTHERWISE REPRODUCED ... IN
+  WHOLE OR IN PART ... WITHOUT MOODY’S PRIOR WRITTEN CONSENT", and FRED's
+  terms, <https://fred.stlouisfed.org/legal/>, list among prohibited uses
+  "Use the FRED® Services or FRED® Content in connection with the
+  development or training of any software program or system or machine
+  learning". A preset compiled into this engine is such a use, and
+  "Copyrighted: Citation required" allows use only "provided you have not
+  engaged in any prohibited uses". It would also go stale month by month.
+  A user may still type the current figure in, as their own setting.
 - **The yield from a price provider.** Rejected: a rate source is a new
   interface into fetch and a new contract field, for one number a user can
   set. A later record may propose it.
@@ -568,8 +571,11 @@ premises. The file lists are as of `5ed1dcc`.
 
 **Harder:**
 
-- **A preset that ages.** Every earnings figure moves with a number the user
-  must keep current, and nothing in the engine can tell them it is old.
+- **The preset is not current.** A user who leaves it sees every earnings
+  buying point at 7 times earnings, up to 30 percent below the rule's at
+  today's yield. The reason says so, and only the user can replace it.
+- **A yield the user sets ages.** Nothing in the engine can tell them it is
+  old.
 - **The first task is exclusive,** across 34 test files.
 - **A low ratio in the working capital rule can be a debt-laden filer,**
   stored under Graham's name.
@@ -594,8 +600,9 @@ This applies anchor 5 and edits no anchor.
 - **The setting arrives as a setting.** The derivation reads only the
   `Settings` handed in, and the settings tests hold the preset and the
   domain.
-  - **Gap:** nothing can check that a preset is current. Only its reason,
-    which names its month, shows its age.
+  - **Gap:** nothing can check that a yield a user sets is current. The
+    preset claims no current rate, and its reason says so; only review sees
+    that the reason keeps saying it.
 - **The clamp.** Task 2's `0.0714` test holds the reading.
 - **The working capital read.** Task 3's `long_term_debt` test holds that
   no other liability is subtracted.
