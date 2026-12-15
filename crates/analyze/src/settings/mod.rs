@@ -16,11 +16,13 @@ use discounted_cash_flow::{DiscountRate, ForecastYears, GrowthRate, TerminalGrow
 use dividend_discount::{BaseYears, PerpetualGrowthRate, RequiredReturn};
 use dividend_growth_rate::DividendGrowthYears;
 use dividend_streak::DividendStreakYears;
+use relative_dividend_yield::RelativeYieldYears;
 
 mod discounted_cash_flow;
 mod dividend_discount;
 mod dividend_growth_rate;
 mod dividend_streak;
+mod relative_dividend_yield;
 
 /// A setting's value as the characters analyze writes it, which is how the
 /// premises carry it. How a value is written is under the method version, so
@@ -77,6 +79,7 @@ settings! {
         dividend_discount_required_return: RequiredReturn,
         dividend_discount_growth_rate: PerpetualGrowthRate,
         dividend_discount_base_years: BaseYears,
+        relative_dividend_yield_years: RelativeYieldYears,
     }
 }
 
@@ -94,6 +97,7 @@ impl Settings {
             dividend_discount_required_return: RequiredReturn::preset(),
             dividend_discount_growth_rate: PerpetualGrowthRate::preset(),
             dividend_discount_base_years: BaseYears::PRESET,
+            relative_dividend_yield_years: RelativeYieldYears::PRESET,
         }
     }
 

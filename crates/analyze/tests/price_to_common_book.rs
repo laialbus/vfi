@@ -654,6 +654,7 @@ fn adding_the_multiple_adds_no_setting_and_keeps_the_version() {
             ("dividend_discount_required_return", "0.0802"),
             ("dividend_discount_growth_rate", "0.02"),
             ("dividend_discount_base_years", "5"),
+            ("relative_dividend_yield_years", "5"),
         ]
     );
 }

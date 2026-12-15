@@ -730,6 +730,7 @@ fn the_premises_are_the_six_settings_under_method_version_one() {
             ("dividend_discount_required_return", "0.0802"),
             ("dividend_discount_growth_rate", "0.02"),
             ("dividend_discount_base_years", "5"),
+            ("relative_dividend_yield_years", "5"),
         ]
     );
 }
