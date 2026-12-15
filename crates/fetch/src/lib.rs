@@ -77,6 +77,8 @@ pub use filing::{Filing, History};
 pub use hosts::ALLOWED_HOSTS;
 pub use pace::{Clock, Pace, SystemClock};
 pub use policy::{
-    DECLARATION_HEADER, Declaration, MAX_REQUESTS_PER_SECOND, MINIMUM_SPACING, Undeclared,
+    DECLARATION_HEADER, Declaration, MAX_REQUESTS_PER_SECOND, MINIMUM_SPACING, TIINGO_DAILY_WINDOW,
+    TIINGO_MINIMUM_SPACING, TIINGO_MONTHLY_WINDOW, TIINGO_REQUESTS_PER_DAY,
+    TIINGO_REQUESTS_PER_HOUR, TIINGO_SYMBOLS_PER_MONTH, Undeclared,
 };
 pub use source::Source;

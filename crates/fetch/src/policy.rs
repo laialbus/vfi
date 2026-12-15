@@ -1,12 +1,13 @@
-//! What the source publishes about being accessed, and the one place this crate
+//! What each source publishes about being accessed, and the one place this crate
 //! says it.
 //!
-//! Nothing here is this crate's decision. Both facts are read off the page EDGAR
-//! publishes them on —
+//! No limit here is this crate's decision. EDGAR's rate and declaration are read
+//! off the page it publishes them on —
 //! <https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data>
-//! — because a rate that is nearly right reads exactly like one that is right
-//! until the source starts refusing, and by then the run that guessed is long
-//! over.
+//! — and Tiingo's limits off <https://www.tiingo.com/about/pricing>, read
+//! 2026-09-30 and recorded in `docs/adr/price-provider.md`. A rate that is nearly
+//! right reads exactly like one that is right until the source starts refusing,
+//! and by then the run that guessed is long over.
 
 use std::fmt;
 use std::time::Duration;
@@ -22,14 +23,42 @@ pub const MAX_REQUESTS_PER_SECOND: u32 = 10;
 /// The least time between two requests leaving, which is the rate above said
 /// the other way round. Derived rather than written down beside it: two
 /// spellings of one number is how the two come apart.
-pub const MINIMUM_SPACING: Duration = {
-    let rate = MAX_REQUESTS_PER_SECOND as u64;
-    let second = Duration::from_secs(1).as_nanos() as u64;
+pub const MINIMUM_SPACING: Duration = spacing(MAX_REQUESTS_PER_SECOND, Duration::from_secs(1));
+
+/// The free tier's "Max Requests Per Hour".
+pub const TIINGO_REQUESTS_PER_HOUR: u32 = 50;
+
+/// The free tier's "Max Requests Per Day", counted over [`TIINGO_DAILY_WINDOW`].
+pub const TIINGO_REQUESTS_PER_DAY: usize = 1000;
+
+/// The free tier's "Unique Symbols per Month", counted over
+/// [`TIINGO_MONTHLY_WINDOW`].
+pub const TIINGO_SYMBOLS_PER_MONTH: usize = 500;
+
+/// The least time between two requests to Tiingo.
+pub const TIINGO_MINIMUM_SPACING: Duration = spacing(TIINGO_REQUESTS_PER_HOUR, HOUR);
+
+/// The trailing window the daily limit is counted over.
+///
+/// The page does not say whether a day is a calendar day or a rolling one. Every
+/// calendar day, in any time zone, is a 24-hour window, so this holds either way.
+pub const TIINGO_DAILY_WINDOW: Duration = HOUR.saturating_mul(24);
+
+/// The trailing window the monthly limit is counted over.
+///
+/// The page does not say which kind of month it means either. Every calendar
+/// month, and every 30-day rolling window, fits inside 31 days.
+pub const TIINGO_MONTHLY_WINDOW: Duration = HOUR.saturating_mul(24 * 31);
+
+const HOUR: Duration = Duration::from_secs(60 * 60);
+
+/// The least time between two requests that keeps `requests` to a `window`.
+const fn spacing(requests: u32, window: Duration) -> Duration {
     // Rounded up where the division does not come out even. A spacing rounded
     // down is a rate above the published one, and slower is the direction to be
     // wrong in.
-    Duration::from_nanos(second.div_ceil(rate))
-};
+    Duration::from_nanos((window.as_nanos() as u64).div_ceil(requests as u64))
+}
 
 /// The header a client declares itself in, spelled once.
 pub const DECLARATION_HEADER: &str = "User-Agent";
@@ -94,7 +123,10 @@ impl std::error::Error for Undeclared {}
 
 #[cfg(test)]
 mod tests {
-    use super::{Declaration, MAX_REQUESTS_PER_SECOND, MINIMUM_SPACING};
+    use super::{
+        Declaration, HOUR, MAX_REQUESTS_PER_SECOND, MINIMUM_SPACING, TIINGO_MINIMUM_SPACING,
+        TIINGO_REQUESTS_PER_HOUR,
+    };
     use std::time::Duration;
 
     /// The spacing against the rate it comes from, in the terms the source
@@ -106,6 +138,15 @@ mod tests {
             MINIMUM_SPACING * MAX_REQUESTS_PER_SECOND >= Duration::from_secs(1),
             "{MAX_REQUESTS_PER_SECOND} requests {MINIMUM_SPACING:?} apart fit inside a second"
         );
+    }
+
+    #[test]
+    fn tiingos_spacing_is_its_hourly_limit_said_the_other_way() {
+        assert!(
+            TIINGO_MINIMUM_SPACING * TIINGO_REQUESTS_PER_HOUR >= HOUR,
+            "{TIINGO_REQUESTS_PER_HOUR} requests {TIINGO_MINIMUM_SPACING:?} apart fit inside an hour"
+        );
+        assert_eq!(TIINGO_MINIMUM_SPACING, Duration::from_secs(72));
     }
 
     #[test]
