@@ -18,6 +18,7 @@ use reading::{Computing, Reading, read};
 
 mod altman;
 mod altman_ebit_to_total_assets;
+mod altman_market_value_of_equity_to_total_liabilities;
 mod altman_retained_earnings_to_total_assets;
 mod altman_working_capital_to_total_assets;
 mod asset_turnover;
@@ -128,6 +129,7 @@ const DERIVATIONS: &[Derivation] = &[
     altman_working_capital_to_total_assets::ALTMAN_WORKING_CAPITAL_TO_TOTAL_ASSETS,
     altman_retained_earnings_to_total_assets::ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS,
     altman_ebit_to_total_assets::ALTMAN_EBIT_TO_TOTAL_ASSETS,
+    altman_market_value_of_equity_to_total_liabilities::ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES,
 ];
 
 /// Revenue is zero, and no fraction of zero is defined. Every metric over
