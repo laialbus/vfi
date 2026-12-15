@@ -1,4 +1,4 @@
-# A new crate beside the pipeline, `vfi-valuation`, takes a shortlist's histories, pairs each filer with the one ticker EDGAR's map lists for it, asks the price provider at the history's period ends, assembles the crossing and calls analyze, through three new edges onto fetch, analyze and the contracts crate
+# A new crate beside the pipeline, `vfi-valuation`, takes a shortlist's histories, pairs each filer with a ticker EDGAR's map lists for it, the user's choice where it lists several, asks the price provider at the history's period ends, assembles the crossing and calls analyze, through three new edges onto fetch, analyze and the contracts crate
 
 - **Status:** Proposed
 - **Authority:** Constitutional
@@ -54,9 +54,11 @@ A new crate, `vfi-valuation`, sits above the pipeline. You hand it a
 shortlist of companies, already turned into histories, and your settings. It
 looks each company's ticker up on the SEC's own list, asks Tiingo for the
 closes on the dates each history needs, and hands each history and its prices
-to analyze. For the tool, this is the piece that turns "value this shortlist"
-into results with their price metrics. No stage changes, and because it widens
-the dependency gate, a human decides it.
+to analyze. Where the SEC lists several tickers for one company, such as a
+common stock beside its preferreds, the tool shows you the list and prices the
+one you choose. It never guesses. For the tool, this is the piece that turns
+"value this shortlist" into results with their price metrics. No stage
+changes, and because it widens the dependency gate, a human decides it.
 
 ### The crate and its edges
 
@@ -108,6 +110,9 @@ of the following on every call, and keeps none of it:
     call and drops it at return.
   - **The EDGAR declaration**, which the request for EDGAR's ticker map must
     carry.
+  - **The chosen tickers**, which may be none. For any CIK, this is the
+    ticker the user chose to price it at. The shell keeps the choices between
+    sessions, and the crate keeps none.
   - **The two transports**, EDGAR's and Tiingo's, and the clocks the pace and
     the spent record read. These are `Https` and the system clocks in use, and
     recording transports and driven clocks in tests.
@@ -123,10 +128,14 @@ record stays the caller's to hold, as that record says.
 
 **Per filer, in the order handed:**
 
-1. **Pair.** The CIK is the history's own. The ticker is the one EDGAR's map
-   (`company_tickers.json`, read through fetch's `seed_set`) lists for that
-   CIK. A price is asked only when the map lists exactly one ticker for the
-   CIK and that ticker names no other filer.
+1. **Pair.** The CIK is the history's own. The ticker is one that EDGAR's
+   map (`company_tickers.json`, read through fetch's `seed_set`) lists for
+   that CIK, and that names no other filer:
+   - **A ticker was chosen for the CIK.** It is asked if the map lists it for
+     that CIK. Otherwise, no price is asked.
+   - **None was chosen, and the map lists exactly one.** That one is asked.
+   - **None was chosen, and the map lists several.** No price is asked, and
+     the reason names them all, so the shell can offer them.
 2. **Collect the dates.** The valuation date, and every period end the
    history holds: an instant's date or a duration's end. Ends after the
    valuation date are left out, because the provider's ask refuses them as
@@ -161,14 +170,21 @@ in the call, and the reason is returned.
   price request was made but no price was asked for this filer, one closed
   reason sits beside it. The reasons are:
   - `no_ticker`: the map lists none for the CIK.
-  - `several_tickers`: the map lists more than one, and the reason names them.
-  - `ticker_shared`: the one ticker also names another filer.
+  - `several_tickers`: no ticker was chosen, the map lists more than one, and
+    the reason names them in the map's order.
+  - `ticker_not_listed`: the chosen ticker is not one the map lists for the
+    CIK. The reason names the choice and the ones the map does list.
+  - `ticker_shared`: the ticker also names another filer.
   - `map_unretrieved`: fetch's `Unretrieved`.
   - `record_unread`: fetch's `Unkept::Unread`, with its path and byte.
   - `unaskable`: fetch's `Unaskable`.
 
   `not_asked` in the hand-over carries no reason, so this one is the only
   place the user can learn why. Whether store keeps it is M6's.
+- **Where a chosen ticker was asked and the map lists others for the CIK:**
+  a note, `chosen_among`, naming the others. It is not a reason for an
+  absence, since a price was asked. It is what lets the shell say beside every
+  figure that it was priced at one of several securities.
 - **Filers the stop check cut off** come back as not reached, with no
   hand-over.
 - **For the call:** the journal's unwritten entries (`Journal::unwritten`).
@@ -180,19 +196,74 @@ in the call, and the reason is returned.
 
 ### What pairs the CIK with the ticker
 
-EDGAR's map, read in the same call. This is the official pairing the engine
-already reads, from the same document the funnel's seed step reads. It is
-never a ticker typed by a person or carried over from another session. The
-claim analyze records is then the claim "EDGAR listed this ticker, and only
-this one, for this filer on the day the call ran".
+EDGAR's map, read in the same call. Where the map lists several tickers for a
+filer, the user's choice among them decides. This is the official pairing the
+engine already reads, from the same document the funnel's seed step reads. A
+ticker the map does not list for the filer on that day is never asked,
+whoever named it. So a typo or a reassigned ticker is refused rather than
+priced. The claim analyze records becomes "EDGAR listed this ticker for this
+filer on the day the call ran". Where the user chose, it adds "and the user
+chose it among those listed".
 
-- **Why exactly one.** Several tickers are usually share classes. One class's
-  close beside an all-class `shares_outstanding` is the wrong number
-  `market-capitalisation-and-the-equity-multiples.md` names under "The class
-  of a share". Declining costs those filers their price metrics, and never
-  shows a wrong one.
-- **Why a ticker that names two filers is not asked.** The map would then be
-  saying two things, which `Directory::fetch` already refuses to answer.
+**How often a filer has several.** sec.gov's own file was not read for this
+record. The review of this record found that it answered 403 to a client that
+gave no contact address, and no one's address is sent for a count. What follows
+is from a third-party copy of it, the `listed-companies.csv` file of
+<https://datahub.io/core/sec-company-identifiers>, read on 2026-12-15 (474,870
+bytes, sha256
+`d751aa53397439dabe77992e650bafa2a3e71e2354908696f9690c6043a2c483`). The page
+describes the extra tickers as being "for share classes, preferred shares and
+exchange-traded notes".
+- **The counts.** The copy holds 10,338 tickers for 7,953 issuers. 1,422
+  issuers, 17.9%, have more than one ticker. No ticker names two issuers.
+- **Who has several.** Many are one common stock beside listed preferreds or
+  notes, and many of those are large dividend payers, which is who this tool
+  is for. JPM lists JPM, JPM-PC, AMJB, JPM-PD and five more. T lists T, TBB,
+  T-PA and T-PC. SO lists SO, SOJC, SONN, SOJD and three more. DUK lists DUK,
+  DUKB, DUK-PA and DUKU. BAC lists seventeen. WFC, USB, NEE, MET, ALL, PRU,
+  PSA and SPG are the same.
+- **Real classes.** Some are share classes in fact. GOOGL lists GOOGL, GOOG,
+  GOOGM and GOOGN, and BRK-B lists BRK-B and BRK-A.
+
+**Why the engine does not choose.** Nothing in the map says which ticker is
+the common stock. SOJC, TBB and DUKB carry no suffix that marks them as notes,
+and no source read for this record states that the map's order puts the
+common stock first. Any rule that picked one would be a guess, and in exactly
+the case it gets wrong it would price a filer at a preferred. So with no
+choice, a filer with several tickers gets `several_tickers` naming them all,
+and the shell can offer them.
+
+**What a choice can still get wrong.** Both cases below give a wrong figure,
+not an absence, and no check can tell them apart from a right one.
+- **A filer with real classes.** The chosen class's close meets an all-class
+  `shares_outstanding`. The same happens with a per-share figure the filing
+  states for one class, beside another class's close, for example BRK-A
+  against BRK-B. This is the gap
+  `market-capitalisation-and-the-equity-multiples.md` already accepts under
+  "The class of a share", and the kind of error is the same. Its reach is
+  wider, though. Under a rule of exactly one ticker, a filer EDGAR lists
+  under several classes would have been declined. Under this record, it is
+  priced once the user chooses. That gap closes only once the class a count
+  or a per-share figure is stated for crosses with it, which no record yet
+  carries.
+- **A preferred chosen by mistake.** JPM-PC's close set beside JPM's
+  earnings per share gives a P/E, a yield and a market capitalisation that
+  are all wrong, and all look like numbers. GOALS.md's M5 criterion says a
+  metric with no price "never shows a wrong number". This case is a price
+  that is present but of the wrong security, which that sentence does not
+  reach. It does, however, run against its intent.
+
+  **What makes it visible.** The ticker is a premise of the result, the way
+  anchor 5 asks: "Each result records the premises it used". The crossing
+  already records the ticker asked, and the crossing goes to store with the
+  results, so every figure can say which security it was priced at. Where
+  the user chose among several tickers, `chosen_among` names the others, so
+  the shell can show that a choice was made and which ones were passed over.
+  This is something a user can see, and not a check. Showing it is M7's.
+
+**Why a ticker that names two filers is not asked.** The map would then be
+saying two things, which `Directory::fetch` already refuses to answer. The
+copy holds none.
 
 ### Where a history comes from
 
@@ -318,8 +389,19 @@ One task, in one diff. Between a manifest naming the stages and the
        analyze and gives a figure for `price_to_earnings_per_share`.
      - **No price request.** Nothing is sent, no journal is opened, and every
        price metric is `not_asked`.
-     - **Each pairing failure.** No ticker, several tickers, and a shared
-       ticker each send nothing to Tiingo and return their reason.
+     - **Each pairing failure.** Each of these sends nothing to Tiingo and
+       returns its reason:
+       - no ticker;
+       - several tickers with no choice, where the reason lists them all in
+         the map's order;
+       - a chosen ticker the map lists for another CIK, or for none, which
+         gives `ticker_not_listed`;
+       - a shared ticker.
+     - **A choice among several.** An invented map lists JPM and JPM-PC for
+       one CIK. Choosing JPM-PC asks Tiingo for JPM-PC. The crossing records
+       JPM-PC, and `chosen_among` names JPM. Choosing JPM is the same with the
+       two swapped. This shows the engine takes the choice as given and
+       prefers neither.
      - **An unreadable record.** No price is asked for any filer, and the
        path is named.
      - **Ends after the valuation date.** They are not asked, and come back as
@@ -332,7 +414,9 @@ One task, in one diff. Between a manifest naming the stages and the
   hand-over: M6's. So is where histories come from.
 - **How the shell reaches the engine,** and so who calls this crate and how
   the key's string becomes an `ApiKey`: M7's.
-- **The shape of the per-filer reason** as the shell shows it: M7's.
+- **The shape of the per-filer reason and the `chosen_among` note** as the
+  shell shows them, and where the user's ticker choices are kept between
+  sessions: M7's.
 
 ## Alternatives
 
@@ -389,13 +473,31 @@ One task, in one diff. Between a manifest naming the stages and the
     exactly one edge and nothing else reads it" (`fetch-normalize-contract.md`).
     It would need the facts, and so the previous alternative. Every stored
     crossing would also carry every odd date a filer ever tagged.
-- **The caller hands the ticker.**
+- **The caller hands the ticker, unchecked.**
   - *The case:* this is the analyze record's "caller's claim" read literally.
-    It needs no EDGAR request or declaration, and it lets a user pick a share
-    class.
-  - *Why not:* the claim would rest on whatever the shell was told, possibly a
-    typo, or a ticker since reassigned. And choosing a class does not repair
-    the class mismatch in market capitalisation.
+    It needs no EDGAR request or declaration.
+  - *Why not:* the claim would rest on whatever the shell was told, which
+    could be a typo or a ticker since reassigned. Under this record the
+    caller may still choose, but only among the tickers EDGAR lists for that
+    filer on the day.
+- **Decline every filer with several tickers.** This was this record's first
+  draft.
+  - *The case:* it never prices the wrong security. Every multi-ticker filer
+    is an absence with a reason, which GOALS.md's M5 criterion prefers to a
+    wrong number. It needs no choice, so the shell has nothing to keep.
+  - *Why not:* in the copy counted above, it takes price metrics away from
+    1,422 of 7,953 issuers, 17.9%. Among them are JPM, BAC, WFC, T, SO, DUK,
+    NEE and PSA, the dividend payers this tool exists for. For almost all of
+    them, the user knows which ticker is the common stock, and the record
+    makes that knowledge, and nothing else, decide. The wrong figure it would
+    avoid comes only from a choice the user made and can see.
+- **The engine picks the common stock itself:** the ticker without a suffix,
+  or the first row the map gives for the CIK.
+  - *The case:* it needs no choice and prices most filers with no effort from
+    the user.
+  - *Why not:* SOJC, TBB and DUKB carry no suffix, and no source read for this
+    record states an order. A rule that picks one guesses, and in the cases
+    it misses it prices a preferred without anyone having chosen it.
 - **The ticker the ledger recorded at the seed step.**
   - *The case:* the funnel already saw it under that ticker.
   - *Why not:* that makes this crate a second consumer of the ledger, which
@@ -409,17 +511,26 @@ One task, in one diff. Between a manifest naming the stages and the
 - Every accepted price record has its caller. The one test that runs both
   stages' date grammars together, which `how-a-price-date-reaches-analyze.md`
   lists as a gap, can be written.
-- The pairing rests on EDGAR's map at the time of asking, not on a hand-typed
-  ticker.
+- The pairing rests on EDGAR's map at the time of asking. A typed ticker the
+  map does not list for the filer is refused.
+- A filer with a common stock beside preferreds or notes, 17.9% of issuers in
+  the copy counted, is priced once the user names which ticker to use.
 - Fetch, normalize, analyze and store each stay as they are. The only change
   to fetch is a reader made public.
 
 **Harder:**
 
-- A filer EDGAR lists under several tickers gets no price metrics. Neither
-  does one whose ticker Tiingo spells differently from EDGAR. The first is an
-  absence by design. The second shows as the source's refusal, an absence
-  with a status.
+- **A filer EDGAR lists under several tickers** gets no price metrics until
+  the user chooses. In the copy counted, that is 1,422 of 7,953 issuers,
+  including JPM, BAC, T, SO and DUK. Keeping the choices between sessions
+  falls to the shell, which M7 builds.
+- **A choice can be wrong.** A preferred chosen by mistake, or one class of a
+  filer with real classes, gives wrong figures that look right. The crossing
+  records the ticker and `chosen_among` records that a choice was made, but
+  no check catches either case. For real classes, this widens the reach of
+  the class-of-a-share gap that the market capitalisation record accepts.
+- **A ticker Tiingo spells differently from EDGAR** gets no price metrics. It
+  shows as the source's refusal, an absence carrying a status.
 - Every call that asks a price makes one EDGAR request for the map, beside
   one Tiingo request per filer.
 - The engine has a crate that knows several stages. Anything added to it is
@@ -453,7 +564,18 @@ settles a reading of anchor 2. It edits no anchor.
 - **Gap: computation in the crate.** `literals` and `ambient` read only
   `crates/analyze/`. Nothing mechanical stops the crate from doing arithmetic.
   Its only data work is copying the CIK, collecting dates and comparing them
-  through fetch's reader, and counting tickers. Review holds it.
+  through fetch's reader, and finding a ticker among the map's rows for a
+  CIK. Review holds it.
+- **Gap: the security chosen.** Nothing checks that a chosen ticker is the
+  common stock. That is a fact neither EDGAR's map nor the price answer
+  carries. A preferred chosen by mistake gives wrong figures. What stands in
+  for a check is that the ticker is recorded with every result, and
+  `chosen_among` records that it was one of several.
+- **Gap: the class of a share, wider.** A filer with real classes is now
+  priced at the class the user chose, beside a count or a per-share figure
+  whose class nothing names. This is the gap
+  `market-capitalisation-and-the-equity-multiples.md` accepts, reaching more
+  filers than a rule of exactly one ticker would have let it.
 - **Gap: no per-user state.** As with analyze, nothing reads the crate for a
   `static` or `thread_local!`.
 - **Gap: the ticker across time.** EDGAR's map is the day's. A ticker
