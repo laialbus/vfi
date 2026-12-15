@@ -205,31 +205,31 @@ priced. The claim analyze records becomes "EDGAR listed this ticker for this
 filer on the day the call ran". Where the user chose, it adds "and the user
 chose it among those listed".
 
-**How often a filer has several.** sec.gov's own file was not read for this
-record. The review of this record found that it answered 403 to a client that
-gave no contact address, and no one's address is sent for a count. What follows
-is from a third-party copy of it, the `listed-companies.csv` file of
-<https://datahub.io/core/sec-company-identifiers>, read on 2026-12-15 (474,870
-bytes, sha256
-`d751aa53397439dabe77992e650bafa2a3e71e2354908696f9690c6043a2c483`). The page
-describes the extra tickers as being "for share classes, preferred shares and
-exchange-traded notes".
-- **The counts.** The copy holds 10,338 tickers for 7,953 issuers. 1,422
-  issuers, 17.9%, have more than one ticker. No ticker names two issuers.
+**How often a filer has several.** The repository holds a recording of
+EDGAR's own map,
+`fixtures/fetch/a-ticker-resolves-to-its-history/www.sec.gov/files/company_tickers.json`,
+committed on 2026-08-11. The counts below are read from it, with lists given
+in the map's own row order.
+- **The counts.** The map holds 10,387 rows for 7,997 filers. Of those, 1,443
+  filers, 18.0%, have more than one ticker. Of the first 500 filers in the
+  map's order, 147 do. No ticker names two filers, and no row has the key
+  zero.
 - **Who has several.** Many are one common stock beside listed preferreds or
   notes, and many of those are large dividend payers, which is who this tool
-  is for. JPM lists JPM, JPM-PC, AMJB, JPM-PD and five more. T lists T, TBB,
-  T-PA and T-PC. SO lists SO, SOJC, SONN, SOJD and three more. DUK lists DUK,
-  DUKB, DUK-PA and DUKU. BAC lists seventeen. WFC, USB, NEE, MET, ALL, PRU,
-  PSA and SPG are the same.
-- **Real classes.** Some are share classes in fact. GOOGL lists GOOGL, GOOG,
-  GOOGM and GOOGN, and BRK-B lists BRK-B and BRK-A.
+  is for. SO lists SO, SOJC, SOJD, SOJF, SOJE and SOMN. T lists T, TBB, T-PC
+  and T-PA. DUK lists DUK, DUKB and DUK-PA. SPG lists SPG and SPG-PJ. JPM
+  lists nine tickers and BAC seventeen. WFC, USB, NEE, MET, ALL, PRU and PSA
+  are the same.
+- **Real classes.** Some are share classes in fact. Berkshire Hathaway's CIK
+  lists BRK-B and BRK-A. Alphabet's lists GOOGL, GOOG, GOOGM and GOOGN.
 
 **Why the engine does not choose.** Nothing in the map says which ticker is
 the common stock. SOJC, TBB and DUKB carry no suffix that marks them as notes,
 and no source read for this record states that the map's order puts the
-common stock first. Any rule that picked one would be a guess, and in exactly
-the case it gets wrong it would price a filer at a preferred. So with no
+common stock first. In the recording it happens to come first in every
+example above, but nothing published promises that, so a rule built on it
+would rest on nothing. Any rule that picked one would be a guess, and in
+exactly the case it gets wrong it would price a filer at a preferred. So with no
 choice, a filer with several tickers gets `several_tickers` naming them all,
 and the shell can offer them.
 
@@ -263,7 +263,7 @@ not an absence, and no check can tell them apart from a right one.
 
 **Why a ticker that names two filers is not asked.** The map would then be
 saying two things, which `Directory::fetch` already refuses to answer. The
-copy holds none.
+recording holds none.
 
 ### Where a history comes from
 
@@ -485,8 +485,8 @@ One task, in one diff. Between a manifest naming the stages and the
   - *The case:* it never prices the wrong security. Every multi-ticker filer
     is an absence with a reason, which GOALS.md's M5 criterion prefers to a
     wrong number. It needs no choice, so the shell has nothing to keep.
-  - *Why not:* in the copy counted above, it takes price metrics away from
-    1,422 of 7,953 issuers, 17.9%. Among them are JPM, BAC, WFC, T, SO, DUK,
+  - *Why not:* in the recording counted above, it takes price metrics away
+    from 1,443 of 7,997 filers, 18.0%. Among them are JPM, BAC, WFC, T, SO, DUK,
     NEE and PSA, the dividend payers this tool exists for. For almost all of
     them, the user knows which ticker is the common stock, and the record
     makes that knowledge, and nothing else, decide. The wrong figure it would
@@ -513,15 +513,15 @@ One task, in one diff. Between a manifest naming the stages and the
   lists as a gap, can be written.
 - The pairing rests on EDGAR's map at the time of asking. A typed ticker the
   map does not list for the filer is refused.
-- A filer with a common stock beside preferreds or notes, 17.9% of issuers in
-  the copy counted, is priced once the user names which ticker to use.
+- A filer with a common stock beside preferreds or notes, 18.0% of filers in
+  the recording counted, is priced once the user names which ticker to use.
 - Fetch, normalize, analyze and store each stay as they are. The only change
   to fetch is a reader made public.
 
 **Harder:**
 
 - **A filer EDGAR lists under several tickers** gets no price metrics until
-  the user chooses. In the copy counted, that is 1,422 of 7,953 issuers,
+  the user chooses. In the recording counted, that is 1,443 of 7,997 filers,
   including JPM, BAC, T, SO and DUK. Keeping the choices between sessions
   falls to the shell, which M7 builds.
 - **A choice can be wrong.** A preferred chosen by mistake, or one class of a
