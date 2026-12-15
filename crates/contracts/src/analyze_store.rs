@@ -1,12 +1,13 @@
-//! The analyze → store contract at v1: what the caller of analyze hands store
+//! The analyze → store contract at v2: what the caller of analyze hands store
 //! for one filer.
 //!
-//! `contracts/analyze-store/v1.toml` is the surface and it is frozen. This is
+//! `contracts/analyze-store/v2.toml` is the surface and it is frozen. This is
 //! that surface as Rust — the [`HandOver`], the [`Premises`] its results were
 //! computed under, the [`Results`] at each period, the two shapes an
 //! [`Outcome`] takes, and the closed set a [`Reason`] names. Why a result
-//! crosses this way is `docs/adr/what-analyze-takes-and-returns.md`, and none of
-//! that argument is repeated here.
+//! crosses this way is `docs/adr/what-analyze-takes-and-returns.md`, why v2
+//! carries `fetch-analyze` v2 is `docs/adr/how-a-price-date-reaches-analyze.md`,
+//! and none of that argument is repeated here.
 //!
 //! The history and the crossing are not restated. They are the
 //! [`canonical_concepts`](crate::canonical_concepts) and
@@ -19,8 +20,9 @@
 //! [`Names`] store reads off one. Where this crate holds the state a reason
 //! names — a concept's state in a [`Row`], the hand-over's [`Prices`], the
 //! crossing's answers and split list — the constructor takes that state and
-//! hands out nothing when it is some other one, the way v2's two absences are
-//! built. Where it holds no such state, the constructor says so.
+//! hands out nothing when it is some other one, the way `canonical-concepts`
+//! v2's two absences are built. Where it holds no such state, the constructor
+//! says so.
 
 use std::num::NonZeroU32;
 
@@ -434,7 +436,7 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> bool {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v1.toml` and never reads it, so a type that
+/// The contracts gate digests `v2.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every other gate.
 /// This is the comparison that closes that: a field, a shape or a reason
 /// renamed, added or dropped on either side leaves the two readings unequal,
@@ -450,7 +452,7 @@ mod states_what_is_published {
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/analyze-store/v1.toml";
+    const PATH: &str = "contracts/analyze-store/v2.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
@@ -512,8 +514,9 @@ mod states_what_is_published {
         }
     }
 
-    /// The period is v2's type, so what is compared is that the restatement in
-    /// these bytes names the shapes and date counts that type declares.
+    /// The period is `canonical-concepts` v2's type, so what is compared is
+    /// that the restatement in these bytes names the shapes and date counts
+    /// that type declares.
     #[test]
     fn a_period_takes_the_shapes_the_published_bytes_restate() {
         let declared: Vec<(String, usize)> = Period::SHAPES
