@@ -1,6 +1,7 @@
 //! Every methodology constant the derivation reads, each named once beside
 //! the source that fixes it.
 
+pub(crate) mod altman;
 pub(crate) mod annual_period;
 pub(crate) mod calendar;
 pub(crate) mod figure;

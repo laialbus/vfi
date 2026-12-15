@@ -1,8 +1,9 @@
 //! Working capital, formed once, here: current assets less current
 //! liabilities, at one instant. Every metric that reads it reads it from this
 //! module, and none writes the subtraction itself:
-//! `altman_working_capital_to_total_assets`. What it is, and which metrics
-//! read it, is `docs/adr/altman-z-score.md`'s, under the method version.
+//! `altman_working_capital_to_total_assets` and `altman_z_score`, both through
+//! [`super::altman`]. What it is, and which metrics read it, is
+//! `docs/adr/altman-z-score.md`'s, under the method version.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
 //! catalogue entry, and no name crosses `analyze-store` v1 for it.
