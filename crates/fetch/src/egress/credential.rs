@@ -35,8 +35,8 @@ impl Credential for Declaration {
 /// The user's key to Tiingo, from the characters a caller passes.
 ///
 /// Any characters make one, so that a key which cannot be sent stays a thing a
-/// caller holds, apart from holding none. [`crate::Egress::tiingo`] is where
-/// such a key is refused.
+/// caller holds, apart from holding none. [`crate::price::Tiingo::new`] is
+/// where such a key is refused.
 ///
 /// There is no `Display`, no accessor and no comparison, and `Debug` prints the
 /// type's name alone.
