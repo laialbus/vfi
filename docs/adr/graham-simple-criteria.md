@@ -1,9 +1,9 @@
 # Graham's two rules of 1976 become four figures: each rule's buying point per share, which reads no price, and the close over that buying point; the earnings rule doubles an AAA bond yield that arrives as a setting, and the working capital rule reads working capital as the interview prints it, with no other liability subtracted
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-15, by `M5-93`
-- **Decided:**
+- **Decided:** 2026-12-15, by the decider
 - **Touches:** Graham's part of "the established screens", which GOALS.md's
   fourth M5 criterion names and no record forms. It fixes the names and
   meanings of four metrics that cross `analyze-store` as characters, and no
@@ -614,7 +614,35 @@ This applies anchor 5 and edits no anchor.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach: four metric names and meanings,
+  one setting, and constants under the method version. No anchor, gate,
+  protected path, schema or contract byte moves. That these two rules serve for
+  "the established screens" is the owner's ruling
+  (`sessions/2026-12-15-lead.md`). Flagged for later human review.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - The copy, downloaded on 2026-12-15 at the digest the record names. Printed
+    pages 37 and 38 were read as images, and pages 22 and 36 by their text.
+    Every quotation stands.
+  - The multiple at six yields and the working capital example, worked again.
+    All match the proofs the tasks are to bring.
+  - The price/earnings ratio, price/book and the working capital term as they
+    stand in the code, with the conditions the record reaches.
+  - FRED's terms, which bar use of its content "in connection with the
+    development or training of any software program".
+  - The alternatives as argued: the rules as M6 thresholds, the literal reading
+    between 7% and 1 ÷ 14, working capital net of every liability, only the two
+    ratios.
+- **Verdict and why:** Accepted. Graham names a price he would pay, so his
+  limits belong inside the figure, where Altman's cut-offs sort a finished
+  score. The clamp keeps his summary sentence whole and parts from the other by
+  at most 2%, in one narrow band. Working capital is read as he said it in this
+  copy, and the entry says that no other liability is subtracted, so the figure
+  does not claim to be the stricter test his books are said to state. The preset
+  errs toward caution and says that it is not today's yield.
+- **What would have changed it:** a passage of the interview that subtracts
+  another liability or names the earnings to read; an open copy of the books;
+  an AAA yield from a source whose terms allow a preset.
+- **Flagged for the human:** at the preset, every earnings buying point is 7
+  times earnings until the user enters a yield; a company deep in long-term debt
+  can look cheap under the working capital rule; the first task touches 34 test
+  files.

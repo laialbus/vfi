@@ -1,9 +1,9 @@
 # The dividend quality heuristics are the six criteria Investment Quality Trends publishes for its Select Blue Chips; filings form three of them, two as twelve-year counts of years that rose and one as the share count v2 already carries, and the tool names the other three as unread and never forms the source's five of six
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-15, by `M5-92`
-- **Decided:**
+- **Decided:** 2026-12-15, by the decider
 - **Touches:** the "quality heuristics" of GOALS.md's fifth M5 criterion,
   which no record defines. It applies the owner's ruling of 2026-12-15 on what
   those words mean, and sets no scope of its own. It fixes the names and
@@ -882,3 +882,36 @@ neither.
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Structural, and within reach: two metric names and meanings
+  that cross `analyze-store` as characters, and one constant under the method
+  version. No anchor, gate, protected path, schema or contract byte moves. What
+  "quality heuristics" means was the owner's to say, and the owner said it
+  (`sessions/2026-12-15-lead.md`). Flagged for later human review.
+- **Checked:**
+  - Both pages, opened on 2026-12-15, and the record's quotations against them,
+    the accepted records and the ruling.
+  - The proof, worked again: 6 for the dividend history and 8 for the earnings
+    history, and the variants with an early year changed, a zero at Y, a silent
+    zero, a flat run and each split.
+  - The code it builds on. `over_years` never shortens its window, and a series
+    that ends gives `no_period` for each year beyond it.
+  - The alternatives as argued: a verdict, a pass or fail per criterion, the
+    window as a setting, eleven comparisons, a count over the years found, net
+    income.
+- **Verdict and why:** Accepted. The danger was a figure that reads as a
+  failure the source never gave. A count stated only over twelve full
+  comparisons cannot do that. Two readings can run high, a raise that falls
+  mid-year and a loss that narrows, and the plain words name both.
+  Earnings per share over net income is right for a shareholder: buying a
+  company with new shares raises net income and need not raise what a share
+  earns. The cost is the split exposure, which is stated and pinned by a test.
+- **What would have changed it:** a page that says how an increase is counted,
+  or that earnings means the total; a wrong silence zero that could add a
+  raise; a record that bars a per-share series across a split.
+- **Flagged for the human:** criterion 5 as a third that cannot be read, where
+  the ruling counted two; earnings read per share; a reverse split, or a
+  loss-making business discontinued, can add a rise and nothing marks it. The
+  record takes structured histories to start in fiscal 2009 to 2011. A first
+  structured filing also quotes earlier years, so some filers may have a figure
+  sooner than it says. Nobody has measured that.

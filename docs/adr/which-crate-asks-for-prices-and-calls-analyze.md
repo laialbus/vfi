@@ -1,6 +1,6 @@
 # A new crate beside the pipeline, `vfi-valuation`, takes a shortlist's histories, pairs each filer with a ticker EDGAR's map lists for it, the user's choice where it lists several, asks the price provider at the history's period ends, assembles the crossing and calls analyze, through three new edges onto fetch, analyze and the contracts crate
 
-- **Status:** Proposed
+- **Status:** Deferred, needs a human
 - **Authority:** Constitutional
 - **Proposed:** 2026-12-15, by `M5-91`
 - **Decided:**
@@ -585,3 +585,27 @@ settles a reading of anchor 2. It edits no anchor.
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Constitutional, so not the decider's. `allowed_edges` is the
+  gate that holds anchor 2, and three lines more let it accept more. The record
+  also settles how the anchor reads for a crate that calls the stages, which
+  the anchor does not name. The owner's delegation of technical decisions does
+  not reach this tier.
+- **Checked:** the six edges in the gate and the three that no manifest uses;
+  every quotation; the counts of tickers, again, from the recorded map; the
+  alternatives as argued. The first version asked no price for a filer with
+  several tickers, 1,443 of 7,997 in that map. It was sent back, and now the
+  user chooses among the tickers EDGAR lists.
+- **Verdict and why:** Deferred, with a recommendation to accept. Something has
+  to ask for prices and call analyze. Each place that exists today breaks an
+  accepted record or an anchor by doing it, and a crate that no stage depends on
+  does not. No stage gains an edge, so a stage reaching backward is still
+  refused. The one value that goes round, the dates asked, is a question put to
+  the price source, and two accepted records already require it.
+- **What would have changed it:** a stage that had to depend on the new crate;
+  an existing crate that could do the work with no edge the gate refuses; a
+  reading of anchor 2 by its owner under which no date taken from a history may
+  reach fetch.
+- **For the human:** accepting means agreeing that a crate above the stages may
+  call them, and that the gate may list its three edges. The task that builds it
+  then changes `scripts/gates.sh` and needs the `human-approved` label.
