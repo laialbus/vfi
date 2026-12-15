@@ -11,7 +11,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
 /// Total assets are zero, and no fraction of zero is defined.
-const ZERO_TOTAL_ASSETS: &str = "zero_total_assets";
+pub(super) const ZERO_TOTAL_ASSETS: &str = "zero_total_assets";
 
 pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
     entry: Entry {

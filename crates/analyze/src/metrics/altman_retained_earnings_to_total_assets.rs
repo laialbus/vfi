@@ -1,0 +1,85 @@
+//! Altman's second ratio: retained earnings as a fraction of total assets,
+//! each balance at the instant a year closes at. The ratio is formed in
+//! `altman.rs`, which cites its source, and is stated over a year as
+//! `docs/adr/altman-z-score.md` fixes it.
+
+use vfi_contracts::analyze_store::Reasons;
+use vfi_contracts::canonical_concepts::Concept;
+
+use super::altman::{NEGATIVE_TOTAL_ASSETS, over_a_year, retained_earnings_to_total_assets};
+use super::liabilities_to_assets::ZERO_TOTAL_ASSETS;
+use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
+use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
+use crate::arithmetic::Number;
+use crate::date::START_NOT_A_DATE;
+
+pub(super) const ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS: Derivation = Derivation {
+    entry: Entry {
+        name: "altman_retained_earnings_to_total_assets",
+        meaning: "Altman's second ratio, as a fraction of one: retained earnings over total \
+                  assets, each at the instant the year closes at.",
+        unit: Unit::FractionOfOne,
+        stated_at: Shape::Duration,
+        inputs: &[Concept::RetainedEarnings, Concept::TotalAssets],
+        conditions: &[
+            ZERO_TOTAL_ASSETS,
+            NEGATIVE_TOTAL_ASSETS,
+            START_NOT_A_DATE,
+            END_NOT_A_DATE,
+            NOT_A_YEAR,
+            OVERLAPS_ANOTHER_YEAR,
+        ],
+    },
+    readings: &[Some(Reading::Closing), Some(Reading::Closing)],
+    derived: altman_retained_earnings_to_total_assets,
+};
+
+fn altman_retained_earnings_to_total_assets(computing: &Computing) -> Result<Number, Reasons> {
+    let [retained_earnings, total_assets] =
+        over_a_year(computing, &ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS)?;
+    retained_earnings_to_total_assets(&retained_earnings, &total_assets)
+}
+
+#[cfg(test)]
+mod tests {
+    use vfi_contracts::canonical_concepts::Concept;
+
+    use super::ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS;
+    use crate::arithmetic::INPUT_NOT_A_DECIMAL;
+    use crate::metrics::{Reading, Shape, Unit};
+
+    #[test]
+    fn the_entry_states_the_metric_once() {
+        let entry = &ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS.entry;
+        assert_eq!(entry.name, "altman_retained_earnings_to_total_assets");
+        assert!(!entry.name.contains("common"));
+        assert!(!entry.name.contains("per_share"));
+        assert_eq!(
+            entry.meaning,
+            "Altman's second ratio, as a fraction of one: retained earnings over total assets, \
+             each at the instant the year closes at."
+        );
+        assert_eq!(entry.unit, Unit::FractionOfOne);
+        assert_eq!(entry.stated_at, Shape::Duration);
+        assert_eq!(
+            entry.inputs,
+            [Concept::RetainedEarnings, Concept::TotalAssets]
+        );
+        assert_eq!(
+            ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS.readings,
+            [Some(Reading::Closing), Some(Reading::Closing)]
+        );
+        assert_eq!(
+            entry.declined().collect::<Vec<_>>(),
+            [
+                "zero_total_assets",
+                "negative_total_assets",
+                "start_not_a_date",
+                "end_not_a_date",
+                "not_a_year",
+                "overlaps_another_year",
+                INPUT_NOT_A_DECIMAL
+            ]
+        );
+    }
+}

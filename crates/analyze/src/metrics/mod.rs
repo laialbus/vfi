@@ -16,6 +16,10 @@ use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::settings::Settings;
 use reading::{Computing, Reading, read};
 
+mod altman;
+mod altman_ebit_to_total_assets;
+mod altman_retained_earnings_to_total_assets;
+mod altman_working_capital_to_total_assets;
 mod asset_turnover;
 mod capital;
 mod cash_ratio;
@@ -71,6 +75,7 @@ mod return_on_common_equity;
 mod return_on_equity;
 mod return_on_invested_capital;
 mod sustainable_growth_on_common_equity;
+mod working_capital;
 
 /// Every metric the method computes, each once.
 const DERIVATIONS: &[Derivation] = &[
@@ -120,6 +125,9 @@ const DERIVATIONS: &[Derivation] = &[
     piotroski_f_delta_lever::PIOTROSKI_F_DELTA_LEVER,
     piotroski_f_delta_liquid::PIOTROSKI_F_DELTA_LIQUID,
     piotroski_f_score::PIOTROSKI_F_SCORE,
+    altman_working_capital_to_total_assets::ALTMAN_WORKING_CAPITAL_TO_TOTAL_ASSETS,
+    altman_retained_earnings_to_total_assets::ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS,
+    altman_ebit_to_total_assets::ALTMAN_EBIT_TO_TOTAL_ASSETS,
 ];
 
 /// Revenue is zero, and no fraction of zero is defined. Every metric over
