@@ -6,12 +6,13 @@
 //!
 //! Every date is read through `Date::read` and compared through
 //! `Date::on_or_before`. Nothing is sorted, no row of the history is found,
-//! and no date asked is read.
+//! and no date asked is read as a date: a past period end's answer is found
+//! by the characters of its date asked.
 
 use std::iter;
 
 use vfi_contracts::analyze_store::{CoveredRange, Prices, Reason, Reasons};
-use vfi_contracts::canonical_concepts::Period;
+use vfi_contracts::canonical_concepts::{Period, Row};
 use vfi_contracts::fetch_analyze::{Answer, Crossing, Splits};
 
 use super::Computing;
@@ -137,6 +138,43 @@ pub(in crate::metrics) fn close_at_valuation_date(
     }
 }
 
+/// The close at a past period end, to be put beside a figure whose period
+/// ends there, or the one reason there is none, in the order
+/// `docs/adr/relative-dividend-yield.md` lists under "The reading of a past
+/// period end's close": no crossing, no answer for the period end, an
+/// absence, the share-basis rule, then the close's grammar.
+///
+/// The answer is the one whose date asked is `period_end` character for
+/// character, and no near date's stands in for it. Where `period_end` is the
+/// valuation date, that is the valuation date's answer: `date_not_asked` says
+/// the crossing holds none for the date, and there it holds one.
+fn close_at_past_period_end(
+    crossing: Option<&Crossing>,
+    period_end: &str,
+) -> Result<Number, Reason> {
+    let crossing = crossing
+        .ok_or_else(|| Reason::not_asked(&Prices::NotAsked {}).expect("no price was asked"))?;
+    let answer = iter::once(&crossing.at_valuation_date)
+        .chain(&crossing.at_earlier_dates)
+        .find(|answer| answer.date_asked() == period_end)
+        .ok_or_else(|| {
+            Reason::date_not_asked(crossing, period_end)
+                .expect("no answer's date asked is the period end")
+        })?;
+    match answer {
+        Answer::Absence { date_asked, .. } => Err(Reason::answered_absent(crossing, date_asked)
+            .expect("the period end's answer is an absence")),
+        Answer::Price {
+            trading_date,
+            close,
+            ..
+        } => {
+            share_basis(crossing, trading_date, period_end)?;
+            Number::read(close).ok_or_else(|| Reason::declined(INPUT_NOT_A_DECIMAL.into()))
+        }
+    }
+}
+
 /// What a metric's reads gave and the close, where both were given; otherwise
 /// every reason either has, the reads' in their order and then the price
 /// read's one. Both are made before this is asked, so neither stops the
@@ -173,6 +211,16 @@ impl Computing<'_> {
         };
         close_at_valuation_date(self.crossing, period_end)
     }
+
+    /// The close at the end of `past`, a year the series found, to be put
+    /// beside a figure read at it. A metric reaches the crossing for it
+    /// through this and in no other way.
+    pub(in crate::metrics) fn close_at_the_end_of(&self, past: &Row) -> Result<Number, Reason> {
+        let Period::Duration { end, .. } = past.period() else {
+            unreachable!("a year is a duration")
+        };
+        close_at_past_period_end(self.crossing, end)
+    }
 }
 
 #[cfg(test)]
@@ -180,7 +228,9 @@ mod tests {
     use vfi_contracts::analyze_store::{CoveredRange, Prices, Reason};
     use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
 
-    use super::{SHARE_BASIS_DATE_NOT_A_DATE, close_at_valuation_date, share_basis};
+    use super::{
+        SHARE_BASIS_DATE_NOT_A_DATE, close_at_past_period_end, close_at_valuation_date, share_basis,
+    };
     use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 
     const E: &str = "2024-12-31";
@@ -483,6 +533,112 @@ mod tests {
         assert_eq!(
             close_at_valuation_date(Some(&crossing), E),
             Err(Reason::splits_absent(&crossing).expect("the split list is an absence"))
+        );
+    }
+
+    /// A past period end that was a Sunday, so its close traded the Friday
+    /// before.
+    const PAST: &str = "2023-12-31";
+
+    const PAST_TRADED: &str = "2023-12-29";
+
+    fn past_close(close: &str) -> Answer {
+        asked_and_traded(PAST, PAST_TRADED, close)
+    }
+
+    /// The preset crossing beside `answer`, an earlier date's.
+    fn preset_beside(answer: Answer, splits: Splits) -> Crossing {
+        crossing(traded(T), vec![traded(E), answer], splits)
+    }
+
+    fn date_not_asked(crossing: &Crossing, date: &str) -> Result<Number, Reason> {
+        Err(Reason::date_not_asked(crossing, date).expect("no answer is for the date"))
+    }
+
+    #[test]
+    fn a_past_period_end_beside_no_crossing_is_not_asked() {
+        assert_eq!(
+            close_at_past_period_end(None, PAST),
+            Err(Reason::not_asked(&Prices::NotAsked {}).expect("no price was asked"))
+        );
+    }
+
+    #[test]
+    fn a_past_period_ends_close_is_its_own_answers_and_no_other_dates() {
+        let crossing = preset_beside(past_close("50"), listed(&[]));
+        assert_eq!(
+            close_at_past_period_end(Some(&crossing), PAST),
+            Ok(Number::read("50").expect("50 is a decimal"))
+        );
+    }
+
+    /// An answer asked a day near the period end, whose close is the one the
+    /// period end's answer would carry, is not read for it.
+    #[test]
+    fn a_past_period_end_is_found_by_its_characters_and_by_no_nearness() {
+        for asked in [PAST_TRADED, "2023-12-30", "2024-01-01", "20231231"] {
+            let crossing = preset_beside(asked_and_traded(asked, PAST_TRADED, "50"), listed(&[]));
+            assert_eq!(
+                close_at_past_period_end(Some(&crossing), PAST),
+                date_not_asked(&crossing, PAST),
+                "{asked}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_date_a_close_traded_is_not_a_date_asked() {
+        let crossing = preset_beside(past_close("50"), listed(&[]));
+        assert_eq!(
+            close_at_past_period_end(Some(&crossing), PAST_TRADED),
+            date_not_asked(&crossing, PAST_TRADED)
+        );
+    }
+
+    #[test]
+    fn a_past_period_end_not_asked_and_one_answered_absent_each_come_before_the_rule() {
+        let unasked = preset_with(no_list());
+        assert_eq!(
+            close_at_past_period_end(Some(&unasked), PAST),
+            date_not_asked(&unasked, PAST)
+        );
+
+        let unanswered = preset_beside(absent(PAST), no_list());
+        assert_eq!(
+            close_at_past_period_end(Some(&unanswered), PAST),
+            Err(Reason::answered_absent(&unanswered, PAST).expect("the answer is an absence"))
+        );
+    }
+
+    /// The earlier of the two dates is the trading date here, so a split dated
+    /// that day fails the rule and one dated the day before does not.
+    #[test]
+    fn the_rule_is_asked_of_a_past_period_end_and_its_own_trading_date_before_the_close_is_read() {
+        let that_day = preset_beside(past_close("1e2"), listed(&[PAST_TRADED]));
+        assert_eq!(
+            close_at_past_period_end(Some(&that_day), PAST).map(|_| ()),
+            split_within(&that_day, PAST_TRADED, PAST, PAST_TRADED)
+        );
+
+        let the_day_before = preset_beside(past_close("1e2"), listed(&["2023-12-28"]));
+        assert_eq!(
+            close_at_past_period_end(Some(&the_day_before), PAST),
+            Err(Reason::declined(INPUT_NOT_A_DECIMAL.into()))
+        );
+    }
+
+    #[test]
+    fn a_past_period_end_that_is_the_valuation_date_reads_the_valuation_dates_answer() {
+        let priced = crossing(asked_and_traded(E, E, "60"), vec![], listed(&[]));
+        assert_eq!(
+            close_at_past_period_end(Some(&priced), E),
+            Ok(Number::read("60").expect("60 is a decimal"))
+        );
+
+        let unpriced = crossing(absent(E), vec![traded(PAST)], listed(&[]));
+        assert_eq!(
+            close_at_past_period_end(Some(&unpriced), E),
+            Err(Reason::answered_absent(&unpriced, E).expect("the answer is an absence"))
         );
     }
 

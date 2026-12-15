@@ -1110,6 +1110,7 @@ mod tests {
                 "dividend_yield_per_share",
                 "enterprise_value_to_ebit",
                 "enterprise_value_to_ebitda",
+                "relative_dividend_yield_per_share",
                 "piotroski_f_roa",
                 "piotroski_f_cfo",
                 "piotroski_f_accrual",

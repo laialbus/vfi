@@ -381,6 +381,7 @@ fn the_hand_over_carries_each_metric_by_its_entrys_name_in_order() {
             "dividend_yield_per_share",
             "enterprise_value_to_ebit",
             "enterprise_value_to_ebitda",
+            "relative_dividend_yield_per_share",
             "piotroski_f_roa",
             "piotroski_f_cfo",
             "piotroski_f_accrual",
