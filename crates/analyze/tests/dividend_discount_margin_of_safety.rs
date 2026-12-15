@@ -25,7 +25,7 @@ const VALUE: &str = "dividend_discount_value_per_share";
 const MARGIN: &str = "dividend_discount_margin_of_safety";
 
 /// The other metrics that read a price.
-const OTHERS_PRICED: [&str; 7] = [
+const OTHERS_PRICED: [&str; 8] = [
     "discounted_cash_flow_margin_of_safety",
     "price_to_earnings_per_share",
     "price_to_common_book",
@@ -33,6 +33,7 @@ const OTHERS_PRICED: [&str; 7] = [
     "price_to_free_cash_flow",
     "dividend_yield_per_share",
     "enterprise_value_to_ebit",
+    "enterprise_value_to_ebitda",
 ];
 
 const ZERO: &str = "zero_dividends_declared_per_share";
