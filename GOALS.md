@@ -182,6 +182,8 @@ All user interaction is graphical. The command line is for development only.
   safety.
 - No long operation ever blocks the interface.
 - Absent data is shown as absence, with the reason.
+- Every figure can explain itself in plain words: what it measures, how to read
+  a high and a low value, where it misleads, and the source it comes from.
 - The shell contains no analysis logic.
 - The look follows the Chadō aesthetic: restraint, asymmetry, space, quiet
   color, deliberate pace.
