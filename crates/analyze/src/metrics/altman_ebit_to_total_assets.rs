@@ -1,0 +1,86 @@
+//! Altman's third ratio: operating income over a year as a fraction of total
+//! assets at the instant the year closes at. The ratio is formed in
+//! `altman.rs`, which cites its source, and is stated over a year as
+//! `docs/adr/altman-z-score.md` fixes it.
+
+use vfi_contracts::analyze_store::Reasons;
+use vfi_contracts::canonical_concepts::Concept;
+
+use super::altman::{NEGATIVE_TOTAL_ASSETS, ebit_to_total_assets, over_a_year};
+use super::liabilities_to_assets::ZERO_TOTAL_ASSETS;
+use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
+use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
+use crate::arithmetic::Number;
+use crate::date::START_NOT_A_DATE;
+
+pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
+    entry: Entry {
+        name: "altman_ebit_to_total_assets",
+        meaning: "Altman's third ratio, as a fraction of one: operating income for the year, \
+                  which is earnings before interest and tax, over total assets at the instant \
+                  the year closes at.",
+        unit: Unit::FractionOfOne,
+        stated_at: Shape::Duration,
+        inputs: &[Concept::OperatingIncome, Concept::TotalAssets],
+        conditions: &[
+            ZERO_TOTAL_ASSETS,
+            NEGATIVE_TOTAL_ASSETS,
+            START_NOT_A_DATE,
+            END_NOT_A_DATE,
+            NOT_A_YEAR,
+            OVERLAPS_ANOTHER_YEAR,
+        ],
+    },
+    readings: &[None, Some(Reading::Closing)],
+    derived: altman_ebit_to_total_assets,
+};
+
+fn altman_ebit_to_total_assets(computing: &Computing) -> Result<Number, Reasons> {
+    let [operating_income, total_assets] = over_a_year(computing, &ALTMAN_EBIT_TO_TOTAL_ASSETS)?;
+    ebit_to_total_assets(&operating_income, &total_assets)
+}
+
+#[cfg(test)]
+mod tests {
+    use vfi_contracts::canonical_concepts::Concept;
+
+    use super::ALTMAN_EBIT_TO_TOTAL_ASSETS;
+    use crate::arithmetic::INPUT_NOT_A_DECIMAL;
+    use crate::metrics::{Reading, Shape, Unit};
+
+    #[test]
+    fn the_entry_states_the_metric_once() {
+        let entry = &ALTMAN_EBIT_TO_TOTAL_ASSETS.entry;
+        assert_eq!(entry.name, "altman_ebit_to_total_assets");
+        assert!(!entry.name.contains("common"));
+        assert!(!entry.name.contains("per_share"));
+        assert_eq!(
+            entry.meaning,
+            "Altman's third ratio, as a fraction of one: operating income for the year, which \
+             is earnings before interest and tax, over total assets at the instant the year \
+             closes at."
+        );
+        assert_eq!(entry.unit, Unit::FractionOfOne);
+        assert_eq!(entry.stated_at, Shape::Duration);
+        assert_eq!(
+            entry.inputs,
+            [Concept::OperatingIncome, Concept::TotalAssets]
+        );
+        assert_eq!(
+            ALTMAN_EBIT_TO_TOTAL_ASSETS.readings,
+            [None, Some(Reading::Closing)]
+        );
+        assert_eq!(
+            entry.declined().collect::<Vec<_>>(),
+            [
+                "zero_total_assets",
+                "negative_total_assets",
+                "start_not_a_date",
+                "end_not_a_date",
+                "not_a_year",
+                "overlaps_another_year",
+                INPUT_NOT_A_DECIMAL
+            ]
+        );
+    }
+}

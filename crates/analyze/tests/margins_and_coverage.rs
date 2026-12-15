@@ -391,7 +391,10 @@ fn the_hand_over_carries_each_metric_by_its_entrys_name_in_order() {
             "piotroski_eq_offer",
             "piotroski_f_delta_lever",
             "piotroski_f_delta_liquid",
-            "piotroski_f_score"
+            "piotroski_f_score",
+            "altman_working_capital_to_total_assets",
+            "altman_retained_earnings_to_total_assets",
+            "altman_ebit_to_total_assets"
         ]
     );
 }
