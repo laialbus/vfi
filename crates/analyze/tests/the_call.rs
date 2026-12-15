@@ -112,7 +112,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
             .map(|setting| (setting.name.to_string(), setting.value.to_string()))
             .collect::<Vec<_>>()
     };
-    let named = |values: [&str; 9]| {
+    let named = |values: [&str; 10]| {
         [
             "dividend_streak_years",
             "discounted_cash_flow_discount_rate",
@@ -123,6 +123,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
             "dividend_discount_required_return",
             "dividend_discount_growth_rate",
             "dividend_discount_base_years",
+            "relative_dividend_yield_years",
         ]
         .into_iter()
         .zip(values)
@@ -133,7 +134,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
     assert_eq!(
         recorded(&Settings::preset()),
         named([
-            "10", "0.0772", "0.02", "5", "0.02", "5", "0.0802", "0.02", "5"
+            "10", "0.0772", "0.02", "5", "0.02", "5", "0.0802", "0.02", "5", "5"
         ])
     );
     let handed = Settings::preset()
@@ -146,11 +147,12 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
         .and_then(|settings| settings.with_dividend_discount_required_return("0.09"))
         .and_then(|settings| settings.with_dividend_discount_growth_rate("0.035"))
         .and_then(|settings| settings.with_dividend_discount_base_years(7))
+        .and_then(|settings| settings.with_relative_dividend_yield_years(8))
         .expect("each value is inside its domain");
     assert_eq!(
         recorded(&handed),
         named([
-            "2", "0.1", "-0.05", "12", "0.015", "3", "0.09", "0.035", "7"
+            "2", "0.1", "-0.05", "12", "0.015", "3", "0.09", "0.035", "7", "8"
         ])
     );
 }
@@ -293,12 +295,13 @@ fn a_dividend_discount_setting_inside_its_domain_is_the_value_recorded() {
             .settings()
             .iter()
             .rev()
-            .take(3)
+            .take(4)
             .map(|setting| (setting.name.to_string(), setting.value.to_string()))
             .collect::<Vec<_>>()
     };
     let named = |required: &str, growth: &str, years: &str| {
         vec![
+            ("relative_dividend_yield_years".to_owned(), "5".to_owned()),
             ("dividend_discount_base_years".to_owned(), years.to_owned()),
             (
                 "dividend_discount_growth_rate".to_owned(),
@@ -333,6 +336,36 @@ fn a_required_return_not_above_the_growth_rate_is_admitted_in_either_order() {
             .and_then(|settings| settings.with_dividend_discount_required_return("0.0802"))
             .expect("each value is inside its domain");
         assert_eq!(one_way, other_way);
+    }
+}
+
+#[test]
+fn relative_yields_years_outside_their_domain_are_refused_naming_it_and_the_value() {
+    let refused = Settings::preset()
+        .with_relative_dividend_yield_years(0)
+        .expect_err("zero is not a positive integer");
+    assert_eq!(
+        (refused.domain(), refused.value()),
+        ("the positive integers", "0")
+    );
+}
+
+#[test]
+fn relative_yields_years_inside_their_domain_are_the_value_recorded() {
+    for (years, value) in [(1, "1"), (2, "2"), (5, "5"), (u16::MAX, "65535")] {
+        let settings = Settings::preset()
+            .with_relative_dividend_yield_years(years)
+            .expect("a positive integer is admitted");
+        let hand_over = analyze(history(), None, &settings).expect("no crossing is handed");
+        let recorded = hand_over
+            .premises()
+            .settings()
+            .last()
+            .expect("the settings are recorded");
+        assert_eq!(
+            (&*recorded.name, &*recorded.value),
+            ("relative_dividend_yield_years", value)
+        );
     }
 }
 
