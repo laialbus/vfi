@@ -58,6 +58,20 @@
 //! computed for a `bank`, an `insurer` and an `investment_company` too, from
 //! that kind's own statements: kinds the function was not fitted on, and that
 //! have no score.
+//!
+//! The fifth ratio, sales to total assets, is a term of the score and no
+//! metric: it has no catalogue entry, and no name crosses `analyze-store` v1
+//! for it. Stored, the record says, it "would be computed for a `bank` and an
+//! `insurer`", against `docs/adr/canonical-concepts-open-questions.md`'s
+//! "Altman's X₅ is unreached for both kinds.", and "The kind does not cross
+//! v2, so a metric cannot decline a kind." What it costs: "The score's figure
+//! cannot be re-added from the stored table". Whether it is a metric is left
+//! open there by name. The copy does not show it standing alone either. Page
+//! 12: "In fact, based on the univariate statistical significance test, it
+//! would not have appeared at all." and "Still, there is a wide variation
+//! among industries in asset turnover, and we will specify an alternative
+//! model (Z”), without X5 at a later point." Page 14: "Variable X5 does not
+//! show a significant difference among groups".
 
 use std::cmp::Ordering;
 
@@ -70,6 +84,11 @@ use super::reading::year::year;
 use super::working_capital::working_capital;
 use super::{Computing, Derivation, declined, read};
 use crate::arithmetic::Number;
+use crate::constants::altman::{
+    ALTMAN_EBIT_COEFFICIENT, ALTMAN_MARKET_VALUE_OF_EQUITY_COEFFICIENT, ALTMAN_PERCENT,
+    ALTMAN_RETAINED_EARNINGS_COEFFICIENT, ALTMAN_SALES_COEFFICIENT,
+    ALTMAN_WORKING_CAPITAL_COEFFICIENT,
+};
 
 /// Total assets at the instant the year closes at are below zero.
 ///
@@ -190,6 +209,61 @@ pub(super) fn market_value_of_equity_to_total_liabilities(
     }
 }
 
+/// The fifth ratio: sales, which are revenue, over total assets. Revenue of
+/// zero or below is a value, and no condition is asked of it.
+///
+/// Source: the copy's page 9, "X5 = sales/total assets, and".
+pub(super) fn sales_to_total_assets(
+    revenue: &Number,
+    total_assets: &Number,
+) -> Result<Number, Reasons> {
+    over_total_assets(revenue, total_assets)
+}
+
+/// The score: the sum of the five ratios, given in formula order, each times
+/// its coefficient, the first four first made percentages and the fifth left
+/// as times. Every operation is exact, and a score below zero is a value.
+///
+/// Source: the copy's page 9, "The final discriminant function is as follows:"
+/// and "Z = 0.012X1 + 0.014X2 + 0.033X3 + 0.006X4 +0.999X5", where, page 10,
+/// "Z = overall index." Nothing is added to the sum, page 10: "Note that the
+/// model does not contain a constant (Y-intercept) term."
+///
+/// For the percentages, page 12: "Due to the original computer format
+/// arrangement, variables X1 through X4 must be calculated as absolute
+/// percentage values." The sentence that opens at the foot of that page, "For
+/// instance, the firm whose net working capital to total assets (X1) is 10%",
+/// runs on at the head of page 13, "should be included as 10.0% and not 0.10."
+/// For the fifth, page 13: "Only variable X5 (sales to total assets) should be
+/// expressed in a different manner: that is, a S/TA ratio of 200% should be
+/// included as 2.0."
+pub(super) fn z_score(
+    working_capital_ratio: &Number,
+    retained_earnings_ratio: &Number,
+    ebit_ratio: &Number,
+    market_value_of_equity_ratio: &Number,
+    sales_ratio: &Number,
+) -> Number {
+    let constant =
+        |characters| Number::read(characters).expect("a constant is in the reading grammar");
+    let percent = constant(ALTMAN_PERCENT);
+    let weighted = |coefficient, ratio: &Number| constant(coefficient).times(ratio);
+    let weighted_percentage =
+        |coefficient, ratio: &Number| weighted(coefficient, &percent.times(ratio));
+
+    weighted_percentage(ALTMAN_WORKING_CAPITAL_COEFFICIENT, working_capital_ratio)
+        .plus(&weighted_percentage(
+            ALTMAN_RETAINED_EARNINGS_COEFFICIENT,
+            retained_earnings_ratio,
+        ))
+        .plus(&weighted_percentage(ALTMAN_EBIT_COEFFICIENT, ebit_ratio))
+        .plus(&weighted_percentage(
+            ALTMAN_MARKET_VALUE_OF_EQUITY_COEFFICIENT,
+            market_value_of_equity_ratio,
+        ))
+        .plus(&weighted(ALTMAN_SALES_COEFFICIENT, sales_ratio))
+}
+
 /// `term` over `total_assets`, or the first of the divisor's two conditions
 /// that holds. A negative term is a value, and gives its ratio with its sign:
 /// in the copy's Table 1, page 13, "Variable Means and Test Significance", the
@@ -208,8 +282,13 @@ fn over_total_assets(term: &Number, total_assets: &Number) -> Result<Number, Rea
 
 #[cfg(test)]
 mod tests {
+    use vfi_contracts::canonical_concepts::Concept;
+
     use super::{NEGATIVE_TOTAL_ASSETS, NEGATIVE_TOTAL_LIABILITIES, ZERO_TOTAL_LIABILITIES};
+    use super::{sales_to_total_assets, z_score};
+    use crate::arithmetic::Number;
     use crate::metrics::DERIVATIONS;
+    use crate::metrics::{Unit, declined};
 
     #[test]
     fn the_condition_on_total_assets_is_named_as_the_record_names_it() {
@@ -235,8 +314,106 @@ mod tests {
                 "altman_working_capital_to_total_assets",
                 "altman_retained_earnings_to_total_assets",
                 "altman_ebit_to_total_assets",
-                "altman_market_value_of_equity_to_total_liabilities"
+                "altman_market_value_of_equity_to_total_liabilities",
+                "altman_z_score"
             ]
         );
+    }
+
+    fn number(characters: &str) -> Number {
+        Number::read(characters).expect("a decimal")
+    }
+
+    /// 1500 over 1000 is 1.5, and −1500 over it −1.5.
+    #[test]
+    fn the_fifth_ratio_is_revenue_over_total_assets_at_zero_and_below_too() {
+        for (revenue, ratio) in [("1500", "1.5"), ("0", "0"), ("-1500", "-1.5")] {
+            assert_eq!(
+                sales_to_total_assets(&number(revenue), &number("1000")),
+                Ok(number(ratio)),
+                "{revenue}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_fifth_ratio_asks_the_two_conditions_of_its_divisor() {
+        for (total_assets, condition) in [
+            ("0", "zero_total_assets"),
+            ("-1000", "negative_total_assets"),
+        ] {
+            assert_eq!(
+                sales_to_total_assets(&number("0"), &number(total_assets)),
+                Err(declined(condition)),
+                "{total_assets}"
+            );
+        }
+    }
+
+    /// Each ratio at one beside four at zero gives its own weight, which is a
+    /// hundred times its coefficient for the first four alone.
+    #[test]
+    fn each_ratio_has_its_own_weight_and_nothing_is_added_to_the_sum() {
+        for (ratios, score) in [
+            (["0", "0", "0", "0", "0"], "0"),
+            (["1", "0", "0", "0", "0"], "1.2"),
+            (["0", "1", "0", "0", "0"], "1.4"),
+            (["0", "0", "1", "0", "0"], "3.3"),
+            (["0", "0", "0", "1", "0"], "0.6"),
+            (["0", "0", "0", "0", "1"], "0.999"),
+        ] {
+            let [first, second, third, fourth, fifth] = ratios.map(number);
+            assert_eq!(
+                z_score(&first, &second, &third, &fourth, &fifth),
+                number(score),
+                "{ratios:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_four_ratios_are_fractions_of_one_and_the_score_alone_is_a_discriminant_score() {
+        let stating = |unit: Unit| -> Vec<&str> {
+            DERIVATIONS
+                .iter()
+                .filter(|derivation| derivation.entry.unit == unit)
+                .map(|derivation| derivation.entry.name)
+                .collect()
+        };
+        assert_eq!(stating(Unit::DiscriminantScore), ["altman_z_score"]);
+        let fractions = stating(Unit::FractionOfOne);
+        for ratio in [
+            "altman_working_capital_to_total_assets",
+            "altman_retained_earnings_to_total_assets",
+            "altman_ebit_to_total_assets",
+            "altman_market_value_of_equity_to_total_liabilities",
+        ] {
+            assert!(fractions.contains(&ratio), "{ratio}");
+        }
+    }
+
+    #[test]
+    fn no_altman_entry_is_named_for_a_common_claim_or_reads_the_preferred_one() {
+        for derivation in DERIVATIONS {
+            let entry = &derivation.entry;
+            if entry.name.contains("altman") {
+                assert!(!entry.name.contains("common"), "{}", entry.name);
+                assert!(!entry.name.contains("per_share"), "{}", entry.name);
+                assert!(
+                    !entry.inputs.contains(&Concept::PreferredEquity),
+                    "{}",
+                    entry.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_entry_is_named_for_working_capital_or_for_sales_to_total_assets() {
+        for derivation in DERIVATIONS {
+            let name = derivation.entry.name;
+            assert_ne!(name, "working_capital");
+            assert!(!name.contains("sales_to_total_assets"), "{name}");
+        }
     }
 }

@@ -21,6 +21,7 @@ mod altman_ebit_to_total_assets;
 mod altman_market_value_of_equity_to_total_liabilities;
 mod altman_retained_earnings_to_total_assets;
 mod altman_working_capital_to_total_assets;
+mod altman_z_score;
 mod asset_turnover;
 mod capital;
 mod cash_ratio;
@@ -130,6 +131,7 @@ const DERIVATIONS: &[Derivation] = &[
     altman_retained_earnings_to_total_assets::ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS,
     altman_ebit_to_total_assets::ALTMAN_EBIT_TO_TOTAL_ASSETS,
     altman_market_value_of_equity_to_total_liabilities::ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES,
+    altman_z_score::ALTMAN_Z_SCORE,
 ];
 
 /// Revenue is zero, and no fraction of zero is defined. Every metric over
@@ -215,6 +217,12 @@ enum Unit {
     /// A count of Piotroski's signals that hold: `7` is seven, and a single
     /// signal is `1` or `0`. It is never `0.7` and never a percentage.
     Signals,
+    /// A weighted sum of ratios, a number on the scale its function gives:
+    /// `2.675` is two and six hundred and seventy-five thousandths. It is
+    /// never a fraction of one and never a percentage, it is no count, and it
+    /// may be below zero. That number is the cut-off page 18 of the copy cited
+    /// in `altman.rs` prints, and a threshold nowhere in analyze.
+    DiscriminantScore,
 }
 
 /// One of the two shapes a period takes.
