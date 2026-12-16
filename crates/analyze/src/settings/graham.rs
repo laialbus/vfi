@@ -58,10 +58,6 @@ impl Settings {
         Ok(self)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no metric reads the AAA bond yield yet")
-    )]
     pub(crate) fn graham_aaa_bond_yield(&self) -> &Number {
         &self.graham_aaa_bond_yield.0
     }

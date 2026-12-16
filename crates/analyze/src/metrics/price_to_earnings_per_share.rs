@@ -71,7 +71,7 @@ use crate::date::START_NOT_A_DATE;
 /// for no unit of earnings, and its sign is the denominator's and not the
 /// price's. Stored as a figure it would sort below every real multiple, so a
 /// screen for low multiples would rank the filer losing the most first.
-const NEGATIVE_EARNINGS_PER_SHARE_DILUTED: &str = "negative_earnings_per_share_diluted";
+pub(super) const NEGATIVE_EARNINGS_PER_SHARE_DILUTED: &str = "negative_earnings_per_share_diluted";
 
 pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
     entry: Entry {

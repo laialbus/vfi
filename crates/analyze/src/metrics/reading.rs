@@ -1127,7 +1127,9 @@ mod tests {
                 "altman_market_value_of_equity_to_total_liabilities",
                 "altman_z_score",
                 "dividend_per_share_increase_years",
-                "earnings_per_share_increase_years"
+                "earnings_per_share_increase_years",
+                "graham_earnings_buying_point",
+                "price_to_graham_earnings_buying_point"
             ]
         );
     }
