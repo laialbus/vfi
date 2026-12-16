@@ -14,7 +14,7 @@ pub struct Date {
 
 impl Date {
     /// The date `written` is, if it is one, written `YYYY-MM-DD`.
-    pub(super) fn read(written: &str) -> Option<Self> {
+    pub fn read(written: &str) -> Option<Self> {
         let written: [u8; 10] = written.as_bytes().try_into().ok()?;
         let [y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2] = written else {
             return None;

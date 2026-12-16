@@ -7,6 +7,7 @@ members = [
     "crates/store",
     "crates/jobs",
     "crates/contracts",
+    "crates/valuation",
 ]
 
 [workspace.package]

@@ -79,15 +79,19 @@ own translation of the package name; do not set it by hand.
 The stages are `fetch`, `normalize`, `analyze`, and `store`.
 
 A crate that is not a pipeline stage still follows the pattern. Adding one is a
-layout change: amend this file in the same diff. There are two today, and
-neither adds an edge to the order anchor 2 fixes. `jobs`, package `vfi-jobs`,
-runs a long job without holding up whoever started it; it sits beside the
-pipeline rather than in it, since no stage depends on it and it depends on none.
-`contracts`, package `vfi-contracts`, is the code beside the contract files —
-see below — and it is a leaf: the stages on either side of a boundary depend on
-it and it depends on nothing, which is an edge apiece onto something that is not
-a stage and none between stages. `scripts/gates.sh` names those edges with the
-pipeline's own, and is the only place any of them is written down.
+layout change: amend this file in the same diff. There are three today, and
+none adds an edge between stages. `jobs`, package `vfi-jobs`, runs a long job
+without holding up whoever started it; it sits beside the pipeline rather than
+in it, since no stage depends on it and it depends on none. `contracts`,
+package `vfi-contracts`, is the code beside the contract files — see below —
+and it is a leaf: the stages on either side of a boundary depend on it and it
+depends on nothing, which is an edge apiece onto something that is not a stage
+and none between stages. `valuation`, package `vfi-valuation`, sits above the
+pipeline: it asks fetch for a shortlist's prices and hands each company to
+analyze, depending on fetch, analyze and `contracts`, and no stage depends on
+it (`docs/adr/which-crate-asks-for-prices-and-calls-analyze.md`).
+`scripts/gates.sh` names those edges with the pipeline's own, and is the only
+place any of them is written down.
 
 ## Contracts
 
