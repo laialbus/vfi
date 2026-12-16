@@ -8,7 +8,7 @@
 //! method version.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
-//! catalogue entry, and no name crosses `analyze-store` v1 for it. As a
+//! catalogue entry, and no name crosses `analyze-store` v2 for it. As a
 //! metric it would need a unit of currency, which the record names,
 //! `Currency`, and leaves open.
 //!

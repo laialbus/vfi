@@ -6,7 +6,7 @@
 //! `docs/adr/altman-z-score.md`'s, under the method version.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
-//! catalogue entry, and no name crosses `analyze-store` v1 for it.
+//! catalogue entry, and no name crosses `analyze-store` v2 for it.
 //! `docs/adr/canonical-concepts.md` lists it among the derived values, of
 //! which "Each is a combination of concepts above and belongs to analysis."
 //! Its reader makes both reads, and the term's reasons are theirs: no outcome

@@ -60,7 +60,7 @@
 //! have no score.
 //!
 //! The fifth ratio, sales to total assets, is a term of the score and no
-//! metric: it has no catalogue entry, and no name crosses `analyze-store` v1
+//! metric: it has no catalogue entry, and no name crosses `analyze-store` v2
 //! for it. Stored, the record says, it "would be computed for a `bank` and an
 //! `insurer`", against `docs/adr/canonical-concepts-open-questions.md`'s
 //! "Altman's X₅ is unreached for both kinds.", and "The kind does not cross
