@@ -25,7 +25,7 @@ const VALUE: &str = "dividend_discount_value_per_share";
 const MARGIN: &str = "dividend_discount_margin_of_safety";
 
 /// The other metrics that read a price.
-const OTHERS_PRICED: [&str; 11] = [
+const OTHERS_PRICED: [&str; 12] = [
     "discounted_cash_flow_margin_of_safety",
     "price_to_earnings_per_share",
     "price_to_common_book",
@@ -37,6 +37,7 @@ const OTHERS_PRICED: [&str; 11] = [
     "relative_dividend_yield_per_share",
     "altman_market_value_of_equity_to_total_liabilities",
     "altman_z_score",
+    "price_to_graham_earnings_buying_point",
 ];
 
 const ZERO: &str = "zero_dividends_declared_per_share";

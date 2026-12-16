@@ -1,0 +1,511 @@
+//! Graham's earnings pair as a caller reaches it: a history, a crossing and a
+//! yield in, and at each year the buying point and the close over it; or the
+//! reasons each has none.
+//!
+//! The figures are the proof `docs/adr/graham-simple-criteria.md` gives its
+//! second task: the year 2024 with diluted earnings per share of 2, beside
+//! `docs/adr/share-basis-rule-dates.md`'s preset crossing with a close of 12,
+//! computed at the year, unless a test says otherwise.
+
+use vfi_analyze::{Settings, analyze};
+use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Prices, Reason, Reasons};
+use vfi_contracts::canonical_concepts::{
+    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy,
+};
+use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
+
+const CIK: &str = "0000320193";
+
+const POINT: &str = "graham_earnings_buying_point";
+
+const RATIO: &str = "price_to_graham_earnings_buying_point";
+
+const PRICE_TO_EARNINGS: &str = "price_to_earnings_per_share";
+
+const EARNINGS: Concept = Concept::EarningsPerShareDiluted;
+
+const E: &str = "2024-12-31";
+
+const T: &str = "2025-06-30";
+
+/// The yields the record's proof names, each limit and each meeting of a
+/// limit with the doubling, and one far beyond each limit.
+const YIELDS: [&str; 9] = [
+    "0.0001", "0.04", "0.05", "0.0625", "0.07", "0.0714", "0.08", "0.1", "1",
+];
+
+fn duration(start: &str, end: &str) -> Period {
+    Period::Duration {
+        start: start.into(),
+        end: end.into(),
+    }
+}
+
+fn year() -> Period {
+    duration("2024-01-01", E)
+}
+
+fn quarter() -> Period {
+    duration("2024-10-01", E)
+}
+
+fn value(amount: &str) -> Resolution {
+    Resolution::Value {
+        amount: amount.into(),
+        set_by: SetBy::Asserted {
+            rule: Rule {
+                registry: "1".into(),
+                id: "asserted".into(),
+            },
+            filing: "0000320193-25-000079".into(),
+        },
+    }
+}
+
+fn unknown() -> Resolution {
+    Resolution::Unknown {
+        attempted: Attempts::in_filings(
+            Attempted::in_filing("0000320193-25-000079".into(), Attempt::that_ran(Vec::new())),
+            Vec::new(),
+        ),
+    }
+}
+
+/// A row at `period` with `earnings_per_share_diluted` as `earnings`, and
+/// every other concept a value the pair does not read.
+fn row(period: Period, earnings: Resolution) -> Row {
+    Row::at(
+        period,
+        std::array::from_fn(|at| {
+            if Concept::ALL[at] == EARNINGS {
+                earnings.clone()
+            } else {
+                value("7")
+            }
+        }),
+    )
+}
+
+/// The year alone, with diluted earnings per share of `amount`.
+fn earning(amount: &str) -> Vec<Row> {
+    vec![row(year(), value(amount))]
+}
+
+/// The proof's history: the year with diluted earnings per share of 2.
+fn worked() -> Vec<Row> {
+    earning("2")
+}
+
+fn answered(asked: &str, traded: &str, close: &str) -> Answer {
+    Answer::Price {
+        date_asked: asked.into(),
+        trading_date: traded.into(),
+        close: close.into(),
+        retrieved_from: "https://example.invalid/prices".into(),
+    }
+}
+
+fn traded(date: &str) -> Answer {
+    answered(date, date, "12")
+}
+
+fn absence(date: &str) -> Answer {
+    Answer::Absence {
+        date_asked: date.into(),
+        reason: fetch_analyze::Reason::NoClose {},
+    }
+}
+
+fn listed(dates: &[&str]) -> Splits {
+    Splits::Listed {
+        factors: dates
+            .iter()
+            .map(|date| SplitFactor {
+                date: (*date).into(),
+                factor: "4.0".into(),
+            })
+            .collect(),
+    }
+}
+
+fn no_list() -> Splits {
+    Splits::Absence {
+        reason: fetch_analyze::Reason::NoKey {},
+    }
+}
+
+fn crossing(valuation: Answer, earlier: Vec<Answer>, splits: Splits) -> Crossing {
+    Crossing {
+        cik: CIK.into(),
+        ticker: "VFI".into(),
+        at_valuation_date: valuation,
+        at_earlier_dates: earlier,
+        splits,
+    }
+}
+
+/// The preset crossing with the valuation date answered with `close`.
+fn closing_at(close: &str) -> Crossing {
+    crossing(answered(T, T, close), vec![traded(E)], listed(&[]))
+}
+
+fn preset_with(splits: Splits) -> Crossing {
+    crossing(traded(T), vec![traded(E)], splits)
+}
+
+fn preset() -> Crossing {
+    preset_with(listed(&[]))
+}
+
+/// Every price this file tries: none asked, and each way the price read
+/// gives no number or a number the ratio declines, beside the preset.
+fn every_price() -> Vec<Option<Crossing>> {
+    vec![
+        None,
+        Some(preset()),
+        Some(closing_at("0")),
+        Some(closing_at("-12")),
+        Some(closing_at("1e2")),
+        Some(crossing(absence(T), vec![traded(E)], listed(&[]))),
+        Some(preset_with(no_list())),
+        Some(preset_with(listed(&["2025-03-14"]))),
+        Some(crossing(traded(T), vec![], listed(&[]))),
+        Some(crossing(
+            answered(T, "2025-6-30", "12"),
+            vec![traded(E)],
+            listed(&[]),
+        )),
+    ]
+}
+
+/// Every history this file tries: the year at each figure the ratio
+/// declines or cannot read, beside a quarter; and each duration the year
+/// test refuses.
+fn every_history() -> Vec<Vec<Row>> {
+    let mut histories: Vec<Vec<Row>> = ["2", "0", "-0", "-2", "4e0"]
+        .into_iter()
+        .map(|amount| vec![row(year(), value(amount)), row(quarter(), value("1"))])
+        .collect();
+    histories.push(vec![row(year(), unknown()), row(quarter(), unknown())]);
+    histories.push(vec![row(duration("2024-1-01", E), value("2"))]);
+    histories.push(vec![row(duration("2024-01-01", "2024-12-1"), value("0"))]);
+    histories.push(vec![
+        row(year(), value("2")),
+        row(duration("2023-07-01", "2024-06-30"), value("-2")),
+    ]);
+    histories
+}
+
+fn under(aaa_bond_yield: &str) -> Settings {
+    Settings::preset()
+        .with_graham_aaa_bond_yield(aaa_bond_yield)
+        .expect("a yield above zero")
+}
+
+fn handed(rows: Vec<Row>, settings: &Settings, prices: Option<Crossing>) -> HandOver {
+    analyze(History::of(CIK.into(), rows), prices, settings)
+        .expect("every crossing here names the history's filer")
+}
+
+/// The metric `name`'s outcome at `period`, or none where the results there
+/// do not hold it.
+fn outcome_at(hand_over: &HandOver, period: &Period, name: &str) -> Option<Outcome> {
+    hand_over
+        .results()
+        .iter()
+        .find(|results| results.period() == period)
+        .expect("each period the history holds has its results")
+        .metrics()
+        .iter()
+        .find(|metric| &*metric.name == name)
+        .map(|metric| metric.outcome.clone())
+}
+
+/// The point and the ratio at the year of `rows` beside `prices`, at the
+/// yield `aaa_bond_yield`.
+fn pair(rows: Vec<Row>, prices: Option<Crossing>, aaa_bond_yield: &str) -> (Outcome, Outcome) {
+    let hand_over = handed(rows, &under(aaa_bond_yield), prices);
+    let at = |name| outcome_at(&hand_over, &year(), name).expect("stated at the year");
+    (at(POINT), at(RATIO))
+}
+
+fn figure(characters: &str) -> Outcome {
+    Outcome::Value {
+        figure: characters.into(),
+    }
+}
+
+fn absent(first: Reason, rest: Vec<Reason>) -> Outcome {
+    Outcome::Absent {
+        reasons: Reasons::of(first, rest),
+    }
+}
+
+fn one(reason: Reason) -> Outcome {
+    absent(reason, Vec::new())
+}
+
+fn declined(condition: &str) -> Outcome {
+    one(Reason::declined(condition.into()))
+}
+
+fn not_asked() -> Reason {
+    Reason::not_asked(&Prices::NotAsked {}).expect("no price was asked")
+}
+
+/// 2 × 8 is 16, and 12 over it is 0.75.
+#[test]
+fn at_six_and_a_quarter_percent_the_multiple_is_eight() {
+    assert_eq!(
+        pair(worked(), Some(preset()), "0.0625"),
+        (figure("16"), figure("0.75"))
+    );
+}
+
+/// 1 ÷ 0.08 is 12.5, above the ceiling.
+#[test]
+fn at_four_percent_the_ceiling_holds() {
+    assert_eq!(
+        pair(worked(), Some(preset()), "0.04"),
+        (figure("20"), figure("0.6"))
+    );
+}
+
+/// 1 ÷ 0.1 is exactly the ceiling.
+#[test]
+fn at_five_percent_the_doubling_meets_the_ceiling() {
+    assert_eq!(
+        pair(worked(), Some(preset()), "0.05"),
+        (figure("20"), figure("0.6"))
+    );
+}
+
+/// 1 ÷ 0.16 is 6.25, below the floor. 12 over 14 is written to 34 digits.
+#[test]
+fn at_eight_percent_the_floor_holds() {
+    assert_eq!(
+        pair(worked(), Some(preset()), "0.08"),
+        (figure("14"), figure("0.8571428571428571428571428571428571"))
+    );
+}
+
+/// Above seven percent and below 1 ÷ 14, the doubling still sets the
+/// multiple: the point is 2 ÷ 0.1428, which is 5000 ÷ 357, written to 34
+/// digits, and not the 14 the literal reading gives. The ratio is 12 × 357 ÷
+/// 5000, exactly 0.8568, and not 12 ÷ 14.
+#[test]
+fn between_seven_percent_and_one_over_fourteen_the_doubling_and_not_the_floor_sets_the_point() {
+    let (point, ratio) = pair(worked(), Some(preset()), "0.0714");
+    assert_eq!(point, figure("14.00560224089635854341736694677871"));
+    assert_eq!(ratio, figure("0.8568"));
+
+    let floor = pair(worked(), Some(preset()), "0.08");
+    assert_ne!(point, floor.0);
+    assert_ne!(ratio, floor.1);
+    let Outcome::Value { figure } = point else {
+        panic!("the point is a figure");
+    };
+    let written: f64 = figure.parse().expect("a figure is a decimal");
+    assert!(written > 14.0, "{written}");
+}
+
+/// At the preset, every point is 7 times the year's earnings.
+#[test]
+fn at_the_preset_the_point_is_seven_times_earnings() {
+    let hand_over = handed(worked(), &Settings::preset(), Some(preset()));
+    assert_eq!(outcome_at(&hand_over, &year(), POINT), Some(figure("14")));
+}
+
+#[test]
+fn with_no_price_the_point_is_a_figure_and_the_ratio_is_absent_with_no_price() {
+    let (point, ratio) = pair(worked(), None, "0.0625");
+    assert_eq!(point, figure("16"));
+    assert_eq!(ratio, one(not_asked()));
+    let Outcome::Absent { reasons } = ratio else {
+        panic!("the ratio is absent");
+    };
+    assert!(matches!(
+        reasons.each().next().expect("a reason").names(),
+        Names::NoPrice { .. }
+    ));
+
+    let (point, ratio) = pair(
+        worked(),
+        Some(crossing(absence(T), vec![traded(E)], listed(&[]))),
+        "0.0625",
+    );
+    assert_eq!(point, figure("16"));
+    assert!(matches!(
+        ratio,
+        Outcome::Absent { ref reasons }
+            if matches!(reasons.each().next().expect("a reason").names(), Names::NoPrice { .. })
+    ));
+}
+
+/// A price the share-basis rule cannot put beside the year moves no point.
+#[test]
+fn the_point_reads_no_price() {
+    for prices in every_price() {
+        for aaa_bond_yield in YIELDS {
+            assert_eq!(
+                pair(worked(), prices.clone(), aaa_bond_yield).0,
+                pair(worked(), Some(preset()), aaa_bond_yield).0,
+                "{aaa_bond_yield} {prices:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn zero_and_negative_earnings_give_no_point() {
+    for (amount, condition) in [
+        ("0", "zero_earnings_per_share_diluted"),
+        ("-0", "zero_earnings_per_share_diluted"),
+        ("-2", "negative_earnings_per_share_diluted"),
+    ] {
+        assert_eq!(
+            pair(earning(amount), Some(preset()), "0.0625"),
+            (declined(condition), declined(condition)),
+            "{amount}"
+        );
+    }
+}
+
+/// Two things wrong at once: the ratio gives what price/earnings gives, which
+/// is never the point's sign condition where the price read gave no number
+/// or the close is zero or below.
+#[test]
+fn where_two_things_are_wrong_the_ratio_gives_what_price_earnings_gives() {
+    let splits_absent =
+        Reason::splits_absent(&preset_with(no_list())).expect("the split list is an absence");
+    for (rows, prices, point, ratio) in [
+        (
+            earning("0"),
+            None,
+            declined("zero_earnings_per_share_diluted"),
+            one(not_asked()),
+        ),
+        (
+            earning("-2"),
+            Some(preset_with(no_list())),
+            declined("negative_earnings_per_share_diluted"),
+            one(splits_absent.clone()),
+        ),
+        (
+            earning("0"),
+            Some(closing_at("0")),
+            declined("zero_earnings_per_share_diluted"),
+            declined("non_positive_close"),
+        ),
+        (
+            earning("-2"),
+            Some(closing_at("-12")),
+            declined("negative_earnings_per_share_diluted"),
+            declined("non_positive_close"),
+        ),
+        (
+            earning("4e0"),
+            Some(preset_with(no_list())),
+            declined("input_not_a_decimal"),
+            absent(
+                Reason::declined("input_not_a_decimal".into()),
+                vec![splits_absent],
+            ),
+        ),
+    ] {
+        assert_eq!(pair(rows, prices, "0.0625"), (point, ratio));
+    }
+
+    let rows = vec![row(year(), unknown())];
+    let unknown_at_the_year =
+        Reason::input_unknown(&rows[0], EARNINGS).expect("the figure is Unknown at the year");
+    assert_eq!(
+        pair(rows.clone(), Some(closing_at("0")), "0.0625"),
+        (
+            one(unknown_at_the_year.clone()),
+            one(unknown_at_the_year.clone())
+        )
+    );
+    assert_eq!(
+        pair(rows, None, "0.0625"),
+        (
+            one(unknown_at_the_year.clone()),
+            absent(unknown_at_the_year, vec![not_asked()])
+        )
+    );
+}
+
+#[test]
+fn a_quarter_gives_not_a_year_alone_and_no_read_is_made() {
+    let rows = vec![row(year(), value("2")), row(quarter(), unknown())];
+    for prices in [None, Some(preset())] {
+        let hand_over = handed(rows.clone(), &Settings::preset(), prices);
+        for name in [POINT, RATIO] {
+            assert_eq!(
+                outcome_at(&hand_over, &quarter(), name),
+                Some(declined("not_a_year")),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_pair_is_stated_at_no_instant() {
+    let instant = Period::Instant { at: E.into() };
+    let rows = vec![row(year(), value("2")), row(instant.clone(), value("2"))];
+    let hand_over = handed(rows, &Settings::preset(), Some(preset()));
+    for name in [POINT, RATIO] {
+        assert_eq!(outcome_at(&hand_over, &instant, name), None, "{name}");
+    }
+}
+
+/// The record's "at every year and every setting tried, the ratio is absent
+/// exactly where `price_to_earnings_per_share` is, with the same reasons",
+/// tried at every duration of every history here, beside every price, at
+/// every yield. Where both are figures the point is one too, and the ratio is
+/// price/earnings over the multiple, so neither depends on the other's
+/// absence.
+#[test]
+fn at_every_year_and_every_setting_tried_the_ratio_is_absent_exactly_where_price_earnings_is() {
+    let mut compared = 0;
+    for rows in every_history() {
+        let periods: Vec<Period> = rows.iter().map(|row| row.period().clone()).collect();
+        for prices in every_price() {
+            for aaa_bond_yield in YIELDS {
+                let hand_over = handed(rows.clone(), &under(aaa_bond_yield), prices.clone());
+                for period in &periods {
+                    let at = |name| outcome_at(&hand_over, period, name);
+                    let (ratio, price_to_earnings) = (at(RATIO), at(PRICE_TO_EARNINGS));
+                    let context = format!("{period:?} {aaa_bond_yield} {prices:?}");
+                    match (&ratio, &price_to_earnings) {
+                        (Some(Outcome::Value { .. }), Some(Outcome::Value { .. })) => {
+                            assert!(
+                                matches!(at(POINT), Some(Outcome::Value { .. })),
+                                "{context}"
+                            );
+                        }
+                        _ => assert_eq!(ratio, price_to_earnings, "{context}"),
+                    }
+                    compared += 1;
+                }
+            }
+        }
+    }
+    let durations = 6 * 2 + 1 + 1 + 2;
+    assert_eq!(compared, durations * every_price().len() * YIELDS.len());
+}
+
+#[test]
+fn adding_the_pair_keeps_the_version_and_records_the_yield_used() {
+    let premises = handed(worked(), &under("0.0625"), Some(preset()))
+        .premises()
+        .clone();
+    assert_eq!(premises.method_version().get(), 1);
+    assert!(
+        premises
+            .settings()
+            .iter()
+            .any(|setting| &*setting.name == "graham_aaa_bond_yield" && &*setting.value == "0.0625")
+    );
+}

@@ -5,5 +5,6 @@ pub(crate) mod altman;
 pub(crate) mod annual_period;
 pub(crate) mod calendar;
 pub(crate) mod figure;
+pub(crate) mod graham;
 pub(crate) mod piotroski;
 pub(crate) mod select_blue_chip;
