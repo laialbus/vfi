@@ -1,9 +1,9 @@
 # A close may be at most seven calendar days older than the date it answers; an older one is an absence, `close_too_old`, carrying the day the security last traded; the provider in fetch holds the limit, which is one value with the request's lookback, so `fetch-analyze` and `analyze-store` move to v3 and analyze does not change
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-16, by `M5-96`
-- **Decided:**
+- **Decided:** 2026-12-16, by the decider
 - **Touches:** two contracts, `fetch-analyze` and `analyze-store`, each at a
   new v3, with both v2 files left frozen. One reason is added to the
   provider's closed set, and no reason, witness or condition is added to
@@ -680,7 +680,38 @@ This applies anchors 3 and 5 and edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach: one reason added to a closed
+  set, two contracts published at a new version, and four accepted sentences
+  superseded in part. No anchor, gate, tier or protected-path list moves. The
+  record asks whether anchor 5 reaches this number. It does not: the anchor
+  says "Read the analyze stage as a proof", and the number stays in fetch,
+  where it decides which row answers a date. That reading is flagged below for
+  the owner, who can overrule it.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - Every quotation of an accepted record, a contract or a source file, against
+    its file.
+  - The dates and day counts of both examples and of September 2001, and that
+    any eight days in a row hold at least five weekdays and at most six.
+  - Analyze's price reading, which meets an absent answer without looking at
+    its reason. So no outcome moves for the same crossing, and
+    `METHOD_VERSION` stays 1.
+  - The covered range, worked through for an old close at the valuation date
+    and at a past period end. It can narrow, and never widens.
+  - The alternatives as argued, above all the limit held in analyze as a
+    setting.
+- **Verdict and why:** Accepted. It answers the four questions the ruling left.
+  Seven is argued from how long the market has been shut, and the record says
+  that no source fixes it. Analyze's case is strong: no contract moves, and the
+  limit would stand among the premises. But there it could only be a setting,
+  and a user could widen it until the old figures came back, which the ruling
+  forbids. Holding the limit and the lookback as one value also ends a fault
+  main has today, where whether an old close gets through depends on which
+  other dates were asked.
+- **What would have changed it:** a source that fixes a number of days; a
+  closing of more than seven days inside the thirty years; the owner reading
+  anchor 5 as reaching fetch's choice of data.
+- **Flagged for the human:** the reading of anchor 5 above; a share halted for
+  more than a week has no price figure at a date inside the halt, and no
+  relative yield at the years whose window reads such a year end; a stored
+  result shows when the share last traded and not which limit was applied. The
+  first implementing task touches `contracts/`, so it needs the owner's label.
