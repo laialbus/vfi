@@ -1,9 +1,11 @@
 //! Tiingo's end-of-day prices: one ask as one request, inside the free tier's
-//! allowance.
+//! allowance, and the answer read.
 //!
 //! The order a request goes through is "One ask, in order" in
 //! `docs/adr/price-allowance-between-sessions.md`, and the limits it is held to
 //! are the ones [`crate::policy`] states.
+
+mod answer;
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
@@ -12,6 +14,8 @@ use std::time::{Duration, SystemTime};
 use vfi_contracts::fetch_analyze::Reason;
 
 use super::ask::Ask;
+use super::date::Date;
+use super::provider::{Answers, PriceProvider};
 use super::spent::{Entry, SpentRecord};
 use crate::egress::{ApiKey, Egress, Response, Transport};
 use crate::funnel::Calendar;
@@ -53,12 +57,8 @@ pub struct Tiingo<T> {
     egress: Result<Egress<T, ApiKey>, Reason>,
 }
 
-/// What came of one ask.
-///
-/// Not a `Result`, because a price that is not there is an answer and not a
-/// failure.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Reply {
+/// What came of sending one ask.
+enum Reply {
     /// The source answered 200.
     Answered {
         /// The body, unread.
@@ -114,13 +114,26 @@ impl<T: Transport> Tiingo<T> {
         };
         Self { egress }
     }
+}
 
+impl<T: Transport> PriceProvider for Tiingo<T> {
+    /// The one request `ask` is sent as, and its body read, or the reason there
+    /// is no body for every date and for the split list.
+    fn ask(&mut self, ask: &Ask, spent: &mut dyn SpentRecord, wall: &dyn Calendar) -> Answers {
+        match self.send(ask, spent, wall) {
+            Reply::Answered { body, source } => answer::read(&body, ask, start(ask), &source),
+            Reply::Absent(reason) => Answers::absent(ask, &reason),
+        }
+    }
+}
+
+impl<T: Transport> Tiingo<T> {
     /// Send `ask` as one request once its turn comes, if what `spent` holds
     /// leaves the allowance room for it.
     ///
     /// The request's entry is in `spent` before the request leaves. `wall` is
     /// what that entry is stamped from and what `spent` is counted against.
-    pub fn send(&mut self, ask: &Ask, spent: &mut dyn SpentRecord, wall: &dyn Calendar) -> Reply {
+    fn send(&mut self, ask: &Ask, spent: &mut dyn SpentRecord, wall: &dyn Calendar) -> Reply {
         let egress = match &mut self.egress {
             Ok(egress) => egress,
             Err(reason) => return Reply::Absent(reason.clone()),
@@ -192,13 +205,18 @@ fn owed(entries: &[Entry], now: SystemTime) -> Duration {
 
 /// The one request whose range covers the dates `ask` names.
 fn url(ticker: &str, ask: &Ask) -> String {
+    let start = start(ask);
+    let end = ask.valuation_date();
+    format!("https://{TIINGO_HOST}/tiingo/daily/{ticker}/prices?startDate={start}&endDate={end}")
+}
+
+/// The first day of the range asked for `ask`. The last is its valuation date.
+fn start(ask: &Ask) -> Date {
     let end = ask.valuation_date();
     let earliest = ask.earlier_dates().next().unwrap_or(end);
-    let start = earliest
+    earliest
         .days_before(LOOKBACK_DAYS)
-        .max(end.years_before(LONGEST_RANGE_YEARS));
-
-    format!("https://{TIINGO_HOST}/tiingo/daily/{ticker}/prices?startDate={start}&endDate={end}")
+        .max(end.years_before(LONGEST_RANGE_YEARS))
 }
 
 /// `ticker` with everything but RFC 3986's unreserved characters
