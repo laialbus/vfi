@@ -455,6 +455,7 @@ fn the_premises_record_the_settings_the_value_was_computed_under() {
             ("dividend_discount_growth_rate", "0.02"),
             ("dividend_discount_base_years", "5"),
             ("relative_dividend_yield_years", "5"),
+            ("graham_aaa_bond_yield", "0.08"),
         ]
     );
 }

@@ -112,7 +112,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
             .map(|setting| (setting.name.to_string(), setting.value.to_string()))
             .collect::<Vec<_>>()
     };
-    let named = |values: [&str; 10]| {
+    let named = |values: [&str; 11]| {
         [
             "dividend_streak_years",
             "discounted_cash_flow_discount_rate",
@@ -124,6 +124,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
             "dividend_discount_growth_rate",
             "dividend_discount_base_years",
             "relative_dividend_yield_years",
+            "graham_aaa_bond_yield",
         ]
         .into_iter()
         .zip(values)
@@ -134,7 +135,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
     assert_eq!(
         recorded(&Settings::preset()),
         named([
-            "10", "0.0772", "0.02", "5", "0.02", "5", "0.0802", "0.02", "5", "5"
+            "10", "0.0772", "0.02", "5", "0.02", "5", "0.0802", "0.02", "5", "5", "0.08"
         ])
     );
     let handed = Settings::preset()
@@ -148,11 +149,12 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
         .and_then(|settings| settings.with_dividend_discount_growth_rate("0.035"))
         .and_then(|settings| settings.with_dividend_discount_base_years(7))
         .and_then(|settings| settings.with_relative_dividend_yield_years(8))
+        .and_then(|settings| settings.with_graham_aaa_bond_yield("0.0625"))
         .expect("each value is inside its domain");
     assert_eq!(
         recorded(&handed),
         named([
-            "2", "0.1", "-0.05", "12", "0.015", "3", "0.09", "0.035", "7", "8"
+            "2", "0.1", "-0.05", "12", "0.015", "3", "0.09", "0.035", "7", "8", "0.0625"
         ])
     );
 }
@@ -295,12 +297,13 @@ fn a_dividend_discount_setting_inside_its_domain_is_the_value_recorded() {
             .settings()
             .iter()
             .rev()
-            .take(4)
+            .take(5)
             .map(|setting| (setting.name.to_string(), setting.value.to_string()))
             .collect::<Vec<_>>()
     };
     let named = |required: &str, growth: &str, years: &str| {
         vec![
+            ("graham_aaa_bond_yield".to_owned(), "0.08".to_owned()),
             ("relative_dividend_yield_years".to_owned(), "5".to_owned()),
             ("dividend_discount_base_years".to_owned(), years.to_owned()),
             (
@@ -360,12 +363,64 @@ fn relative_yields_years_inside_their_domain_are_the_value_recorded() {
         let recorded = hand_over
             .premises()
             .settings()
-            .last()
-            .expect("the settings are recorded");
+            .iter()
+            .find(|setting| &*setting.name == "relative_dividend_yield_years")
+            .expect("the setting is recorded");
         assert_eq!(
             (&*recorded.name, &*recorded.value),
             ("relative_dividend_yield_years", value)
         );
+    }
+}
+
+fn recorded_settings(settings: &Settings) -> Vec<(String, String)> {
+    analyze(history(), None, settings)
+        .expect("no crossing is handed")
+        .premises()
+        .settings()
+        .iter()
+        .map(|setting| (setting.name.to_string(), setting.value.to_string()))
+        .collect()
+}
+
+#[test]
+fn the_aaa_bond_yields_preset_is_eight_hundredths_written_so() {
+    let recorded = recorded_settings(&Settings::preset());
+    let preset = recorded
+        .iter()
+        .find(|(name, _)| name == "graham_aaa_bond_yield")
+        .expect("the setting is recorded");
+    assert_eq!(preset.1, "0.08");
+}
+
+#[test]
+fn an_aaa_bond_yield_not_above_zero_is_refused_naming_the_domain_and_the_value() {
+    let above_zero = "rates above zero, each a decimal of no more significant digits than a figure is written to";
+    let thirty_five_digits = "0.12345678901234567890123456789012345";
+    for rate in ["0", "-0", "-0.01", "-1", thirty_five_digits, "8%"] {
+        let refused = Settings::preset()
+            .with_graham_aaa_bond_yield(rate)
+            .expect_err("the value is outside the domain");
+        assert_eq!((refused.domain(), refused.value()), (above_zero, rate));
+    }
+}
+
+#[test]
+fn an_aaa_bond_yield_inside_its_domain_is_the_value_recorded_and_moves_no_other() {
+    let preset = recorded_settings(&Settings::preset());
+    for rate in ["0.0001", "0.04", "0.0625", "0.0714", "1"] {
+        let settings = Settings::preset()
+            .with_graham_aaa_bond_yield(rate)
+            .expect("a rate above zero is admitted");
+        let recorded = recorded_settings(&settings);
+        let moved: Vec<_> = preset
+            .iter()
+            .zip(&recorded)
+            .filter(|(before, after)| before != after)
+            .map(|(_, after)| (after.0.as_str(), after.1.as_str()))
+            .collect();
+        assert_eq!(recorded.len(), preset.len());
+        assert_eq!(moved, [("graham_aaa_bond_yield", rate)]);
     }
 }
 
