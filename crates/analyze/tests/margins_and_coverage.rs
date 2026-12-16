@@ -396,7 +396,8 @@ fn the_hand_over_carries_each_metric_by_its_entrys_name_in_order() {
             "altman_retained_earnings_to_total_assets",
             "altman_ebit_to_total_assets",
             "altman_market_value_of_equity_to_total_liabilities",
-            "altman_z_score"
+            "altman_z_score",
+            "dividend_per_share_increase_years"
         ]
     );
 }

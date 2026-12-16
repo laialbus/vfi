@@ -22,8 +22,9 @@ use crate::date::START_NOT_A_DATE;
 
 /// A year read declared a negative dividend per common share, and no streak
 /// of paying years is defined across it, nor any rate of growth from or to
-/// it, nor any mean of dividends over it. The dividend growth rate, the
-/// dividend discount value and the dividend yield reach this one definition.
+/// it, nor any mean of dividends over it, nor any rise or fall from or to it.
+/// The dividend growth rate, the dividend discount value, the dividend yield
+/// and the count of years the dividend rose reach this one definition.
 pub(super) const NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE: &str =
     "negative_dividends_declared_per_share";
 
