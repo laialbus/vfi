@@ -1126,7 +1126,8 @@ mod tests {
                 "altman_ebit_to_total_assets",
                 "altman_market_value_of_equity_to_total_liabilities",
                 "altman_z_score",
-                "dividend_per_share_increase_years"
+                "dividend_per_share_increase_years",
+                "earnings_per_share_increase_years"
             ]
         );
     }

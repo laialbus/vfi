@@ -1,0 +1,114 @@
+//! The years, among the twelve ending at the year computed at, whose diluted
+//! earnings per common share from continuing operations rose above the year
+//! before's. What it counts, its window and its conditions are
+//! `docs/adr/dividend-quality-heuristics.md`'s, its series
+//! `docs/adr/which-duration-precedes-a-duration.md`'s, under the method
+//! version.
+//!
+//! A count, and never a verdict: it judges no number of the source's
+//! criterion. Every year before counts a rise from it, whatever its sign, so a
+//! loss that narrows counts, and a zero, a negative or a flat year is a number
+//! to compare and no condition. It reads no price, no setting and no split
+//! list, and a split inside the window is read as the filings state each
+//! year, which the record leaves open.
+//!
+//! Source: criterion 6 of the Criteria for Select Blue Chips of Investment
+//! Quality Trends, on two pages of live HTML with no stable digest, each read
+//! whole on 2026-12-16 and quoted as it stood that day, whitespace collapsed.
+//!
+//! - <https://www.iqtrends.com/value_identification_basics.php>, "Value
+//!   Identification Basics", under "Criteria for Select Blue Chips":
+//!   "Earnings improved in at least 7 of the last 12 years."
+//! - <https://www.iqtrends.com/blue_chip_criterion_explanations.php>, "Blue
+//!   Chip Criterion Explained": "Both Criterions 1 and 6 reference 12 years;
+//!   dividend increases in five of the last 12 years and earnings improvement
+//!   in seven of the last 12 years."
+//!
+//! Neither page says whether "earnings" is per share or a total. Reading it as
+//! diluted earnings per share from continuing operations is the record's
+//! reading, and not the page's.
+
+use vfi_contracts::analyze_store::Reasons;
+use vfi_contracts::canonical_concepts::Concept;
+
+use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
+use super::select_blue_chip::{window, years_above_the_year_before};
+use super::{Computing, Derivation, Entry, Shape, Unit};
+use crate::arithmetic::Number;
+use crate::date::START_NOT_A_DATE;
+
+pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
+    entry: Entry {
+        name: "earnings_per_share_increase_years",
+        meaning: "The number of years, among the 12 years ending at this year, whose diluted \
+                  earnings per common share from continuing operations are above the year \
+                  before's, a loss that narrows included. It is stated over a year, reads this \
+                  year and the 12 years before it, and is absent unless every one of the 13 is \
+                  read. It reads the criterion 'Earnings improved in at least 7 of the last 12 \
+                  years' of Investment Quality Trends' Criteria for Select Blue Chips.",
+        unit: Unit::Years,
+        stated_at: Shape::Duration,
+        inputs: &[Concept::EarningsPerShareDiluted],
+        conditions: &[
+            START_NOT_A_DATE,
+            END_NOT_A_DATE,
+            NOT_A_YEAR,
+            OVERLAPS_ANOTHER_YEAR,
+        ],
+    },
+    readings: &[None],
+    derived: earnings_per_share_increase_years,
+};
+
+/// The year test, then every read of the window, then the count.
+fn earnings_per_share_increase_years(computing: &Computing) -> Result<Number, Reasons> {
+    let year = year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
+    let &[earnings_per_share_diluted] = EARNINGS_PER_SHARE_INCREASE_YEARS.entry.inputs else {
+        unreachable!("the count reads one input")
+    };
+    let earnings = window(&year, earnings_per_share_diluted)?;
+    Ok(years_above_the_year_before(&earnings, whatever_its_sign))
+}
+
+/// A year before of any figure, from which a rise is an improvement.
+fn whatever_its_sign(_: &Number) -> bool {
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use vfi_contracts::canonical_concepts::Concept;
+
+    use super::EARNINGS_PER_SHARE_INCREASE_YEARS;
+    use crate::arithmetic::INPUT_NOT_A_DECIMAL;
+    use crate::metrics::{Shape, Unit};
+
+    #[test]
+    fn the_entry_states_the_metric_once() {
+        let entry = &EARNINGS_PER_SHARE_INCREASE_YEARS.entry;
+        assert_eq!(entry.name, "earnings_per_share_increase_years");
+        assert!(!entry.name.contains("common"));
+        assert_eq!(
+            entry.meaning,
+            "The number of years, among the 12 years ending at this year, whose diluted \
+             earnings per common share from continuing operations are above the year before's, \
+             a loss that narrows included. It is stated over a year, reads this year and the 12 \
+             years before it, and is absent unless every one of the 13 is read. It reads the \
+             criterion 'Earnings improved in at least 7 of the last 12 years' of Investment \
+             Quality Trends' Criteria for Select Blue Chips."
+        );
+        assert_eq!(entry.unit, Unit::Years);
+        assert_eq!(entry.stated_at, Shape::Duration);
+        assert_eq!(entry.inputs, [Concept::EarningsPerShareDiluted]);
+        assert_eq!(
+            entry.declined().collect::<Vec<_>>(),
+            [
+                "start_not_a_date",
+                "end_not_a_date",
+                "not_a_year",
+                "overlaps_another_year",
+                INPUT_NOT_A_DECIMAL
+            ]
+        );
+    }
+}

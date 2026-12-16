@@ -42,6 +42,7 @@ mod dividend_per_share_increase_years;
 mod dividend_streak;
 mod dividend_yield_at_own_close;
 mod dividend_yield_per_share;
+mod earnings_per_share_increase_years;
 mod ebitda;
 mod enterprise_value;
 mod enterprise_value_to_ebit;
@@ -135,6 +136,7 @@ const DERIVATIONS: &[Derivation] = &[
     altman_market_value_of_equity_to_total_liabilities::ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES,
     altman_z_score::ALTMAN_Z_SCORE,
     dividend_per_share_increase_years::DIVIDEND_PER_SHARE_INCREASE_YEARS,
+    earnings_per_share_increase_years::EARNINGS_PER_SHARE_INCREASE_YEARS,
 ];
 
 /// Revenue is zero, and no fraction of zero is defined. Every metric over
