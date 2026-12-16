@@ -38,6 +38,7 @@ mod dividend_growth_rate;
 mod dividend_payout_on_earnings;
 mod dividend_payout_on_free_cash_flow;
 mod dividend_payout_per_share;
+mod dividend_per_share_increase_years;
 mod dividend_streak;
 mod dividend_yield_at_own_close;
 mod dividend_yield_per_share;
@@ -76,6 +77,7 @@ mod return_on_capital_employed;
 mod return_on_common_equity;
 mod return_on_equity;
 mod return_on_invested_capital;
+mod select_blue_chip;
 mod sustainable_growth_on_common_equity;
 mod working_capital;
 
@@ -132,6 +134,7 @@ const DERIVATIONS: &[Derivation] = &[
     altman_ebit_to_total_assets::ALTMAN_EBIT_TO_TOTAL_ASSETS,
     altman_market_value_of_equity_to_total_liabilities::ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES,
     altman_z_score::ALTMAN_Z_SCORE,
+    dividend_per_share_increase_years::DIVIDEND_PER_SHARE_INCREASE_YEARS,
 ];
 
 /// Revenue is zero, and no fraction of zero is defined. Every metric over
