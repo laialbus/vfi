@@ -1,8 +1,10 @@
 //! Market prices: what the source is asked, and what asking has cost.
 //!
-//! An [`Ask`] names a ticker and the dates wanted of it, and [`Tiingo`] sends it
-//! as one request and hands back the answer's body unread, or the reason there
-//! is none. [`spent`] is the record of every request sent, kept so that a free
+//! An [`Ask`] names a ticker and the dates wanted of it, and a
+//! [`PriceProvider`] answers it with a price or an absence for each date and
+//! with the split list, in the fetch → analyze contract's own types. [`Tiingo`]
+//! is the one provider: it sends an ask as one request and reads the answer.
+//! [`spent`] is the record of every request sent, kept so that a free
 //! tier's allowance holds by count across sessions rather than by the source
 //! refusing.
 //!
@@ -12,9 +14,11 @@
 
 mod ask;
 mod date;
+mod provider;
 pub mod spent;
 mod tiingo;
 
 pub use ask::{Ask, Unaskable};
 pub use date::Date;
-pub use tiingo::{REQUESTS_PER_DAY, Reply, SYMBOLS_PER_MONTH, Tiingo};
+pub use provider::{Answers, PriceProvider};
+pub use tiingo::{REQUESTS_PER_DAY, SYMBOLS_PER_MONTH, Tiingo};

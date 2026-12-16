@@ -1,4 +1,5 @@
-//! A calendar date, as an ask of a price source names one.
+//! A calendar date, as an ask of a price source names one and as an answer
+//! dates a row.
 
 use std::fmt;
 
@@ -25,6 +26,18 @@ impl Date {
 
         let exists = (1..=12).contains(&month) && (1..=days_in(year, month)).contains(&day);
         exists.then_some(Self { year, month, day })
+    }
+
+    /// The date `written` is, if it is one written `YYYY-MM-DD` and followed by
+    /// exactly `T00:00:00.000Z`, the one form
+    /// `docs/adr/how-a-price-date-reaches-analyze.md` accepts of Tiingo.
+    ///
+    /// Any other time, offset or precision leaves open which day is meant, so
+    /// it is not read as one.
+    pub(super) fn read_at_midnight_utc(written: &str) -> Option<Self> {
+        written
+            .strip_suffix("T00:00:00.000Z")
+            .and_then(Self::read)
     }
 
     /// The date `days` before this one, and no earlier than the first one that
@@ -128,6 +141,30 @@ mod tests {
             "２0-01-02",
         ] {
             assert_eq!(Date::read(written), None, "{written:?}");
+        }
+    }
+
+    #[test]
+    fn midnight_utc_after_a_calendar_date_reads_as_that_date_and_nothing_else_does() {
+        assert_eq!(
+            Date::read_at_midnight_utc("2030-01-02T00:00:00.000Z"),
+            Some(date("2030-01-02"))
+        );
+        for written in [
+            "2030-01-02",
+            "2030-01-02T05:00:00.000Z",
+            "2030-01-02T00:00:00.000+00:00",
+            "2030-01-02T00:00:00.000-05:00",
+            "2030-01-02T00:00:00Z",
+            "2030-01-02T00:00:00.0Z",
+            "2030-01-02T00:00:00.000000Z",
+            "2030-01-02t00:00:00.000z",
+            "2030-01-02 00:00:00.000Z",
+            "2030-02-30T00:00:00.000Z",
+            "2030-1-2T00:00:00.000Z",
+            "T00:00:00.000Z",
+        ] {
+            assert_eq!(Date::read_at_midnight_utc(written), None, "{written:?}");
         }
     }
 

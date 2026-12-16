@@ -1,19 +1,22 @@
-//! One ask of Tiingo: the request it becomes, the order it is sent in, and what
-//! comes back.
+//! One ask of Tiingo: the request it becomes, the order it is sent in, and how
+//! its answer is read.
 //!
 //! Nothing here reaches a real source. The key, every ticker and every body are
-//! invented, but for `BRK-B`, which is how Tiingo spells a class share. Time is
-//! driven, on both clocks at once.
+//! invented, but for `BRK-B`, which is how Tiingo spells a class share. Each
+//! body has the shape `sessions/2026-12-14-lead.md` recorded, and none of its
+//! figures is one Tiingo published. Time is driven, on both clocks at once.
 
 use std::collections::BTreeSet;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use vfi_contracts::fetch_analyze::Reason;
+use vfi_contracts::fetch_analyze::{Answer, Reason, SplitFactor, Splits};
 use vfi_fetch::funnel::Calendar;
 use vfi_fetch::price::spent::{Entry, InMemory, SpentRecord, Unkept};
-use vfi_fetch::price::{Ask, REQUESTS_PER_DAY, Reply, SYMBOLS_PER_MONTH, Tiingo};
+use vfi_fetch::price::{
+    Answers, Ask, PriceProvider, REQUESTS_PER_DAY, SYMBOLS_PER_MONTH, Tiingo,
+};
 use vfi_fetch::{
     ApiKey, Cleared, Clock, Pace, Response, TIINGO_DAILY_WINDOW, TIINGO_HOST,
     TIINGO_MINIMUM_SPACING, TIINGO_MONTHLY_WINDOW, TIINGO_REQUESTS_PER_DAY,
@@ -24,9 +27,12 @@ use vfi_fetch::{
 /// it turn up in a message by chance.
 const KEY: &str = "INVENTED0KEY0FOR0TESTS";
 
-/// Invented, and not a price answer, so that a body handed back unchanged is one
-/// nothing has read.
-const BODY: &[u8] = b"an invented body \xff";
+/// Invented: two trading days inside every range a valuation date of
+/// 2030-06-28 is asked over, and no split.
+const BODY: &[u8] = br#"[
+{"date":"2030-06-27T00:00:00.000Z","close":20.5,"high":21.0,"low":20.0,"open":20.25,"volume":1000,"adjClose":20.5,"adjHigh":21.0,"adjLow":20.0,"adjOpen":20.25,"adjVolume":1000,"divCash":0.0,"splitFactor":1.0},
+{"date":"2030-06-28T00:00:00.000Z","close":21.25,"high":21.5,"low":20.5,"open":20.5,"volume":1200,"adjClose":21.25,"adjHigh":21.5,"adjLow":20.5,"adjOpen":20.5,"adjVolume":1200,"divCash":0.0,"splitFactor":1.0}
+]"#;
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -130,10 +136,12 @@ struct Sent {
     on_record: Vec<Entry>,
 }
 
-/// A source with no wire: it answers with a status and [`BODY`], or fails where
+
+/// A source with no wire: it answers with a status and its body, or fails where
 /// it has no status.
 struct Source {
     status: Option<u16>,
+    body: Vec<u8>,
     time: Time,
     spent: Spent,
     sent: Arc<Mutex<Vec<Sent>>>,
@@ -156,7 +164,7 @@ impl Transport for Source {
             .ok_or_else(|| io::Error::other("the stand-in transport has no wire"))?;
         Ok(Response {
             status,
-            body: BODY.to_vec(),
+            body: self.body.clone(),
         })
     }
 }
@@ -172,9 +180,20 @@ struct Session {
 
 impl Session {
     fn under(key: Option<ApiKey>, status: Option<u16>, time: &Time, spent: &Spent) -> Self {
+        Self::answering_under(key, status, BODY, time, spent)
+    }
+
+    fn answering_under(
+        key: Option<ApiKey>,
+        status: Option<u16>,
+        body: &[u8],
+        time: &Time,
+        spent: &Spent,
+    ) -> Self {
         let sent = Arc::default();
         let source = Source {
             status,
+            body: body.to_vec(),
             time: time.clone(),
             spent: spent.clone(),
             sent: Arc::clone(&sent),
@@ -191,12 +210,18 @@ impl Session {
         Self::under(Some(ApiKey::new(KEY)), Some(200), time, spent)
     }
 
-    fn send(&mut self, ask: &Ask) -> Reply {
-        self.tiingo.send(ask, &mut self.spent, &self.time)
+    /// A first session under a key, whose source answers 200 with `body`.
+    fn answering(body: &[u8]) -> Self {
+        let key = Some(ApiKey::new(KEY));
+        Self::answering_under(key, Some(200), body, &Time::new(), &Spent::holding([]))
     }
 
-    fn ask(&mut self, ticker: &str) -> Reply {
-        self.send(&ask(ticker, "2030-06-28", &[]))
+    fn answer(&mut self, ask: &Ask) -> Answers {
+        self.tiingo.ask(ask, &mut self.spent, &self.time)
+    }
+
+    fn ask(&mut self, ticker: &str) -> Answers {
+        self.answer(&ask(ticker, "2030-06-28", &[]))
     }
 
     fn sent(&self) -> MutexGuard<'_, Vec<Sent>> {
@@ -217,7 +242,7 @@ fn left(moment: SystemTime, ticker: &str) -> Entry {
 /// The one request `ask` is sent as.
 fn url_of(ask: &Ask) -> String {
     let mut session = Session::new(&Time::new(), &Spent::holding([]));
-    session.send(ask);
+    session.answer(ask);
     let sent = session.sent();
     assert_eq!(sent.len(), 1);
     sent[0].url.clone()
@@ -228,22 +253,65 @@ fn start_of(url: &str) -> &str {
     range.split_once('&').expect("an end follows it").0
 }
 
-fn spent(allowance: &str) -> Reply {
-    Reply::Absent(Reason::AllowanceSpent {
+/// `reason` for every date `Session::ask` asks and for the split list.
+fn absent(reason: Reason) -> Answers {
+    Answers {
+        at_valuation_date: Answer::Absence {
+            date_asked: "2030-06-28".into(),
+            reason: reason.clone(),
+        },
+        at_earlier_dates: vec![],
+        splits: Splits::Absence { reason },
+    }
+}
+
+fn spent(allowance: &str) -> Answers {
+    absent(Reason::AllowanceSpent {
         allowance: Box::from(allowance),
     })
 }
 
-fn is_answered(reply: &Reply) -> bool {
-    matches!(reply, Reply::Answered { .. })
+fn is_answered(answers: &Answers) -> bool {
+    matches!(answers.at_valuation_date, Answer::Price { .. })
+}
+
+fn price(date_asked: &str, trading_date: &str, close: &str, url: &str) -> Answer {
+    Answer::Price {
+        date_asked: date_asked.into(),
+        trading_date: trading_date.into(),
+        close: close.into(),
+        retrieved_from: url.into(),
+    }
+}
+
+fn no_close(date_asked: &str) -> Answer {
+    Answer::Absence {
+        date_asked: date_asked.into(),
+        reason: Reason::NoClose {},
+    }
+}
+
+fn split(date: &str, factor: &str) -> SplitFactor {
+    SplitFactor {
+        date: date.into(),
+        factor: factor.into(),
+    }
 }
 
 #[test]
-fn one_ask_is_one_request_and_its_answer_comes_back_unread() {
+fn one_ask_is_one_request_and_its_answer_comes_back_read() {
     let time = Time::new();
-    let mut session = Session::new(&time, &Spent::holding([]));
+    let body = br#"[
+{"date":"2027-12-31T00:00:00.000Z","close":18.0,"splitFactor":1.0},
+{"date":"2028-12-29T00:00:00.000Z","close":19.75,"splitFactor":1.0},
+{"date":"2029-12-31T00:00:00.000Z","close":20.0,"splitFactor":1.0},
+{"date":"2030-06-28T00:00:00.000Z","close":21.25,"splitFactor":1.0}
+]"#;
+    let key = Some(ApiKey::new(KEY));
+    let mut session =
+        Session::answering_under(key, Some(200), body, &time, &Spent::holding([]));
 
-    let reply = session.send(&ask(
+    let answers = session.answer(&ask(
         "BRK-B",
         "2030-06-28",
         &["2029-12-31", "2027-12-31", "2028-12-31", "2027-12-31"],
@@ -255,13 +323,21 @@ fn one_ask_is_one_request_and_its_answer_comes_back_unread() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].url, url);
 
-    let Reply::Answered { body, source } = reply else {
-        panic!("a 200 gave {reply:?}");
-    };
-    assert_eq!(body, BODY);
-    assert_eq!(source.url(), url);
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
+            at_earlier_dates: vec![
+                price("2027-12-31", "2027-12-31", "18.0", url),
+                price("2028-12-31", "2028-12-29", "19.75", url),
+                price("2029-12-31", "2029-12-31", "20.0", url),
+            ],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
     assert_eq!(session.spent.entries(), [left(time.wall(), "BRK-B")]);
 }
+
 
 /// 19 April 2030 is Good Friday, when the New York exchanges close, so the last
 /// close on or before that Sunday is Thursday's.
@@ -473,8 +549,8 @@ fn an_entry_the_record_could_not_keep_is_still_sent_and_still_counts() {
 
 #[test]
 fn a_request_refused_or_lost_on_the_wire_stays_counted() {
-    let refused = |status| Reply::Absent(Reason::Refused { status });
-    let unreachable = Reply::Absent(Reason::Unreachable {
+    let refused = |status| absent(Reason::Refused { status });
+    let unreachable = absent(Reason::Unreachable {
         why: "api.tiingo.com: not reached, because the stand-in transport has no wire".into(),
     });
 
@@ -512,7 +588,7 @@ fn without_a_key_that_can_be_sent_nothing_is_sent_and_nothing_recorded() {
         let before = [left(wall - SECOND * 30, "VFIQ")];
         let mut session = Session::under(key, Some(200), &time, &Spent::holding(before.clone()));
 
-        assert_eq!(session.ask("VFIQ"), Reply::Absent(reason));
+        assert_eq!(session.ask("VFIQ"), absent(reason));
 
         assert!(session.sent().is_empty());
         assert_eq!(session.spent.entries(), before);
@@ -565,4 +641,289 @@ fn a_shortlist_of_five_hundred_fits_one_day_and_the_next_ticker_waits_for_the_mo
     let took = sent[499].left - sent[0].left;
     assert_eq!(took, TIINGO_MINIMUM_SPACING * 499);
     assert!(took < TIINGO_DAILY_WINDOW);
+}
+
+/// Every date `answers` holds and its split list carry one `unreadable`, and
+/// what that is.
+fn unreadable(answers: &Answers) -> String {
+    let Splits::Absence {
+        reason: Reason::Unreadable { why },
+    } = &answers.splits
+    else {
+        panic!("the split list is not unreadable in {answers:?}");
+    };
+    let every = std::iter::once(&answers.at_valuation_date).chain(&answers.at_earlier_dates);
+    for answer in every {
+        let Answer::Absence { reason, .. } = answer else {
+            panic!("{answer:?} is not an absence");
+        };
+        assert_eq!(
+            *reason,
+            Reason::Unreadable { why: why.clone() },
+            "{answers:?}"
+        );
+    }
+    why.to_string()
+}
+
+/// A row of the recorded shape, every field invented.
+fn row(date: &str, close: &str, factor: &str) -> String {
+    format!(
+        r#"{{"date":"{date}","close":{close},"high":99.0,"low":1.0,"open":50.0,"volume":1000,"adjClose":77.0,"adjHigh":99.0,"adjLow":1.0,"adjOpen":50.0,"adjVolume":1000,"divCash":0.0,"splitFactor":{factor}}}"#
+    )
+}
+
+fn body(rows: &[String]) -> Vec<u8> {
+    format!("[{}]", rows.join(",")).into_bytes()
+}
+
+#[test]
+fn a_day_published_at_midnight_utc_crosses_as_its_full_date_on_a_close_and_on_a_split() {
+    let published = "2030-01-02T00:00:00.000Z";
+    let mut session = Session::answering(&body(&[row(published, "20.5", "10.0")]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-01-02", &[]));
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2029-12-26&endDate=2030-01-02";
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: price("2030-01-02", "2030-01-02", "20.5", url),
+            at_earlier_dates: vec![],
+            splits: Splits::Listed {
+                factors: vec![split("2030-01-02", "10.0")],
+            },
+        }
+    );
+}
+
+/// Each form `docs/adr/how-a-price-date-reaches-analyze.md` refuses, on a row
+/// beside one that reads.
+#[test]
+fn a_day_published_in_any_other_form_makes_the_whole_answer_unreadable_and_is_quoted() {
+    for published in [
+        "2030-06-28T05:00:00.000Z",
+        "2030-06-28T00:00:00.000+00:00",
+        "2030-06-28T00:00:00.000-05:00",
+        "2030-06-28",
+        "2030-06-28T00:00:00Z",
+        "2030-06-28T00:00:00.0Z",
+        "2030-06-28T00:00:00.000000Z",
+        "2030-02-30T00:00:00.000Z",
+    ] {
+        let mut session = Session::answering(&body(&[
+            row("2030-06-24T00:00:00.000Z", "20.5", "10.0"),
+            row(published, "21.25", "1.0"),
+        ]));
+
+        let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2030-06-24"]));
+
+        let why = unreadable(&answers);
+        assert!(why.contains(&format!("{published:?}")), "{published}: {why}");
+    }
+}
+
+/// The rows stand newest first here, and the second date asked is half a year
+/// after the last trading day before it.
+#[test]
+fn each_date_takes_the_last_close_on_or_before_it_by_the_rows_dates_and_not_their_order() {
+    let mut session = Session::answering(&body(&[
+        row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
+        row("2030-01-02T00:00:00.000Z", "20.10", "1.0"),
+        row("2029-12-24T00:00:00.000Z", "19.5", "1.0"),
+    ]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2029-12-31", "2030-06-27"]));
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2029-12-24&endDate=2030-06-28";
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
+            at_earlier_dates: vec![
+                price("2029-12-31", "2029-12-24", "19.5", url),
+                price("2030-06-27", "2030-01-02", "20.10", url),
+            ],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
+}
+
+/// No binary float holds the first, and one would print the second as 20.5.
+#[test]
+fn a_close_is_the_characters_published_and_never_the_adjusted_one() {
+    for close in ["123456789.123456789123456789", "20.50", "0.0001"] {
+        let mut session =
+            Session::answering(&body(&[row("2030-06-28T00:00:00.000Z", close, "1.0")]));
+
+        let answers = session.ask("VFIQ");
+
+        let Answer::Price { close: crossed, .. } = &answers.at_valuation_date else {
+            panic!("{answers:?}");
+        };
+        assert_eq!(&**crossed, close);
+    }
+}
+
+#[test]
+fn the_split_list_holds_every_factor_that_is_not_one_as_published() {
+    let mut session = Session::answering(&body(&[
+        row("2030-06-21T00:00:00.000Z", "20.0", "1"),
+        row("2030-06-24T00:00:00.000Z", "2.0", "10.0"),
+        row("2030-06-25T00:00:00.000Z", "2.5", "1.0"),
+        row("2030-06-26T00:00:00.000Z", "20.0", "0.125"),
+        row("2030-06-27T00:00:00.000Z", "20.5", "1.000"),
+        row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
+    ]));
+
+    let answers = session.ask("VFIQ");
+
+    assert_eq!(
+        answers.splits,
+        Splits::Listed {
+            factors: vec![split("2030-06-24", "10.0"), split("2030-06-26", "0.125")],
+        }
+    );
+}
+
+#[test]
+fn an_answer_with_no_trading_day_has_no_close_for_any_date_and_an_empty_split_list() {
+    let mut session = Session::answering(b"[]");
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2030-06-24"]));
+
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: no_close("2030-06-28"),
+            at_earlier_dates: vec![no_close("2030-06-24")],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
+}
+
+#[test]
+fn a_date_before_the_first_row_of_an_ask_cut_at_thirty_years_has_no_close_alone() {
+    let mut session = Session::answering(&body(&[
+        row("2000-06-28T00:00:00.000Z", "5.0", "1.0"),
+        row("2000-06-30T00:00:00.000Z", "5.5", "1.0"),
+        row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
+    ]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &["1971-12-31", "2000-06-30"]));
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2000-06-28&endDate=2030-06-28";
+    assert_eq!(session.sent()[0].url, url);
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
+            at_earlier_dates: vec![
+                no_close("1971-12-31"),
+                price("2000-06-30", "2000-06-30", "5.5", url),
+            ],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
+}
+
+/// The ask covers 2030-06-17 to 2030-06-28.
+#[test]
+fn a_body_not_of_the_recorded_shape_makes_the_whole_answer_unreadable() {
+    let day = "2030-06-28T00:00:00.000Z";
+    let good = row(day, "21.25", "1.0");
+    let mut bodies: Vec<Vec<u8>> = [
+        "",
+        "an invented body",
+        "<html>an invented page</html>",
+        r#"{"detail":"an invented refusal"}"#,
+        r#""2030-06-28T00:00:00.000Z""#,
+        "null",
+        "[1]",
+        "[null]",
+        "[[]]",
+        r#"[["2030-06-28T00:00:00.000Z",21.25,1.0]]"#,
+        r#"[{"close":21.25,"splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":21.25}]"#,
+        r#"[{"date":null,"close":21.25,"splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":null,"splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":21.25,"splitFactor":null}]"#,
+        r#"[{"date":20300628,"close":21.25,"splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":"21.25","splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":true,"splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":[21.25],"splitFactor":1.0}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":21.25,"splitFactor":"1.0"}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":21.25,"splitFactor":{}}]"#,
+        r#"[{"date":"2030-06-28T00:00:00.000Z","close":21.25,"close":2.5,"splitFactor":1.0}]"#,
+    ]
+    .iter()
+    .map(|text| text.as_bytes().to_vec())
+    .collect();
+    bodies.extend([
+        b"an invented body \xff".to_vec(),
+        format!("[{good}").into_bytes(),
+        format!("[{}", &good[..good.len() / 2]).into_bytes(),
+        format!("[{good}] [{good}]").into_bytes(),
+        body(&[good.clone(), row(day, "21.5", "1.0")]),
+        body(&[row("2030-06-16T00:00:00.000Z", "20.0", "1.0"), good.clone()]),
+        body(&[good.clone(), row("2030-06-29T00:00:00.000Z", "22.0", "1.0")]),
+    ]);
+
+    for body in bodies {
+        let mut session = Session::answering(&body);
+
+        let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2030-06-24"]));
+
+        let shown = String::from_utf8_lossy(&body);
+        assert!(!unreadable(&answers).is_empty(), "{shown}");
+    }
+}
+
+#[test]
+fn no_field_but_the_three_read_can_make_the_answer_unreadable() {
+    let mut session = Session::answering(
+        br#"[
+{"date":"2030-06-27T00:00:00.000Z","close":20.5,"splitFactor":1.0},
+{"date":"2030-06-28T00:00:00.000Z","close":21.25,"adjClose":null,"high":"invented","volume":{"invented":[1]},"divCash":-1,"open":true,"open":false,"invented":"\u0000","splitFactor":1.0}
+]"#,
+    );
+
+    let answers = session.ask("VFIQ");
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2030-06-21&endDate=2030-06-28";
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
+            at_earlier_dates: vec![],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
+}
+
+#[test]
+fn whitespace_between_the_tokens_is_no_part_of_what_is_read() {
+    let mut session = Session::answering(
+        b" [ \n\t{ \"date\" : \"2030-06-28T00:00:00.000Z\" ,\r\n \"close\" :\t21.25 , \"splitFactor\" : 0.5 } ] \n",
+    );
+
+    let answers = session.ask("VFIQ");
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2030-06-21&endDate=2030-06-28";
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
+            at_earlier_dates: vec![],
+            splits: Splits::Listed {
+                factors: vec![split("2030-06-28", "0.5")],
+            },
+        }
+    );
 }
