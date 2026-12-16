@@ -11,8 +11,8 @@ use vfi_fetch::{Cik, Ticker, Unretrieved};
 
 /// Why no price was asked for a filer where one was requested.
 ///
-/// The three that fetch answered for the whole call are shared by every filer
-/// in it, so they are held behind an [`Arc`] rather than copied.
+/// The two that fetch answered for the whole call are shared by every filer in
+/// it, so they are held behind an [`Arc`] rather than copied.
 #[derive(Clone, Debug)]
 pub enum Unpriced {
     /// `no_ticker`: nothing was chosen, and the map lists no ticker for the
