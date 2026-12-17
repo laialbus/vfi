@@ -1,9 +1,9 @@
 # A close stands only beside figures shown to be in its currency: normalize carries the currency code of each fact a figure was read from; fetch reads the close's currency from the ticker list Tiingo publishes, and answers it stated or unstated; analyze compares the two under a new reason, `currency_unproven`; `canonical-concepts` v3, `fetch-analyze` v4 and `analyze-store` v4 and v5 follow M5-102
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-16, by `M5-101`
-- **Decided:**
+- **Decided:** 2026-12-17, by the decider
 - **Touches:** three contracts, each at a new version with every earlier
   file left frozen: `canonical-concepts` v3, `fetch-analyze` v4, and
   `analyze-store` v4 then v5. All of them follow the v3 that M5-102 publishes
@@ -652,7 +652,36 @@ This applies anchors 3 and 5 and edits neither.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach: three contracts published at new
+  versions, one reason added to a closed set, and several accepted sentences
+  superseded in part. No anchor, gate, tier or protected-path list moves.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - Every quotation of an accepted record, a contract or a source file, against
+    its file. Tiingo's documentation pages were not read again.
+  - The ticker list, counted apart from the proposer: its six columns, a
+    currency on all 109,695 rows, the three tickers with two currencies, the
+    920 map entries with no row and how they split, and the 225 of 6,554
+    filers with one ticker.
+  - Analyze's price reading. It is handed a period end and no figure, so the
+    rule does need each price metric to name its concepts. The seventeen metric
+    files in task 4 are the ones that call it on main.
+  - Both cases of two things wrong at once, worked through.
+- **Verdict and why:** Accepted. The first draft declared US dollars, believing
+  the source stated no currency. The source does state one, in a file that
+  draft had left unopened, so `price-provider.md`'s rule can be applied as it
+  was written. The strongest rival is to assume US dollars for a ticker the
+  list omits, which would keep about one filer in thirty priced and would
+  nearly always be right. It loses because a blank says what is missing and a
+  wrong currency does not. The comparison belongs in analyze, since a filer can
+  change its reporting currency and only the pair shows which years agree.
+- **What would have changed it:** a source that states the currency with each
+  close; evidence that the list is often wrong; a measured loss from the
+  omitted tickers far above one filer in thirty.
+- **Read with one correction:** task 3 is given the README rows for the price
+  records' "not compared" sentences. Those stop being true only when task 4
+  lands, as the Touches line says, so their rows belong with task 4.
+- **Flagged for the human:** a company missing from the list has no price
+  figure, and why the 405 plain tickers are missing is not known; growth rates
+  across a change of reporting currency stay wrong and are still shown; nobody
+  opened Imperial Oil's own sentence. Tasks 2 and 3 touch `contracts/`, so each
+  needs the owner's label.
