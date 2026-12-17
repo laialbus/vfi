@@ -19,10 +19,11 @@ use crate::source::Source;
 
 /// Which step of the funnel judged a filer.
 ///
-/// The funnel has three and a verdict belongs to one of them, because rejected
+/// The funnel has four and a verdict belongs to one of them, because rejected
 /// means something different at each: a seed entry nothing resolved, a filer
-/// its metadata rules out, and a filer whose history says it is not one this
-/// tool reads are three outcomes that would be one word without this.
+/// its metadata rules out, a filer whose history says it is not one this tool
+/// reads, and a filer whose facts document holds no fact are four outcomes that
+/// would be one word without this.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Step {
     /// The seed set: what the source publishes as the filers there are.
@@ -32,6 +33,8 @@ pub enum Step {
     Metadata,
     /// The history step: judged on what the filer has actually filed.
     History,
+    /// The facts step: judged on what the filer reported in what it filed.
+    Facts,
 }
 
 /// What a verdict is filed under.

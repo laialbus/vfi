@@ -235,7 +235,7 @@ fn corrupt(why: String) -> Unkept {
 
 #[cfg(test)]
 mod tests {
-    use super::Journal;
+    use super::{Journal, written};
     use crate::company::{Cik, Ticker};
     use crate::ledger::{
         Filer, FilerKey, FilerLedger, Pass, Reason, Record, Ruleset, Step, Unkept, Verdict, When,
@@ -505,6 +505,124 @@ mod tests {
         holds(&path, b"a line no ledger wrote\n");
 
         assert!(matches!(Journal::at(&path), Err(Unkept::Unread { .. })));
+    }
+
+    /// A journal as the ledger wrote it before the funnel had a facts step: one
+    /// verdict from each step there was, for the filer
+    /// `fixtures/fetch/a-filer-the-gate-admits` admits.
+    const BEFORE_THE_FACTS_STEP: &str = concat!(
+        r#"368 {"filer":{"key":{"cik":2003750},"ticker":"MGSD","name":"Maitong Sunshine Cultural Development Co., Ltd"},"step":"seed","verdict":{"admitted":{"rule":"the entry names the filer EDGAR keys it under","judged_on":[{"what":"cik","value":"0002003750"}]}},"source":"https://www.sec.gov/files/company_tickers.json","when":{"seconds":1767225600,"nanos":0,"pass":1,"ruleset":1}}"#,
+        "\n",
+        r#"417 {"filer":{"key":{"cik":2003750},"ticker":"MGSD","name":"Maitong Sunshine Cultural Development Co., Ltd"},"step":"metadata","verdict":{"admitted":{"rule":"files its annual report as a domestic filer","judged_on":[{"what":"annual report","value":"10-K"},{"what":"filed","value":"2026-01-09"}]}},"source":"https://data.sec.gov/submissions/CIK0002003750.json","when":{"seconds":1767225600,"nanos":0,"pass":1,"ruleset":1}}"#,
+        "\n",
+        r#"384 {"filer":{"key":{"cik":2003750},"ticker":"MGSD","name":"Maitong Sunshine Cultural Development Co., Ltd"},"step":"history","verdict":{"admitted":{"rule":"the filings EDGAR publishes for this filer were retrieved","judged_on":[{"what":"filings","value":"42"}]}},"source":"https://data.sec.gov/submissions/CIK0002003750.json","when":{"seconds":1767225600,"nanos":0,"pass":1,"ruleset":1}}"#,
+        "\n",
+    );
+
+    fn before_the_facts_step() -> [Record; 3] {
+        let when = When::new(
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600),
+            Pass::new(1),
+            Ruleset::version(1),
+        );
+
+        [
+            Record::new(
+                maitong(),
+                Step::Seed,
+                Verdict::Admitted(Reason::new(
+                    "the entry names the filer EDGAR keys it under",
+                    "cik",
+                    "0002003750",
+                )),
+                Source::new("https://www.sec.gov/files/company_tickers.json"),
+                when,
+            ),
+            Record::new(
+                maitong(),
+                Step::Metadata,
+                Verdict::Admitted(
+                    Reason::new(
+                        "files its annual report as a domestic filer",
+                        "annual report",
+                        "10-K",
+                    )
+                    .and("filed", "2026-01-09"),
+                ),
+                Source::new(MAITONG_SUBMISSIONS),
+                when,
+            ),
+            Record::new(
+                maitong(),
+                Step::History,
+                Verdict::Admitted(Reason::new(
+                    "the filings EDGAR publishes for this filer were retrieved",
+                    "filings",
+                    42,
+                )),
+                Source::new(MAITONG_SUBMISSIONS),
+                when,
+            ),
+        ]
+    }
+
+    /// A journal on somebody's disk from before the step was added. Every
+    /// verdict in it reads back as the one it was written from, and writing
+    /// those verdicts down again gives the same bytes, so no step it holds is
+    /// spelled differently now.
+    #[test]
+    fn a_journal_written_before_the_facts_step_reads_back_as_it_did() {
+        let scratch = Scratch::named("before-the-facts-step");
+        let path = scratch.journal();
+        let kept = before_the_facts_step();
+
+        holds(&path, BEFORE_THE_FACTS_STEP.as_bytes());
+
+        assert_eq!(verdicts(&journal(&path), maitong().key()), kept);
+        assert_eq!(
+            kept.iter()
+                .flat_map(
+                    |verdict| written::line(verdict).expect("a record this crate made writes down")
+                )
+                .collect::<Vec<_>>(),
+            BEFORE_THE_FACTS_STEP.as_bytes()
+        );
+    }
+
+    /// A verdict of the facts step, appended to that journal, reads back as it
+    /// was written, under a spelling of its own, behind the verdicts that were
+    /// already there and leaving their bytes as they were.
+    #[test]
+    fn a_verdict_of_the_facts_step_reads_back_as_it_was_written() {
+        let scratch = Scratch::named("facts-step");
+        let path = scratch.journal();
+        let facts = Record::new(
+            maitong(),
+            Step::Facts,
+            Verdict::Admitted(Reason::new(
+                "the facts EDGAR publishes for this filer were retrieved",
+                "facts",
+                1643,
+            )),
+            Source::new("https://data.sec.gov/api/xbrl/companyfacts/CIK0002003750.json"),
+            at(1_767_225_601),
+        );
+
+        holds(&path, BEFORE_THE_FACTS_STEP.as_bytes());
+        record(&mut journal(&path), facts.clone());
+
+        let mut kept = before_the_facts_step().to_vec();
+        kept.push(facts);
+        assert_eq!(verdicts(&journal(&path), maitong().key()), kept);
+
+        let whole = read(&path);
+        let (before, appended) = whole.split_at(BEFORE_THE_FACTS_STEP.len());
+        assert_eq!(before, BEFORE_THE_FACTS_STEP.as_bytes());
+        assert!(
+            String::from_utf8_lossy(appended).contains(r#""step":"facts""#),
+            "the step is spelled {}",
+            String::from_utf8_lossy(appended)
+        );
     }
 
     /// The path is the caller's, and so is the directory holding it. A journal

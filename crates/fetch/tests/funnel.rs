@@ -23,6 +23,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::slice;
 
+use vfi_contracts::fetch_normalize;
 use vfi_fetch::funnel::{self, Calendar, Sweep, Unswept, admitted, gate, seed};
 use vfi_fetch::ledger::{
     Filer, FilerKey, FilerLedger, InMemory, Journal, Pass, Reason, Record, Step, Unkept, Verdict,
@@ -38,6 +39,10 @@ const TICKER_MAP: &str = "https://www.sec.gov/files/company_tickers.json";
 
 fn submissions_url(cik: u64) -> String {
     format!("https://data.sec.gov/submissions/CIK{cik:010}.json")
+}
+
+fn facts_url(cik: u64) -> String {
+    format!("https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json")
 }
 
 /// A transport answering out of a table, keeping the URLs it was asked for in
@@ -156,14 +161,38 @@ fn submissions_of(cik: u64, filings: &[(&str, &str)], overflow: &[&str]) -> Stri
     )
 }
 
+/// A company facts document for `cik` holding `reported` facts, in the shape
+/// `every-fact-a-filer-reported` records. Every fact is in a filing the
+/// submissions documents above do not name, which a retrieval answers with an
+/// empty report period end and nothing in this file reads.
+fn facts_of(cik: u64, reported: usize) -> String {
+    let values = (0..reported)
+        .map(|row| {
+            format!(
+                r#"{{"end":"2025-09-30","val":{row},"accn":"0000000000-25-000001","fy":2025,
+                    "fp":"FY","form":"10-K","filed":"2025-11-01"}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let facts = if reported == 0 {
+        String::new()
+    } else {
+        format!(r#""us-gaap":{{"Revenues":{{"label":"Revenues","units":{{"USD":[{values}]}}}}}}"#)
+    };
+
+    format!(r#"{{"cik":{cik},"entityName":"A filer","facts":{{{facts}}}}}"#)
+}
+
 /// One pass, and what it left behind: what it was recorded in, who it looked at,
-/// who came out of the last step it ran, what it retrieved, and — the half that
-/// matters more — what it asked for.
+/// who came out of the step its cases are about, what it retrieved and handed
+/// on, and — the half that matters more — what it asked for.
 struct Passed {
     ledger: InMemory,
     considered: Vec<FilerKey>,
     admitted: Vec<Record>,
     retrieved: Vec<History>,
+    reported: Vec<fetch_normalize::Filer>,
     asked: Vec<String>,
 }
 
@@ -182,20 +211,28 @@ fn run(answers: Answers) -> Passed {
         considered,
         admitted,
         retrieved: Vec::new(),
+        reported: Vec::new(),
     }
 }
 
 /// The whole funnel, in one pass: seed set, then metadata gate, then a history
-/// for the filers that survived both.
+/// for the filers that survived both, then the facts of those whose history
+/// arrived. Who came out is read at the history step, which is where the cases
+/// about that step look; the cases about facts ask the ledger at their own.
 fn sweep_over(answers: Answers) -> Passed {
     let mut edgar = asking(answers);
     let mut ledger = InMemory::new();
     let sweep = sweep();
     let mut retrieved = Vec::new();
+    let mut reported = Vec::new();
 
-    let considered = funnel::run(&mut edgar, &mut ledger, &sweep, |history| {
-        retrieved.push(history);
-    })
+    let considered = funnel::run(
+        &mut edgar,
+        &mut ledger,
+        &sweep,
+        |history| retrieved.push(history),
+        |facts| reported.push(facts),
+    )
     .expect("nothing refused");
     let admitted = admitted(&ledger, Step::History, &considered).expect("a ledger in memory reads");
 
@@ -205,6 +242,7 @@ fn sweep_over(answers: Answers) -> Passed {
         considered,
         admitted,
         retrieved,
+        reported,
     }
 }
 
@@ -244,6 +282,15 @@ impl Passed {
         self.retrieved
             .iter()
             .map(|history| FilerKey::Cik(history.company().cik()))
+            .collect()
+    }
+
+    /// The filers whose facts the pass handed on, with how many facts each,
+    /// keyed as the facts document states them.
+    fn reported(&self) -> Vec<(&str, usize)> {
+        self.reported
+            .iter()
+            .map(|filer| (&*filer.cik, filer.facts.len()))
             .collect()
     }
 }
@@ -714,7 +761,8 @@ fn a_filer_the_gate_rejected_never_has_its_history_retrieved() {
                     &[("20-F", "2025-06-20")],
                     &["CIK0001577552-submissions-001.json"],
                 ),
-            ),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1)),
     );
 
     assert_eq!(
@@ -723,6 +771,8 @@ fn a_filer_the_gate_rejected_never_has_its_history_retrieved() {
             TICKER_MAP.to_owned(),
             submissions_url(320193),
             submissions_url(1577552),
+            submissions_url(320193),
+            facts_url(320193),
             submissions_url(320193),
         ]
     );
@@ -757,7 +807,8 @@ fn a_filer_whose_history_arrived_is_on_record_with_what_arrived() {
                     &[("10-K", "2025-11-01"), ("8-K", "2025-08-04")],
                     &[],
                 ),
-            ),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1)),
     );
 
     let Verdict::Admitted(reason) = passed.verdict(&passed.keyed(320193), Step::History) else {
@@ -804,7 +855,8 @@ fn a_history_longer_than_its_first_page_is_followed_by_this_step_alone() {
                 &format!("https://data.sec.gov/submissions/{page}"),
                 200,
                 &page_of(&[("10-K", "2015-10-28"), ("10-K", "2014-10-27")]),
-            ),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1)),
     );
 
     assert_eq!(
@@ -812,6 +864,9 @@ fn a_history_longer_than_its_first_page_is_followed_by_this_step_alone() {
         vec![
             TICKER_MAP.to_owned(),
             submissions_url(320193),
+            submissions_url(320193),
+            format!("https://data.sec.gov/submissions/{page}"),
+            facts_url(320193),
             submissions_url(320193),
             format!("https://data.sec.gov/submissions/{page}"),
         ]
@@ -945,6 +1000,364 @@ fn the_history_step_asks_about_who_the_ledger_says_the_gate_admitted() {
     );
 }
 
+/// Three filers the gate admits, and the history step admits one of them. The
+/// other two are the two ways that step stops a filer: EDGAR publishing no
+/// filing for it, and its history not arriving. Neither has its facts asked
+/// for, and what is asserted is the requests that left.
+#[test]
+fn a_filer_the_history_step_did_not_admit_never_has_its_facts_requested() {
+    let passed = sweep_over(
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[
+                    entry(0, 320193, "AAPL", "Apple Inc."),
+                    entry(1, 1090727, "UPS", "United Parcel Service Inc"),
+                    entry(2, 789019, "MSFT", "Microsoft Corp"),
+                ]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(
+                &submissions_url(1090727),
+                200,
+                &submissions_of(1090727, &[("10-K", "2026-02-10")], &[]),
+            )
+            .to(
+                &submissions_url(1090727),
+                200,
+                &submissions_of(1090727, &[], &[]),
+            )
+            .to(
+                &submissions_url(789019),
+                200,
+                &submissions_of(789019, &[("10-K", "2025-07-30")], &[]),
+            )
+            .to(&submissions_url(789019), 503, "unavailable")
+            .to(&facts_url(320193), 200, &facts_of(320193, 2)),
+    );
+
+    assert!(matches!(
+        passed.verdict(&passed.keyed(1090727), Step::History),
+        Verdict::Rejected(_)
+    ));
+    assert!(matches!(
+        passed.verdict(&passed.keyed(789019), Step::History),
+        Verdict::Unjudged(_)
+    ));
+    assert_eq!(
+        passed.asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(1090727),
+            submissions_url(789019),
+            submissions_url(320193),
+            submissions_url(1090727),
+            submissions_url(789019),
+            facts_url(320193),
+            submissions_url(320193),
+        ]
+    );
+    for stopped in [1090727, 789019] {
+        assert_eq!(
+            passed.judged(&passed.keyed(stopped), Step::Facts),
+            None,
+            "a step that never reached a filer has decided nothing about it"
+        );
+    }
+    assert_eq!(passed.reported(), [("0000320193", 2)]);
+}
+
+/// The set this step runs over is the ledger's answer, not a list handed along
+/// beside it. A filer the history step admitted and was then on record as
+/// rejected is not asked about however it got into the keys this step is given.
+#[test]
+fn the_facts_step_asks_about_who_the_ledger_says_the_history_step_admitted() {
+    let answers = Answers::default()
+        .to(
+            TICKER_MAP,
+            200,
+            &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+        )
+        .to(
+            &submissions_url(320193),
+            200,
+            &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+        );
+
+    let mut edgar = asking(answers);
+    let mut ledger = InMemory::new();
+    let sweep = sweep();
+
+    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
+    gate(&mut edgar, &mut ledger, &sweep, &considered).expect("nothing refused");
+    let judged = funnel::history(&mut edgar, &mut ledger, &sweep, &considered, |_| ())
+        .expect("nothing refused");
+    let admitting = judged[0].clone();
+
+    // The same filer, judged again and dropped. Nothing about the keys this step
+    // is handed has changed, so what it does next is the ledger's answer alone.
+    ledger
+        .record(Record::new(
+            admitting.filer().clone(),
+            Step::History,
+            Verdict::Rejected(Reason::new("planted by this case", "filings", 0)),
+            admitting.source().clone(),
+            admitting.when(),
+        ))
+        .expect("a ledger in memory refuses nothing");
+
+    let mut reported = Vec::new();
+    let admitted = funnel::facts(&mut edgar, &mut ledger, &sweep, &considered, |facts| {
+        reported.push(facts)
+    })
+    .expect("nothing refused");
+
+    assert!(admitted.is_empty());
+    assert!(reported.is_empty());
+    assert_eq!(
+        edgar.transport().asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(320193),
+        ]
+    );
+}
+
+/// Facts arrived: the filer is admitted with how many, on record against the
+/// request they came back from, and the facts are handed on.
+#[test]
+fn a_filer_whose_facts_arrived_is_admitted_with_how_many() {
+    let passed = sweep_over(
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 3)),
+    );
+
+    let Verdict::Admitted(reason) = passed.verdict(&passed.keyed(320193), Step::Facts) else {
+        panic!("a filer whose facts arrived goes on");
+    };
+    assert_eq!(
+        reason
+            .judged_on()
+            .iter()
+            .map(|judged| (judged.what(), judged.value()))
+            .collect::<Vec<_>>(),
+        [("facts", "3")]
+    );
+
+    let through = admitted(&passed.ledger, Step::Facts, &passed.considered)
+        .expect("a ledger in memory reads");
+    assert_eq!(
+        through
+            .iter()
+            .map(|record| (record.filer().key().clone(), record.source().to_string()))
+            .collect::<Vec<_>>(),
+        [(passed.keyed(320193), facts_url(320193))]
+    );
+    assert_eq!(passed.reported(), [("0000320193", 3)]);
+}
+
+/// The document arrived and holds no fact. That is an answer, and the filer
+/// goes no further: an empty fact set does not cross, because normalize could
+/// not tell it from a retrieval that failed.
+#[test]
+fn a_facts_document_holding_no_fact_is_rejected_and_nothing_is_handed_on() {
+    let passed = sweep_over(
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 0)),
+    );
+
+    let Verdict::Rejected(reason) = passed.verdict(&passed.keyed(320193), Step::Facts) else {
+        panic!("a facts document holding no fact is an answer, and the filer goes no further");
+    };
+    assert_eq!(
+        reason
+            .judged_on()
+            .iter()
+            .map(|judged| (judged.what(), judged.value()))
+            .collect::<Vec<_>>(),
+        [("facts", "0")]
+    );
+    assert!(
+        admitted(&passed.ledger, Step::Facts, &passed.considered)
+            .expect("a ledger in memory reads")
+            .is_empty()
+    );
+    assert!(passed.reported.is_empty());
+}
+
+/// The distinction the three verdicts exist for, at the facts step, for every
+/// way the retrieval can fail. A 404 is one of them: no answer this repository
+/// holds shows what EDGAR sends for a filer it publishes no facts for, so a 404
+/// is not read as that, and the filer is not judged rather than rejected.
+#[test]
+fn a_filer_whose_facts_did_not_arrive_is_not_judged_whatever_came_back() {
+    let other = facts_of(1090727, 1);
+
+    for (status, body, came_back) in [
+        (404, "Not Found", "404"),
+        (503, "unavailable", "503"),
+        (200, "not a facts document", "not the document"),
+        (200, other.as_str(), "is what was asked for"),
+    ] {
+        let passed = sweep_over(
+            Answers::default()
+                .to(
+                    TICKER_MAP,
+                    200,
+                    &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+                )
+                .to(
+                    &submissions_url(320193),
+                    200,
+                    &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+                )
+                .to(&facts_url(320193), status, body),
+        );
+
+        let Verdict::Unjudged(reason) = passed.verdict(&passed.keyed(320193), Step::Facts) else {
+            panic!("a filer whose facts came back as {came_back} is not judged");
+        };
+        assert!(
+            reason
+                .judged_on()
+                .iter()
+                .any(|judged| judged.value().contains(came_back)),
+            "the reason has to carry what came back, and {came_back} is not in it"
+        );
+        assert!(passed.reported.is_empty());
+    }
+}
+
+/// The retrieval of facts asks for the filer's history after them, and that
+/// request failing is the retrieval failing too. The facts document arrived;
+/// nothing is decided about the filer, and the reason carries the request that
+/// did not answer.
+#[test]
+fn a_filer_whose_facts_arrived_without_their_history_is_not_judged() {
+    let passed = sweep_over(
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(&submissions_url(320193), 503, "unavailable")
+            .to(&facts_url(320193), 200, &facts_of(320193, 1)),
+    );
+
+    let Verdict::Unjudged(reason) = passed.verdict(&passed.keyed(320193), Step::Facts) else {
+        panic!("a retrieval whose history did not arrive is a retrieval that failed");
+    };
+    assert!(
+        reason.judged_on().iter().any(|judged| {
+            judged.value().contains("503") && judged.value().contains(&submissions_url(320193))
+        }),
+        "the reason has to carry what came back, and from where"
+    );
+    assert!(passed.reported.is_empty());
+}
+
+/// A ledger outlives the pass that wrote it, so the facts step meets records it
+/// did not make. One it cannot ask EDGAR about is one it cannot judge, and that
+/// is a verdict it records rather than a filer it passes over in silence.
+#[test]
+fn a_filer_the_facts_step_cannot_ask_about_is_recorded_as_not_judged() {
+    let answers = Answers::default().to(
+        TICKER_MAP,
+        200,
+        &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+    );
+
+    let mut edgar = asking(answers);
+    let mut ledger = InMemory::new();
+    let sweep = sweep();
+
+    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
+    let map = ledger
+        .verdicts(&considered[0])
+        .expect("a ledger in memory refuses nothing")[0]
+        .source()
+        .clone();
+
+    let unresolved = Filer::unresolved("ZZZZ");
+    let key = unresolved.key().clone();
+    ledger
+        .record(Record::new(
+            unresolved,
+            Step::History,
+            Verdict::Admitted(Reason::new("planted by this case", "filings", 1)),
+            map,
+            When::new(
+                UNIX_EPOCH + Duration::from_secs(1_767_225_600),
+                Pass::new(1),
+                vfi_fetch::ledger::Ruleset::version(1),
+            ),
+        ))
+        .expect("a ledger in memory refuses nothing");
+
+    let mut reported = Vec::new();
+    let admitted = funnel::facts(
+        &mut edgar,
+        &mut ledger,
+        &sweep,
+        slice::from_ref(&key),
+        |facts| reported.push(facts),
+    )
+    .expect("nothing refused");
+
+    assert!(admitted.is_empty());
+    assert!(reported.is_empty());
+    assert_eq!(edgar.transport().asked, vec![TICKER_MAP.to_owned()]);
+    assert!(matches!(
+        ledger
+            .verdicts(&key)
+            .expect("a ledger in memory refuses nothing")
+            .into_iter()
+            .rev()
+            .find(|record| record.step() == Step::Facts)
+            .expect("the facts step recorded something about it")
+            .verdict(),
+        Verdict::Unjudged(_)
+    ));
+}
+
 /// A ledger that takes `keeps` records and then refuses everything, which is
 /// what a pass killed part way through one looks like from the inside: the
 /// verdicts before the cut landed, and nothing after it did.
@@ -1062,9 +1475,13 @@ fn a_pass_that_stops_part_way_leaves_every_verdict_it_completed_and_says_nothing
     let mut ledger = Until::keeping(journal(&path), 3);
     let mut retrieved = Vec::new();
 
-    match funnel::run(&mut edgar, &mut ledger, &sweep(), |history| {
-        retrieved.push(history);
-    }) {
+    match funnel::run(
+        &mut edgar,
+        &mut ledger,
+        &sweep(),
+        |history| retrieved.push(history),
+        |_| (),
+    ) {
         Err(Unswept::Unkept { .. }) => {}
         other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
     }
@@ -1104,16 +1521,32 @@ fn the_pass_is_what_tells_an_interrupted_sweep_from_the_complete_one_after_it() 
                 200,
                 &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
             )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1))
     };
 
     let mut ledger = Until::keeping(journal(&path), 1);
-    assert!(funnel::run(&mut asking(answers()), &mut ledger, &sweep(), |_| ()).is_err());
+    assert!(
+        funnel::run(
+            &mut asking(answers()),
+            &mut ledger,
+            &sweep(),
+            |_| (),
+            |_| ()
+        )
+        .is_err()
+    );
     drop(ledger);
 
     let mut ledger = journal(&path);
     let complete = Sweep::new(Pass::new(2), Stopped);
-    let considered = funnel::run(&mut asking(answers()), &mut ledger, &complete, |_| ())
-        .expect("the pass after it ran to the end");
+    let considered = funnel::run(
+        &mut asking(answers()),
+        &mut ledger,
+        &complete,
+        |_| (),
+        |_| (),
+    )
+    .expect("the pass after it ran to the end");
     drop(ledger);
 
     let journal = journal(&path);
@@ -1124,7 +1557,8 @@ fn the_pass_is_what_tells_an_interrupted_sweep_from_the_complete_one_after_it() 
             (Step::Seed, 1),
             (Step::Seed, 2),
             (Step::Metadata, 2),
-            (Step::History, 2)
+            (Step::History, 2),
+            (Step::Facts, 2)
         ]
     );
 
@@ -1164,9 +1598,13 @@ fn a_history_is_handed_on_only_once_its_verdict_is_on_record() {
     let mut ledger = Until::keeping(InMemory::new(), 2);
     let mut retrieved = Vec::new();
 
-    match funnel::run(&mut edgar, &mut ledger, &sweep(), |history| {
-        retrieved.push(history);
-    }) {
+    match funnel::run(
+        &mut edgar,
+        &mut ledger,
+        &sweep(),
+        |history| retrieved.push(history),
+        |_| (),
+    ) {
         Err(Unswept::Unkept { .. }) => {}
         other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
     }
@@ -1177,6 +1615,57 @@ fn a_history_is_handed_on_only_once_its_verdict_is_on_record() {
         vec![
             TICKER_MAP.to_owned(),
             submissions_url(320193),
+            submissions_url(320193),
+        ]
+    );
+}
+
+/// Facts reach whoever the pass hands them to only after the verdict for them
+/// is on record. The retrieval happened, and the verdict did not land, so
+/// nothing was handed on: what normalize never gets is facts the ledger cannot
+/// account for. The history before them was on record, and was handed on.
+#[test]
+fn facts_are_handed_on_only_once_their_verdict_is_on_record() {
+    let mut edgar = asking(
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1)),
+    );
+
+    // The seed, metadata and history verdicts, and then nothing.
+    let mut ledger = Until::keeping(InMemory::new(), 3);
+    let mut retrieved = Vec::new();
+    let mut reported = Vec::new();
+
+    match funnel::run(
+        &mut edgar,
+        &mut ledger,
+        &sweep(),
+        |history| retrieved.push(history),
+        |facts| reported.push(facts),
+    ) {
+        Err(Unswept::Unkept { .. }) => {}
+        other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
+    }
+
+    assert!(reported.is_empty());
+    assert_eq!(retrieved.len(), 1);
+    assert_eq!(
+        edgar.transport().asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(320193),
+            facts_url(320193),
             submissions_url(320193),
         ]
     );
@@ -1197,16 +1686,31 @@ fn a_whole_pass_asks_edgar_and_no_price_source() {
                 &submissions_url(320193),
                 200,
                 &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
-            ),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1)),
     );
     let mut retrieved = Vec::new();
+    let mut reported = Vec::new();
 
-    funnel::run(&mut edgar, &mut InMemory::new(), &sweep(), |history| {
-        retrieved.push(history);
-    })
+    funnel::run(
+        &mut edgar,
+        &mut InMemory::new(),
+        &sweep(),
+        |history| retrieved.push(history),
+        |facts| reported.push(facts),
+    )
     .expect("nothing refused");
 
-    assert_eq!(retrieved.len(), 1, "the pass did not reach its last step");
+    assert_eq!(
+        retrieved.len(),
+        1,
+        "the pass did not reach its history step"
+    );
+    assert_eq!(reported.len(), 1, "the pass did not reach its last step");
+    assert!(
+        edgar.transport().asked.contains(&facts_url(320193)),
+        "the pass sent no request for facts"
+    );
     for url in &edgar.transport().asked {
         let host = url.split('/').nth(2).expect("a URL names a host");
         assert!(

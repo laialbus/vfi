@@ -43,9 +43,10 @@
 //! one this crate defines, because the answer is what crosses the boundary.
 //!
 //! Which filers it asks about at all is [`funnel`]: the filers EDGAR publishes,
-//! then the ones its metadata does not rule out, then a history for those. Most
-//! of the corpus stops before the last of those, which is the point — the funnel
-//! is the requests it does not send.
+//! then the ones its metadata does not rule out, then a history for those, then
+//! the facts of the ones whose history arrived. Most of the corpus stops before
+//! the last two, which is the point — the funnel is the requests it does not
+//! send.
 //!
 //! What the stage decides about a filer it is asked to consider goes on record
 //! through [`ledger`], which is the one way to a verdict and the only way back

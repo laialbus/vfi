@@ -20,9 +20,9 @@
 //!
 //! A case holds one of those two, or neither. Neither makes it a pass of the
 //! whole funnel over the filers its recordings publish, and what it pins is the
-//! verdicts that pass put on record and the histories it handed on. Both would
-//! be two cases in one directory, and the harness refuses it rather than
-//! resolving it in an order a reader would have to know.
+//! verdicts that pass put on record and the histories and facts it handed on.
+//! Both would be two cases in one directory, and the harness refuses it rather
+//! than resolving it in an order a reader would have to know.
 //!
 //! The responses are recordings, taken from EDGAR and committed as they
 //! arrived. Nothing here is written by hand, and that is the point: a response
@@ -65,6 +65,13 @@
 //! second facts case earns its place by differing in one of those — a filer
 //! that amended a filing, one that changed its fiscal year, one whose history
 //! is decades rather than years.
+//!
+//! A funnel case whose pass admits a filer at its history step reaches the
+//! facts step too, so it holds that filer's company facts. The one in
+//! `a-filer-the-gate-admits` is the recording `every-fact-a-filer-reported`
+//! holds, byte for byte, and not a second recording of it. Its submissions
+//! document is its own and newer than the one beside the facts there, and names
+//! all ten filings the facts were reported in.
 //!
 //! `a-filer-that-changed-its-fiscal-year` takes the middle one, because it is
 //! the case `docs/adr/period-alignment.md` says no filer in the repository has
@@ -644,24 +651,32 @@ impl Calendar for Stopped {
 }
 
 /// A pass of the whole funnel over the filers the case's recordings publish,
-/// rendered as the verdicts it put on record and the histories it handed on.
+/// rendered as the verdicts it put on record and the histories and facts it
+/// handed on.
 ///
 /// The ledger is in memory, because what a case is about is the verdicts and
 /// not the file they would be written to. What comes back from the pass is the
 /// keys it considered; who those verdicts admitted is read out of the ledger,
 /// which is the same derivation the funnel itself does.
 ///
-/// A retrieved history is shown as a line and not as its filings. What the
-/// filings are is pinned by the cases that ask about one ticker, and pinning
-/// them twice would mean a filer that filed once more moving two files.
+/// A retrieved history is shown as a line and not as its filings, and facts
+/// handed on as a count and not fact by fact. What the filings are is pinned by
+/// the cases that ask about one ticker, and what the facts are by the cases
+/// that ask about one filer; pinning either twice would mean a filer that filed
+/// once more moving two files.
 fn render_pass<T: Transport>(edgar: &mut Egress<T>, out: &mut String) {
     let sweep = Sweep::new(PASS, Stopped);
     let mut ledger = InMemory::new();
     let mut retrieved = Vec::new();
+    let mut reported = Vec::new();
 
-    let considered = match run(edgar, &mut ledger, &sweep, |history| {
-        retrieved.push(history)
-    }) {
+    let considered = match run(
+        edgar,
+        &mut ledger,
+        &sweep,
+        |history| retrieved.push(history),
+        |facts| reported.push(facts),
+    ) {
         Ok(considered) => considered,
         Err(why) => {
             let _ = writeln!(out, "no pass, {why}");
@@ -674,7 +689,7 @@ fn render_pass<T: Transport>(edgar: &mut Egress<T>, out: &mut String) {
     }
 
     let admitted =
-        admitted(&ledger, Step::History, &considered).expect("a ledger in memory refuses nothing");
+        admitted(&ledger, Step::Facts, &considered).expect("a ledger in memory refuses nothing");
 
     if admitted.is_empty() {
         let _ = writeln!(out, "admitted nobody");
@@ -690,6 +705,10 @@ fn render_pass<T: Transport>(edgar: &mut Egress<T>, out: &mut String) {
             history.company().cik(),
             history.filings().len()
         );
+    }
+
+    for filer in &reported {
+        let _ = writeln!(out, "handed on {} {} facts", filer.cik, filer.facts.len());
     }
 }
 
@@ -718,6 +737,7 @@ fn render_verdict(record: &Record, out: &mut String) {
         Step::Seed => "seed",
         Step::Metadata => "metadata",
         Step::History => "history",
+        Step::Facts => "facts",
     };
     let verdict = match record.verdict() {
         Verdict::Admitted(_) => "admitted",
