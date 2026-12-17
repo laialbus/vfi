@@ -1,15 +1,16 @@
-//! The fetch → analyze contract at v2: the prices one ask of the price provider
+//! The fetch → analyze contract at v3: the prices one ask of the price provider
 //! hands analyze.
 //!
-//! `contracts/fetch-analyze/v2.toml` is the surface and it is frozen. This is
+//! `contracts/fetch-analyze/v3.toml` is the surface and it is frozen. This is
 //! that surface as Rust — the [`Crossing`] one ask produces, the two shapes an
-//! [`Answer`] takes, the split list or its absence, and the seven reasons a
+//! [`Answer`] takes, the split list or its absence, and the eight reasons a
 //! date has no price. Why prices cross here is
 //! `docs/adr/what-analyze-takes-and-returns.md`, what the provider is asked and
 //! answers is `docs/adr/price-provider.md`, why a trading date and a split's
 //! date cross in RFC 3339's `full-date` is
-//! `docs/adr/how-a-price-date-reaches-analyze.md`, and none of that argument is
-//! repeated here.
+//! `docs/adr/how-a-price-date-reaches-analyze.md`, why a close too old to use
+//! crosses as an absence is `docs/adr/how-old-a-close-may-be.md`, and none of
+//! that argument is repeated here.
 //!
 //! These are the provider's answer types, defined once: the provider returns
 //! them, and whoever asks it attaches the filer, the ticker and which answer is
@@ -57,7 +58,8 @@ shapes! {
     /// and never neither.
     #[derive(Clone, Debug, Eq, PartialEq)]
     pub enum Answer {
-        /// The source published a close on or before the date asked.
+        /// The source published a close on or before the date asked, no more
+        /// than the provider's limit before it.
         ///
         /// The close crosses as the decimal literal the source published, for
         /// the reason EDGAR's amounts do: a binary float is a lossy reading of
@@ -124,12 +126,16 @@ shapes! {
         Unreadable { why: Box<str> },
         /// The answer holds no close on or before the date asked.
         NoClose {},
+        /// The answer's last close on or before the date asked traded more
+        /// than the provider's limit before it, on `last_traded`, in RFC 3339's
+        /// `full-date`.
+        CloseTooOld { last_traded: Box<str> },
     }
 }
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v2.toml` and never reads it, so a type that
+/// The contracts gate digests `v3.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every other gate.
 /// This is the comparison that closes that: a field, a shape or a reason
 /// renamed, added or dropped on either side leaves the two readings unequal,
@@ -141,7 +147,7 @@ mod states_what_is_published {
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/fetch-analyze/v2.toml";
+    const PATH: &str = "contracts/fetch-analyze/v3.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
