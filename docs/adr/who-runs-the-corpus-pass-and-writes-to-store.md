@@ -1,10 +1,11 @@
 # A new crate above the pipeline, `vfi-corpus`, runs the corpus pass from each filer's facts through normalize and analyze into store, rewrites a filer only when its history or premises changed and keeps its stored prices while its history reads the same, writes a priced shortlist through `vfi-valuation`, and calls the ranking; every write it makes or declines leaves a verdict on the ledger
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Constitutional for the crate and its six edges, set apart for
   the owner; Structural for the rest (see "The tier")
 - **Proposed:** 2026-12-17, by `M6-04`
-- **Decided:**
+- **Decided:** 2026-12-17, by the owner for the two questions set apart, and by
+  the decider for the rest
 - **Touches:** the dependency gate and the layout: six lines enter
   `allowed_edges` for a new crate that is not a stage, and `docs/layout.md`
   gains it. The ledger gains a step, `stored`, recorded by a crate outside
@@ -553,3 +554,30 @@ walled-component invariants. It edits none.
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Constitutional for the crate and its six edges, which is not the
+  decider's. The owner approved it on 2026-12-17, and approved that a company's
+  price figures go blank after a new filing until it is valued again. They were
+  told that a resumed pass uses saved verdicts to choose which companies to
+  fetch, that a strict reading of anchor 2 would object, and that the fallback
+  is no resume. The `stored` step is Structural and the rest Routine, both
+  within reach.
+- **Checked:**
+  - The request count and its floor, and the arithmetic over the timings. The
+    timings were not run again.
+  - Against the code: that the registry's version is a digest of every registry
+    file and sits inside a history, which dates a valuation asks for, and that a
+    date never asked is `date_not_asked`.
+  - Both sentences quoted from the ranking record.
+- **Verdict and why:** Accepted, after two rounds of changes. The strongest rival
+  is `vfi-valuation` taking both jobs, with two edges instead of six. Its reach
+  is the same, and it would put the store and the funnel in the crate that
+  handles the price key. The first version blanked every price at a changed
+  setting, and the second at any registry edit. The likeness closes both.
+- **What would have changed it:** a source saying EDGAR's company facts change
+  only with a new filing, which would let a pass skip unchanged companies; or an
+  owner who holds the strict reading of anchor 2, which would drop resume.
+- **Flagged for the human:** companies report about every quarter, so a shortlist
+  needs valuing again about that often. A pass's real length is unknown until
+  one is run: download time, large filers and the store's writes are all
+  unmeasured.
