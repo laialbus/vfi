@@ -1,10 +1,11 @@
 # Store keeps one row per filer and period, all from the filer's last hand-over, which it keeps whole beside them; a write replaces a filer whole in one transaction; the premises are recorded with the rows and are not part of the key; a figure is ordered by a byte key read exactly off its characters; and the store is a SQLite file reached through two traits, one that reads and one that writes
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with two parts set apart for the owner (see "The
   tier")
 - **Proposed:** 2026-12-17, by `M6-01`
-- **Decided:**
+- **Decided:** 2026-12-17, by the decider, and by the owner for the two parts set
+  apart
 - **Touches:** a new interface, the storage traits, and the first storage
   schema. One dependency enters `vfi-store`. The edge `vfi-store>vfi-contracts`,
   which `what-analyze-takes-and-returns.md` accepted, enters `allowed_edges`.
@@ -593,3 +594,31 @@ them.
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Structural, and within reach, for the interface, the schema and
+  the library. The two parts under "Set apart for the owner" are not the
+  decider's. The owner approved both on 2026-12-17: the protected line with its
+  grantable entry, and the reading of the anchor's "wide table" as the row the
+  interface returns.
+- **Checked:**
+  - Every quotation from the repository and from the six SQLite pages, against
+    its source. SQLite's licence line and `redb`'s README were not opened again.
+  - Both library versions, and `rusqlite`'s direct dependencies, against
+    crates.io. Nothing in a macOS build of this workspace compiles C today.
+  - The order key, by hand, for signs, zero and figures that differ only in
+    length.
+  - The size estimate and the build times were not measured again.
+- **Verdict and why:** Accepted. The strongest rival is `redb`: smaller, with no
+  C to compile. It loses because M6 and M7 are mostly queries over every
+  company, which SQLite already answers, and because anyone can open the file
+  and check a number by hand. Replacing a company whole is the simplest rule
+  under which no row mixes two sets of premises. Its cost, that earlier results
+  are gone, is real and is stated to the user.
+- **What would have changed it:** a criterion that compares results across
+  settings or over time, which would put the premises in the key; or a corpus
+  many times the estimate.
+- **For task 1 to state:** the power of ten in the order key is signed, so its
+  four bytes need an offset before `memcmp` can order them.
+- **Flagged for the human:** a pass with no price replaces priced rows unless the
+  corpus pass avoids it, which M6-04 settles; and the engine's build needs a C
+  compiler from task 1 on.
