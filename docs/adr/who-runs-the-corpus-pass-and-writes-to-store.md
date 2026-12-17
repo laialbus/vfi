@@ -1,4 +1,4 @@
-# A new crate above the pipeline, `vfi-corpus`, runs the corpus pass from each filer's facts through normalize and analyze into store, rewrites a filer only when its history or premises changed and keeps its stored prices while its history is unchanged, writes a priced shortlist through `vfi-valuation`, and calls the ranking; every write it makes or declines leaves a verdict on the ledger
+# A new crate above the pipeline, `vfi-corpus`, runs the corpus pass from each filer's facts through normalize and analyze into store, rewrites a filer only when its history or premises changed and keeps its stored prices while its history reads the same, writes a priced shortlist through `vfi-valuation`, and calls the ranking; every write it makes or declines leaves a verdict on the ledger
 
 - **Status:** Proposed
 - **Authority:** Constitutional for the crate and its six edges, set apart for
@@ -13,10 +13,9 @@
   `which-crate-asks-for-prices-and-calls-analyze.md`, "No crate depends on
   it." (`vfi-corpus` will; no stage does), and `filer-decision-ledger.md`,
   "seed, metadata, or history. The funnel has three" (the ledger also holds
-  `facts`, which `fetch-normalize-contract.md` added, and now `stored`, which
-  no funnel step records). No contract, anchor, schema, setting or metric
-  moves. The storage record and the facts step are built on and not reopened.
-  Nothing here is implemented.
+  `facts`, and now `stored`, which no funnel step records). Normalize gains a
+  function. No contract, anchor, schema, setting or metric moves, and the
+  storage record and the facts step are not reopened. Nothing is implemented.
 
 ## Context
 
@@ -64,7 +63,8 @@ vfi-corpus>vfi-contracts
 
 - **fetch:** the funnel's steps, `Egress`, `Sweep`, `Calendar`, the ledger's
   trait and its records.
-- **normalize:** `Registry::read_from` and `history::history`, with `Undated`.
+- **normalize:** `Registry::read_from`, `history::history` with `Undated`,
+  and `history::likeness`, which task 2 adds.
 - **analyze:** `analyze`, `Settings`, and the ranking record's `rank`.
 - **valuation:** `value`, `PriceRequest` and what it returns.
 - **store:** `Reads` and `Writes`, `query` and `held` among them.
@@ -82,19 +82,17 @@ declaration EDGAR asks for, and the pace); the ledger; the store, as a
 settings; the run (below); a `Calendar`; a stop check; a progress callback. No
 price transport, key or spent record is handed, so it cannot ask a price.
 
-**`value_shortlist`.** Handed: at most ten CIKs; the store; the ledger; the
-settings; a `vfi-valuation` `PriceRequest`; the run; the `Calendar`; the stop
-check. The caller calls it once per ten.
+**`value_shortlist`.** Handed at most ten CIKs, the store, the ledger, the
+settings, a `PriceRequest`, the run, the `Calendar` and the stop check.
 
 **The ranking.** `vfi-corpus` is the ranking record's caller: it reads store
 through `query` and `held` and hands `rank` the rows and the user's request.
 The edges onto analyze and store cover it, so the ranking adds none. That
 record's task 2 owns the call.
 
-**The run.** A `Pass` number, chosen by the caller, and whether it resumes
-that pass. The record recommends the caller use the run's start in seconds
-since the epoch, so numbers grow and nothing keeps a counter. The `written`
-characters store keeps are `pass <n> at <RFC 3339 time>` from the `Calendar`.
+**The run.** A `Pass` number, chosen by the caller (recommended: the run's
+start in seconds since the epoch, so nothing keeps a counter), and whether it
+resumes that pass. Store's `written` is `pass <n> at <RFC 3339 time>`.
 
 ### What the pass does for one filer
 
@@ -103,31 +101,53 @@ steps call the stop check between filers, and the filing-history hand-off is
 removed. Inside the facts callback, for each filer:
 
 1. **Normalize** the facts under the registry. `Undated` goes to step 5.
-2. **Analyze** the history under the settings. Where store holds the filer and
-   its stored history equals the new one, analyze is handed the stored
-   crossing, if one is kept; otherwise no crossing. Nothing is asked.
-3. **Compare** with what store holds: the history equal, and the premises
-   equal (method version, and the settings as a set).
-4. **Write** only if either differs or store holds nothing. Unchanged in both,
-   nothing is written, and the rows, `written` and any crossing stand.
+2. **Liken** the new history to the stored one, if store holds the filer,
+   through normalize's `history::likeness` (task 2): `Equal`, `OtherRegistry`
+   or `Unlike`.
+3. **Analyze** the history under the settings, handed the stored crossing,
+   if one is kept, where the likeness is `Equal` or `OtherRegistry`, and no
+   crossing otherwise. Nothing is asked.
+4. **Write** unless the likeness is `Equal` and the premises (method version,
+   and the settings as a set) equal store's. Then nothing is written, and the
+   rows, `written` and any crossing stand.
 5. **Record** a verdict at the ledger's `stored` step (below).
 
-**The stored crossing, carried.** So a new method version or a changed setting,
-with nothing new filed, keeps a priced filer priced: its figures are worked out
-again under the new premises from the closes already asked, and nothing is
-asked. `vfi-valuation` asked every period end of this very history up to the
-valuation date (`crates/valuation/src/dates.rs`), and no setting adds a period
-end, so the new premises want no date the first did not. Any date the crossing
-lacks is `date_not_asked` from analyze's own reader (`close_at_past_period_end`
-in `crates/analyze/src/metrics/reading/price.rs`), never a near date's close.
-No accepted sentence stands against it: the crossing is still assembled "from
-its own ask and the provider's answer", and the analyze record's replay
-already hands a stored crossing back to analyze. The cost is age: the figures
-stay at the kept crossing's valuation date, as for a priced filer a pass leaves
-unchanged. Analyze reads no clock, and a close's age limit is measured against
-the date asked, so an old date is a stated premise, not an error. Where the
-history differs, by a new filing or a registry that reads it differently,
-nothing is carried (the owner's second question).
+**The likeness.** The registry's version is the digest of every file under
+`registry/` (`crates/normalize/src/registry/tree.rs`), and a history names it
+in every `Rule.registry`, `SetBy::Silence` and declined pair, all under derived
+`PartialEq`. So any registry edit, even a comment, makes every history
+unequal. Normalize compares, since the version and its spelling in a pair are
+its own:
+
+- `Equal`: the same filer and rows, the rows "as a set whose order means
+  nothing", as the contract says.
+- `OtherRegistry`: equal once each history's own version, the one it names
+  throughout, is set aside, as `rendering` writes it as one word. `rendering`
+  itself does not serve: it omits a source tag's currency, and no `Version`
+  can be built from stored characters.
+- `Unlike`: anything else. A history naming two versions is never
+  `OtherRegistry`.
+
+The write test is `Equal`, so stored provenance names the registry that set
+it, and a registry edit rewrites every filer in the next pass: about 7,997
+store writes beside the pass's usual cost, unmeasured. The carry test admits
+`OtherRegistry` too, so the edit drops a crossing only where it reads the filer
+differently. No contract moves: the function takes `vfi-contracts` types.
+
+**The stored crossing, carried.** So a new method version, a changed setting
+or a registry edit that reads the filer alike keeps it priced, from the closes
+already asked. `vfi-valuation` asked every period end of this very history up
+to the valuation date (`crates/valuation/src/dates.rs`), and no setting adds a
+period end. Any date the crossing lacks is `date_not_asked` from analyze's own
+reader (`close_at_past_period_end` in
+`crates/analyze/src/metrics/reading/price.rs`), never a near date's close. No
+accepted sentence stands against it: the crossing is still assembled "from its
+own ask and the provider's answer", and the analyze record's replay already
+hands a stored crossing back. The cost is age: the figures stay at the kept
+valuation date, as for a filer a pass leaves unchanged. Analyze reads no clock
+and a close's age limit is against the date asked, so an old date is a stated
+premise, not an error. Where the likeness is `Unlike`, nothing is carried (the
+owner's second question).
 
 **Nothing reads the filing histories.** Normalize reads the facts, which the
 facts step already joins to `report_period_end`; analyze reads normalize's
@@ -143,26 +163,26 @@ store call or the decision not to make one, under the corpus's own ruleset:
 
 | Verdict | Rule | Evidence |
 | :--- | :--- | :--- |
-| Admitted | written | periods written; the valuation date of a crossing carried, or of one replaced; where a shortlist wrote without a price, the reason |
+| Admitted | written | periods written; the likeness; the valuation date of a crossing carried, or of one replaced; where a shortlist wrote without a price, the reason |
 | Admitted | unchanged | the run whose rows stand |
 | Rejected | removed | the step and rule that rejected the filer this pass, or that the seed set no longer names it |
 | Unjudged | kept | why nothing was written: the step that did not judge it, normalize's `Undated` with its accessions, store's refusal, or a price failure |
+
+A pass's Admitted verdicts also record the registry version it read.
 
 **What fetch does with it: nothing.** The funnel's `admitted` reads only the
 step it is asked about, and no funnel step asks about `stored`. Task 1 pins
 this with a test.
 
-**The reason no price was asked** is kept here, as the `written` verdict's
-evidence. Store does not keep it: the storage record keeps the hand-over whole
-and the write's time, and `not_asked` carries no reason. This answers the
-caller record's "Whether store keeps it is M6's."
+**The reason no price was asked** is kept here, as evidence; store keeps only
+the hand-over and the write's time, and `not_asked` carries no reason. This
+answers the caller record's "Whether store keeps it is M6's."
 
 ### What becomes of a filer that yields no row
 
 A failure is never stored as an absence of data: nothing is removed or blanked
 for a filer the run could not judge. Removal happens only at the end of a
-complete pass. The pass then reads `held`, and for each CIK with no `stored`
-verdict in this pass reads its verdicts for this pass.
+complete pass, which reads `held` and the verdicts of each CIK without one.
 
 | What happened this pass | If store held the filer | If it did not |
 | :--- | :--- | :--- |
@@ -175,26 +195,23 @@ verdict in this pass reads its verdicts for this pass.
 | Normalize found no period | written: held, with no rows | the same |
 | Not reached: stopped or killed | rows kept; no verdict | nothing |
 
-**Old rows are told from new.** Every row read back names the run that wrote
-it in `written`. A row from an earlier run than the last complete pass is one
-this pass kept, and the `stored` verdict of that pass says why: unchanged, or
-kept for a named failure.
+**Old rows are told from new** by `written`, which names the run that wrote
+them; the last complete pass's `stored` verdict says why older rows stand.
 
 ### One filer through five runs
 
-*The filer, its CIK, its ticker, its dates, its run numbers and its counts are
-invented.* Example Holdings, CIK 9999999901, ticker `EXHD`, has one page of
-filings. Each pass costs it, beside its share of the one map request: the gate
-1, the history step 1, the facts step 2 (company facts, then the submissions
-document it joins), as `sessions/2026-12-17-M6-03.md` counted.
+*The filer, its CIK, ticker, dates, runs and counts are invented.* Example
+Holdings, CIK 9999999901, ticker `EXHD`, has one page of filings. A pass costs
+it 4 requests beside its share of the map: gate 1, history 1, facts 2, as
+`sessions/2026-12-17-M6-03.md` counted.
 
 | Run | Asked | Recomputed | Written | `stored` verdict |
 | :--- | :--- | :--- | :--- | :--- |
 | Pass 100, the first | EDGAR 4, no price | normalize, analyze with no crossing | the filer whole, prices `not_asked`, `written` naming pass 100 | Admitted, written |
 | Shortlist run 120, valued at 2030-03-02 | EDGAR's map and Tiingo's list once per ten filers; Tiingo once for `EXHD` | nothing in normalize; the stored history read from store, analyzed by `vfi-valuation` with the crossing | the filer whole, priced | Admitted, written |
-| Pass 150, nothing filed since | EDGAR 4 | normalize; analyze with run 120's crossing; history and premises equal store's | nothing: the priced rows of run 120 stand | Admitted, unchanged since run 120 |
-| Pass 180, nothing filed, a new method version | EDGAR 4, no price | normalize; history equal, so analyze with run 120's crossing under the new premises | the filer whole, still priced at 2030-03-02 | Admitted, written, crossing of 2030-03-02 carried |
-| Pass 200, after a new 10-K | EDGAR 4 | normalize gives the new year; history differs, so analyze with no crossing | the filer whole, unpriced: the price metrics are `not_asked` | Admitted, written, replacing prices valued at 2030-03-02 |
+| Pass 150, nothing filed since | EDGAR 4 | normalize; `Equal`; analyze with run 120's crossing; premises equal store's | nothing: the priced rows of run 120 stand | Admitted, unchanged since run 120 |
+| Pass 180, nothing filed; a new method version, and another filer's override edited | EDGAR 4, no price | normalize; `OtherRegistry`; analyze with run 120's crossing under the new premises | the filer whole, naming the new registry, still priced at 2030-03-02 | Admitted, written, `OtherRegistry`, crossing of 2030-03-02 carried |
+| Pass 200, after a new 10-K | EDGAR 4 | normalize gives the new year; `Unlike`; analyze with no crossing | the filer whole, unpriced: the price metrics are `not_asked` | Admitted, written, `Unlike`, replacing prices valued at 2030-03-02 |
 
 ### The priced shortlist
 
@@ -219,28 +236,30 @@ EDGAR's map and Tiingo's list once, one of each per twelve minutes at 72 s.
 ### Interrupted, resumed, watched
 
 - **Stop.** The funnel's steps call the stop check between filers (task 1),
-  and stop with a new `Unswept::Stopped`. The pass also stops itself when store
-  answers `Busy` or `Io`, since every later write would fail. The pass returns
-  `Stopped` with its run, and removes nothing.
-- **Kill.** A record costs at most the line being written (the journal), and a
-  write at most itself (SQLite). A filer whose facts verdict landed and whose
-  write did not has no `stored` verdict in the run.
+  answering a new `Unswept::Stopped`; store's `Busy` or `Io` stops the pass
+  too. It returns `Stopped` with its run and removes nothing. **Kill:** a
+  record costs at most its line, a write itself; a filer whose write did not
+  land has no `stored` verdict in the run.
 - **Resume.** Handed the same run marked as resuming, the pass sends the seed
   request again and hands each step only the filers with no verdict at that
-  step in this run. The facts step also gets those with an admitting facts
-  verdict and no `stored` verdict. Nothing done is asked again. A caller that
-  has lost the run number starts a new pass: every request again, nothing
-  stored wrong.
+  step in this run, and the facts step those admitted with no `stored`
+  verdict. A caller that lost the run number starts a new pass.
 - **Resume only under the same premises.** A complete pass holds one method
   version, one set of settings and one registry, and a ranking reads one set.
   Before any request, a resuming pass reads one filer whose latest `stored`
   verdict is an Admitted one of this run, so its kept hand-over is under the
   run's premises and no shortlist has rewritten it since. It analyzes that
-  stored history under its own settings and compares the two premises, and the
-  registry version in that history's provenance with its own. If either
-  differs it answers `Unresumable`, naming which, sends and writes nothing,
-  and the caller starts a new pass. A run with no such filer holds no premises
-  yet.
+  stored history under its own settings and compares the two premises, and
+  compares the registry version that verdict records with its own. If either
+  differs, or the run has Admitted verdicts and none can be compared, it
+  answers `Unresumable`, naming which, and sends and writes nothing. A run with
+  no Admitted verdict has stored nothing.
+- **What the check cannot see.** A shortlist run under other settings while a
+  pass is stopped writes its ten under those settings, so store holds two sets
+  of premises however the pass ends. A ranking reads "one method version and
+  one set of settings", and "The set is every company held under the premises
+  named" (the ranking record): those ten drop out of a ranking under the
+  pass's premises until a pass or shortlist rewrites them.
 - **As a job.** The caller runs it through `vfi_jobs::start`, handing
   `link.stopping()` as the stop check and `link.reached` for progress (the
   step and filers finished; detail is the ledger's). No edge to `vfi-jobs`.
@@ -254,17 +273,13 @@ A pass reads a filer's submissions document at the gate, the history step and
 the facts step, and its overflow pages at the last two. With `p` overflow pages,
 an admitted filer costs `4 + 2p` requests where `2 + p` would do.
 
-- **What it costs.** Folding the history step into the facts step saves `1 + p`
-  per admitted filer: at most 7,997 requests a pass, 13 min 20 s at ten a
-  second, plus as much per average overflow page. Dropping the gate's read too
-  would hold the corpus's documents in memory between steps.
-- **What would give way.** `fetch-normalize-contract.md`: "This becomes the
-  funnel's fourth step. It runs after the history step, for the filers that
-  step admitted and for nobody else".
-- **Recommendation: leave it in M6.** The saving is a sixth to a quarter of a
-  pass before download time (below), and how many filers are admitted, with
-  how many pages, is unknown until a real pass. If requests then dominate, the
-  fold is a record of its own. Nothing here depends on it.
+Folding the history step into the facts step saves `1 + p` per admitted filer:
+at most 7,997 requests, 13 min 20 s, plus as much per average overflow page.
+It would give way `fetch-normalize-contract.md`'s "It runs after the history
+step, for the filers that step admitted and for nobody else". *Recommendation:
+leave it in M6.* The saving is a sixth to a quarter of a pass before download
+time, and admissions and pages are unknown until a real pass; if requests then
+dominate, the fold is a record of its own. Nothing here depends on it.
 
 ### What a pass costs
 
@@ -294,12 +309,11 @@ Means per call, lowest to highest run:
 | `every-fact-a-filer-reported` | 1,643 | 32 | 45.1 to 47.9 | 11.0 to 11.7 |
 | All five | | | 792.9 to 828.1 | 95.2 to 99.4 |
 
-Reading the registry took 0.8 to 1.0 ms, and 4.8 ms the first, cold time. At
-the five's mean, about 181 ms a filer, 7,997 filers take about 24 min. That is
-a floor: the five's company facts are 229 KB to 1.8 MB, and normalize's time
-grows faster than its facts (about 0.012 ms a fact at 1,157 facts, 0.043 at
-12,083), so a large filer's will be several times theirs. The store's read and
-write were not measured, because store is not built.
+The registry read took 0.8 to 1.0 ms (4.8 ms cold). At the five's mean, about
+181 ms a filer, 7,997 filers take about 24 min: a floor, since their company
+facts are 229 KB to 1.8 MB and normalize's time per fact grows (0.012 ms at
+1,157 facts, 0.043 at 12,083). Store's read and write are unmeasured: it is not
+built.
 
 **Together**, before any download time, a pass takes at least about 53 min and
 up to about 77 min. The two do not simply add, since a filer's computing uses
@@ -317,14 +331,15 @@ unless a setting or the tool changed meanwhile: then it starts over. It never
 asks for share prices.
 
 **An update after that.** It asks the SEC about every company again, so it
-takes about as long. Only a company whose results would change is rewritten.
-One with nothing new filed keeps its share-price figures if you valued it,
-even when a changed setting or a new way of working figures out recomputes
-them; they stay at the date you valued it. A company the tool can no longer
-read keeps its old results, marked with when they were made and why they were
-not refreshed. A company that has left the tool's scope (it now files as a
-foreign issuer, files nothing, or the SEC no longer lists it) is taken off the
-list once a whole update has run, and the reason is kept.
+takes about as long. Only a company whose results would change is rewritten,
+and any change in how the tool reads filings rewrites them all. A company you
+valued keeps its share-price figures, at the date you valued it, unless a new
+filing, or a new reading of its filings, changes what it reported; a changed
+setting or a new way of working figures out recomputes them from the same
+prices. A company the tool can no longer read keeps its old results, marked
+with when and why. One that has left the tool's scope (a foreign issuer now,
+filing nothing, or no longer listed by the SEC) is taken off once a whole
+update has run, and the reason is kept.
 
 **Valuing a shortlist** reads the companies from what the tool already holds,
 asks for their share prices, and saves the results. If a price could not be
@@ -332,16 +347,16 @@ fetched at all, the earlier results stay.
 
 ### The tier, and what only the owner can accept
 
-- **The crate and its six edges: Constitutional.** The caller record's reason
-  holds for these: lines that let `allowed_edges` accept more widen a gate.
-  The record also supersedes "No crate depends on it.", from a record the
-  owner accepted.
+- **The crate and its six edges: Constitutional.** Lines that let
+  `allowed_edges` accept more widen a gate, as the caller record found, and
+  "No crate depends on it." is from a record the owner accepted.
 - **The `stored` step, the ledger's second consumer: Structural.** A new use of
   an existing interface and one added spelling in its journal. Supersedes the
   ledger record's list of steps.
 - **The funnel's stop check and the removed hand-off: Routine,** inside fetch.
 - **The pass's rules (skip, carry, keep, remove, resume) and the shortlist's:
-  Routine,** inside the new crate, except the one below.
+  Routine,** inside the new crate, except the one below; **normalize's
+  `likeness`: Routine,** inside normalize.
 
 **For the owner, two questions.**
 
@@ -357,9 +372,10 @@ fetched at all, the earlier results stay.
    when it was last valued and that a newer filing replaced it. The other way
    keeps the old prices beside the new filing, but every price figure would
    then rest on prices asked for older filings, and the newest year would show
-   blank anyway. The same holds when a new version of the tool reads the
-   filings differently. A new way of working the figures out, or a changed
-   setting, blanks nothing: the prices already fetched are reused.
+   blank anyway. The same holds when a new reading of filings changes this
+   company's figures. One that leaves them as they were (a correction for
+   another company, say), a new way of working figures out, or a changed
+   setting blanks nothing: the prices already fetched are reused.
    *Recommendation: accept the blanking.*
 
 ### Anchor 2
@@ -368,20 +384,18 @@ fetched at all, the earlier results stay.
 as written, under the reading the owner accepted for `vfi-valuation`: a crate
 that calls the stages, and that no stage depends on, keeps the anchor.
 
-**The calls.** No stage calls another and no stage gains an edge. `vfi-corpus`
-calls fetch, then normalize, then analyze, then store, per filer, and
-`vfi-valuation` (which calls fetch, then analyze). Nothing depends on
-`vfi-corpus`.
+**The calls.** No stage calls another or gains an edge. `vfi-corpus` calls
+fetch, normalize, analyze and store, per filer, and `vfi-valuation`. Nothing
+depends on `vfi-corpus`.
 
-**The data.** Each item moves forward only: the facts from fetch to normalize;
-the history from normalize to analyze and, inside the hand-over, to store; the
-hand-over from analyze to store; the prices from fetch to analyze; the verdicts
-from fetch, and from `vfi-corpus`, to the ledger. Five things go round, each
-named:
+**The data** moves forward: facts to normalize, the history to analyze and,
+inside the hand-over, to store; prices from fetch to analyze; verdicts to the
+ledger. Five things go round:
 
-1. **A stored history and crossing reach analyze,** in the shortlist, in a
-   pass that carries a crossing, and in the resume check. Store hands them
-   back unchanged. The analyze record already requires it: "**Replaying** a
+1. **A stored history and crossing reach analyze,** in the shortlist, a
+   carrying pass and the resume check, and the history reaches normalize's
+   `likeness`. Store hands them back unchanged, each to the stage that made it
+   or a later one. The analyze record already requires it: "**Replaying** a
    stored result means running analyze over the stored history and price
    crossing, under the stored settings, at the stored method version." A
    carried crossing is that replay under new premises.
@@ -391,17 +405,16 @@ named:
 3. **The stored hand-over decides whether store is written.** Store's output
    meets store's own input and reaches no earlier stage.
 4. **On resume, `stored` verdicts decide which filers fetch is asked about.**
-   Fetch receives its own `FilerKey` list, the one any caller hands it, and
-   learns nothing of normalize or store: a question put to the source, the
-   same kind as the dates the caller record sends round.
+   Fetch receives its own `FilerKey` list and learns nothing of normalize or
+   store: a question put to the source, like the caller record's dates.
 5. **A `stored` verdict sits in fetch's ledger.** Fetch never reads it, and a
    test holds that.
 
 **The strict reading,** that no value a later stage produced reaches an
 earlier stage's input, is the one the caller record set aside: under it the
 price dates sent to fetch, which two accepted records require, already break
-the anchor. Items 1, 3 and 5 hold even under it: 1 hands normalize's history
-and fetch's answers forward to analyze, 3 reaches only store, 5 no stage's
+the anchor. Items 1, 3 and 5 hold even under it: 1 hands each value only to
+the stage that made it or a later one, 3 reaches only store, 5 no stage's
 input. Item 2 is settled under the ranking record. Item 4 alone is this
 record's and does not hold. If the owner holds the strict line for it, drop
 resume: a stopped pass restarts as a new one and costs its requests again.
@@ -429,33 +442,39 @@ store or fetch for this work itself: `deps`. Analyze linking any of it:
      requests sent, as the hand-off showed it; a stop leaves the filers after it
      with no verdict in the pass; a ledger holding `stored` verdicts changes no
      request a pass sends and no filer it admits.
-2. **Build `vfi-corpus` and admit its edges.**
+2. **Give normalize `history::likeness`.**
+   - **Owns:** `crates/normalize/src/history.rs`,
+     `crates/normalize/tests/history.rs`. Not exclusive; nothing protected.
+   - **Tests, over invented histories:** the same rows in another order are
+     `Equal`; the same rows under another version, in a rule, a silence and a
+     declined pair, are `OtherRegistry`; another amount, filing or source tag
+     currency, under either version, is `Unlike`; a history naming two
+     versions is never `OtherRegistry`.
+3. **Build `vfi-corpus` and admit its edges.**
    - **Owns:** `crates/corpus/`, `Cargo.toml`, `Cargo.lock`, `docs/layout.md`,
      `scripts/gates.sh`, and the `docs/adr/README.md` row for "No crate depends
      on it.", which its edges make untrue.
    - **Exclusive:** yes: the gates and the root manifest.
    - **Protected:** `scripts/gates.sh`, grantable; the pull request merges under
      `human-approved`.
-   - **Order:** after the owner accepts, after task 1, and after the storage
-     record's task 1, which builds `Writes` and admits
+   - **Order:** after the owner accepts, after tasks 1 and 2, and after the
+     storage record's task 1, which builds `Writes` and admits
      `vfi-store>vfi-contracts`.
    - **What it does:** `pass`, `value_shortlist` and the resume check as
      above; the six lines and their comment; the layout's paragraph on crates
      that are not stages, whose "There are three today" becomes four.
-   - **Tests, over answering transports and invented answers, the store in a
-     temporary directory:** a first pass writes every admitted filer; a second
-     over the same answers writes nothing and records `unchanged`, and a priced
-     hand-over stored between them stands; the same answers under a changed
-     setting rewrite a priced filer still priced at its valuation date, with
-     no price transport handed; a changed facts answer rewrites it unpriced and
-     records the valuation date replaced; each row of the table above; a
-     stopped pass removes nothing, and its resume asks nothing already done;
-     that resume after a changed setting, or a changed registry file, answers
-     `Unresumable`, sending and writing nothing; `Busy` stops the pass; the
-     shortlist's failures write nothing and its answers write with the reason;
-     every figure analyze writes over the five golden filers goes through store
-     and reads back equal, which the storage record leaves to "the first crate
-     that depends on both".
+   - **Tests, over answering transports, invented answers and a store in a
+     temporary directory:** the five runs above, with a priced filer kept
+     priced, unwritten, by a second pass, and rewritten still priced, with no
+     price transport handed, under a changed setting and after an edit to
+     another filer's override; each row of the table above; a stopped pass
+     removes nothing, and its resume asks nothing already done; that resume
+     after a changed setting or registry file, or after a shortlist rewrote
+     every filer it stored, is `Unresumable`, sending and writing nothing;
+     `Busy` stops the pass; the shortlist's failures write nothing and its
+     answers write with the reason; every figure analyze writes over the five
+     golden filers reads back equal from store, as the storage record leaves to
+     "the first crate that depends on both".
 
 ## Alternatives
 
@@ -472,14 +491,14 @@ store or fetch for this work itself: `deps`. Analyze linking any of it:
 - **Price the shortlist from fresh facts:** `3 + 2p` EDGAR requests and a
   normalize per filer, and prices beside a history newer than the list shows.
 - **Skip the requests for a filer that looks unchanged,** by its newest
-  accession. The facts are not kept, so a new registry needs them again, and
-  no source read says company facts change only with a new accession: a guess
-  that would keep stale facts looking current.
-- **Keep the old crossing with a new filing.** See the owner's second question.
-- **Blank prices on new premises too,** carrying no crossing. Each of the three
-  method versions the two-currency record has accepted would unprice every
-  valued company at once with nothing filed, and pricing them again spends a
-  tier of 1,000 requests a day and 500 tickers a month.
+  accession. The facts are not kept, and no source read says company facts
+  change only with a new accession: stale facts would look current.
+- **Keep the old crossing with a new filing,** or wherever the period ends up
+  to the valuation date agree: the owner's second question.
+- **Blank prices on new premises, or carry only on plain equality.** Each of
+  the two-currency record's three method versions, or any registry edit, would
+  unprice every valued company at once with nothing filed, against a tier of
+  1,000 requests a day and 500 tickers a month.
 - **Keep the rows of a filer that left the scope.** It would stay in every
   ranking. **Keep `Undated` nowhere, or in store:** nowhere loses the reason;
   store has no place for a filer with no hand-over without reopening its record.
@@ -491,8 +510,8 @@ store or fetch for this work itself: `deps`. Analyze linking any of it:
 
 - The pipeline has its composition root, and every write to store goes through
   one crate, each with a verdict that says why.
-- A filer with nothing new filed keeps its prices across passes, a new method
-  version and a changed setting; unchanged in both, it costs no write.
+- A filer whose history reads the same keeps its prices across passes, a new
+  method version, a changed setting and another filer's registry edit.
 - A stopped pass resumes without asking again for what it has.
 - The figure test the storage record leaves has a home.
 
@@ -500,7 +519,8 @@ store or fetch for this work itself: `deps`. Analyze linking any of it:
 
 - **A new filing blanks a company's price figures,** and a carried price ages
   at its valuation date, until the company is valued again.
-- **Every update asks for everything again,** about as long as the first pass.
+- **Every update asks for everything again,** about as long as the first pass,
+  and any registry edit rewrites every filer.
 - **Two crates sit above the stages,** and the ledger is written from outside
   fetch, so its step list names one step fetch never makes.
 - **Normalize's cost on large filers is unknown;** the five are small.
@@ -519,13 +539,13 @@ walled-component invariants. It edits none.
 - **No key, no connection.** `secrets` and `egress` read every member. The
   crate names no `ApiKey` and opens no transport. It is handed its transports,
   and a key only inside `vfi-valuation`'s price request.
-- **Fetch never acts on `stored`.** Task 1's test. **A resume holds one set of
-  premises:** the resume check and task 2's test. **A carried crossing reads
-  no other date:** `date_not_asked`, held by analyze's tests.
+- **Fetch never acts on `stored`:** task 1's test. **The likeness:** task 2's.
+  **A resume holds one set of premises:** the check and task 3's test. **A
+  carried crossing reads no other date:** analyze's `date_not_asked` tests.
 - **Gap: the order of calls, and computation in the crate.** `literals` and
-  `ambient` read only `crates/analyze/`. The crate's own work is comparing
-  values, choosing among closed reason sets, and moving values between calls.
-  Review holds it.
+  `ambient` read only `crates/analyze/`; the crate compares, chooses among
+  closed reason sets and moves values. Review holds it. **Gap: a shortlist
+  under other settings beside a stopped pass,** stated above.
 - **Gap: one writer per journal,** the caller's to hold; **memory,** bounded by
   construction and unmeasured; **per-user state,** for which nothing reads the
   crate for a `static` or `thread_local!`.
