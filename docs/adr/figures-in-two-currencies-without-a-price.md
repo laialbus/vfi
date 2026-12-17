@@ -1,9 +1,9 @@
 # A metric that reads no price stands only where each group of amounts it joins is in one currency, and is otherwise absent as `declined` with `not_in_one_currency`; no contract moves, and `METHOD_VERSION` moves to 3, 4 and 5 in three tasks
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-17, by `M6-02`
-- **Decided:**
+- **Decided:** 2026-12-17, by the decider
 - **Touches:** a rule of absence in analyze, asked by 38 of the 57 metrics. No
   contract, schema, anchor, gate, setting, constant or protected path moves.
   `METHOD_VERSION` moves three times, once per implementing task.
@@ -509,7 +509,27 @@ This applies anchor 5 and edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach: a rule of absence in analyze,
+  and accepted sentences superseded in part. No contract, anchor, gate, tier or
+  protected path moves.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - The table against `DERIVATIONS`: 57 rows in its order, and the fourteen
+    marked Price side are exactly `PRICE_METRICS`. Seventeen of the rows most
+    likely to be wrong were read against their code, F_ΔLEVER's single group
+    among them.
+  - The blank years of the restatement example, worked again from the groups,
+    and the arithmetic of the worked example.
+  - Every quotation, against its file. That the Touches line finds every
+    superseded sentence was not checked. Its last paragraph covers a missed one.
+- **Verdict and why:** Accepted. The strongest rival is to convert, since it
+  would show a rate where this shows a blank. It loses because no source here
+  states an exchange rate, and a rate chosen without one would be an unsourced
+  number inside the proof. Naming groups costs more code than one set per
+  metric, and it is worth it: the simpler rule would blank figures that are
+  right at every exchange rate, the dividend streak among them.
+- **What would have changed it:** a cited source of exchange rates by date that
+  the tool may use; or evidence that companies change currency often enough for
+  ten blank years in the increase counts to hide much of the corpus.
+- **Flagged for the human:** the three points under "For the owner", each
+  accepted as recommended and each open to being overruled. The increase counts
+  stay blank longest, for up to twelve years around a change.
