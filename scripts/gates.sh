@@ -130,7 +130,7 @@ gates="$(expected_gates | tr '\n' ' ')"
 # anchor 3 gives a stage the contract on either side of it and nothing else
 # about its neighbours.
 #
-# The next three are onto vfi-contracts, which is not a stage: it is the code
+# The next four are onto vfi-contracts, which is not a stage: it is the code
 # beside the contract files, it depends on nothing, and the layout put the types
 # the stages compile against there. So the stages on either side of a boundary
 # reach the same type without either learning anything about the other, which
@@ -148,6 +148,7 @@ allowed_edges="
 	vfi-fetch>vfi-contracts
 	vfi-normalize>vfi-contracts
 	vfi-analyze>vfi-contracts
+	vfi-store>vfi-contracts
 	vfi-valuation>vfi-fetch
 	vfi-valuation>vfi-analyze
 	vfi-valuation>vfi-contracts
