@@ -1,10 +1,11 @@
 # A ranking reads each company at its latest year and scores each criterion as the share of the other companies it beats, a tie counting half, weighted by the user; a company is scored only where every criterion has a figure that can be placed, and is otherwise listed apart with the reason; analyze computes the screen and the score over stored rows a caller hands it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with one part set apart for the owner (see "For
   the owner")
 - **Proposed:** 2026-12-17, by `M6-05`
-- **Decided:**
+- **Decided:** 2026-12-17, by the decider, and by the owner for the part set
+  apart
 - **Touches:** a second entry point in `vfi-analyze`, and the rules a screen
   and a ranking follow. No contract, schema, gate, edge, setting or protected
   path moves, and no stored outcome changes.
@@ -595,7 +596,33 @@ This applies anchors 4, 5 and 6, and the ranking invariant. It edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach, for the score, the screen and
+  the second entry point. The part under "For the owner" is not the decider's.
+  The owner approved it on 2026-12-17: stored figures go back to analyze to be
+  scored, read and handed over by a caller above the stages.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - The worked example, computed again from its invented figures: every score
+    and place, the z-scores of the current ratio, the tied spread, and what
+    averaging the remaining criteria does.
+  - The quotations, against the repository and against MSCI, *Quality Minus
+    Junk* and Damodaran as served, each on the page given.
+  - That each price ratio declines at a denominator of zero or below, and both
+    enterprise value multiples at an enterprise value of zero or below, against
+    their conditions in the code.
+- **Verdict and why:** Accepted. The strongest rival is the z-score, which the
+  published indexes use and which keeps how far apart two companies are. It
+  loses because one extreme figure moves every other company's score, and
+  because a share of companies beaten can be explained in one sentence. Listing
+  a company apart when a criterion has no figure is strict, but averaging what
+  is left puts a company first for the figure it lacks.
+- **What would have changed it:** a source showing that distance matters to
+  these criteria more than outliers harm them; or a first real pass in which so
+  many companies are listed apart that a ranking says little.
+- **For task 1 to settle in its tests:** a company whose newest year-long
+  duration fails the year test because another overlaps it is read at an older
+  year. The answer shows the year read, and should also say a newer one was
+  passed over.
+- **Flagged for the human:** many debt-free companies will be listed apart when
+  debt is a criterion, because their filings do not mention debt and the tool
+  does not read silence as zero. The default composite's record has to weigh
+  that.
