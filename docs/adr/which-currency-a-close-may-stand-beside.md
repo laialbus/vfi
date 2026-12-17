@@ -201,11 +201,18 @@ committed here. What this record relies on:
 - **IMO** has one row, exchange `AMEX`, `USD`, from 1986-07-16 to 2026-12-16.
 - **Against the 10,387 entries of EDGAR's recorded map:**
   - 920 entries have no row.
-  - 515 of those 920 are hyphenated, and 376 of the hyphenated ones have a row
-    once `X-PY` is spelled `X-P-Y`, the symbology's spelling of a preferred.
-    The other 544 include EQR and BKH. Their cause was not found. The map was
-    recorded on 2026-08-11 and the list is from 2026-12-16, so delistings and
-    renamings in between may explain some of them. That was not checked.
+  - Of those 920:
+    - 381 are spelled as preferreds, `X-PY`. 376 of them have a row once
+      spelled `X-P-Y`, the symbology's spelling of a preferred.
+    - 134 are spelled as warrants, units or rights: `-WT`, `-WTA`, `-UN`,
+      `-RI`.
+    - 405 have no hyphen, among them EQR and BKH. Their cause was not found.
+      The map was recorded on 2026-08-11 and the list is from 2026-12-16, so
+      delistings and renamings in between may explain some of them. That was
+      not checked.
+  - **By filer.** The pairing prices a filer the map lists with exactly one
+    ticker without asking the user. Of the 7,997 filers in the map, 6,554 are
+    such filers, and 225 of those have no row: about one in thirty.
   - Exactly one entry has a non-USD row: AYA, "Aya Gold & Silver Inc.". Its
     row from 2026-05-04 to 2026-12-16 says AUD, and its row from 2010-10-15 to
     2017-09-18 says USD. A blanket assumption of US dollars would have been
@@ -240,14 +247,15 @@ rule forbids: "not assumed to match". A ticker missing from what the source
 calls "a full list of tickers" is a doubtful close in any case, and AYA shows
 that the rare exception is exactly the case the assumption would hide. What it
 costs:
-- **The 376 preferred spellings** are rarely the security the tool should
-  price. `which-crate-asks-for-prices-and-calls-analyze.md` wants the common
-  stock.
-- **The other 544 are an unknown loss.** If the price endpoint answers a
-  ticker the list omits, such as EQR, its price figures go blank with
-  `no_row`. Whether it does was not read, because that needs a key. The
-  reason shows the gap, and closing it is a record that finds the cause, not
-  an assumption.
+- **The 515 hyphenated tickers** are preferreds, warrants, units and rights.
+  These are rarely the security the tool should price:
+  `which-crate-asks-for-prices-and-calls-analyze.md` wants the common stock.
+- **The 405 without a hyphen are an unknown loss.** If the price endpoint
+  answers a ticker the list omits, such as EQR, its price figures go blank
+  with `no_row`. Whether it does was not read, because that needs a key.
+- **By filer, the loss is at most one in thirty:** 225 of the 6,554 filers
+  priced without a choice. The reason makes the gap visible. Closing it takes
+  a record that finds the cause, not an assumption.
 
 **How fetch gets the list.**
 - **When.** Once per call to `value` that asks prices, after EDGAR's map and
@@ -403,9 +411,10 @@ from the price.
 **What it costs.**
 - If the list does not mention a share at all, its price figures are blank,
   because the tool will not guess the currency. In the copies compared here,
-  about one ticker in eleven from the SEC's list was missing. Most of the
-  missing ones were preferred shares, but some were ordinary companies, and why
-  is not yet known.
+  about one company in thirty that the tool would price was missing from the
+  list. Over half of all the missing tickers were preferred shares, warrants
+  or similar, which the tool should not price anyway. The rest are ordinary
+  companies, and why they are missing is not yet known.
 - A figure someone typed into the tool's registry by hand, other than zero,
   states no currency, so any price beside it is blank.
 
@@ -429,8 +438,9 @@ from the price.
   moves. Every value that enters the proof comes from a filing or a published
   list. Tasks 2 and 3 touch `contracts/`, so a human sees them under the
   `human-approved` label.
-- **Flagged for the owner:** a ticker the list omits is blank, not assumed,
-  at a cost not yet measured (above).
+- **Flagged for the owner:** a ticker the list omits is blank, not assumed.
+  That is 225 of the 6,554 filers priced without a choice, and how many of
+  them the source would actually price is not known (above).
 
 ### The implementing tasks, in order
 
@@ -472,8 +482,8 @@ list touches no contract, so it comes first and on its own.
      open task on `crates/normalize/`. It does not depend on task 1.
    - **What it does:** `canonical-concepts` v3 with the codes; `analyze-store`
      v4, which is v3 carrying the history "as canonical-concepts v3 publishes
-     it"; normalize copying each read fact's code. It also adds the README
-     rows for `what-normalize-emits.md` and the analyze record's lists.
+     it"; normalize copying each read fact's code. It also adds the README row
+     for `what-normalize-emits.md`, the one sentence this task makes true.
    - **Tests:** a `CAD/shares` fact gives `CAD`; a `shares` fact gives none;
      asserted and silence `Value`s give none. No analyze outcome moves.
 3. **The close side.**
@@ -490,22 +500,55 @@ list touches no contract, so it comes first and on its own.
        source's ticker list"`;
      - `analyze-store` v5: v4, carrying the crossing "as fetch-analyze v4
        publishes it", plus the reason and its three shapes;
+     - in `crates/contracts/src/analyze_store.rs`, the reason's type and one
+       constructor per shape, each built from its witness. `currency_differs`
+       and `currency_unstated` take a `Row` and a concept, as
+       `input_unknown` does. `close_currency_unstated` takes the crossing, as
+       `splits_absent` does. Analyze can build a reason only through these;
      - in fetch, the provider answers the currency beside its answers, from
        the list it is handed;
      - in valuation, it reads the list once per call, hands it over, adds
        `currencies_unretrieved`, and copies the currency into the crossing;
-     - the remaining README rows.
+     - the README rows for every other sentence the Touches line names:
+       `price-provider.md`'s, the caller record's two, the analyze record's
+       two lists, and the price records'. These are the sentences this task's
+       field and reason make true.
    - **Tests:** a list that cannot be had asks no price for anyone; IMO-shaped
      invented rows give `stated` `USD`; a ticker with no row gives `unstated`.
 4. **The rule in analyze.**
-   - **Owns:** the price reading under `crates/analyze/src/metrics/reading/`,
-     analyze's reason types, `crates/analyze/src/method.rs`, a new
-     `crates/analyze/tests/currency.rs`, and the tests that pin
-     `METHOD_VERSION` or a price metric's reasons. **Exclusive:** no; the
-     planner orders it against the chain on `crates/analyze/`.
-     **Protected:** none.
-   - **Order:** after task 3.
-   - **What it does:** the rule, the reason, and `METHOD_VERSION` 2.
+   - **Owns:**
+     - `crates/analyze/src/metrics/reading/price.rs`;
+     - the sixteen files under `crates/analyze/src/metrics/` that call it:
+       `altman_market_value_of_equity_to_total_liabilities.rs`,
+       `altman_z_score.rs`, `discounted_cash_flow_margin_of_safety.rs`,
+       `dividend_discount_margin_of_safety.rs`,
+       `dividend_yield_at_own_close.rs`, `dividend_yield_per_share.rs`,
+       `enterprise_value.rs`, `enterprise_value_to_ebit.rs`,
+       `enterprise_value_to_ebitda.rs`, `market_capitalisation.rs`,
+       `price_to_common_book.rs`, `price_to_earnings_per_share.rs`,
+       `price_to_free_cash_flow.rs`,
+       `price_to_graham_earnings_buying_point.rs`, `price_to_sales.rs` and
+       `relative_dividend_yield_per_share.rs`;
+     - `price_to_graham_working_capital_buying_point.rs`, which M5-100 adds;
+     - `crates/analyze/src/method.rs` and a new
+       `crates/analyze/tests/currency.rs`;
+     - the tests that pin `METHOD_VERSION` or a price metric's reasons.
+
+     No file under `crates/contracts/`: task 3 has published the reason and
+     its constructors.
+   - **Exclusive:** no. The planner orders it against the chain on
+     `crates/analyze/`. **Protected:** none.
+   - **Order:** after task 3 and M5-100.
+   - **Why the metric files.** The price read is handed only a period end, and
+     `beside_the_close` joins numbers already read. Neither knows which
+     `Value`s stand beside the close. So the rule is written once, in
+     `price.rs`, as one check that takes the rows and concepts a metric's
+     figure reads beside the close. Each price metric passes its own,
+     naming the concepts it already reads. A metric whose figure reads no
+     currency concept passes none; `market_capitalisation.rs` reads only
+     `shares_outstanding`.
+   - **What it does:** the rule, its use in each price metric, and
+     `METHOD_VERSION` 2.
    - **Tests,** every figure invented:
      - the example above is absent at price/earnings and yield, with its
        margins unchanged;
@@ -520,8 +563,8 @@ list touches no contract, so it comes first and on its own.
 
 - **Growth across a change of currency.** This needs a record of its own. It
   can read the codes this record carries.
-- **Why 544 map tickers have no row,** and whether the price endpoint answers
-  them.
+- **Why 405 unhyphenated map tickers have no row,** and whether the price
+  endpoint answers them.
 - **Conversion,** if it is ever wanted. It needs a rate, a date for the rate,
   and a source for it.
 - **Imperial Oil's own facts and sentence,** which this record did not open.
