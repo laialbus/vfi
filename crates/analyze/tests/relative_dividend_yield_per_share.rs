@@ -766,7 +766,7 @@ fn adding_relative_yield_adds_no_setting_and_keeps_the_version() {
     let premises = handed(worked(), &Settings::preset(), Some(prices()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 3);
+    assert_eq!(premises.method_version().get(), 4);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

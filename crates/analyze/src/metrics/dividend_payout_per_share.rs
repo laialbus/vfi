@@ -8,10 +8,16 @@
 //! is common-specific and reads no `preferred_dividends`. A
 //! `dividends_declared_per_share` a silence reading set to zero is a value of
 //! zero, and the payout is then zero. A loss gives a negative figure.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
@@ -32,7 +38,7 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
             Concept::DividendsDeclaredPerShare,
             Concept::EarningsPerShareDiluted,
         ],
-        conditions: &[ZERO_EARNINGS_PER_SHARE_DILUTED],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_EARNINGS_PER_SHARE_DILUTED],
     },
     readings: &[None, None],
     derived: dividend_payout_per_share,
@@ -41,6 +47,7 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
 fn dividend_payout_per_share(computing: &Computing) -> Result<Number, Reasons> {
     let [dividends_declared_per_share, earnings_per_share_diluted] =
         read(computing, &DIVIDEND_PAYOUT_PER_SHARE)?;
+    in_one_currency(&[&read_at(computing, &DIVIDEND_PAYOUT_PER_SHARE)])?;
     dividends_declared_per_share
         .divided(&earnings_per_share_diluted)
         .ok_or_else(|| declined(ZERO_EARNINGS_PER_SHARE_DILUTED))
@@ -69,7 +76,11 @@ mod tests {
         );
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
-            ["zero_earnings_per_share_diluted", INPUT_NOT_A_DECIMAL]
+            [
+                "not_in_one_currency",
+                "zero_earnings_per_share_diluted",
+                INPUT_NOT_A_DECIMAL
+            ]
         );
     }
 }

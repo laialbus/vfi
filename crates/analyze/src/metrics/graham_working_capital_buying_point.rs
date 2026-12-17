@@ -14,6 +14,10 @@
 //! instant the history holds, a quarter's balance sheet date included. It
 //! reads no price and no setting, so it asks no share-basis rule. Every step
 //! is exact, so nothing rounds until the figure is written.
+//!
+//! Its one group, the two balances, since the count has no currency, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use std::cmp::Ordering;
 
@@ -21,6 +25,8 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::working_capital::working_capital;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
@@ -52,6 +58,7 @@ pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
             Concept::CurrentLiabilities,
         ],
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             NON_POSITIVE_SHARES_OUTSTANDING,
             ZERO_WORKING_CAPITAL,
             NEGATIVE_WORKING_CAPITAL,
@@ -61,16 +68,19 @@ pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
     derived: graham_working_capital_buying_point,
 };
 
-/// The three reads, then the point.
+/// The three reads, then the one-currency rule over the two balances, then
+/// the point. The count has no currency, so the rule asks nothing of it.
 fn graham_working_capital_buying_point(computing: &Computing) -> Result<Number, Reasons> {
     let [shares_outstanding, current_assets, current_liabilities] =
         read(computing, &GRAHAM_WORKING_CAPITAL_BUYING_POINT)?;
+    in_one_currency(&[&read_at(computing, &GRAHAM_WORKING_CAPITAL_BUYING_POINT)])?;
     buying_point(&shares_outstanding, &current_assets, &current_liabilities)
 }
 
 /// The point over the three balances as read at one instant; or the first of
-/// the entry's conditions that holds, in its order. The ratio over the point
-/// reaches the point through this.
+/// the entry's conditions after the one-currency rule that holds, in its
+/// order. The ratio over the point reaches the point through this, and does
+/// not ask the rule.
 pub(super) fn buying_point(
     shares_outstanding: &Number,
     current_assets: &Number,
@@ -109,6 +119,7 @@ mod tests {
     use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
     use crate::date::START_NOT_A_DATE;
     use crate::metrics::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
+    use crate::metrics::reading::currency::NOT_IN_ONE_CURRENCY;
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit};
@@ -140,6 +151,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "non_positive_shares_outstanding",
                 "zero_working_capital",
                 "negative_working_capital",
@@ -153,6 +165,7 @@ mod tests {
         assert_eq!(
             GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry.conditions,
             [
+                NOT_IN_ONE_CURRENCY,
                 NON_POSITIVE_SHARES_OUTSTANDING,
                 ZERO_WORKING_CAPITAL,
                 NEGATIVE_WORKING_CAPITAL,

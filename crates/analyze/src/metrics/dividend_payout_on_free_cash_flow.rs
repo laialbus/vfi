@@ -8,11 +8,17 @@
 //! payout is read at every duration, with no year test. An `Unknown` capital
 //! expenditure makes the payout absent naming it. A negative free cash flow
 //! is a value that gives a negative figure.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::free_cash_flow::{ZERO_FREE_CASH_FLOW, free_cash_flow};
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
@@ -29,7 +35,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
             Concept::OperatingCashFlow,
             Concept::CapitalExpenditure,
         ],
-        conditions: &[ZERO_FREE_CASH_FLOW],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_FREE_CASH_FLOW],
     },
     readings: &[None, None, None],
     derived: dividend_payout_on_free_cash_flow,
@@ -38,6 +44,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
 fn dividend_payout_on_free_cash_flow(computing: &Computing) -> Result<Number, Reasons> {
     let [dividends_paid, operating_cash_flow, capital_expenditure] =
         read(computing, &DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW)?;
+    in_one_currency(&[&read_at(computing, &DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW)])?;
     dividends_paid
         .divided(&free_cash_flow(&operating_cash_flow, &capital_expenditure))
         .ok_or_else(|| declined(ZERO_FREE_CASH_FLOW))
@@ -67,7 +74,11 @@ mod tests {
         );
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
-            ["zero_free_cash_flow", INPUT_NOT_A_DECIMAL]
+            [
+                "not_in_one_currency",
+                "zero_free_cash_flow",
+                INPUT_NOT_A_DECIMAL
+            ]
         );
     }
 }

@@ -2,10 +2,12 @@
 //! history in, and at each instant period each figure or the reasons it has
 //! none.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy, Silence,
+    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, SetBy, Silence,
 };
 
 const CIK: &str = "0000320193";
@@ -24,16 +26,7 @@ fn fiscal_year() -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn silent_zero() -> Resolution {
@@ -58,7 +51,7 @@ fn unknown() -> Resolution {
 /// A row at `period` with each of `given` as stated, and every other concept
 /// a value no metric under test reads as one of these.
 fn row(period: Period, given: &[(Concept, Resolution)]) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| {
             given
@@ -353,7 +346,7 @@ fn an_instant_carries_each_metric_by_its_entrys_name_in_order() {
 #[test]
 fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(year_end(), &[])]).premises().clone();
-    assert_eq!(premises.method_version().get(), 3);
+    assert_eq!(premises.method_version().get(), 4);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

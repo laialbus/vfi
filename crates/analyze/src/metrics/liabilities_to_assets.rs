@@ -3,10 +3,16 @@
 //!
 //! Both are balances `canonical-concepts` v2 states at an instant and applies
 //! to every kind, so the metric reads one row and no other period.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
@@ -21,7 +27,7 @@ pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
         unit: Unit::FractionOfOne,
         stated_at: Shape::Instant,
         inputs: &[Concept::TotalLiabilities, Concept::TotalAssets],
-        conditions: &[ZERO_TOTAL_ASSETS],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_TOTAL_ASSETS],
     },
     readings: &[None, None],
     derived: liabilities_to_assets,
@@ -29,6 +35,7 @@ pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
 
 fn liabilities_to_assets(computing: &Computing) -> Result<Number, Reasons> {
     let [total_liabilities, total_assets] = read(computing, &LIABILITIES_TO_ASSETS)?;
+    in_one_currency(&[&read_at(computing, &LIABILITIES_TO_ASSETS)])?;
     total_liabilities
         .divided(&total_assets)
         .ok_or_else(|| declined(ZERO_TOTAL_ASSETS))
@@ -54,7 +61,11 @@ mod tests {
         );
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
-            ["zero_total_assets", INPUT_NOT_A_DECIMAL]
+            [
+                "not_in_one_currency",
+                "zero_total_assets",
+                INPUT_NOT_A_DECIMAL
+            ]
         );
     }
 }

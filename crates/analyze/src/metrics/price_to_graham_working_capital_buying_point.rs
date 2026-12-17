@@ -72,6 +72,7 @@ mod tests {
     use super::PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::graham_working_capital_buying_point::GRAHAM_WORKING_CAPITAL_BUYING_POINT;
+    use crate::metrics::reading::currency::NOT_IN_ONE_CURRENCY;
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::{DERIVATIONS, Shape, Unit};
 
@@ -100,14 +101,22 @@ mod tests {
     }
 
     /// The close first, then the point's conditions in the point's order,
-    /// then the share-basis rule's.
+    /// then the share-basis rule's. The one-currency rule is the point's
+    /// alone: beside an answered close both balances already hold its code.
     #[test]
     fn its_conditions_hold_the_points_in_the_points_order() {
         let ratio = PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT
             .entry
             .conditions;
-        let point = GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry.conditions;
-        assert_eq!(&ratio[1..=point.len()], point);
+        let point: Vec<&str> = GRAHAM_WORKING_CAPITAL_BUYING_POINT
+            .entry
+            .conditions
+            .iter()
+            .copied()
+            .filter(|condition| *condition != NOT_IN_ONE_CURRENCY)
+            .collect();
+        assert_eq!(ratio[1..=point.len()], point);
+        assert!(!ratio.contains(&NOT_IN_ONE_CURRENCY));
     }
 
     #[test]

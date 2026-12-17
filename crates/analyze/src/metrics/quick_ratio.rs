@@ -7,10 +7,16 @@
 //! absent: an `inventory` a silence reading set to zero is a value of zero,
 //! and the ratio then equals the current ratio. A negative difference is a
 //! value that gives a negative figure.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_CURRENT_LIABILITIES, declined, read};
 use crate::arithmetic::Number;
 
@@ -27,7 +33,7 @@ pub(super) const QUICK_RATIO: Derivation = Derivation {
             Concept::Inventory,
             Concept::CurrentLiabilities,
         ],
-        conditions: &[ZERO_CURRENT_LIABILITIES],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_CURRENT_LIABILITIES],
     },
     readings: &[None, None, None],
     derived: quick_ratio,
@@ -35,6 +41,7 @@ pub(super) const QUICK_RATIO: Derivation = Derivation {
 
 fn quick_ratio(computing: &Computing) -> Result<Number, Reasons> {
     let [current_assets, inventory, current_liabilities] = read(computing, &QUICK_RATIO)?;
+    in_one_currency(&[&read_at(computing, &QUICK_RATIO)])?;
     current_assets
         .minus(&inventory)
         .divided(&current_liabilities)
@@ -65,7 +72,11 @@ mod tests {
         );
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
-            ["zero_current_liabilities", INPUT_NOT_A_DECIMAL]
+            [
+                "not_in_one_currency",
+                "zero_current_liabilities",
+                INPUT_NOT_A_DECIMAL
+            ]
         );
     }
 }

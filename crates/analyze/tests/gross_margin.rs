@@ -1,10 +1,12 @@
 //! Gross margin as a caller reaches it: a history in, and at each duration
 //! period the figure or the reasons it has none.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
 };
 
 const CIK: &str = "0000320193";
@@ -30,16 +32,7 @@ fn prior_fiscal_year() -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn not_applicable(concept: Concept) -> Resolution {
@@ -64,7 +57,7 @@ fn unknown() -> Resolution {
 /// A row at `period` with the two inputs given and every other concept a
 /// value the metric does not read.
 fn row(period: Period, gross_profit: Resolution, revenue: Resolution) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| match Concept::ALL[at] {
             Concept::GrossProfit => gross_profit.clone(),
@@ -268,7 +261,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(fiscal_year(), value("2"), value("5"))])
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 3);
+    assert_eq!(premises.method_version().get(), 4);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

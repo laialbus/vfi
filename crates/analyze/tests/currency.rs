@@ -977,3 +977,505 @@ fn a_history_wholly_in_another_currency_gives_the_figures_it_gives_in_the_first(
         margin
     );
 }
+
+/// Where a metric of [`ONE_PERIOD`] is stated, or reads an amount: at the
+/// year 2024, or at the instant it closes at.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum At {
+    Year,
+    Close,
+}
+
+impl At {
+    fn period(self) -> Period {
+        match self {
+            At::Year => year(2024),
+            At::Close => year_end(2024),
+        }
+    }
+}
+
+/// Each metric the record's table numbers 1 to 14, 47 to 49 and 56, where it
+/// is stated, and its one group as the table gives it: each amount, and where
+/// it is read. Graham's count of shares is in no group, since it has no
+/// currency.
+const ONE_PERIOD: &[(&str, At, &[(Concept, At)])] = &[
+    (
+        "gross_margin",
+        At::Year,
+        &[
+            (Concept::GrossProfit, At::Year),
+            (Concept::Revenue, At::Year),
+        ],
+    ),
+    (
+        "operating_margin",
+        At::Year,
+        &[
+            (Concept::OperatingIncome, At::Year),
+            (Concept::Revenue, At::Year),
+        ],
+    ),
+    (
+        "net_margin",
+        At::Year,
+        &[(Concept::NetIncome, At::Year), (Concept::Revenue, At::Year)],
+    ),
+    (
+        "interest_coverage",
+        At::Year,
+        &[
+            (Concept::OperatingIncome, At::Year),
+            (Concept::InterestExpense, At::Year),
+        ],
+    ),
+    (
+        "debt_to_equity",
+        At::Close,
+        &[
+            (Concept::ShortTermDebt, At::Close),
+            (Concept::LongTermDebt, At::Close),
+            (Concept::ShareholdersEquity, At::Close),
+        ],
+    ),
+    (
+        "liabilities_to_assets",
+        At::Close,
+        &[
+            (Concept::TotalLiabilities, At::Close),
+            (Concept::TotalAssets, At::Close),
+        ],
+    ),
+    (
+        "current_ratio",
+        At::Close,
+        &[
+            (Concept::CurrentAssets, At::Close),
+            (Concept::CurrentLiabilities, At::Close),
+        ],
+    ),
+    (
+        "quick_ratio",
+        At::Close,
+        &[
+            (Concept::CurrentAssets, At::Close),
+            (Concept::Inventory, At::Close),
+            (Concept::CurrentLiabilities, At::Close),
+        ],
+    ),
+    (
+        "cash_ratio",
+        At::Close,
+        &[
+            (Concept::CashAndEquivalents, At::Close),
+            (Concept::CurrentLiabilities, At::Close),
+        ],
+    ),
+    (
+        "dividend_payout_on_earnings",
+        At::Year,
+        &[
+            (Concept::DividendsPaid, At::Year),
+            (Concept::NetIncome, At::Year),
+        ],
+    ),
+    (
+        "dividend_payout_on_free_cash_flow",
+        At::Year,
+        &[
+            (Concept::DividendsPaid, At::Year),
+            (Concept::OperatingCashFlow, At::Year),
+            (Concept::CapitalExpenditure, At::Year),
+        ],
+    ),
+    (
+        "dividend_coverage",
+        At::Year,
+        &[
+            (Concept::NetIncome, At::Year),
+            (Concept::DividendsPaid, At::Year),
+        ],
+    ),
+    (
+        "dividend_payout_per_share",
+        At::Year,
+        &[(DIVIDENDS, At::Year), (EARNINGS, At::Year)],
+    ),
+    (
+        "dividend_coverage_per_share",
+        At::Year,
+        &[(EARNINGS, At::Year), (DIVIDENDS, At::Year)],
+    ),
+    (
+        "altman_working_capital_to_total_assets",
+        At::Year,
+        &[
+            (Concept::CurrentAssets, At::Close),
+            (Concept::CurrentLiabilities, At::Close),
+            (Concept::TotalAssets, At::Close),
+        ],
+    ),
+    (
+        "altman_retained_earnings_to_total_assets",
+        At::Year,
+        &[
+            (Concept::RetainedEarnings, At::Close),
+            (Concept::TotalAssets, At::Close),
+        ],
+    ),
+    (
+        "altman_ebit_to_total_assets",
+        At::Year,
+        &[
+            (Concept::OperatingIncome, At::Year),
+            (Concept::TotalAssets, At::Close),
+        ],
+    ),
+    (
+        "graham_working_capital_buying_point",
+        At::Close,
+        &[
+            (Concept::CurrentAssets, At::Close),
+            (Concept::CurrentLiabilities, At::Close),
+        ],
+    ),
+];
+
+/// The single year 2024 and its two instants, every figure its [`amount`]
+/// read in US dollars, except each amount `changed` names, which is what
+/// `state` gives its concept.
+fn one_year_changed(changed: &[(Concept, At)], state: impl Fn(Concept) -> Resolution) -> Vec<Row> {
+    [year_end(2023), year(2024), year_end(2024)]
+        .into_iter()
+        .map(|period| {
+            support::row_at(
+                period.clone(),
+                std::array::from_fn(|at| {
+                    let concept = Concept::ALL[at];
+                    if changed
+                        .iter()
+                        .any(|(named, read)| *named == concept && read.period() == period)
+                    {
+                        state(concept)
+                    } else {
+                        read_in(USD, amount(concept))
+                    }
+                }),
+            )
+        })
+        .collect()
+}
+
+/// `name`, stated `stated`, over `rows` with no price.
+fn unpriced_at(rows: Vec<Row>, name: &str, stated: At) -> Outcome {
+    at(&handed(rows, None), name, &stated.period())
+}
+
+#[test]
+fn each_amount_of_a_group_alone_in_another_code_makes_its_metric_absent() {
+    for (name, stated, group) in ONE_PERIOD {
+        for &(concept, read) in *group {
+            let rows =
+                one_year_changed(&[(concept, read)], |concept| read_in(CAD, amount(concept)));
+            assert_eq!(
+                unpriced_at(rows, name, *stated),
+                absent(vec![not_in_one_currency()]),
+                "{name}: {concept:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_whole_group_in_another_code_leaves_its_metric_unchanged() {
+    for (name, stated, group) in ONE_PERIOD {
+        let in_usd = unpriced_at(one_year_changed(&[], |_| unreachable!()), name, *stated);
+        assert!(stands(&in_usd), "{name}: {in_usd:?}");
+        let rows = one_year_changed(group, |concept| read_in(CAD, amount(concept)));
+        assert_eq!(unpriced_at(rows, name, *stated), in_usd, "{name}");
+    }
+}
+
+#[test]
+fn a_zero_in_a_group_is_the_same_in_any_code() {
+    for (name, stated, group) in ONE_PERIOD {
+        for &(concept, read) in *group {
+            let zero_in = |code: &'static str| {
+                let rows = one_year_changed(&[(concept, read)], |_| read_in(code, "0"));
+                unpriced_at(rows, name, *stated)
+            };
+            let in_usd = zero_in(USD);
+            assert_ne!(in_usd, absent(vec![not_in_one_currency()]), "{name}");
+            assert_eq!(zero_in(CAD), in_usd, "{name}: {concept:?}");
+        }
+    }
+}
+
+/// One period's gross profit and revenue, read from facts in two codes, as a
+/// restating filing that states one of them and not the other leaves them.
+#[test]
+fn a_gross_margin_whose_two_figures_disagree_is_absent() {
+    let margin = |gross_profit: &str, revenue: &str| {
+        let rows = one_year_changed(
+            &[
+                (Concept::GrossProfit, At::Year),
+                (Concept::Revenue, At::Year),
+            ],
+            |concept| match concept {
+                Concept::GrossProfit => read_in(gross_profit, "352"),
+                _ => read_in(revenue, "1100"),
+            },
+        );
+        unpriced_at(rows, "gross_margin", At::Year)
+    };
+    assert_eq!(margin(USD, USD), figure("0.32"));
+    assert_eq!(margin(CAD, CAD), figure("0.32"));
+    assert_eq!(margin(CAD, USD), absent(vec![not_in_one_currency()]));
+    assert_eq!(margin(USD, CAD), absent(vec![not_in_one_currency()]));
+}
+
+/// A group in two codes beside an amount at which the metric's own
+/// condition holds gives the rule's reason alone, and the same amounts in one
+/// code give the condition.
+#[test]
+fn the_rule_is_asked_before_each_metrics_own_conditions() {
+    for (name, stated, holding, other, condition) in [
+        (
+            "debt_to_equity",
+            At::Close,
+            (Concept::ShareholdersEquity, "0"),
+            Concept::ShortTermDebt,
+            "zero_shareholders_equity",
+        ),
+        (
+            "quick_ratio",
+            At::Close,
+            (Concept::CurrentLiabilities, "0"),
+            Concept::Inventory,
+            "zero_current_liabilities",
+        ),
+        (
+            "dividend_payout_on_free_cash_flow",
+            At::Year,
+            (Concept::CapitalExpenditure, "100"),
+            Concept::OperatingCashFlow,
+            "zero_free_cash_flow",
+        ),
+        (
+            "altman_working_capital_to_total_assets",
+            At::Year,
+            (Concept::TotalAssets, "0"),
+            Concept::CurrentAssets,
+            "zero_total_assets",
+        ),
+        (
+            "graham_working_capital_buying_point",
+            At::Close,
+            (Concept::SharesOutstanding, "0"),
+            Concept::CurrentAssets,
+            "non_positive_shares_outstanding",
+        ),
+    ] {
+        let (_, _, group) = ONE_PERIOD
+            .iter()
+            .find(|(named, _, _)| *named == name)
+            .expect("the metric is one of the eighteen");
+        let read = |concept| {
+            group
+                .iter()
+                .find(|(named, _)| *named == concept)
+                .map_or(At::Close, |(_, read)| *read)
+        };
+        let (held, held_amount) = holding;
+        let changed = [(held, read(held)), (other, read(other))];
+        let in_codes = |code: &'static str| {
+            let rows = one_year_changed(&changed, |concept| {
+                if concept == held {
+                    read_in(USD, held_amount)
+                } else {
+                    read_in(code, amount(concept))
+                }
+            });
+            unpriced_at(rows, name, stated)
+        };
+        assert_eq!(
+            in_codes(USD),
+            absent(vec![Reason::declined(condition.into())]),
+            "{name}"
+        );
+        assert_eq!(in_codes(CAD), absent(vec![not_in_one_currency()]), "{name}");
+    }
+}
+
+/// A duration that is not a year gives the year test's reason, which comes
+/// before the rule, and makes no read.
+#[test]
+fn the_year_test_comes_before_the_rule() {
+    let half = Period::Duration {
+        start: "2024-01-01".into(),
+        end: "2024-06-30".into(),
+    };
+    let close = Period::Instant {
+        at: "2024-06-30".into(),
+    };
+    let rows = vec![
+        row_but(
+            half.clone(),
+            USD,
+            Concept::OperatingIncome,
+            read_in(CAD, amount(Concept::OperatingIncome)),
+        ),
+        row(close, USD),
+    ];
+    assert_eq!(
+        at(&handed(rows, None), "altman_ebit_to_total_assets", &half),
+        absent(vec![Reason::declined("not_a_year".into())])
+    );
+}
+
+/// Example Maple: at 2022 its operating income is in US dollars and its total
+/// assets at 2022-12-31 in Canadian dollars. Every other of the eighteen reads
+/// one period's flows or one instant's balances, which share a code at every
+/// year.
+#[test]
+fn example_maples_ebit_ratio_is_absent_at_2022_alone_of_the_eighteen() {
+    let maple = handed(maple(), None);
+    let mut stated = 0;
+    for results in maple.results() {
+        for metric in results.metrics() {
+            if !ONE_PERIOD.iter().any(|(name, _, _)| *name == &*metric.name) {
+                continue;
+            }
+            stated += 1;
+            if &*metric.name == "altman_ebit_to_total_assets" && *results.period() == year(2022) {
+                assert_eq!(metric.outcome, absent(vec![not_in_one_currency()]));
+            } else {
+                assert!(
+                    stands(&metric.outcome),
+                    "{} at {:?}: {:?}",
+                    metric.name,
+                    results.period(),
+                    metric.outcome
+                );
+            }
+        }
+    }
+    assert!(stated > 0);
+    for either_side in [2021, 2023] {
+        let ratio = at(&maple, "altman_ebit_to_total_assets", &year(either_side));
+        assert!(stands(&ratio), "{either_side}: {ratio:?}");
+    }
+}
+
+/// The three price metrics that reach a term one of the eighteen forms give
+/// what they gave before the rule: the price rule's reasons, in its order, or
+/// their own conditions, and never the rule's. Every reason is stated here,
+/// none read back from the code.
+#[test]
+fn the_price_metrics_that_share_a_term_give_what_they_gave() {
+    const SHARING: [&str; 3] = [
+        "altman_z_score",
+        "price_to_free_cash_flow",
+        "price_to_graham_working_capital_buying_point",
+    ];
+    let prices = closing_in_usd();
+    let stated = |name: &str| {
+        if name == "price_to_graham_working_capital_buying_point" {
+            year_end(2024)
+        } else {
+            year(2024)
+        }
+    };
+    let outcomes = |rows: Vec<Row>, prices: Option<Crossing>| {
+        let hand_over = handed(rows, prices);
+        SHARING.map(|name| at(&hand_over, name, &stated(name)))
+    };
+    let changed = |changes: &[(Concept, At, &'static str, &'static str)]| {
+        one_year_changed(
+            &changes
+                .iter()
+                .map(|(concept, read, _, _)| (*concept, *read))
+                .collect::<Vec<_>>(),
+            |concept| {
+                let (_, _, code, amount) = changes
+                    .iter()
+                    .find(|(named, ..)| *named == concept)
+                    .expect("only a named amount is changed");
+                read_in(code, amount)
+            },
+        )
+    };
+
+    let in_usd = outcomes(
+        one_year_changed(&[], |_| unreachable!()),
+        Some(prices.clone()),
+    );
+    for outcome in &in_usd {
+        assert!(stands(outcome), "{outcome:?}");
+    }
+    let [z_score, free_cash_flow, working_capital] = in_usd.clone();
+
+    let liabilities = [(Concept::CurrentLiabilities, At::Close, CAD, "20")];
+    let rows = changed(&liabilities);
+    let close = row_at(&rows, &year_end(2024)).clone();
+    let differs_at_close = absent(vec![differs(&prices, &close, Concept::CurrentLiabilities)]);
+    assert_eq!(
+        outcomes(rows.clone(), Some(prices.clone())),
+        [
+            differs_at_close.clone(),
+            free_cash_flow.clone(),
+            differs_at_close
+        ]
+    );
+    let not_asked = absent(vec![
+        Reason::not_asked(&Prices::NotAsked {}).expect("no price was asked"),
+    ]);
+    assert_eq!(
+        outcomes(rows, None),
+        [not_asked.clone(), not_asked.clone(), not_asked]
+    );
+
+    let rows = changed(&[(Concept::OperatingCashFlow, At::Year, CAD, "100")]);
+    let filed = row_at(&rows, &year(2024)).clone();
+    assert_eq!(
+        outcomes(rows, Some(prices.clone())),
+        [
+            z_score,
+            absent(vec![differs(&prices, &filed, Concept::OperatingCashFlow)]),
+            working_capital
+        ]
+    );
+
+    let rows = changed(&[
+        (Concept::CurrentAssets, At::Close, CAD, "20"),
+        (Concept::CurrentLiabilities, At::Close, USD, "20"),
+    ]);
+    let close = row_at(&rows, &year_end(2024)).clone();
+    let differs_at_close = absent(vec![differs(&prices, &close, Concept::CurrentAssets)]);
+    assert_eq!(
+        outcomes(rows, Some(prices.clone())),
+        [
+            differs_at_close.clone(),
+            free_cash_flow.clone(),
+            differs_at_close
+        ]
+    );
+
+    let declined = |condition: &str| absent(vec![Reason::declined(condition.into())]);
+    let [z_score, _, working_capital] = outcomes(
+        changed(&[(Concept::CurrentAssets, At::Close, USD, "20")]),
+        Some(prices.clone()),
+    );
+    assert!(stands(&z_score), "{z_score:?}");
+    assert_eq!(working_capital, declined("zero_working_capital"));
+    let [z_score, ..] = outcomes(
+        changed(&[(Concept::TotalAssets, At::Close, USD, "0")]),
+        Some(prices.clone()),
+    );
+    assert_eq!(z_score, declined("zero_total_assets"));
+    let [_, free_cash_flow, _] = outcomes(
+        changed(&[(Concept::CapitalExpenditure, At::Year, USD, "100")]),
+        Some(prices),
+    );
+    assert_eq!(free_cash_flow, declined("zero_free_cash_flow"));
+}

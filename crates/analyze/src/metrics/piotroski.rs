@@ -408,7 +408,9 @@ fn indicator(good: bool) -> Number {
 #[cfg(test)]
 mod tests {
     use vfi_contracts::analyze_store::{Reason, Reasons};
-    use vfi_contracts::canonical_concepts::{Concept, Period, Resolution, Row, Rule, SetBy};
+    use vfi_contracts::canonical_concepts::{
+        Concept, Period, Resolution, Row, Rule, SetBy, SourceTag,
+    };
 
     use super::{
         ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
@@ -764,15 +766,22 @@ mod tests {
         assert_eq!(PIOTROSKI_SIGNALS, 9);
     }
 
+    /// `amount`, read from one fact in one invented currency, so that a
+    /// metric joining it with another amount here asks its own conditions.
     fn value(amount: &str) -> Resolution {
         Resolution::Value {
             amount: amount.into(),
-            set_by: SetBy::Asserted {
+            set_by: SetBy::Read {
+                source_tags: vec![SourceTag {
+                    taxonomy: "us-gaap".into(),
+                    tag: "WrittenForTheCase".into(),
+                    currency: Some("USD".into()),
+                }],
+                filing: "0000320193-25-000079".into(),
                 rule: Rule {
                     registry: "1".into(),
-                    id: "asserted".into(),
+                    id: "read".into(),
                 },
-                filing: "0000320193-25-000079".into(),
             },
         }
     }
