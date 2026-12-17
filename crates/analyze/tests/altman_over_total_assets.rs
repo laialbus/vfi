@@ -171,6 +171,7 @@ fn closing_at(close: &str) -> Crossing {
         splits: Splits::Listed {
             factors: Vec::new(),
         },
+        close_currency: support::close_currency(),
     }
 }
 

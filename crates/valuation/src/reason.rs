@@ -1,7 +1,9 @@
 //! Why a price was requested for a filer and none was asked.
 //!
 //! Analyze's `not_asked` carries no reason, so this is the one place a user can
-//! learn why. The set is the record's seven, and closed.
+//! learn why. The set is closed: the seven
+//! `docs/adr/which-crate-asks-for-prices-and-calls-analyze.md` lists, and the
+//! eighth `docs/adr/which-currency-a-close-may-stand-beside.md` adds.
 
 use std::sync::Arc;
 
@@ -11,8 +13,8 @@ use vfi_fetch::{Cik, Ticker, Unretrieved};
 
 /// Why no price was asked for a filer where one was requested.
 ///
-/// The two that fetch answered for the whole call are shared by every filer in
-/// it, so they are held behind an [`Arc`] rather than copied.
+/// The three that fetch answered for the whole call are shared by every filer
+/// in it, so they are held behind an [`Arc`] rather than copied.
 #[derive(Clone, Debug)]
 pub enum Unpriced {
     /// `no_ticker`: nothing was chosen, and the map lists no ticker for the
@@ -47,4 +49,7 @@ pub enum Unpriced {
     RecordUnread(Arc<Unkept>),
     /// `unaskable`: the ask could not be made.
     Unaskable(Unaskable),
+    /// `currencies_unretrieved`: Tiingo's ticker list could not be read, so no
+    /// price was asked in the call.
+    CurrenciesUnretrieved(Arc<Unretrieved>),
 }

@@ -58,6 +58,10 @@ fn crossing(cik: &str) -> Crossing {
                 factor: "4:1".into(),
             }],
         },
+        close_currency: fetch_analyze::CloseCurrency::Stated {
+            code: "USD".into(),
+            retrieved_from: "https://example.invalid/tickers.zip".into(),
+        },
     }
 }
 

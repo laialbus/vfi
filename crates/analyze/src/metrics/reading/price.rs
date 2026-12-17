@@ -282,6 +282,10 @@ mod tests {
             at_valuation_date: valuation,
             at_earlier_dates: earlier,
             splits,
+            close_currency: fetch_analyze::CloseCurrency::Stated {
+                code: "USD".into(),
+                retrieved_from: "https://example.invalid/tickers.zip".into(),
+            },
         }
     }
 

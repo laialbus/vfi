@@ -1,9 +1,9 @@
 //! What the valuation tests share: driven clocks, transports with no wire,
-//! invented histories and invented maps.
+//! invented histories, invented maps and invented ticker lists.
 //!
-//! Every filer, ticker, map row, close and key here is invented, the ones that
-//! borrow `JPM` and `JPM-PC` from the record included. No figure is one a
-//! source published, and no transport reaches a network.
+//! Every filer, ticker, map row, row of a ticker list, close and key here is
+//! invented, the ones that borrow `JPM` and `JPM-PC` from the record included.
+//! No figure is one a source published, and no transport reaches a network.
 
 #![allow(dead_code)]
 
@@ -19,10 +19,11 @@ use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Outcome};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy,
+    SourceTag, Unit,
 };
 use vfi_fetch::funnel::Calendar;
 use vfi_fetch::{Cik, Cleared, Clock, Declaration, Egress, Pace, Response, Ticker, Transport};
-use vfi_valuation::{PriceRequest, Spent, Valuation, Valued};
+use vfi_valuation::{PriceRequest, Spent, Tickers, Valuation, Valued};
 
 /// The valuation date every request here names.
 pub const VALUATION_DATE: &str = "2030-01-02";
@@ -74,12 +75,17 @@ pub struct Answering {
 impl Answering {
     pub fn with(status: u16, body: Vec<u8>) -> (Self, Sent) {
         let sent = Sent::default();
-        let answering = Self {
+        (Self::onto(&sent, status, body), sent)
+    }
+
+    /// Answering with `status` and `body`, keeping each URL on `sent`, which
+    /// other transports may keep theirs on too.
+    pub fn onto(sent: &Sent, status: u16, body: Vec<u8>) -> Self {
+        Self {
             status,
             body,
-            sent: Arc::clone(&sent),
-        };
-        (answering, sent)
+            sent: Arc::clone(sent),
+        }
     }
 }
 
@@ -93,6 +99,19 @@ impl Transport for Answering {
             status: self.status,
             body: self.body.clone(),
         })
+    }
+}
+
+/// A source with no wire that is never reached.
+pub struct Unreached(pub Sent);
+
+impl Transport for Unreached {
+    fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
+        self.0
+            .lock()
+            .expect("no test panics under this lock")
+            .push(request.url().to_owned());
+        Err(io::Error::other("the stand-in transport has no wire"))
     }
 }
 
@@ -137,6 +156,103 @@ pub fn tiingo() -> (Answering, Sent) {
     Answering::with(200, TIINGO.to_vec())
 }
 
+/// Where Tiingo's ticker list is asked for.
+pub const LIST: &str = "https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip";
+
+/// The list's header, which fetch reads it under.
+const LIST_HEADER: &str = "ticker,exchange,assetType,priceCurrency,startDate,endDate";
+
+/// Every ticker these tests price.
+const PRICED: [&str; 5] = ["VFIA", "VFIB", "VFIC", "JPM", "JPM-PC"];
+
+/// An invented ticker list holding `rows`, as the zip archive it is served in.
+pub fn ticker_list(rows: &[&str]) -> Vec<u8> {
+    let mut text = format!("{LIST_HEADER}\n");
+    for row in rows {
+        text.push_str(row);
+        text.push('\n');
+    }
+    archive(text.as_bytes())
+}
+
+/// Tiingo serving an invented ticker list of `rows`.
+pub fn listing(rows: &[&str]) -> (Answering, Sent) {
+    Answering::with(200, ticker_list(rows))
+}
+
+/// Tiingo serving an invented ticker list stating US dollars for every ticker
+/// these tests price.
+pub fn dollars() -> (Answering, Sent) {
+    let rows: Vec<String> = PRICED
+        .iter()
+        .map(|ticker| format!("{ticker},EXCH,Stock,USD,2000-01-03,2030-12-31"))
+        .collect();
+    listing(&rows.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// A zip archive of one stored file holding `content`, laid out as PKWARE's
+/// APPNOTE.TXT lays one out.
+fn archive(content: &[u8]) -> Vec<u8> {
+    let name = b"tickers.csv";
+    let name_length = u16::try_from(name.len()).expect("a short name");
+    let size = u32::try_from(content.len()).expect("an invented list is small");
+    let crc = crc32(content);
+
+    let mut zip = Vec::new();
+    zip.extend(0x0403_4b50_u32.to_le_bytes());
+    for half in [20_u16, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    for word in [crc, size, size] {
+        zip.extend(word.to_le_bytes());
+    }
+    zip.extend(name_length.to_le_bytes());
+    zip.extend(0_u16.to_le_bytes());
+    zip.extend(name);
+    zip.extend(content);
+
+    let central = u32::try_from(zip.len()).expect("an invented archive is small");
+    zip.extend(0x0201_4b50_u32.to_le_bytes());
+    for half in [20_u16, 20, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    for word in [crc, size, size] {
+        zip.extend(word.to_le_bytes());
+    }
+    for half in [name_length, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    zip.extend(0_u32.to_le_bytes());
+    zip.extend(0_u32.to_le_bytes());
+    zip.extend(name);
+    let directory = u32::try_from(zip.len()).expect("an invented archive is small") - central;
+
+    zip.extend(0x0605_4b50_u32.to_le_bytes());
+    for half in [0_u16, 0, 1, 1] {
+        zip.extend(half.to_le_bytes());
+    }
+    zip.extend(directory.to_le_bytes());
+    zip.extend(central.to_le_bytes());
+    zip.extend(0_u16.to_le_bytes());
+    zip
+}
+
+/// The CRC-32 a zip archive states, bit by bit.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                0xEDB8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 /// A fresh directory of this test's own, and the path of a spent record in it
 /// that does not exist yet.
 pub fn record_path(test: &str) -> PathBuf {
@@ -162,13 +278,25 @@ pub fn exists(path: &Path) -> bool {
 }
 
 /// A price request for `VALUATION_DATE` through `edgar` and `tiingo`, with
-/// `chosen` as the user's choices and the spent record at `record`.
+/// `chosen` as the user's choices and the spent record at `record`, whose
+/// ticker list states US dollars for every ticker these tests price.
 pub fn request<E: Transport, T: Transport>(
     edgar: E,
     tiingo: T,
     chosen: &[(u64, &str)],
     record: &Path,
-) -> PriceRequest<E, T, Time, Time> {
+) -> PriceRequest<E, T, Time, Time, Answering> {
+    listed_request(edgar, tiingo, dollars().0, chosen, record)
+}
+
+/// The same, with the ticker list asked for through `tickers`.
+pub fn listed_request<E: Transport, T: Transport, L: Transport>(
+    edgar: E,
+    tiingo: T,
+    tickers: L,
+    chosen: &[(u64, &str)],
+    record: &Path,
+) -> PriceRequest<E, T, Time, Time, L> {
     let time = Time::new();
     let who =
         Declaration::new("VFI test suite nobody@example.invalid").expect("this names somebody");
@@ -180,6 +308,7 @@ pub fn request<E: Transport, T: Transport>(
             .collect(),
         edgar: Egress::new(edgar, who, Pace::new(time.clone())),
         quotes: key::quotes(tiingo, time.clone()),
+        tickers: Tickers::new(tickers, time.clone()),
         spent: Spent::at(record, time),
     }
 }
@@ -201,15 +330,24 @@ pub fn year_2029() -> Period {
     year("2029-01-01", "2029-12-31")
 }
 
-fn value(amount: &str) -> Resolution {
+/// `amount` for `concept`, read from one fact, as normalize emits one: in US
+/// dollars where the concept is measured in currency, and in no currency for a
+/// count of shares.
+fn value(concept: Concept, amount: &str) -> Resolution {
+    let currency = (concept.definition().unit != Unit::Shares).then(|| "USD".into());
     Resolution::Value {
         amount: amount.into(),
-        set_by: SetBy::Asserted {
+        set_by: SetBy::Read {
+            source_tags: vec![SourceTag {
+                taxonomy: "us-gaap".into(),
+                tag: "WrittenForTheCase".into(),
+                currency,
+            }],
+            filing: "0000000001-30-000001".into(),
             rule: Rule {
                 registry: "1".into(),
-                id: "asserted".into(),
+                id: "read".into(),
             },
-            filing: "0000000001-30-000001".into(),
         },
     }
 }
@@ -220,10 +358,11 @@ pub fn row(period: Period) -> Row {
     Row::at(
         period,
         std::array::from_fn(|at| {
-            if Concept::ALL[at] == Concept::EarningsPerShareDiluted {
-                value("4")
+            let concept = Concept::ALL[at];
+            if concept == Concept::EarningsPerShareDiluted {
+                value(concept, "4")
             } else {
-                value("7")
+                value(concept, "7")
             }
         }),
     )

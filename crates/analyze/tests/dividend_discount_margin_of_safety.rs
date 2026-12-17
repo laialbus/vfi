@@ -171,6 +171,7 @@ fn crossing(valuation: Answer, earlier: Vec<Answer>, splits: Splits) -> Crossing
         at_valuation_date: valuation,
         at_earlier_dates: earlier,
         splits,
+        close_currency: support::close_currency(),
     }
 }
 

@@ -9,7 +9,7 @@ use std::io;
 use miniz_oxide::deflate::compress_to_vec;
 
 use super::archive::{LONGEST_INFLATED, crc32};
-use super::{CloseCurrency, HEADER, TickerList, Unstated, ticker_list};
+use super::{CloseCurrency, DISAGREE, HEADER, TickerList, Unstated, ticker_list};
 use crate::company::Ticker;
 use crate::edgar::Unretrieved;
 use crate::egress::{Cleared, Response, Transport};
@@ -144,11 +144,9 @@ fn currency(list: &TickerList, ticker: &str, traded: &[&str]) -> CloseCurrency {
 fn stated(code: &str) -> CloseCurrency {
     CloseCurrency::Stated {
         code: code.into(),
-        source: source(),
+        retrieved_from: URL.into(),
     }
 }
-
-const DISAGREE: CloseCurrency = CloseCurrency::Unstated(Unstated::RowsDisagree);
 
 /// A ticker reused: dollars once, then Australian dollars.
 const REUSED: [&str; 2] = [
@@ -194,7 +192,9 @@ fn a_ticker_with_no_row_is_unstated() {
     for ticker in ["VFIR", "VFI", "VFIQQ", " VFIQ", "VFIQ "] {
         assert_eq!(
             currency(&list, ticker, &["2020-06-30"]),
-            CloseCurrency::Unstated(Unstated::NoRow),
+            CloseCurrency::Unstated {
+                reason: Unstated::NoRow {}
+            },
             "{ticker:?}"
         );
     }
