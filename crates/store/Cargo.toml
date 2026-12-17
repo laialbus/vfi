@@ -5,3 +5,14 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The hand-over's types, which store keeps. Not a stage: the crate depends on
+# nothing, so naming it teaches store nothing about analyze.
+vfi-contracts = { path = "../contracts" }
+
+# SQLite, compiled from the C file the crate ships rather than found on the
+# machine, so every build holds the same library. No default features: the
+# statement cache and the rest are not used.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+
+# DEFLATE for the kept hand-over, as fetch has it: no_std with alloc alone.
+miniz_oxide = "0.9.1"
