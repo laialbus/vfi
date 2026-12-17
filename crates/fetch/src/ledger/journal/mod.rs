@@ -625,6 +625,104 @@ mod tests {
         );
     }
 
+    /// The line a facts verdict was written on before the ledger had a `stored`
+    /// step. Behind [`BEFORE_THE_FACTS_STEP`], it makes a journal holding one
+    /// verdict from each step there was.
+    const A_FACTS_VERDICT: &str = concat!(
+        r#"390 {"filer":{"key":{"cik":2003750},"ticker":"MGSD","name":"Maitong Sunshine Cultural Development Co., Ltd"},"step":"facts","verdict":{"admitted":{"rule":"the facts EDGAR publishes for this filer were retrieved","judged_on":[{"what":"facts","value":"1643"}]}},"source":"https://data.sec.gov/api/xbrl/companyfacts/CIK0002003750.json","when":{"seconds":1767225600,"nanos":0,"pass":1,"ruleset":1}}"#,
+        "\n",
+    );
+
+    fn before_the_stored_step() -> (Vec<u8>, [Record; 4]) {
+        let [seed, metadata, history] = before_the_facts_step();
+        let facts = Record::new(
+            maitong(),
+            Step::Facts,
+            Verdict::Admitted(Reason::new(
+                "the facts EDGAR publishes for this filer were retrieved",
+                "facts",
+                1643,
+            )),
+            Source::new("https://data.sec.gov/api/xbrl/companyfacts/CIK0002003750.json"),
+            history.when(),
+        );
+
+        (
+            [BEFORE_THE_FACTS_STEP, A_FACTS_VERDICT]
+                .concat()
+                .into_bytes(),
+            [seed, metadata, history, facts],
+        )
+    }
+
+    /// A journal on somebody's disk from before the `stored` step was added,
+    /// holding a verdict of every step there was. It reads back as it did, and
+    /// writing it down again gives the same bytes.
+    #[test]
+    fn a_journal_written_before_the_stored_step_reads_back_as_it_did() {
+        let scratch = Scratch::named("before-the-stored-step");
+        let path = scratch.journal();
+        let (bytes, kept) = before_the_stored_step();
+
+        holds(&path, &bytes);
+
+        assert_eq!(verdicts(&journal(&path), maitong().key()), kept);
+        assert_eq!(
+            kept.iter()
+                .flat_map(
+                    |verdict| written::line(verdict).expect("a record this crate made writes down")
+                )
+                .collect::<Vec<_>>(),
+            bytes
+        );
+    }
+
+    /// A `stored` verdict of each kind, appended to that journal, reads back as
+    /// it was written, under a spelling of its own, behind the verdicts that
+    /// were already there and leaving their bytes as they were.
+    #[test]
+    fn a_verdict_of_the_stored_step_reads_back_as_it_was_written() {
+        let scratch = Scratch::named("stored-step");
+        let path = scratch.journal();
+        let (bytes, before) = before_the_stored_step();
+        let stored = |verdict| {
+            Record::new(
+                maitong(),
+                Step::Stored,
+                verdict,
+                Source::new("https://data.sec.gov/api/xbrl/companyfacts/CIK0002003750.json"),
+                at(1_767_225_601),
+            )
+        };
+        let appended = [
+            stored(Verdict::Admitted(Reason::new("written", "periods", 10))),
+            stored(Verdict::Rejected(Reason::new(
+                "removed", "step", "metadata",
+            ))),
+            stored(Verdict::Unjudged(Reason::new("kept", "step", "facts"))),
+        ];
+
+        holds(&path, &bytes);
+        let mut ledger = journal(&path);
+        for verdict in &appended {
+            record(&mut ledger, verdict.clone());
+        }
+
+        let mut kept = before.to_vec();
+        kept.extend(appended);
+        assert_eq!(verdicts(&journal(&path), maitong().key()), kept);
+
+        let whole = read(&path);
+        let (unmoved, added) = whole.split_at(bytes.len());
+        assert_eq!(unmoved, bytes);
+        let added = String::from_utf8_lossy(added);
+        assert_eq!(
+            added.matches(r#""step":"stored""#).count(),
+            3,
+            "the step is spelled {added}"
+        );
+    }
+
     /// The path is the caller's, and so is the directory holding it. A journal
     /// that made the directory would answer a mistyped path with an empty ledger
     /// nobody can find, in place of the mistake.

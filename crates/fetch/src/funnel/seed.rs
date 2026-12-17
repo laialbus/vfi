@@ -43,10 +43,16 @@ const NAMES_NO_FILER: &str = "the entry names no filer EDGAR could have keyed";
 /// under the first entry that named it. An entry that names no filer is its own
 /// verdict, filed under whatever the entry did carry: it was evaluated, nothing
 /// resolved, and this record is the only trace it was ever there.
+///
+/// `stopping` is asked before each entry. The one request this step sends is
+/// for everyone and has gone by the first entry, so a stop here withholds no
+/// request of its own: it leaves the entries after it with no verdict, and no
+/// later step sends anything for anybody.
 pub fn seed<T: Transport, L: FilerLedger>(
     edgar: &mut Egress<T>,
     ledger: &mut L,
     sweep: &Sweep,
+    mut stopping: impl FnMut() -> bool,
 ) -> Result<Vec<FilerKey>, Unswept> {
     let published = edgar::seed_set(edgar).map_err(|why| Unswept::Unpublished { why })?;
     let entries = published.entries();
@@ -55,6 +61,10 @@ pub fn seed<T: Transport, L: FilerLedger>(
     let mut named = HashSet::with_capacity(entries.len());
 
     for entry in entries {
+        if stopping() {
+            return Err(Unswept::Stopped);
+        }
+
         let (filer, verdict) = match entry.cik() {
             Some(cik) => {
                 if !named.insert(cik) {

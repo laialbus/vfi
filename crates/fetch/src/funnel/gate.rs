@@ -73,16 +73,23 @@ const NOTHING_TO_ASK_WITH: &str = "the filer is keyed by no identifier to ask wi
 /// Who is judged is who the seed step admitted, read back out of `ledger`; who
 /// goes on is who this step admitted, read back the same way. `seeded` is the
 /// keys that step considered — the question, not the answer.
+///
+/// `stopping` is asked before each filer, ahead of its request.
 pub fn gate<T: Transport, L: FilerLedger>(
     edgar: &mut Egress<T>,
     ledger: &mut L,
     sweep: &Sweep,
     seeded: &[FilerKey],
+    mut stopping: impl FnMut() -> bool,
 ) -> Result<Vec<Record>, Unswept> {
     let considering = admitted(ledger, Step::Seed, seeded)?;
     let mut judged = Vec::with_capacity(considering.len());
 
     for seeded in &considering {
+        if stopping() {
+            return Err(Unswept::Stopped);
+        }
+
         let filer = seeded.filer().clone();
         let (source, verdict) = match filer.key() {
             FilerKey::Cik(cik) => match edgar::metadata(edgar, *cik) {

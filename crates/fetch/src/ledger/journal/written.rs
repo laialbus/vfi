@@ -127,6 +127,7 @@ enum WrittenStep {
     Metadata,
     History,
     Facts,
+    Stored,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -182,6 +183,7 @@ impl<'a> Written<'a> {
                 Step::Metadata => WrittenStep::Metadata,
                 Step::History => WrittenStep::History,
                 Step::Facts => WrittenStep::Facts,
+                Step::Stored => WrittenStep::Stored,
             },
             verdict: match verdict.verdict() {
                 Verdict::Admitted(reason) => WrittenVerdict::Admitted(WrittenReason::of(reason)),
@@ -210,6 +212,7 @@ impl<'a> Written<'a> {
             WrittenStep::Metadata => Step::Metadata,
             WrittenStep::History => Step::History,
             WrittenStep::Facts => Step::Facts,
+            WrittenStep::Stored => Step::Stored,
         };
         let verdict = match self.verdict {
             WrittenVerdict::Admitted(reason) => Verdict::Admitted(reason.into_reason()),

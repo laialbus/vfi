@@ -4,10 +4,15 @@
 //! Four steps, and [`run`] is all of them in one pass. [`seed`] reads the
 //! filers there are out of what EDGAR publishes. [`gate`] judges each of them on
 //! what EDGAR publishes about it, before anything asks what it has filed.
-//! [`history`] retrieves what the survivors have filed, and nothing at all for
+//! [`history`] asks what the survivors have filed, and nothing at all for
 //! anyone else — which is the arithmetic the whole shape is for. [`facts`]
 //! retrieves what the filers with a history reported, which is what normalize
-//! reads.
+//! reads, and the only thing a pass hands on.
+//!
+//! Every step asks a stop check before each filer it reaches, and ends with
+//! [`Unswept::Stopped`] where the check says stop. That is between two filers
+//! and never inside one, so a filer is either judged with its verdict on record
+//! or not reached at all.
 //!
 //! Every filer any step reaches leaves a verdict behind, through
 //! [`crate::ledger`] and nowhere else. That is not bookkeeping: most of the
@@ -37,7 +42,6 @@ use vfi_contracts::fetch_normalize;
 
 use crate::edgar::Unretrieved;
 use crate::egress::{Egress, Transport};
-use crate::filing::History;
 use crate::ledger::{FilerKey, FilerLedger, Pass, Record, Ruleset, Step, Unkept, Verdict, When};
 
 /// What the date is, to a record that has to say when it was made.
@@ -96,7 +100,7 @@ impl Sweep {
 
 /// Why a step of the funnel did not run to the end.
 ///
-/// Neither of these is a verdict about anybody. A pass that stopped has decided
+/// None of these is a verdict about anybody. A pass that stopped has decided
 /// nothing about the filers it never reached, and what is on record for them is
 /// what was on record before it started.
 #[derive(Debug)]
@@ -118,6 +122,9 @@ pub enum Unswept {
         /// What stopped it.
         why: Unkept,
     },
+    /// The stop check said stop, between two filers. Every filer the step had
+    /// reached is judged and on record; the next one was sent nothing.
+    Stopped,
 }
 
 impl fmt::Display for Unswept {
@@ -127,6 +134,7 @@ impl fmt::Display for Unswept {
                 write!(f, "the pass has no filers to judge, because {why}")
             }
             Unswept::Unkept { why } => write!(f, "the pass stopped, because {why}"),
+            Unswept::Stopped => write!(f, "the pass stopped between two filers, as it was asked"),
         }
     }
 }
@@ -136,6 +144,7 @@ impl std::error::Error for Unswept {
         match self {
             Unswept::Unpublished { why } => Some(why),
             Unswept::Unkept { why } => Some(why),
+            Unswept::Stopped => None,
         }
     }
 }
@@ -151,10 +160,13 @@ impl std::error::Error for Unswept {
 ///
 /// What comes back is that same set, in the order EDGAR published them. What the
 /// pass decided about each is the ledger's to answer — [`admitted`] over
-/// [`Step::Facts`] is who came out the far end — and the histories and facts
-/// themselves went to `retrieved` and `reported` as they arrived. A pass hands
-/// back the question it asked, because the answer is on record and a second
-/// copy of it would eventually disagree.
+/// [`Step::Facts`] is who came out the far end — and the facts themselves went
+/// to `reported` as they arrived. A pass hands back the question it asked,
+/// because the answer is on record and a second copy of it would eventually
+/// disagree.
+///
+/// `stopping` is the one stop check all four steps ask, and where it says stop
+/// the pass goes no further.
 ///
 /// A pass that stops stops where it stopped. The verdicts it completed are on
 /// record and stay there; the filers it never reached have whatever they had
@@ -166,13 +178,13 @@ pub fn run<T: Transport, L: FilerLedger>(
     edgar: &mut Egress<T>,
     ledger: &mut L,
     sweep: &Sweep,
-    retrieved: impl FnMut(History),
+    mut stopping: impl FnMut() -> bool,
     reported: impl FnMut(fetch_normalize::Filer),
 ) -> Result<Vec<FilerKey>, Unswept> {
-    let considered = seed(edgar, ledger, sweep)?;
-    gate(edgar, ledger, sweep, &considered)?;
-    history(edgar, ledger, sweep, &considered, retrieved)?;
-    facts(edgar, ledger, sweep, &considered, reported)?;
+    let considered = seed(edgar, ledger, sweep, &mut stopping)?;
+    gate(edgar, ledger, sweep, &considered, &mut stopping)?;
+    history(edgar, ledger, sweep, &considered, &mut stopping)?;
+    facts(edgar, ledger, sweep, &considered, &mut stopping, reported)?;
 
     Ok(considered)
 }

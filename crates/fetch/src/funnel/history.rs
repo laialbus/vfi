@@ -16,7 +16,9 @@
 //! no second way to fetch one. What it adds is the boundary and the verdict.
 //!
 //! Three outcomes, and each of them goes on record. The history arrived, and the
-//! filer goes on to the step after this one. EDGAR names the filer and
+//! filer goes on to the step after this one. The history itself goes no
+//! further than its verdict: nothing reads it, since normalize reads the facts
+//! the step after this one retrieves. EDGAR names the filer and
 //! publishes no filing for it, which is an answer rather than a failure: a
 //! correct absence, and the filer goes no further because there is nothing there
 //! to read. Or the retrieval itself failed, which says nothing about the filer —
@@ -32,7 +34,6 @@
 use crate::company::Company;
 use crate::edgar;
 use crate::egress::{Egress, Transport};
-use crate::filing::History;
 use crate::ledger::{FilerKey, FilerLedger, Reason, Record, Ruleset, Step, Verdict};
 
 use super::{Sweep, Unswept, admitted};
@@ -42,7 +43,7 @@ use super::{Sweep, Unswept, admitted};
 /// later says which reading of the rules made it.
 const RULES: Ruleset = Ruleset::version(1);
 
-/// EDGAR published what the filer has filed, so there is a history to hand on.
+/// EDGAR published what the filer has filed, so the filer goes on.
 const THE_HISTORY_ARRIVED: &str = "the filings EDGAR publishes for this filer were retrieved";
 
 /// EDGAR names the filer and publishes no filing under it. An answer, and the
@@ -64,24 +65,24 @@ const NOTHING_TO_ASK_WITH: &str = "the filer is keyed by no identifier to ask wi
 /// on is who this step admitted, read back the same way. `judged` is the keys
 /// that step judged — the question, not the answer.
 ///
-/// `retrieved` is handed each history as it arrives, and is handed it only once
-/// the verdict for that filer is on record. What a history becomes after that is
-/// the caller's. It is not what the next stage is owed, which is the facts the
-/// step after this one retrieves, and a step that returned every history of a
-/// pass would be holding the whole corpus in memory.
+/// `stopping` is asked before each filer, ahead of its request.
 pub fn history<T: Transport, L: FilerLedger>(
     edgar: &mut Egress<T>,
     ledger: &mut L,
     sweep: &Sweep,
     judged: &[FilerKey],
-    mut retrieved: impl FnMut(History),
+    mut stopping: impl FnMut() -> bool,
 ) -> Result<Vec<Record>, Unswept> {
     let considering = admitted(ledger, Step::Metadata, judged)?;
     let mut evaluated = Vec::with_capacity(considering.len());
 
     for admitting in &considering {
+        if stopping() {
+            return Err(Unswept::Stopped);
+        }
+
         let filer = admitting.filer().clone();
-        let (source, verdict, arrived) = match filer.key() {
+        let (source, verdict) = match filer.key() {
             // The filer is the one the ledger holds: the key EDGAR answers to,
             // the name it was seen under, and the request that identified it,
             // which is the document the verdict admitting it was read out of.
@@ -98,7 +99,6 @@ pub fn history<T: Transport, L: FilerLedger>(
                     Ok(history) if history.filings().is_empty() => (
                         history.source().clone(),
                         Verdict::Rejected(Reason::new(NOTHING_IS_FILED, "filings", 0)),
-                        None,
                     ),
                     Ok(history) => (
                         history.source().clone(),
@@ -107,12 +107,10 @@ pub fn history<T: Transport, L: FilerLedger>(
                             "filings",
                             history.filings().len(),
                         )),
-                        Some(history),
                     ),
                     Err(why) => (
                         why.request().clone(),
                         Verdict::Unjudged(Reason::new(NO_HISTORY_ARRIVED, "what came back", &why)),
-                        None,
                     ),
                 }
             }
@@ -123,7 +121,6 @@ pub fn history<T: Transport, L: FilerLedger>(
             FilerKey::Unresolved(listed) => (
                 admitting.source().clone(),
                 Verdict::Unjudged(Reason::new(NOTHING_TO_ASK_WITH, "listed as", listed)),
-                None,
             ),
         };
 
@@ -137,14 +134,6 @@ pub fn history<T: Transport, L: FilerLedger>(
                 sweep.now(RULES),
             ))
             .map_err(|why| Unswept::Unkept { why })?;
-
-        // After the record and not before it. A history handed on ahead of its
-        // verdict is one the next stage holds while the ledger says nothing
-        // about where it came from, which is the outcome this funnel is built
-        // not to have.
-        if let Some(history) = arrived {
-            retrieved(history);
-        }
     }
 
     admitted(ledger, Step::History, &evaluated)

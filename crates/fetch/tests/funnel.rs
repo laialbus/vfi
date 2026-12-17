@@ -17,20 +17,22 @@
 //! Nothing here reaches the network. The transport answers from a table the case
 //! wrote and has no wire under it.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::slice;
 
 use vfi_contracts::fetch_normalize;
 use vfi_fetch::funnel::{self, Calendar, Sweep, Unswept, admitted, gate, seed};
 use vfi_fetch::ledger::{
-    Filer, FilerKey, FilerLedger, InMemory, Journal, Pass, Reason, Record, Step, Unkept, Verdict,
-    When,
+    Filer, FilerKey, FilerLedger, InMemory, Journal, Pass, Reason, Record, Ruleset, Step, Unkept,
+    Verdict, When,
 };
 use vfi_fetch::{
-    ALLOWED_HOSTS, Cleared, Declaration, Egress, History, Pace, Response, Transport, Upstream,
+    ALLOWED_HOSTS, Cik, Cleared, Declaration, Egress, Pace, Response, Transport, Upstream,
 };
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -111,6 +113,11 @@ fn sweep() -> Sweep {
     Sweep::new(Pass::new(1), Stopped)
 }
 
+/// A stop check that never says stop.
+fn never() -> bool {
+    false
+}
+
 /// One row of EDGAR's ticker map.
 fn entry(row: u64, cik: u64, ticker: &str, title: &str) -> String {
     format!(r#""{row}":{{"cik_str":{cik},"ticker":"{ticker}","title":"{title}"}}"#)
@@ -185,13 +192,12 @@ fn facts_of(cik: u64, reported: usize) -> String {
 }
 
 /// One pass, and what it left behind: what it was recorded in, who it looked at,
-/// who came out of the step its cases are about, what it retrieved and handed
-/// on, and — the half that matters more — what it asked for.
+/// who came out of the step its cases are about, what it handed on, and — the
+/// half that matters more — what it asked for.
 struct Passed {
     ledger: InMemory,
     considered: Vec<FilerKey>,
     admitted: Vec<Record>,
-    retrieved: Vec<History>,
     reported: Vec<fetch_normalize::Filer>,
     asked: Vec<String>,
 }
@@ -202,15 +208,15 @@ fn run(answers: Answers) -> Passed {
     let mut ledger = InMemory::new();
     let sweep = sweep();
 
-    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
-    let admitted = gate(&mut edgar, &mut ledger, &sweep, &considered).expect("nothing refused");
+    let considered = seed(&mut edgar, &mut ledger, &sweep, never).expect("the map answered");
+    let admitted =
+        gate(&mut edgar, &mut ledger, &sweep, &considered, never).expect("nothing refused");
 
     Passed {
         asked: edgar.transport().asked.clone(),
         ledger,
         considered,
         admitted,
-        retrieved: Vec::new(),
         reported: Vec::new(),
     }
 }
@@ -223,16 +229,11 @@ fn sweep_over(answers: Answers) -> Passed {
     let mut edgar = asking(answers);
     let mut ledger = InMemory::new();
     let sweep = sweep();
-    let mut retrieved = Vec::new();
     let mut reported = Vec::new();
 
-    let considered = funnel::run(
-        &mut edgar,
-        &mut ledger,
-        &sweep,
-        |history| retrieved.push(history),
-        |facts| reported.push(facts),
-    )
+    let considered = funnel::run(&mut edgar, &mut ledger, &sweep, never, |facts| {
+        reported.push(facts)
+    })
     .expect("nothing refused");
     let admitted = admitted(&ledger, Step::History, &considered).expect("a ledger in memory reads");
 
@@ -241,7 +242,6 @@ fn sweep_over(answers: Answers) -> Passed {
         ledger,
         considered,
         admitted,
-        retrieved,
         reported,
     }
 }
@@ -277,12 +277,9 @@ impl Passed {
             .map(|record| record.verdict().clone())
     }
 
-    /// The filers whose histories the pass handed on, keyed as EDGAR keys them.
-    fn retrieved(&self) -> Vec<FilerKey> {
-        self.retrieved
-            .iter()
-            .map(|history| FilerKey::Cik(history.company().cik()))
-            .collect()
+    /// How many requests the pass sent for `url`.
+    fn times_asked(&self, url: &str) -> usize {
+        self.asked.iter().filter(|asked| *asked == url).count()
     }
 
     /// The filers whose facts the pass handed on, with how many facts each,
@@ -568,7 +565,7 @@ fn the_gate_judges_who_the_ledger_says_the_seed_step_admitted() {
     let mut ledger = InMemory::new();
     let sweep = sweep();
 
-    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
+    let considered = seed(&mut edgar, &mut ledger, &sweep, never).expect("the map answered");
     let seeded = ledger
         .verdicts(&considered[0])
         .expect("a ledger in memory refuses nothing")
@@ -587,7 +584,8 @@ fn the_gate_judges_who_the_ledger_says_the_seed_step_admitted() {
         ))
         .expect("a ledger in memory refuses nothing");
 
-    let admitted = gate(&mut edgar, &mut ledger, &sweep, &considered).expect("nothing refused");
+    let admitted =
+        gate(&mut edgar, &mut ledger, &sweep, &considered, never).expect("nothing refused");
 
     assert!(admitted.is_empty());
     assert_eq!(edgar.transport().asked, vec![TICKER_MAP.to_owned()]);
@@ -608,7 +606,7 @@ fn a_filer_the_gate_cannot_ask_about_is_recorded_as_not_judged() {
     let mut ledger = InMemory::new();
     let sweep = sweep();
 
-    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
+    let considered = seed(&mut edgar, &mut ledger, &sweep, never).expect("the map answered");
     let map = ledger
         .verdicts(&considered[0])
         .expect("a ledger in memory refuses nothing")[0]
@@ -626,13 +624,19 @@ fn a_filer_the_gate_cannot_ask_about_is_recorded_as_not_judged() {
             When::new(
                 UNIX_EPOCH + Duration::from_secs(1_767_225_600),
                 Pass::new(1),
-                vfi_fetch::ledger::Ruleset::version(1),
+                Ruleset::version(1),
             ),
         ))
         .expect("a ledger in memory refuses nothing");
 
-    let admitted =
-        gate(&mut edgar, &mut ledger, &sweep, slice::from_ref(&key)).expect("nothing refused");
+    let admitted = gate(
+        &mut edgar,
+        &mut ledger,
+        &sweep,
+        slice::from_ref(&key),
+        never,
+    )
+    .expect("nothing refused");
 
     assert!(admitted.is_empty());
     assert!(matches!(
@@ -675,7 +679,7 @@ fn a_pass_that_cannot_record_a_verdict_stops_rather_than_going_on() {
         &map_of(&[entry(0, 320193, "AAPL", "Apple Inc.")]),
     ));
 
-    match seed(&mut edgar, &mut Refuses, &sweep()) {
+    match seed(&mut edgar, &mut Refuses, &sweep(), never) {
         Err(Unswept::Unkept { .. }) => {}
         other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
     }
@@ -776,7 +780,11 @@ fn a_filer_the_gate_rejected_never_has_its_history_retrieved() {
             submissions_url(320193),
         ]
     );
-    assert_eq!(passed.retrieved(), [passed.keyed(320193)]);
+    assert_eq!(
+        passed.times_asked(&submissions_url(1577552)),
+        1,
+        "the gate's request is the only one sent for the filer it rejected"
+    );
     assert_eq!(
         passed.judged(&passed.keyed(1577552), Step::History),
         None,
@@ -871,7 +879,17 @@ fn a_history_longer_than_its_first_page_is_followed_by_this_step_alone() {
             format!("https://data.sec.gov/submissions/{page}"),
         ]
     );
-    assert_eq!(passed.retrieved[0].filings().len(), 3);
+    let Verdict::Admitted(reason) = passed.verdict(&passed.keyed(320193), Step::History) else {
+        panic!("a filer whose whole history arrived goes on");
+    };
+    assert_eq!(
+        reason
+            .judged_on()
+            .iter()
+            .map(|judged| (judged.what(), judged.value()))
+            .collect::<Vec<_>>(),
+        [("filings", "3")]
+    );
 }
 
 /// The distinction the three verdicts exist for, at the last step. A history
@@ -909,7 +927,7 @@ fn a_filer_whose_history_did_not_arrive_is_not_judged_rather_than_rejected() {
         "the reason has to carry what came back"
     );
     assert!(passed.admitted.is_empty());
-    assert!(passed.retrieved().is_empty());
+    assert_eq!(passed.times_asked(&facts_url(320193)), 0);
 }
 
 /// The other half of it: EDGAR names the filer and publishes no filing under it.
@@ -942,7 +960,7 @@ fn a_filer_edgar_publishes_no_filing_for_is_rejected_rather_than_left_unjudged()
         Verdict::Rejected(_)
     ));
     assert!(passed.admitted.is_empty());
-    assert!(passed.retrieved().is_empty());
+    assert_eq!(passed.times_asked(&facts_url(320193)), 0);
 }
 
 /// The set this step runs over is the ledger's answer, not a list handed along
@@ -966,8 +984,9 @@ fn the_history_step_asks_about_who_the_ledger_says_the_gate_admitted() {
     let mut ledger = InMemory::new();
     let sweep = sweep();
 
-    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
-    let judged = gate(&mut edgar, &mut ledger, &sweep, &considered).expect("nothing refused");
+    let considered = seed(&mut edgar, &mut ledger, &sweep, never).expect("the map answered");
+    let judged =
+        gate(&mut edgar, &mut ledger, &sweep, &considered, never).expect("nothing refused");
     let admitting = judged[0].clone();
 
     // The same filer, judged again and dropped. Nothing about the keys this step
@@ -982,18 +1001,10 @@ fn the_history_step_asks_about_who_the_ledger_says_the_gate_admitted() {
         ))
         .expect("a ledger in memory refuses nothing");
 
-    let mut retrieved = Vec::new();
-    let admitted = funnel::history(
-        &mut edgar,
-        &mut ledger,
-        &sweep,
-        &considered,
-        |history: History| retrieved.push(history),
-    )
-    .expect("nothing refused");
+    let admitted = funnel::history(&mut edgar, &mut ledger, &sweep, &considered, never)
+        .expect("nothing refused");
 
     assert!(admitted.is_empty());
-    assert!(retrieved.is_empty());
     assert_eq!(
         edgar.transport().asked,
         vec![TICKER_MAP.to_owned(), submissions_url(320193)]
@@ -1094,9 +1105,9 @@ fn the_facts_step_asks_about_who_the_ledger_says_the_history_step_admitted() {
     let mut ledger = InMemory::new();
     let sweep = sweep();
 
-    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
-    gate(&mut edgar, &mut ledger, &sweep, &considered).expect("nothing refused");
-    let judged = funnel::history(&mut edgar, &mut ledger, &sweep, &considered, |_| ())
+    let considered = seed(&mut edgar, &mut ledger, &sweep, never).expect("the map answered");
+    gate(&mut edgar, &mut ledger, &sweep, &considered, never).expect("nothing refused");
+    let judged = funnel::history(&mut edgar, &mut ledger, &sweep, &considered, never)
         .expect("nothing refused");
     let admitting = judged[0].clone();
 
@@ -1113,9 +1124,14 @@ fn the_facts_step_asks_about_who_the_ledger_says_the_history_step_admitted() {
         .expect("a ledger in memory refuses nothing");
 
     let mut reported = Vec::new();
-    let admitted = funnel::facts(&mut edgar, &mut ledger, &sweep, &considered, |facts| {
-        reported.push(facts)
-    })
+    let admitted = funnel::facts(
+        &mut edgar,
+        &mut ledger,
+        &sweep,
+        &considered,
+        never,
+        |facts| reported.push(facts),
+    )
     .expect("nothing refused");
 
     assert!(admitted.is_empty());
@@ -1309,7 +1325,7 @@ fn a_filer_the_facts_step_cannot_ask_about_is_recorded_as_not_judged() {
     let mut ledger = InMemory::new();
     let sweep = sweep();
 
-    let considered = seed(&mut edgar, &mut ledger, &sweep).expect("the map answered");
+    let considered = seed(&mut edgar, &mut ledger, &sweep, never).expect("the map answered");
     let map = ledger
         .verdicts(&considered[0])
         .expect("a ledger in memory refuses nothing")[0]
@@ -1327,7 +1343,7 @@ fn a_filer_the_facts_step_cannot_ask_about_is_recorded_as_not_judged() {
             When::new(
                 UNIX_EPOCH + Duration::from_secs(1_767_225_600),
                 Pass::new(1),
-                vfi_fetch::ledger::Ruleset::version(1),
+                Ruleset::version(1),
             ),
         ))
         .expect("a ledger in memory refuses nothing");
@@ -1338,6 +1354,7 @@ fn a_filer_the_facts_step_cannot_ask_about_is_recorded_as_not_judged() {
         &mut ledger,
         &sweep,
         slice::from_ref(&key),
+        never,
         |facts| reported.push(facts),
     )
     .expect("nothing refused");
@@ -1444,7 +1461,7 @@ fn on_record(journal: &Journal, key: &FilerKey) -> Vec<(Step, u64)> {
 /// A pass over two filers, killed after three verdicts. What it completed is on
 /// the journal and reads back; the filer it never finished with has what it had
 /// when the pass reached it and nothing about the step it never got to, and no
-/// history was retrieved for anybody.
+/// history was asked for anybody.
 #[test]
 fn a_pass_that_stops_part_way_leaves_every_verdict_it_completed_and_says_nothing_more() {
     let scratch = Scratch::named("interrupted");
@@ -1473,15 +1490,8 @@ fn a_pass_that_stops_part_way_leaves_every_verdict_it_completed_and_says_nothing
     );
 
     let mut ledger = Until::keeping(journal(&path), 3);
-    let mut retrieved = Vec::new();
 
-    match funnel::run(
-        &mut edgar,
-        &mut ledger,
-        &sweep(),
-        |history| retrieved.push(history),
-        |_| (),
-    ) {
+    match funnel::run(&mut edgar, &mut ledger, &sweep(), never, |_| ()) {
         Err(Unswept::Unkept { .. }) => {}
         other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
     }
@@ -1497,7 +1507,14 @@ fn a_pass_that_stops_part_way_leaves_every_verdict_it_completed_and_says_nothing
         [(Step::Seed, 1), (Step::Metadata, 1)]
     );
     assert_eq!(on_record(&journal, &reached), [(Step::Seed, 1)]);
-    assert!(retrieved.is_empty());
+    assert_eq!(
+        edgar.transport().asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(1090727),
+        ]
+    );
 }
 
 /// Which sweep a verdict belongs to is on the verdict. The two passes here are
@@ -1525,16 +1542,7 @@ fn the_pass_is_what_tells_an_interrupted_sweep_from_the_complete_one_after_it() 
     };
 
     let mut ledger = Until::keeping(journal(&path), 1);
-    assert!(
-        funnel::run(
-            &mut asking(answers()),
-            &mut ledger,
-            &sweep(),
-            |_| (),
-            |_| ()
-        )
-        .is_err()
-    );
+    assert!(funnel::run(&mut asking(answers()), &mut ledger, &sweep(), never, |_| ()).is_err());
     drop(ledger);
 
     let mut ledger = journal(&path);
@@ -1543,7 +1551,7 @@ fn the_pass_is_what_tells_an_interrupted_sweep_from_the_complete_one_after_it() 
         &mut asking(answers()),
         &mut ledger,
         &complete,
-        |_| (),
+        never,
         |_| (),
     )
     .expect("the pass after it ran to the end");
@@ -1574,12 +1582,12 @@ fn the_pass_is_what_tells_an_interrupted_sweep_from_the_complete_one_after_it() 
     );
 }
 
-/// A history reaches whoever the pass hands it to only after the verdict for it
-/// is on record. The retrieval happened — the document was asked for twice, once
-/// by each step — and the verdict did not land, so nothing was handed on: what
-/// the next stage never gets is a history the ledger cannot account for.
+/// A history verdict the ledger refuses stops the pass before any request for
+/// facts. The retrieval happened — the document was asked for twice, once by
+/// each step — and the verdict did not land, so the step after it never asked
+/// about a filer the ledger cannot account for.
 #[test]
-fn a_history_is_handed_on_only_once_its_verdict_is_on_record() {
+fn a_history_verdict_the_ledger_refuses_stops_the_pass_before_any_request_for_facts() {
     let mut edgar = asking(
         Answers::default()
             .to(
@@ -1596,20 +1604,19 @@ fn a_history_is_handed_on_only_once_its_verdict_is_on_record() {
 
     // The seed verdict and the metadata verdict, and then nothing.
     let mut ledger = Until::keeping(InMemory::new(), 2);
-    let mut retrieved = Vec::new();
 
-    match funnel::run(
-        &mut edgar,
-        &mut ledger,
-        &sweep(),
-        |history| retrieved.push(history),
-        |_| (),
-    ) {
+    match funnel::run(&mut edgar, &mut ledger, &sweep(), never, |_| ()) {
         Err(Unswept::Unkept { .. }) => {}
         other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
     }
 
-    assert!(retrieved.is_empty());
+    assert!(
+        ledger
+            .verdicts(&ledger.took[0])
+            .expect("a ledger in memory reads")
+            .iter()
+            .all(|record| record.step() != Step::History)
+    );
     assert_eq!(
         edgar.transport().asked,
         vec![
@@ -1623,7 +1630,7 @@ fn a_history_is_handed_on_only_once_its_verdict_is_on_record() {
 /// Facts reach whoever the pass hands them to only after the verdict for them
 /// is on record. The retrieval happened, and the verdict did not land, so
 /// nothing was handed on: what normalize never gets is facts the ledger cannot
-/// account for. The history before them was on record, and was handed on.
+/// account for. The history verdict before them was on record.
 #[test]
 fn facts_are_handed_on_only_once_their_verdict_is_on_record() {
     let mut edgar = asking(
@@ -1643,22 +1650,27 @@ fn facts_are_handed_on_only_once_their_verdict_is_on_record() {
 
     // The seed, metadata and history verdicts, and then nothing.
     let mut ledger = Until::keeping(InMemory::new(), 3);
-    let mut retrieved = Vec::new();
     let mut reported = Vec::new();
 
-    match funnel::run(
-        &mut edgar,
-        &mut ledger,
-        &sweep(),
-        |history| retrieved.push(history),
-        |facts| reported.push(facts),
-    ) {
+    match funnel::run(&mut edgar, &mut ledger, &sweep(), never, |facts| {
+        reported.push(facts)
+    }) {
         Err(Unswept::Unkept { .. }) => {}
         other => panic!("a verdict that did not land stops the pass, and this was {other:?}"),
     }
 
     assert!(reported.is_empty());
-    assert_eq!(retrieved.len(), 1);
+    assert!(matches!(
+        ledger
+            .verdicts(&ledger.took[0])
+            .expect("a ledger in memory reads")
+            .into_iter()
+            .rev()
+            .find(|record| record.step() == Step::History)
+            .expect("the history verdict is on record")
+            .verdict(),
+        Verdict::Admitted(_)
+    ));
     assert_eq!(
         edgar.transport().asked,
         vec![
@@ -1689,21 +1701,21 @@ fn a_whole_pass_asks_edgar_and_no_price_source() {
             )
             .to(&facts_url(320193), 200, &facts_of(320193, 1)),
     );
-    let mut retrieved = Vec::new();
     let mut reported = Vec::new();
 
-    funnel::run(
-        &mut edgar,
-        &mut InMemory::new(),
-        &sweep(),
-        |history| retrieved.push(history),
-        |facts| reported.push(facts),
-    )
+    funnel::run(&mut edgar, &mut InMemory::new(), &sweep(), never, |facts| {
+        reported.push(facts)
+    })
     .expect("nothing refused");
 
     assert_eq!(
-        retrieved.len(),
-        1,
+        edgar
+            .transport()
+            .asked
+            .iter()
+            .filter(|asked| **asked == submissions_url(320193))
+            .count(),
+        3,
         "the pass did not reach its history step"
     );
     assert_eq!(reported.len(), 1, "the pass did not reach its last step");
@@ -1719,4 +1731,403 @@ fn a_whole_pass_asks_edgar_and_no_price_source() {
         );
         assert_ne!(host, "api.tiingo.com");
     }
+}
+
+/// A ledger more than one hand holds during a pass: the pass itself, and a stop
+/// check or a callback beside it, which is how a caller outside this crate
+/// reads and records while a pass runs.
+#[derive(Clone, Default)]
+struct Shared(Rc<RefCell<InMemory>>);
+
+impl FilerLedger for Shared {
+    fn record(&mut self, verdict: Record) -> Result<(), Unkept> {
+        self.0.borrow_mut().record(verdict)
+    }
+
+    fn verdicts(&self, filer: &FilerKey) -> Result<Vec<Record>, Unkept> {
+        self.0.borrow().verdicts(filer)
+    }
+}
+
+impl Shared {
+    /// The steps `cik` has a verdict at, in the order they were recorded.
+    fn steps(&self, cik: u64) -> Vec<Step> {
+        self.verdicts(&FilerKey::Cik(Cik::new(cik)))
+            .expect("a ledger in memory reads")
+            .iter()
+            .map(Record::step)
+            .collect()
+    }
+}
+
+/// Two filers EDGAR publishes, each of them admitted at every step.
+fn two_admitted() -> Answers {
+    admitting_both(Answers::default().to(
+        TICKER_MAP,
+        200,
+        &map_of(&[
+            entry(0, 320193, "AAPL", "Apple Inc."),
+            entry(1, 789019, "MSFT", "Microsoft Corp"),
+        ]),
+    ))
+}
+
+/// What EDGAR answers about CIKs 320193 and 789019 at every step, each
+/// admitted at all of them.
+fn admitting_both(answers: Answers) -> Answers {
+    answers
+        .to(
+            &submissions_url(320193),
+            200,
+            &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+        )
+        .to(
+            &submissions_url(789019),
+            200,
+            &submissions_of(789019, &[("10-K", "2025-07-30")], &[]),
+        )
+        .to(&facts_url(320193), 200, &facts_of(320193, 1))
+        .to(&facts_url(789019), 200, &facts_of(789019, 1))
+}
+
+/// A pass that was stopped, and what it left behind.
+struct Halted {
+    ledger: Shared,
+    asked: Vec<String>,
+    reported: Vec<String>,
+}
+
+/// A pass over [`two_admitted`] whose stop check says stop once the first
+/// filer, CIK 320193, has a verdict at `step`: someone pressing stop at any
+/// moment after that filer was judged there and before the next was reached.
+fn stopped_once_the_first_is_judged_at(step: Step) -> Halted {
+    let mut edgar = asking(two_admitted());
+    let mut ledger = Shared::default();
+    let watching = ledger.clone();
+    let mut reported = Vec::new();
+
+    match funnel::run(
+        &mut edgar,
+        &mut ledger,
+        &sweep(),
+        || watching.steps(320193).contains(&step),
+        |facts| reported.push(facts.cik.to_string()),
+    ) {
+        Err(Unswept::Stopped) => {}
+        other => panic!("a check that said stop stops the pass, and this was {other:?}"),
+    }
+
+    Halted {
+        ledger,
+        asked: edgar.transport().asked.clone(),
+        reported,
+    }
+}
+
+/// A stop at the seed step. The one request it sends is for everyone and was
+/// sent; the entry judged before the stop is on record, the one after it has
+/// no verdict, and no step after this one sends anything.
+#[test]
+fn a_stop_at_the_seed_step_keeps_what_it_judged_and_sends_nothing_more() {
+    let halted = stopped_once_the_first_is_judged_at(Step::Seed);
+
+    assert_eq!(halted.ledger.steps(320193), [Step::Seed]);
+    assert_eq!(halted.ledger.steps(789019), []);
+    assert_eq!(halted.asked, vec![TICKER_MAP.to_owned()]);
+    assert!(halted.reported.is_empty());
+}
+
+/// A stop at the gate: the filer judged before it is on record, and the filer
+/// after it has no metadata verdict and had no request sent.
+#[test]
+fn a_stop_at_the_gate_keeps_what_it_judged_and_sends_nothing_for_the_next_filer() {
+    let halted = stopped_once_the_first_is_judged_at(Step::Metadata);
+
+    assert_eq!(halted.ledger.steps(320193), [Step::Seed, Step::Metadata]);
+    assert_eq!(halted.ledger.steps(789019), [Step::Seed]);
+    assert_eq!(
+        halted.asked,
+        vec![TICKER_MAP.to_owned(), submissions_url(320193)]
+    );
+    assert!(halted.reported.is_empty());
+}
+
+/// A stop at the history step: the filer judged before it is on record, and the
+/// filer after it has no history verdict and had no history asked for.
+#[test]
+fn a_stop_at_the_history_step_keeps_what_it_judged_and_sends_nothing_for_the_next_filer() {
+    let halted = stopped_once_the_first_is_judged_at(Step::History);
+
+    assert_eq!(
+        halted.ledger.steps(320193),
+        [Step::Seed, Step::Metadata, Step::History]
+    );
+    assert_eq!(halted.ledger.steps(789019), [Step::Seed, Step::Metadata]);
+    assert_eq!(
+        halted.asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(789019),
+            submissions_url(320193),
+        ]
+    );
+    assert!(halted.reported.is_empty());
+}
+
+/// A stop at the facts step, which is after the filer before it was handed on:
+/// that filer is on record and its facts went to the caller, and the filer
+/// after it has no facts verdict and had no facts asked for.
+#[test]
+fn a_stop_at_the_facts_step_keeps_what_it_judged_and_sends_nothing_for_the_next_filer() {
+    let halted = stopped_once_the_first_is_judged_at(Step::Facts);
+
+    assert_eq!(
+        halted.ledger.steps(320193),
+        [Step::Seed, Step::Metadata, Step::History, Step::Facts]
+    );
+    assert_eq!(
+        halted.ledger.steps(789019),
+        [Step::Seed, Step::Metadata, Step::History]
+    );
+    assert_eq!(
+        halted.asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(789019),
+            submissions_url(320193),
+            submissions_url(789019),
+            facts_url(320193),
+            submissions_url(320193),
+        ]
+    );
+    assert_eq!(halted.reported, ["0000320193"]);
+}
+
+/// A check that never says stop is asked once before each filer at each step,
+/// and the pass sends every request and records every verdict it would with no
+/// check at all.
+#[test]
+fn a_check_that_never_says_stop_changes_no_request_and_no_verdict() {
+    let mut edgar = asking(two_admitted());
+    let mut ledger = Shared::default();
+    let mut asked = 0;
+    let mut reported = Vec::new();
+
+    funnel::run(
+        &mut edgar,
+        &mut ledger,
+        &sweep(),
+        || {
+            asked += 1;
+            false
+        },
+        |facts| reported.push(facts.cik.to_string()),
+    )
+    .expect("nothing refused and nothing stopped");
+
+    assert_eq!(asked, 8);
+    assert_eq!(
+        edgar.transport().asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(789019),
+            submissions_url(320193),
+            submissions_url(789019),
+            facts_url(320193),
+            submissions_url(320193),
+            facts_url(789019),
+            submissions_url(789019),
+        ]
+    );
+    for cik in [320193, 789019] {
+        let verdicts = ledger
+            .verdicts(&FilerKey::Cik(Cik::new(cik)))
+            .expect("a ledger in memory reads");
+        assert_eq!(
+            verdicts.iter().map(Record::step).collect::<Vec<_>>(),
+            [Step::Seed, Step::Metadata, Step::History, Step::Facts]
+        );
+        assert!(
+            verdicts
+                .iter()
+                .all(|record| matches!(record.verdict(), Verdict::Admitted(_)))
+        );
+    }
+    assert_eq!(reported, ["0000320193", "0000789019"]);
+}
+
+/// Four filers: two admitted at every step, one whose history EDGAR publishes
+/// no filing for, and one the gate rejects.
+fn four_filers() -> Answers {
+    admitting_both(Answers::default().to(
+        TICKER_MAP,
+        200,
+        &map_of(&[
+            entry(0, 320193, "AAPL", "Apple Inc."),
+            entry(1, 789019, "MSFT", "Microsoft Corp"),
+            entry(2, 1090727, "UPS", "United Parcel Service Inc"),
+            entry(3, 1577552, "BABA", "Alibaba Group Holding Ltd"),
+        ]),
+    ))
+    .to(
+        &submissions_url(1090727),
+        200,
+        &submissions_of(1090727, &[("10-K", "2026-02-10")], &[]),
+    )
+    .to(
+        &submissions_url(1090727),
+        200,
+        &submissions_of(1090727, &[], &[]),
+    )
+    .to(
+        &submissions_url(1577552),
+        200,
+        &submissions_of(1577552, &[("20-F", "2025-06-20")], &[]),
+    )
+}
+
+/// A verdict at the `stored` step for `cik`, built as a crate outside fetch
+/// builds one: out of a record fetch put on the ledger, with what fetch makes
+/// public.
+fn stored(ledger: &Shared, cik: u64, pass: u64, verdict: Verdict) -> Record {
+    let made = ledger
+        .verdicts(&FilerKey::Cik(Cik::new(cik)))
+        .expect("a ledger in memory reads")
+        .pop()
+        .expect("the pass judged this filer");
+
+    Record::new(
+        made.filer().clone(),
+        Step::Stored,
+        verdict,
+        made.source().clone(),
+        When::new(Stopped.now(), Pass::new(pass), Ruleset::version(1)),
+    )
+}
+
+/// Fetch never acts on `stored`. Two passes over the same four filers, once on
+/// a ledger with nothing but the funnel's verdicts and once beside a caller
+/// that records a `stored` verdict of each kind: for the filers whose facts it
+/// is handed, as they arrive, and for the two the funnel stopped, after the
+/// first pass. Each pass sends the same requests, records the same verdicts at
+/// its own steps and admits the same filers either way.
+#[test]
+fn stored_verdicts_change_no_request_no_verdict_and_no_admission() {
+    fn two_passes(
+        ledger: &mut Shared,
+        mut reported: impl FnMut(&mut Shared, u64, &str),
+        mut between: impl FnMut(&mut Shared),
+    ) -> (Vec<FilerKey>, [Vec<String>; 2]) {
+        let mut asked: [Vec<String>; 2] = Default::default();
+        let mut considered = Vec::new();
+
+        for (pass, sent) in [1, 2].into_iter().zip(asked.iter_mut()) {
+            let mut edgar = asking(four_filers());
+            let mut beside = ledger.clone();
+            considered = funnel::run(
+                &mut edgar,
+                ledger,
+                &Sweep::new(Pass::new(pass), Stopped),
+                never,
+                |facts| reported(&mut beside, pass, &facts.cik),
+            )
+            .expect("nothing refused");
+            *sent = edgar.transport().asked.clone();
+
+            if pass == 1 {
+                between(ledger);
+            }
+        }
+
+        (considered, asked)
+    }
+
+    let mut plain = Shared::default();
+    let (considered, asked_plain) = two_passes(&mut plain, |_, _, _| (), |_| ());
+
+    let mut beside = Shared::default();
+    let (_, asked_beside) = two_passes(
+        &mut beside,
+        |ledger, pass, cik| {
+            let (cik, verdict) = if cik == "0000320193" {
+                (
+                    320193,
+                    Verdict::Admitted(Reason::new("written", "periods", 1)),
+                )
+            } else {
+                (
+                    789019,
+                    Verdict::Unjudged(Reason::new("kept", "why", "Undated")),
+                )
+            };
+            let record = stored(ledger, cik, pass, verdict);
+            ledger
+                .record(record)
+                .expect("a ledger in memory refuses nothing");
+        },
+        |ledger| {
+            for (cik, step) in [(1090727, "history"), (1577552, "metadata")] {
+                let record = stored(
+                    ledger,
+                    cik,
+                    1,
+                    Verdict::Rejected(Reason::new("removed", "step", step)),
+                );
+                ledger
+                    .record(record)
+                    .expect("a ledger in memory refuses nothing");
+            }
+        },
+    );
+
+    let stored_kinds = considered
+        .iter()
+        .flat_map(|key| beside.verdicts(key).expect("a ledger in memory reads"))
+        .filter(|record| record.step() == Step::Stored)
+        .map(|record| match record.verdict() {
+            Verdict::Admitted(_) => "admitted",
+            Verdict::Rejected(_) => "rejected",
+            Verdict::Unjudged(_) => "not judged",
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        stored_kinds,
+        [
+            "admitted",
+            "admitted",
+            "not judged",
+            "not judged",
+            "rejected",
+            "rejected"
+        ]
+    );
+
+    assert_eq!(asked_beside, asked_plain);
+    for key in &considered {
+        let funnel_only = |ledger: &Shared| {
+            ledger
+                .verdicts(key)
+                .expect("a ledger in memory reads")
+                .into_iter()
+                .filter(|record| record.step() != Step::Stored)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(funnel_only(&beside), funnel_only(&plain), "{key:?}");
+    }
+    for step in [Step::Seed, Step::Metadata, Step::History, Step::Facts] {
+        assert_eq!(
+            admitted(&beside, step, &considered).expect("a ledger in memory reads"),
+            admitted(&plain, step, &considered).expect("a ledger in memory reads"),
+            "{step:?}"
+        );
+    }
+    assert_eq!(
+        admitted(&beside, Step::Facts, &considered)
+            .expect("a ledger in memory reads")
+            .len(),
+        2
+    );
 }
