@@ -718,3 +718,421 @@ fn every_read_figure_of_the_recorded_filers_carries_its_facts_code_and_a_count_n
     }
     assert!(coded > 0 && counts > 0, "{coded} coded, {counts} counts");
 }
+
+/// `history::likeness`, over histories written by hand in the contract's types,
+/// each naming registry versions that registries read here gave.
+mod likened {
+    use std::sync::OnceLock;
+
+    use vfi_contracts::canonical_concepts::{
+        Attempt, Attempted, Attempts, Concept, Declined, History, Kind, Period, Resolution, Row,
+        Rule, SetBy, Silence, SourceTag,
+    };
+    use vfi_normalize::history::{Likeness, history, likeness};
+    use vfi_normalize::registry::Version;
+    use vfi_normalize::rendering;
+    use vfi_normalize::settling::named;
+
+    use super::{
+        AT, CASE, EARLIER, FILER, LATER, at, between, committed, overriding, planted, read,
+        recorded_in,
+    };
+
+    /// The committed registry's version, and that of a copy with a comment
+    /// added, which is a registry edit that reads no filer differently.
+    fn versions() -> (Version, Version) {
+        static HELD: OnceLock<(Version, Version)> = OnceLock::new();
+        *HELD.get_or_init(|| {
+            let root = planted("likeness-another-registry");
+            overriding(&root, "\n# a comment, and nothing else\n");
+            let versions = (read(&committed()).version(), read(&root).version());
+            assert_ne!(versions.0, versions.1);
+            versions
+        })
+    }
+
+    /// Everything an invented history is made of but the versions it names, so
+    /// that a case changes one thing.
+    #[derive(Clone)]
+    struct Made {
+        filer: String,
+        periods: Vec<Period>,
+        amount: String,
+        filing: String,
+        tag: String,
+        currency: String,
+        rule: String,
+        reason: String,
+    }
+
+    fn made() -> Made {
+        Made {
+            filer: FILER.into(),
+            periods: vec![at(AT), between("2030-01-01", AT)],
+            amount: "750".into(),
+            filing: EARLIER.into(),
+            tag: "Revenues".into(),
+            currency: "USD".into(),
+            rule: "revenue|*|tag|element:us-gaap:Revenues".into(),
+            reason: "no fact answering the period asked for".into(),
+        }
+    }
+
+    /// The version each place names, or none where the place is left out.
+    #[derive(Clone, Copy, Default)]
+    struct Under {
+        read: Option<Version>,
+        asserted: Option<Version>,
+        silence: Option<Version>,
+        candidate: Option<Version>,
+        reason: Option<Version>,
+    }
+
+    fn all(version: Version) -> Under {
+        Under {
+            read: Some(version),
+            asserted: Some(version),
+            silence: Some(version),
+            candidate: Some(version),
+            reason: Some(version),
+        }
+    }
+
+    fn invented(made: &Made, under: Under) -> History {
+        let rows = made
+            .periods
+            .iter()
+            .map(|period| {
+                Row::at(
+                    period.clone(),
+                    std::array::from_fn(|at| state(made, under, Concept::ALL[at])),
+                )
+            })
+            .collect();
+        History::of(made.filer.as_str().into(), rows)
+    }
+
+    /// Revenue read, gross profit not applicable, operating income asserted,
+    /// pretax income a silence zero and income tax unknown with two candidates
+    /// declined, each place under the version `under` names there; every other
+    /// concept, and a place that names none, unknown with nothing declined.
+    fn state(made: &Made, under: Under, concept: Concept) -> Resolution {
+        let pair = |version: Version, id: &str| Rule {
+            registry: version.rendered().into(),
+            id: id.into(),
+        };
+        let candidate = |id: &str| match under.candidate {
+            Some(version) => named(version, id),
+            None => id.to_owned(),
+        };
+        let value = |set_by| Resolution::Value {
+            amount: made.amount.as_str().into(),
+            set_by,
+        };
+        match (concept, under) {
+            (Concept::Revenue, Under { read: Some(at), .. }) => value(SetBy::Read {
+                source_tags: vec![SourceTag {
+                    taxonomy: "us-gaap".into(),
+                    tag: made.tag.as_str().into(),
+                    currency: Some(made.currency.as_str().into()),
+                }],
+                filing: made.filing.as_str().into(),
+                rule: pair(at, &made.rule),
+            }),
+            (Concept::GrossProfit, _) => Resolution::NotApplicable {
+                excluded: concept
+                    .definition()
+                    .applies_to
+                    .excluding(Kind::Bank)
+                    .expect("gross profit applies to operating filers alone"),
+            },
+            (
+                Concept::OperatingIncome,
+                Under {
+                    asserted: Some(at), ..
+                },
+            ) => value(SetBy::Asserted {
+                rule: pair(at, "operating_income|asserted"),
+                filing: made.filing.as_str().into(),
+            }),
+            (
+                Concept::PretaxIncome,
+                Under {
+                    silence: Some(at), ..
+                },
+            ) => value(SetBy::Silence {
+                reading: Silence::Zero,
+                registry: at.rendered().into(),
+            }),
+            (Concept::IncomeTaxExpense, _) => unknown(
+                made,
+                vec![
+                    Declined {
+                        candidate: candidate(&made.rule).into(),
+                        rule: made.reason.as_str().into(),
+                    },
+                    Declined {
+                        candidate: candidate("income_tax_expense|*|tag|element:us-gaap:Taxes")
+                            .into(),
+                        rule: match under.reason {
+                            Some(version) => format!(
+                                "undecided among survivors, which names the others: {}",
+                                named(version, &made.rule)
+                            ),
+                            None => made.reason.clone(),
+                        }
+                        .into(),
+                    },
+                ],
+            ),
+            _ => unknown(made, Vec::new()),
+        }
+    }
+
+    fn unknown(made: &Made, declined: Vec<Declined>) -> Resolution {
+        Resolution::Unknown {
+            attempted: Attempts::in_filings(
+                Attempted::in_filing(made.filing.as_str().into(), Attempt::that_ran(declined)),
+                Vec::new(),
+            ),
+        }
+    }
+
+    /// Asserts `one` likened to `other` and `other` to `one`.
+    fn both_ways(one: &History, other: &History, expected: Likeness) {
+        assert_eq!(likeness(one, other), expected, "one against the other");
+        assert_eq!(likeness(other, one), expected, "the other against the one");
+    }
+
+    /// `under` and the same places under the other version are
+    /// `OtherRegistry`, and `under` against itself is `Equal`.
+    fn set_aside(under: fn(Version) -> Under) {
+        let (one, other) = versions();
+        let history = invented(&made(), under(one));
+        both_ways(&history, &history.clone(), Likeness::Equal);
+        both_ways(
+            &history,
+            &invented(&made(), under(other)),
+            Likeness::OtherRegistry,
+        );
+    }
+
+    #[test]
+    fn a_version_in_the_rule_of_a_read_figure_is_set_aside() {
+        set_aside(|version| Under {
+            read: Some(version),
+            ..Under::default()
+        });
+    }
+
+    #[test]
+    fn a_version_in_the_rule_of_an_asserted_figure_is_set_aside() {
+        set_aside(|version| Under {
+            asserted: Some(version),
+            ..Under::default()
+        });
+    }
+
+    #[test]
+    fn a_version_beside_a_silence_is_set_aside() {
+        set_aside(|version| Under {
+            silence: Some(version),
+            ..Under::default()
+        });
+    }
+
+    #[test]
+    fn a_version_in_a_declined_candidate_is_set_aside() {
+        set_aside(|version| Under {
+            candidate: Some(version),
+            ..Under::default()
+        });
+    }
+
+    #[test]
+    fn a_version_in_the_reason_a_candidate_was_declined_is_set_aside() {
+        set_aside(|version| Under {
+            reason: Some(version),
+            ..Under::default()
+        });
+    }
+
+    #[test]
+    fn a_version_in_every_place_at_once_is_set_aside() {
+        set_aside(all);
+    }
+
+    #[test]
+    fn each_change_alone_is_unlike_under_the_same_version_and_under_another() {
+        let (one, other) = versions();
+        let changes: [(&str, fn(&mut Made)); 9] = [
+            ("another amount", |made| made.amount = "751".into()),
+            ("another filing", |made| made.filing = LATER.into()),
+            ("another source tag", |made| {
+                made.tag = "SalesRevenueNet".into()
+            }),
+            ("another currency on a source tag", |made| {
+                made.currency = "CAD".into()
+            }),
+            ("another rule id", |made| {
+                made.rule = "revenue|*|tag|element:us-gaap:SalesRevenueNet".into()
+            }),
+            ("another reason for a declined candidate", |made| {
+                made.reason = "a stand-in dropped behind an exact reading".into()
+            }),
+            // Each last in the order of the dates, where a comparison that
+            // stopped at the shorter history would miss it.
+            ("a period more", |made| made.periods.push(at("2031-06-30"))),
+            ("a period fewer", |made| {
+                made.periods.retain(|period| *period != at(AT));
+            }),
+            ("another filer", |made| made.filer = "0000000002".into()),
+        ];
+
+        let history = invented(&made(), all(one));
+        for (change, applied) in changes {
+            let mut changed = made();
+            applied(&mut changed);
+            for version in [one, other] {
+                let likened = invented(&changed, all(version));
+                assert_eq!(likeness(&history, &likened), Likeness::Unlike, "{change}");
+                assert_eq!(likeness(&likened, &history), Likeness::Unlike, "{change}");
+            }
+        }
+    }
+
+    /// The rows of `history` in the reverse of the order it holds them.
+    fn reversed(history: &History) -> History {
+        let mut rows = history.periods().to_vec();
+        rows.reverse();
+        History::of(history.filer().into(), rows)
+    }
+
+    #[test]
+    fn the_same_rows_in_another_order_are_equal_under_one_version_and_other_registry_under_two() {
+        let (one, other) = versions();
+        let history = invented(&made(), all(one));
+        let reordered = reversed(&history);
+        assert_ne!(history, reordered);
+
+        both_ways(&history, &reordered, Likeness::Equal);
+        both_ways(
+            &invented(&made(), all(other)),
+            &reordered,
+            Likeness::OtherRegistry,
+        );
+    }
+
+    #[test]
+    fn a_history_naming_two_versions_is_never_other_registry() {
+        let (one, other) = versions();
+        let named_twice = |first: Version, second: Version| {
+            let mut under = all(first);
+            under.silence = Some(second);
+            invented(&made(), under)
+        };
+        let twice = named_twice(one, other);
+
+        both_ways(&twice, &twice.clone(), Likeness::Equal);
+        for likened in [
+            invented(&made(), all(one)),
+            invented(&made(), all(other)),
+            named_twice(other, one),
+        ] {
+            both_ways(&twice, &likened, Likeness::Unlike);
+        }
+    }
+
+    #[test]
+    fn a_declined_pair_naming_two_versions_is_never_other_registry() {
+        let (one, other) = versions();
+        let named_twice = |first: Version, second: Version| {
+            invented(
+                &made(),
+                Under {
+                    candidate: Some(first),
+                    reason: Some(second),
+                    ..Under::default()
+                },
+            )
+        };
+        let twice = named_twice(one, other);
+
+        both_ways(&twice, &twice.clone(), Likeness::Equal);
+        for likened in [
+            named_twice(one, one),
+            named_twice(other, other),
+            named_twice(other, one),
+        ] {
+            both_ways(&twice, &likened, Likeness::Unlike);
+        }
+    }
+
+    #[test]
+    fn two_histories_of_one_filer_with_no_period_are_equal() {
+        let mut empty = made();
+        empty.periods.clear();
+        let (one, other) = versions();
+        both_ways(
+            &invented(&empty, all(one)),
+            &invented(&empty, all(other)),
+            Likeness::Equal,
+        );
+    }
+
+    /// A reason holding its history's version's characters where no version
+    /// stands: at its end with nothing after them, and inside a longer word
+    /// with the pair's separator after it.
+    #[test]
+    fn a_versions_characters_where_no_version_stands_are_compared_as_they_are() {
+        let (one, other) = versions();
+        let spelled: [fn(Version) -> String; 2] = [
+            |version| format!("an operand with no fact answering it: us-gaap:{version}"),
+            |version| format!("an operand with no fact answering it: x{version}|revenue"),
+        ];
+        for text in spelled {
+            let under = |version: Version| {
+                let mut made = made();
+                made.reason = text(version);
+                invented(&made, all(version))
+            };
+            both_ways(&under(one), &under(other), Likeness::Unlike);
+
+            let mut alike = made();
+            alike.reason = text(one);
+            both_ways(
+                &under(one),
+                &invented(&alike, all(other)),
+                Likeness::OtherRegistry,
+            );
+        }
+    }
+
+    #[test]
+    fn histories_rendered_the_same_whose_currencies_differ_are_unlike() {
+        let (one, _) = versions();
+        let mut canadian = made();
+        canadian.currency = "CAD".into();
+        let (dollars, loonies) = (invented(&made(), all(one)), invented(&canadian, all(one)));
+
+        let (mut written, mut also) = (String::new(), String::new());
+        rendering::history(&dollars, one, &mut written);
+        rendering::history(&loonies, one, &mut also);
+        assert_eq!(written, also);
+
+        both_ways(&dollars, &loonies, Likeness::Unlike);
+    }
+
+    #[test]
+    fn a_recorded_filer_read_under_a_registry_edited_elsewhere_is_other_registry() {
+        let root = planted("likeness-a-recorded-filer");
+        overriding(&root, "\n# a comment, and nothing else\n");
+        let filer = recorded_in(CASE);
+        let run = |registry| history(&read(registry), &filer).unwrap_or_else(|why| panic!("{why}"));
+        let (committed, edited) = (run(&committed()), run(&root));
+        assert!(!committed.periods().is_empty());
+
+        both_ways(&committed, &committed.clone(), Likeness::Equal);
+        both_ways(&committed, &edited, Likeness::OtherRegistry);
+    }
+}
