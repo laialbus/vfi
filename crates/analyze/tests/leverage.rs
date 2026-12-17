@@ -343,7 +343,9 @@ fn an_instant_carries_each_metric_by_its_entrys_name_in_order() {
             "current_ratio",
             "quick_ratio",
             "cash_ratio",
-            "price_to_common_book"
+            "price_to_common_book",
+            "graham_working_capital_buying_point",
+            "price_to_graham_working_capital_buying_point"
         ]
     );
 }

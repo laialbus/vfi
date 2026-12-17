@@ -2,14 +2,18 @@
 //! liabilities, at one instant. Every metric that reads it reads it from this
 //! module, and none writes the subtraction itself:
 //! `altman_working_capital_to_total_assets` and `altman_z_score`, both through
-//! [`super::altman`]. What it is, and which metrics read it, is
-//! `docs/adr/altman-z-score.md`'s, under the method version.
+//! [`super::altman`], and `graham_working_capital_buying_point` and
+//! `price_to_graham_working_capital_buying_point`, both through
+//! [`super::graham_working_capital_buying_point`]. What it is is
+//! `docs/adr/altman-z-score.md`'s, under the method version; that Graham's
+//! rule reads it, and no other liability beside it, is
+//! `docs/adr/graham-simple-criteria.md`'s.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
-//! catalogue entry, and no name crosses `analyze-store` v2 for it.
+//! catalogue entry, and no name crosses `analyze-store` for it.
 //! `docs/adr/canonical-concepts.md` lists it among the derived values, of
 //! which "Each is a combination of concepts above and belongs to analysis."
-//! Its reader makes both reads, and the term's reasons are theirs: no outcome
+//! Each reader makes both reads, and the term's reasons are theirs: no outcome
 //! says the term was absent.
 
 use crate::arithmetic::Number;
@@ -46,12 +50,19 @@ mod tests {
     }
 
     #[test]
-    fn no_entry_is_named_for_working_capital_and_one_ratio_holds_its_characters() {
+    fn no_entry_is_named_for_working_capital_and_three_names_hold_its_characters() {
         let holding: Vec<&str> = DERIVATIONS
             .iter()
             .map(|derivation| derivation.entry.name)
             .filter(|name| name.contains("working_capital"))
             .collect();
-        assert_eq!(holding, ["altman_working_capital_to_total_assets"]);
+        assert_eq!(
+            holding,
+            [
+                "altman_working_capital_to_total_assets",
+                "graham_working_capital_buying_point",
+                "price_to_graham_working_capital_buying_point"
+            ]
+        );
     }
 }

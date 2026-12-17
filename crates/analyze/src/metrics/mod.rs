@@ -49,6 +49,7 @@ mod enterprise_value_to_ebit;
 mod enterprise_value_to_ebitda;
 mod free_cash_flow;
 mod graham_earnings_buying_point;
+mod graham_working_capital_buying_point;
 mod gross_margin;
 mod interest_coverage;
 mod liabilities_to_assets;
@@ -70,6 +71,7 @@ mod price_to_common_book;
 mod price_to_earnings_per_share;
 mod price_to_free_cash_flow;
 mod price_to_graham_earnings_buying_point;
+mod price_to_graham_working_capital_buying_point;
 mod price_to_sales;
 mod quick_ratio;
 mod reading;
@@ -141,6 +143,8 @@ const DERIVATIONS: &[Derivation] = &[
     earnings_per_share_increase_years::EARNINGS_PER_SHARE_INCREASE_YEARS,
     graham_earnings_buying_point::GRAHAM_EARNINGS_BUYING_POINT,
     price_to_graham_earnings_buying_point::PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT,
+    graham_working_capital_buying_point::GRAHAM_WORKING_CAPITAL_BUYING_POINT,
+    price_to_graham_working_capital_buying_point::PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT,
 ];
 
 /// Revenue is zero, and no fraction of zero is defined. Every metric over

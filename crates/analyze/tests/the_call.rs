@@ -445,7 +445,9 @@ fn each_period_holds_its_results_and_the_metrics_stated_at_it() {
             "current_ratio",
             "quick_ratio",
             "cash_ratio",
-            "price_to_common_book"
+            "price_to_common_book",
+            "graham_working_capital_buying_point",
+            "price_to_graham_working_capital_buying_point"
         ]
     );
     assert!(names(1).contains(&"gross_margin"), "{:?}", names(1));

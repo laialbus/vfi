@@ -17,7 +17,7 @@ const VALUE: &str = "discounted_cash_flow_value_per_share";
 const MARGIN: &str = "discounted_cash_flow_margin_of_safety";
 
 /// The other metrics that read a price.
-const OTHERS_PRICED: [&str; 12] = [
+const OTHERS_PRICED: [&str; 13] = [
     "dividend_discount_margin_of_safety",
     "price_to_earnings_per_share",
     "price_to_common_book",
@@ -30,6 +30,7 @@ const OTHERS_PRICED: [&str; 12] = [
     "altman_market_value_of_equity_to_total_liabilities",
     "altman_z_score",
     "price_to_graham_earnings_buying_point",
+    "price_to_graham_working_capital_buying_point",
 ];
 
 const OPENING: &str = "2023-12-31";
@@ -712,7 +713,7 @@ fn the_crossing_moves_no_metric_but_those_that_read_a_price_and_is_handed_on_as_
 }
 
 #[test]
-fn the_premises_are_the_six_settings_under_method_version_one() {
+fn the_premises_are_the_settings_under_method_version_one() {
     let premises = handed(off_preset_row().rows(), &off_preset(), Some(preset()))
         .premises()
         .clone();
