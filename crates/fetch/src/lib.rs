@@ -75,7 +75,7 @@ pub use edgar::{
     Directory, Entry, Listed, Metadata, Retrieved, Seeds, Unretrieved, company_facts,
     filing_history, history, metadata, seed_set,
 };
-pub use egress::{ApiKey, Cleared, Egress, Error, Https, KeyNotAHeaderValue, Response, Transport};
+pub use egress::{ApiKey, Cleared, Egress, Error, Https, Response, Transport};
 pub use filing::{Filing, History};
 pub use hosts::{ALLOWED_HOSTS, TIINGO_HOST, Upstream};
 pub use pace::{Clock, Pace, SystemClock};

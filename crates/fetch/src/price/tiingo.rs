@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 use vfi_contracts::fetch_analyze::Reason;
 
 use super::ask::Ask;
+use super::close::LONGEST_CLOSE_AGE_DAYS;
 use super::date::Date;
 use super::provider::{Answers, PriceProvider};
 use super::spent::{Entry, SpentRecord};
@@ -32,14 +33,6 @@ pub const REQUESTS_PER_DAY: &str = "requests_per_day";
 
 /// What [`Reason::AllowanceSpent`] calls the monthly limit on distinct tickers.
 pub const SYMBOLS_PER_MONTH: &str = "symbols_per_month";
-
-/// How far before the earliest date asked a request starts, so that a date
-/// without trading still has the last close before it in range.
-///
-/// The longest the New York exchanges have closed inside
-/// [`LONGEST_RANGE_YEARS`] is 11 to 16 September 2001, whose last day is six
-/// days after the close before it. A week covers that.
-const LOOKBACK_DAYS: u32 = 7;
 
 /// How far back from the valuation date a request may reach.
 ///
@@ -215,7 +208,7 @@ fn start(ask: &Ask) -> Date {
     let end = ask.valuation_date();
     let earliest = ask.earlier_dates().next().unwrap_or(end);
     earliest
-        .days_before(LOOKBACK_DAYS)
+        .days_before(LONGEST_CLOSE_AGE_DAYS)
         .max(end.years_before(LONGEST_RANGE_YEARS))
 }
 
