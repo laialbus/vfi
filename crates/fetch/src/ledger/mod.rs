@@ -17,8 +17,10 @@
 //! It is fetch's own interface, and that is anchor 2 rather than a preference:
 //! the stage that decides these things may not call the stage that persists
 //! them, and a sink `vfi-store` implemented would be the same edge drawn the
-//! other way. The ADR argues that out, and the day this has a second consumer
-//! is an ADR of its own.
+//! other way. The ADR argues that out. Its second consumer is `vfi-corpus`,
+//! which records the [`Step::Stored`] verdicts, as
+//! `docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md` decides; nothing
+//! in fetch records or reads one.
 //!
 //! Half of what a record has to be is types rather than review. A verdict
 //! cannot be recorded without the [`Step`] that made it, a [`Verdict::Rejected`]

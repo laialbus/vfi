@@ -20,7 +20,8 @@
 //!
 //! A case holds one of those two, or neither. Neither makes it a pass of the
 //! whole funnel over the filers its recordings publish, and what it pins is the
-//! verdicts that pass put on record and the histories and facts it handed on.
+//! verdicts that pass put on record, who its facts step admitted, and the facts
+//! it handed on. A pass hands on no history, so none is pinned there.
 //! Both would be two cases in one directory, and the harness refuses it rather
 //! than resolving it in an order a reader would have to know.
 //!
@@ -651,30 +652,32 @@ impl Calendar for Stopped {
 }
 
 /// A pass of the whole funnel over the filers the case's recordings publish,
-/// rendered as the verdicts it put on record and the histories and facts it
-/// handed on.
+/// rendered as the verdicts it put on record, who it admitted at its last
+/// step, and the facts it handed on.
 ///
 /// The ledger is in memory, because what a case is about is the verdicts and
 /// not the file they would be written to. What comes back from the pass is the
 /// keys it considered; who those verdicts admitted is read out of the ledger,
 /// which is the same derivation the funnel itself does.
 ///
-/// A retrieved history is shown as a line and not as its filings, and facts
-/// handed on as a count and not fact by fact. What the filings are is pinned by
-/// the cases that ask about one ticker, and what the facts are by the cases
-/// that ask about one filer; pinning either twice would mean a filer that filed
-/// once more moving two files.
+/// Facts handed on are shown as a count and not fact by fact, and a history
+/// only as the count of filings its verdict carries. What the filings
+/// are is pinned by the cases that ask about one ticker, and what the facts are
+/// by the cases that ask about one filer; pinning either twice would mean a
+/// filer that filed once more moving two files.
+///
+/// The stop check never says stop, so the case pins a pass that ran to its
+/// end.
 fn render_pass<T: Transport>(edgar: &mut Egress<T>, out: &mut String) {
     let sweep = Sweep::new(PASS, Stopped);
     let mut ledger = InMemory::new();
-    let mut retrieved = Vec::new();
     let mut reported = Vec::new();
 
     let considered = match run(
         edgar,
         &mut ledger,
         &sweep,
-        |history| retrieved.push(history),
+        || false,
         |facts| reported.push(facts),
     ) {
         Ok(considered) => considered,
@@ -696,15 +699,6 @@ fn render_pass<T: Transport>(edgar: &mut Egress<T>, out: &mut String) {
     }
     for record in &admitted {
         let _ = writeln!(out, "admitted {}", key_of(record.filer().key()));
-    }
-
-    for history in &retrieved {
-        let _ = writeln!(
-            out,
-            "retrieved {} {} filings",
-            history.company().cik(),
-            history.filings().len()
-        );
     }
 
     for filer in &reported {
@@ -738,6 +732,7 @@ fn render_verdict(record: &Record, out: &mut String) {
         Step::Metadata => "metadata",
         Step::History => "history",
         Step::Facts => "facts",
+        Step::Stored => "stored",
     };
     let verdict = match record.verdict() {
         Verdict::Admitted(_) => "admitted",

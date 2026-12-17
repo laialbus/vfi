@@ -58,17 +58,25 @@ const NOTHING_TO_ASK_WITH: &str = "the filer is keyed by no identifier to ask wi
 /// `reported` is handed each filer's facts as they arrive, and is handed them
 /// only once the verdict for that filer is on record. A step that returned
 /// every filer's facts would be holding the whole corpus in memory.
+///
+/// `stopping` is asked before each filer, ahead of its request, and so after
+/// `reported` is done with the filer before it.
 pub fn facts<T: Transport, L: FilerLedger>(
     edgar: &mut Egress<T>,
     ledger: &mut L,
     sweep: &Sweep,
     judged: &[FilerKey],
+    mut stopping: impl FnMut() -> bool,
     mut reported: impl FnMut(fetch_normalize::Filer),
 ) -> Result<Vec<Record>, Unswept> {
     let considering = admitted(ledger, Step::History, judged)?;
     let mut evaluated = Vec::with_capacity(considering.len());
 
     for admitting in &considering {
+        if stopping() {
+            return Err(Unswept::Stopped);
+        }
+
         let filer = admitting.filer().clone();
         let (source, verdict, arrived) = match filer.key() {
             FilerKey::Cik(cik) => match edgar::company_facts(edgar, *cik) {
@@ -110,9 +118,10 @@ pub fn facts<T: Transport, L: FilerLedger>(
             ))
             .map_err(|why| Unswept::Unkept { why })?;
 
-        // After the record and not before it, for the reason the history step
-        // gives: facts handed on ahead of their verdict are facts normalize
-        // holds while the ledger says nothing about where they came from.
+        // After the record and not before it: facts handed on ahead of their
+        // verdict are facts normalize holds while the ledger says nothing about
+        // where they came from, which is the outcome this funnel is built not
+        // to have.
         if let Some(facts) = arrived {
             reported(facts);
         }

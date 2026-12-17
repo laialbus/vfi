@@ -17,13 +17,15 @@ use std::time::SystemTime;
 use crate::company::{Cik, Ticker};
 use crate::source::Source;
 
-/// Which step of the funnel judged a filer.
+/// Which step judged a filer.
 ///
-/// The funnel has four and a verdict belongs to one of them, because rejected
-/// means something different at each: a seed entry nothing resolved, a filer
-/// its metadata rules out, a filer whose history says it is not one this tool
-/// reads, and a filer whose facts document holds no fact are four outcomes that
-/// would be one word without this.
+/// The funnel has four steps, and the ledger holds a fifth that no step of the
+/// funnel records. A verdict belongs to one of them, because rejected means
+/// something different at each: a seed entry nothing resolved, a filer its
+/// metadata rules out, a filer whose history says it is not one this tool
+/// reads, a filer whose facts document holds no fact, and a filer the corpus
+/// pass takes out of store are five outcomes that would be one word without
+/// this.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Step {
     /// The seed set: what the source publishes as the filers there are.
@@ -35,6 +37,11 @@ pub enum Step {
     History,
     /// The facts step: judged on what the filer reported in what it filed.
     Facts,
+    /// Whether the corpus pass wrote the filer to store, left what store holds
+    /// as it was, or took it out. Recorded by `vfi-corpus`, as
+    /// `docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md` names it, and
+    /// by no step of the funnel, which never reads it either.
+    Stored,
 }
 
 /// What a verdict is filed under.
