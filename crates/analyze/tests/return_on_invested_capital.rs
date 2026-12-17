@@ -484,7 +484,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of(worked_flows(), worked_opening(), worked_closing()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 1);
+    assert_eq!(premises.method_version().get(), 2);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

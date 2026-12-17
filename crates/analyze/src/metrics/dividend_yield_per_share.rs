@@ -70,6 +70,7 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
+use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
@@ -103,7 +104,7 @@ fn dividend_yield_per_share(computing: &Computing) -> Result<Number, Reasons> {
     year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let ([dividends_declared_per_share], close) = beside_the_close(
         read(computing, &DIVIDEND_YIELD_PER_SHARE),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(computing, &DIVIDEND_YIELD_PER_SHARE)),
     )?;
     dividend_yield(&dividends_declared_per_share, &close)
 }

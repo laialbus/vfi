@@ -26,6 +26,7 @@ use super::graham_working_capital_buying_point::{
 };
 use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
@@ -54,7 +55,10 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
 fn price_to_graham_working_capital_buying_point(computing: &Computing) -> Result<Number, Reasons> {
     let ([shares_outstanding, current_assets, current_liabilities], close) = beside_the_close(
         read(computing, &GRAHAM_WORKING_CAPITAL_BUYING_POINT),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(
+            computing,
+            &GRAHAM_WORKING_CAPITAL_BUYING_POINT,
+        )),
     )?;
     if close.sign() != Ordering::Greater {
         return Err(declined(NON_POSITIVE_CLOSE));

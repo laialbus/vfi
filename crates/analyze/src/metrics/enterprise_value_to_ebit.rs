@@ -83,7 +83,7 @@ use super::enterprise_value::{NON_POSITIVE_ENTERPRISE_VALUE, enterprise_value};
 use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
-use super::reading::{Reading, reads_with_nothing};
+use super::reading::{Reading, read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -168,7 +168,7 @@ fn enterprise_value_to_ebit(computing: &Computing) -> Result<Number, Reasons> {
             &ENTERPRISE_VALUE_TO_EBIT,
             NOTHING_WHERE_NOT_APPLICABLE,
         ),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(computing, &ENTERPRISE_VALUE_TO_EBIT)),
     )?;
     let enterprise_value = enterprise_value(
         &close,

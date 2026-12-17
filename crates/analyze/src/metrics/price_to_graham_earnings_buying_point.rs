@@ -27,6 +27,7 @@ use super::dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED;
 use super::graham_earnings_buying_point::{GRAHAM_EARNINGS_BUYING_POINT, buying_point};
 use super::price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
+use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
@@ -62,7 +63,8 @@ fn price_to_graham_earnings_buying_point(computing: &Computing) -> Result<Number
     year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let ([earnings_per_share_diluted], close) = beside_the_close(
         read(computing, &GRAHAM_EARNINGS_BUYING_POINT),
-        computing.close_at_valuation_date(),
+        computing
+            .close_at_valuation_date_beside(&read_at(computing, &GRAHAM_EARNINGS_BUYING_POINT)),
     )?;
     if close.sign() != Ordering::Greater {
         return Err(declined(NON_POSITIVE_CLOSE));

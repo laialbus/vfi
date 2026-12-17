@@ -4,4 +4,4 @@
 //! When it moves and when it does not is
 //! `docs/adr/what-analyze-takes-and-returns.md`'s.
 
-pub const METHOD_VERSION: u32 = 1;
+pub const METHOD_VERSION: u32 = 2;

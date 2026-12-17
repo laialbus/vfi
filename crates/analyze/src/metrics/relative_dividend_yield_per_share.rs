@@ -95,9 +95,9 @@ use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
 use super::dividend_yield_at_own_close::{AtOwnClose, reads_before};
 use super::dividend_yield_per_share::dividend_yield;
-use super::reading::mean;
-use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
+use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close, currency_once};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
+use super::reading::{mean, read_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -157,7 +157,10 @@ fn relative_dividend_yield_per_share(computing: &Computing) -> Result<Number, Re
     let years = usize::from(computing.settings().relative_dividend_yield_years().get());
     let current = beside_the_close(
         read(computing, &RELATIVE_DIVIDEND_YIELD_PER_SHARE),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(
+            computing,
+            &RELATIVE_DIVIDEND_YIELD_PER_SHARE,
+        )),
     );
     let (([dividends_declared_per_share], close), past) =
         every_year(current, reads_before(&year, years).collect())?;
@@ -182,7 +185,8 @@ fn relative_dividend_yield_per_share(computing: &Computing) -> Result<Number, Re
 
 /// What the current year's reads and each past year's gave, where every one
 /// gave a number; otherwise every reason any has, the current year's first and
-/// then each past year's, in the order handed.
+/// then each past year's, in the order handed, a currency reason more than
+/// one close gives listed at the first.
 fn every_year<C, P>(
     current: Result<C, Reasons>,
     past: Vec<Result<P, Reasons>>,
@@ -195,7 +199,7 @@ fn every_year<C, P>(
         .flat_map(Reasons::each)
         .cloned()
         .collect();
-    let mut reasons = reasons.into_iter();
+    let mut reasons = currency_once(reasons).into_iter();
     match reasons.next() {
         Some(first) => Err(Reasons::of(first, reasons.collect())),
         None => Ok((current?, past.into_iter().collect::<Result<_, _>>()?)),

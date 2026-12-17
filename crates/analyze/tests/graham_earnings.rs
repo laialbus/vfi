@@ -495,7 +495,7 @@ fn adding_the_pair_keeps_the_version_and_records_the_yield_used() {
     let premises = handed(worked(), &under("0.0625"), Some(preset()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 1);
+    assert_eq!(premises.method_version().get(), 2);
     assert!(
         premises
             .settings()

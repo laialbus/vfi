@@ -29,6 +29,7 @@ use super::discounted_cash_flow_value_per_share::{
     NON_POSITIVE_DILUTED_SHARES, NON_POSITIVE_FREE_CASH_FLOW,
 };
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
+use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
@@ -82,7 +83,10 @@ fn discounted_cash_flow_margin_of_safety(computing: &Computing) -> Result<Number
     year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let (value, close) = beside_the_close(
         (DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE.derived)(computing),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(
+            computing,
+            &DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE,
+        )),
     )?;
     if value.sign() != Ordering::Greater {
         return Err(declined(NON_POSITIVE_VALUE_PER_SHARE));

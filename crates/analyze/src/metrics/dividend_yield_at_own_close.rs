@@ -69,7 +69,9 @@ pub(super) fn reads_before(
         .zip(yearly(year, Concept::DividendsDeclaredPerShare, years))
         .skip(1)
         .map(move |(found, dividend)| {
-            let close = year.computing().close_at_the_end_of(found.map_err(alone)?);
+            let close = year
+                .computing()
+                .close_at_the_end_of(found.map_err(alone)?, Concept::DividendsDeclaredPerShare);
             let (dividends_declared_per_share, close) =
                 beside_the_close(dividend.map_err(alone), close)?;
             Ok(AtOwnClose {

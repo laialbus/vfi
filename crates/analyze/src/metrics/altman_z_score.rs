@@ -81,8 +81,8 @@ use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::liabilities_to_assets::ZERO_TOTAL_ASSETS;
 use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
-use super::reading::reads;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
+use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -155,7 +155,7 @@ fn altman_z_score(computing: &Computing) -> Result<Number, Reasons> {
         close,
     ) = beside_the_close(
         reads(computing, &ALTMAN_Z_SCORE),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(computing, &ALTMAN_Z_SCORE)),
     )?;
     let total_assets = total_assets.mean();
     Ok(z_score(
