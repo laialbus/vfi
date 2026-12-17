@@ -1,10 +1,10 @@
 # A return is absent where the average capital it divides by is below zero, and the per-share payout and retention are absent at a loss; sustainable growth carries both, debt to equity keeps its signed figure, and `METHOD_VERSION` moves to 7
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with three choices set apart for the owner (see
   "For the owner")
 - **Proposed:** 2026-12-17, by `M6-10`
-- **Decided:**
+- **Decided:** 2026-12-17, by the decider
 - **Touches:** a rule of absence in analyze for seven accepted metrics, and
   the ranking record's table. Three `declined` conditions are added and two
   are reached where they stand. No contract, schema, anchor, gate, setting,
@@ -454,7 +454,41 @@ This applies anchor 5 and edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach. No anchor, contract, schema,
+  gate or protected path moves. The three choices under "For the owner" rest
+  on reasoning where no source speaks. They are the decider's to take, and the
+  owner is told of each in plain words.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - Both sources, downloaded again and read whole. Each quotation is there
+    word for word, on the page or under the row the record names. Neither
+    says anything of a return on capital at a negative capital.
+  - Every sentence listed as superseded or applied, in the four records named,
+    and the method version's rule in `what-analyze-takes-and-returns.md`.
+  - The worked figures, the invented examples and the figures task 1's tests
+    are given.
+  - Against the code: `zero_common_equity` already names the average for
+    `return_on_common_equity`, so `negative_common_equity` beside it is the
+    same usage. Nothing else in analyze reads the payout, the retention or the
+    four returns, apart from sustainable growth.
+  - Not run again: the counts over the golden filers. They decide nothing.
+- **Verdict and why:** Accepted. A loss over a negative capital reads as a
+  gain, and the figure alone cannot show it. The strongest rival keeps the
+  figure and stores each average capital beside it, so a screen can ask for a
+  capital above zero. It moves no contract and blanks nothing. It loses
+  because every reader of the figure would have to remember the pairing, and
+  the figure is what the user sees first. For the returns on capital employed
+  and invested capital no source speaks. The reasoning that holds for equity
+  holds for them unchanged, and the capital record already keeps the family
+  under one rule.
+- **What would have changed it:** a source that gives a return on capital a
+  meaning at a negative capital; or a first real pass in which so many
+  companies lose a return that the screens built on returns say little.
+- **Flagged for the human:**
+  - A company that lost money and paid no dividend used to show a payout of 0
+    and a retention of 1. Both are now blank with a reason.
+  - `dividend_payout_on_earnings`, the form over total earnings, still shows a
+    negative figure at a loss. The record leaves it to a later one and
+    recommends bringing it into line.
+  - Task 1 waits for the last two-currency task, so a loss over a negative
+    equity keeps reading as a gain until then. Nothing shows a figure to a
+    user before that.
