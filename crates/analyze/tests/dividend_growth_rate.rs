@@ -3,10 +3,12 @@
 //! there, read at that year and the base year alone, or the reasons it has
 //! none.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy, Silence,
+    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, SetBy, Silence,
 };
 
 const CIK: &str = "0000320193";
@@ -26,16 +28,7 @@ fn calendar(year: u32) -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 /// The figure `dividends_declared_per_share`'s conditional silence reading
@@ -62,7 +55,7 @@ fn unknown() -> Resolution {
 /// A row at `period` with `dividends_declared_per_share` as `dividend`, and
 /// every other concept a value the rate does not read.
 fn row(period: Period, dividend: Resolution) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| {
             if Concept::ALL[at] == Concept::DividendsDeclaredPerShare {
@@ -371,7 +364,7 @@ fn the_rate_is_stated_at_every_duration_and_at_no_instant() {
 #[test]
 fn the_setting_arrives_last_among_the_premises_and_the_version_stays() {
     let premises = handed(growing(), &years(3)).premises().clone();
-    assert_eq!(premises.method_version().get(), 2);
+    assert_eq!(premises.method_version().get(), 3);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

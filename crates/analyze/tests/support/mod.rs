@@ -1,12 +1,12 @@
 //! A figure built the way normalize emits one, for the cases that set a price
-//! beside it.
+//! beside it and for those whose metric joins amounts in one currency.
 //!
 //! Normalize emits a figure as `read`, naming on each source tag the currency
 //! its fact's unit key names where the concept is measured in currency, and
 //! none on a count of shares. An `asserted` figure names no currency at all.
 //! These cases state every figure in US dollars, the currency of the closes they
-//! put it beside, so a rule comparing the two meets figures like those normalize
-//! emits.
+//! put it beside, so a rule comparing the two, or comparing a figure with
+//! another, meets figures like those normalize emits.
 
 use vfi_contracts::canonical_concepts::{
     Concept, Period, Resolution, Row, Rule, SetBy, SourceTag, Unit,
@@ -18,6 +18,10 @@ const CURRENCY: &str = "USD";
 
 /// The closes' currency every crossing here carries: [`CURRENCY`], as an
 /// invented ticker list states it.
+#[allow(
+    dead_code,
+    reason = "a case that sets no price beside a figure asks for no close"
+)]
 pub fn close_currency() -> CloseCurrency {
     CloseCurrency::Stated {
         code: CURRENCY.into(),

@@ -2,7 +2,9 @@
 //! earnings per common share from continuing operations rose above the year
 //! before's. What it counts, its window and its conditions are
 //! `docs/adr/dividend-quality-heuristics.md`'s, its series
-//! `docs/adr/which-duration-precedes-a-duration.md`'s, under the method
+//! `docs/adr/which-duration-precedes-a-duration.md`'s, and its one group,
+//! the whole window,
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the method
 //! version.
 //!
 //! A count, and never a verdict: it judges no number of the source's
@@ -31,6 +33,7 @@
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::select_blue_chip::{window, years_above_the_year_before};
 use super::{Computing, Derivation, Entry, Shape, Unit};
@@ -54,13 +57,15 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
         ],
     },
     readings: &[None],
     derived: earnings_per_share_increase_years,
 };
 
-/// The year test, then every read of the window, then the count.
+/// The year test, then every read of the window and the one-currency rule
+/// over it, then the count.
 fn earnings_per_share_increase_years(computing: &Computing) -> Result<Number, Reasons> {
     let year = year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let &[earnings_per_share_diluted] = EARNINGS_PER_SHARE_INCREASE_YEARS.entry.inputs else {
@@ -107,6 +112,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 INPUT_NOT_A_DECIMAL
             ]
         );

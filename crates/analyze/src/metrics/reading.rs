@@ -24,6 +24,7 @@ use crate::date::{START_NOT_A_DATE, day_before};
 use crate::settings::Settings;
 use year::Year;
 
+pub(super) mod currency;
 pub(super) mod price;
 pub(super) mod year;
 
@@ -565,6 +566,36 @@ pub(super) fn first_and_last(
     concept: Concept,
     back: usize,
 ) -> Result<(Number, Number), Reasons> {
+    let (first, last) = ends(year, back);
+    match [first, last].map(|found| found.and_then(|row| input(row, concept))) {
+        [Ok(first), Ok(last)] => Ok((first, last)),
+        [Err(reason), Ok(_)] | [Ok(_), Err(reason)] => Err(Reasons::of(reason, Vec::new())),
+        [Err(first), Err(last)] => Err(Reasons::of(first, vec![last])),
+    }
+}
+
+/// `concept` at `year` and at the last year of its series `back` years back,
+/// each where the series finds it, in that order: the rows
+/// [`first_and_last`] reads it at.
+pub(super) fn first_and_last_at<'a>(
+    year: &Year<'_, 'a>,
+    concept: Concept,
+    back: usize,
+) -> Vec<(&'a Row, Concept)> {
+    let (first, last) = ends(year, back);
+    [first, last]
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|row| (row, concept))
+        .collect()
+}
+
+/// `year`'s row and the last year of its series `back` years back, or the
+/// `no_period` of the first year the series does not find.
+fn ends<'a>(
+    year: &Year<'_, 'a>,
+    back: usize,
+) -> (Result<&'a Row, Reason>, Result<&'a Row, Reason>) {
     let mut series = year.series(back);
     let first = series.next().expect("a series begins at its own year");
     let last = match series.try_fold(first.clone(), |_, found| match found {
@@ -573,11 +604,7 @@ pub(super) fn first_and_last(
     }) {
         ControlFlow::Continue(found) | ControlFlow::Break(found) => found,
     };
-    match [first, last].map(|found| found.and_then(|row| input(row, concept))) {
-        [Ok(first), Ok(last)] => Ok((first, last)),
-        [Err(reason), Ok(_)] | [Ok(_), Err(reason)] => Err(Reasons::of(reason, Vec::new())),
-        [Err(first), Err(last)] => Err(Reasons::of(first, vec![last])),
-    }
+    (first, last)
 }
 
 /// The sum of `numbers` divided by how many were summed, the count starting

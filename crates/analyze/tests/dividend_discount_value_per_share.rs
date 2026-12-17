@@ -8,11 +8,12 @@
 //! calendar years, 2020 to 2024 and computed at 2024 unless a test says
 //! otherwise, and figures are listed from 2024 back.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
-    Silence,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy, Silence,
 };
 
 const CIK: &str = "0000320193";
@@ -38,16 +39,7 @@ fn calendar(year: u32) -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 /// The figure `dividends_declared_per_share`'s conditional silence reading
@@ -74,7 +66,7 @@ fn unknown() -> Resolution {
 /// A row at `period` with `dividends_declared_per_share` as `dividend`, and
 /// every other concept a value the metric does not read.
 fn row(period: Period, dividend: Resolution) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| {
             if Concept::ALL[at] == Concept::DividendsDeclaredPerShare {
@@ -484,7 +476,7 @@ fn a_filer_of_each_kind_is_valued_from_the_same_row() {
         let rows: Vec<Row> = preset_row()
             .into_iter()
             .map(|stated| {
-                Row::at(
+                support::row_at(
                     stated.period().clone(),
                     std::array::from_fn(|at| {
                         let concept = Concept::ALL[at];
@@ -532,7 +524,7 @@ fn the_value_is_stated_at_every_duration_and_at_no_instant() {
 #[test]
 fn adding_the_value_adds_no_setting_and_keeps_the_version() {
     let premises = handed(preset_row(), &Settings::preset()).premises().clone();
-    assert_eq!(premises.method_version().get(), 2);
+    assert_eq!(premises.method_version().get(), 3);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

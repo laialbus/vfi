@@ -326,7 +326,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of("120", "20", ["1000", "200"], ["1000", "200"]))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 2);
+    assert_eq!(premises.method_version().get(), 3);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

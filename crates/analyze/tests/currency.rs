@@ -1,6 +1,9 @@
-//! The currency rule as a caller reaches it: a close stands beside a figure
+//! The currency rules as a caller reaches them: a close stands beside a figure
 //! only where every `Value` the figure reads is shown to be in the close's
-//! currency, as `docs/adr/which-currency-a-close-may-stand-beside.md` decides.
+//! currency, as `docs/adr/which-currency-a-close-may-stand-beside.md` decides;
+//! and a metric that reads no price stands only where each group of amounts it
+//! joins is in one currency, as
+//! `docs/adr/figures-in-two-currencies-without-a-price.md` decides.
 //!
 //! Every figure, close, code, ticker and filer here is invented. The codes
 //! `CAD` and `USD` stand for any two currencies, and nothing here is a real
@@ -267,6 +270,10 @@ fn differs(crossing: &Crossing, row: &Row, concept: Concept) -> Reason {
     Reason::currency_differs(crossing, row, concept).expect("the figure is in another currency")
 }
 
+fn not_in_one_currency() -> Reason {
+    Reason::declined("not_in_one_currency".into())
+}
+
 fn close_unstated(crossing: &Crossing) -> Reason {
     Reason::close_currency_unstated(crossing).expect("the crossing states no currency")
 }
@@ -338,11 +345,10 @@ fn a_history_in_two_currencies_is_absent_only_where_a_close_meets_the_other() {
     );
 
     // The rate at 2026 sets a dividend of 2026 over one of 2021, in two
-    // currencies, and no price stands beside either. The record leaves it
-    // shown, and wrong.
+    // currencies, and no price stands beside either.
     assert_eq!(
         at(&priced, "dividend_growth_rate", &year(2026)),
-        figure("0")
+        absent(vec![not_in_one_currency()])
     );
 }
 
@@ -534,7 +540,8 @@ fn an_averaged_balance_in_another_currency_is_named_at_its_instant() {
 
 /// The dividend discount value reads five years' dividends at the preset, and
 /// its margin of safety sets each of them beside the close: at 2025 the
-/// window holds 2021, and at 2026 it does not.
+/// window holds 2021, and at 2026 it does not. At 2025 the window is in two
+/// currencies, so the value's own reason comes before the close's.
 #[test]
 fn every_dividend_behind_the_dividend_discount_value_is_asked() {
     let rows = history(2020, 2026, |at| if at == 2021 { CAD } else { USD });
@@ -546,11 +553,10 @@ fn every_dividend_behind_the_dividend_discount_value_is_asked() {
             "dividend_discount_margin_of_safety",
             &year(2025)
         ),
-        absent(vec![differs(
-            &prices,
-            row_at(&rows, &year(2021)),
-            DIVIDENDS
-        )])
+        absent(vec![
+            not_in_one_currency(),
+            differs(&prices, row_at(&rows, &year(2021)), DIVIDENDS)
+        ])
     );
     assert!(matches!(
         at(
@@ -628,4 +634,346 @@ fn every_price_metric_and_no_other_meets_the_rule() {
         }
     }
     assert!(counted > 0);
+}
+
+const GROWTH_RATE: &str = "dividend_growth_rate";
+
+const DIVIDEND_DISCOUNT_VALUE: &str = "dividend_discount_value_per_share";
+
+const DIVIDEND_DISCOUNT_MARGIN: &str = "dividend_discount_margin_of_safety";
+
+const DIVIDEND_INCREASES: &str = "dividend_per_share_increase_years";
+
+const EARNINGS_INCREASES: &str = "earnings_per_share_increase_years";
+
+/// The amount `concept` states in the year `at` of a [`rising`] history: a
+/// dividend and diluted earnings per share above the year before's, and every
+/// other concept its [`amount`].
+fn rising_amount(concept: Concept, at: u16) -> String {
+    if concept == DIVIDENDS {
+        format!("0.{}", at - 1950)
+    } else if concept == EARNINGS {
+        format!("{}.00", at - 2000)
+    } else {
+        amount(concept).into()
+    }
+}
+
+/// A row at `period`, of the year `at`, every concept stating its
+/// [`rising_amount`] read in `code`.
+fn rising_row(period: Period, at: u16, code: &str) -> Row {
+    support::row_at(
+        period,
+        std::array::from_fn(|of| read_in(code, &rising_amount(Concept::ALL[of], at))),
+    )
+}
+
+/// Each year from `first` to `last`, its flows in the code `flows` names for
+/// it, and the instant it closes at, beside the instant the first opens at,
+/// each balance in the code `balances` names for its year.
+fn rising(
+    first: u16,
+    last: u16,
+    flows: impl Fn(u16) -> &'static str,
+    balances: impl Fn(u16) -> &'static str,
+) -> Vec<Row> {
+    std::iter::once(rising_row(
+        year_end(first - 1),
+        first - 1,
+        balances(first - 1),
+    ))
+    .chain((first..=last).flat_map(|at| {
+        [
+            rising_row(year(at), at, flows(at)),
+            rising_row(year_end(at), at, balances(at)),
+        ]
+    }))
+    .collect()
+}
+
+/// `rows` with the dividend at the year `at` as `state`.
+fn with_dividend(rows: Vec<Row>, at: u16, state: Resolution) -> Vec<Row> {
+    rows.into_iter()
+        .map(|row| {
+            if *row.period() == year(at) {
+                support::row_at(
+                    year(at),
+                    std::array::from_fn(|of| {
+                        if Concept::ALL[of] == DIVIDENDS {
+                            state.clone()
+                        } else {
+                            row.of(Concept::ALL[of]).clone()
+                        }
+                    }),
+                )
+            } else {
+                row
+            }
+        })
+        .collect()
+}
+
+/// `amount`, read from two facts, one stated in each of the two codes.
+fn read_in_both(amount: &str) -> Resolution {
+    let Resolution::Value {
+        amount,
+        set_by:
+            SetBy::Read {
+                source_tags,
+                filing,
+                rule,
+            },
+    } = read_in(USD, amount)
+    else {
+        unreachable!("the support reads a figure")
+    };
+    Resolution::Value {
+        amount,
+        set_by: SetBy::Read {
+            source_tags: source_tags
+                .into_iter()
+                .flat_map(|tag| {
+                    [
+                        tag.clone(),
+                        SourceTag {
+                            currency: Some(CAD.into()),
+                            ..tag
+                        },
+                    ]
+                })
+                .collect(),
+            filing,
+            rule,
+        },
+    }
+}
+
+/// The years 2019 to 2024, every figure in US dollars.
+fn six_years_in_usd() -> Vec<Row> {
+    rising(2019, 2024, |_| USD, |_| USD)
+}
+
+/// The growth rate at 2024, over the preset's five years: 2024 over 2019.
+fn rate_at_2024(rows: Vec<Row>) -> Outcome {
+    at(&handed(rows, None), GROWTH_RATE, &year(2024))
+}
+
+/// Example Maple Ltd, invented: its flows in Canadian dollars to 2021 and in
+/// US dollars from 2022, its balances in Canadian dollars to 2022-12-31 and in
+/// US dollars from 2023-12-31, its history from 2009 to 2034.
+fn maple() -> Vec<Row> {
+    rising(
+        2009,
+        2034,
+        |at| if at <= 2021 { CAD } else { USD },
+        |at| if at <= 2022 { CAD } else { USD },
+    )
+}
+
+/// Example Maple beside a close at 2035-06-29 and at every year end from 2008
+/// to 2034, in `code`.
+fn maple_beside(code: &str) -> HandOver {
+    let currency = CloseCurrency::Stated {
+        code: code.into(),
+        retrieved_from: "https://example.invalid/tickers.zip".into(),
+    };
+    handed(maple(), Some(crossing("2035-06-29", 2008, 2034, currency)))
+}
+
+fn stands(outcome: &Outcome) -> bool {
+    matches!(outcome, Outcome::Value { .. })
+}
+
+/// Each metric that joins years is absent over the years the record works out,
+/// with `not_in_one_currency` alone, and stands at the year before and after.
+#[test]
+fn example_maple_is_absent_over_each_metrics_span_and_stands_either_side() {
+    let unpriced = handed(maple(), None);
+    for (name, first, last) in [
+        (GROWTH_RATE, 2022, 2026),
+        (DIVIDEND_DISCOUNT_VALUE, 2022, 2025),
+        (DIVIDEND_INCREASES, 2022, 2033),
+        (EARNINGS_INCREASES, 2022, 2033),
+    ] {
+        for blank in first..=last {
+            assert_eq!(
+                at(&unpriced, name, &year(blank)),
+                absent(vec![not_in_one_currency()]),
+                "{name} at {blank}"
+            );
+        }
+        for either_side in [first - 1, last + 1] {
+            let outcome = at(&unpriced, name, &year(either_side));
+            assert!(stands(&outcome), "{name} at {either_side}: {outcome:?}");
+        }
+    }
+}
+
+/// The margin carries the value's reason, before the close's reasons for each
+/// Canadian dollar dividend in the window, and stands either side beside a
+/// close in the window's own currency.
+#[test]
+fn example_maples_dividend_discount_margin_carries_the_values_reason_first() {
+    let rows = maple();
+    let beside_usd = maple_beside(USD);
+    let Prices::Asked { crossing: usd } = beside_usd.prices() else {
+        unreachable!("a crossing was handed")
+    };
+    for blank in 2022..=2025 {
+        let closes_reasons = (blank - 4..=2021)
+            .rev()
+            .map(|cad| differs(usd, row_at(&rows, &year(cad)), DIVIDENDS));
+        assert_eq!(
+            at(&beside_usd, DIVIDEND_DISCOUNT_MARGIN, &year(blank)),
+            absent(
+                std::iter::once(not_in_one_currency())
+                    .chain(closes_reasons)
+                    .collect()
+            ),
+            "{blank}"
+        );
+    }
+    let after = at(&beside_usd, DIVIDEND_DISCOUNT_MARGIN, &year(2026));
+    assert!(stands(&after), "{after:?}");
+    let before = at(&maple_beside(CAD), DIVIDEND_DISCOUNT_MARGIN, &year(2021));
+    assert!(stands(&before), "{before:?}");
+}
+
+/// The streak reads each year's dividend for its sign alone, so it joins
+/// nothing and gives what it gives in one currency, at every year whose ten
+/// the history holds.
+#[test]
+fn example_maples_streak_is_what_it_is_in_one_currency() {
+    let maple = handed(maple(), None);
+    let in_usd = handed(rising(2009, 2034, |_| USD, |_| USD), None);
+    for at_year in 2018..=2034 {
+        let streak = at(&maple, "dividend_streak", &year(at_year));
+        assert!(stands(&streak), "{at_year}: {streak:?}");
+        assert_eq!(
+            streak,
+            at(&in_usd, "dividend_streak", &year(at_year)),
+            "{at_year}"
+        );
+    }
+}
+
+#[test]
+fn a_zero_at_either_end_of_the_growth_rate_passes_in_any_code() {
+    for zero in [silence_zero(), asserted("0"), read_in(CAD, "0")] {
+        assert_eq!(
+            rate_at_2024(with_dividend(six_years_in_usd(), 2024, zero.clone())),
+            figure("-1"),
+            "{zero:?}"
+        );
+        assert_eq!(
+            rate_at_2024(with_dividend(six_years_in_usd(), 2019, zero.clone())),
+            absent(vec![Reason::declined(
+                "zero_base_year_dividends_declared_per_share".into()
+            )]),
+            "{zero:?}"
+        );
+    }
+}
+
+#[test]
+fn an_end_of_the_growth_rate_asserted_other_than_zero_fails() {
+    for end in [2019, 2024] {
+        let amount = rising_amount(DIVIDENDS, end);
+        assert_eq!(
+            rate_at_2024(with_dividend(six_years_in_usd(), end, asserted(&amount))),
+            absent(vec![not_in_one_currency()]),
+            "{end}"
+        );
+    }
+}
+
+#[test]
+fn an_end_of_the_growth_rate_read_from_tags_of_two_codes_fails() {
+    for end in [2019, 2024] {
+        let amount = rising_amount(DIVIDENDS, end);
+        assert_eq!(
+            rate_at_2024(with_dividend(
+                six_years_in_usd(),
+                end,
+                read_in_both(&amount)
+            )),
+            absent(vec![not_in_one_currency()]),
+            "{end}"
+        );
+    }
+}
+
+/// A negative base year in the other code fails the rule, which is asked
+/// before the rate's own conditions.
+#[test]
+fn the_rule_is_asked_before_the_growth_rates_own_conditions() {
+    let negative = with_dividend(six_years_in_usd(), 2019, read_in(CAD, "-0.01"));
+    assert_eq!(rate_at_2024(negative), absent(vec![not_in_one_currency()]));
+    let negative = with_dividend(six_years_in_usd(), 2019, read_in(USD, "-0.01"));
+    assert_eq!(
+        rate_at_2024(negative),
+        absent(vec![Reason::declined(
+            "negative_dividends_declared_per_share".into()
+        )])
+    );
+}
+
+/// Every year between the two ends is found and none is read, so none is in
+/// the rate's group; either end in the other code is.
+#[test]
+fn a_year_between_the_two_ends_in_another_code_leaves_the_rate_unchanged() {
+    let rate = rate_at_2024(six_years_in_usd());
+    assert!(stands(&rate), "{rate:?}");
+    for between in 2020..=2023 {
+        let in_cad = read_in(CAD, &rising_amount(DIVIDENDS, between));
+        assert_eq!(
+            rate_at_2024(with_dividend(six_years_in_usd(), between, in_cad)),
+            rate,
+            "{between}"
+        );
+    }
+    for end in [2019, 2024] {
+        let in_cad = read_in(CAD, &rising_amount(DIVIDENDS, end));
+        assert_eq!(
+            rate_at_2024(with_dividend(six_years_in_usd(), end, in_cad)),
+            absent(vec![not_in_one_currency()]),
+            "{end}"
+        );
+    }
+}
+
+/// A history in one currency, whichever, gives every metric the figure it
+/// gives in another, and the margin does too beside a close in its own.
+#[test]
+fn a_history_wholly_in_another_currency_gives_the_figures_it_gives_in_the_first() {
+    let in_usd = rising(2009, 2034, |_| USD, |_| USD);
+    let in_cad = rising(2009, 2034, |_| CAD, |_| CAD);
+    let unpriced_usd = handed(in_usd.clone(), None);
+    assert_eq!(
+        handed(in_cad.clone(), None).results(),
+        unpriced_usd.results()
+    );
+    for name in [
+        GROWTH_RATE,
+        DIVIDEND_DISCOUNT_VALUE,
+        DIVIDEND_INCREASES,
+        EARNINGS_INCREASES,
+    ] {
+        let latest = at(&unpriced_usd, name, &year(2034));
+        assert!(stands(&latest), "{name}: {latest:?}");
+    }
+
+    let beside = |rows: Vec<Row>, code: &str| {
+        let currency = CloseCurrency::Stated {
+            code: code.into(),
+            retrieved_from: "https://example.invalid/tickers.zip".into(),
+        };
+        handed(rows, Some(crossing("2035-06-29", 2008, 2034, currency)))
+    };
+    let margin = at(&beside(in_usd, USD), DIVIDEND_DISCOUNT_MARGIN, &year(2034));
+    assert!(stands(&margin), "{margin:?}");
+    assert_eq!(
+        at(&beside(in_cad, CAD), DIVIDEND_DISCOUNT_MARGIN, &year(2034)),
+        margin
+    );
 }

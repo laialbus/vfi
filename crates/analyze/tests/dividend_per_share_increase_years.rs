@@ -5,11 +5,12 @@
 //! proof of `docs/adr/dividend-quality-heuristics.md` lists for the worked
 //! dividend history, with the figure or the reasons it gives there.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
-    Silence,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy, Silence,
 };
 
 const CIK: &str = "0000320193";
@@ -47,16 +48,7 @@ fn calendar(year: u32) -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 /// The figure `dividends_declared_per_share`'s conditional silence reading
@@ -83,7 +75,7 @@ fn unknown() -> Resolution {
 /// A row at `period` with `dividends_declared_per_share` as `dividend`, and
 /// every other concept a value the count does not read.
 fn row(period: Period, dividend: Resolution) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| {
             if Concept::ALL[at] == Concept::DividendsDeclaredPerShare {
@@ -137,7 +129,7 @@ fn worked_of(kind: Kind) -> Vec<Row> {
     worked()
         .into_iter()
         .map(|stated| {
-            Row::at(
+            support::row_at(
                 stated.period().clone(),
                 std::array::from_fn(|at| {
                     let concept = Concept::ALL[at];
@@ -234,7 +226,7 @@ fn a_gap_is_no_period_for_the_missing_year_and_each_beyond_it() {
 
 #[test]
 fn an_unknown_year_is_input_unknown_alone() {
-    let unknown_2016 = Row::at(
+    let unknown_2016 = support::row_at(
         calendar(2016),
         std::array::from_fn(|at| match Concept::ALL[at] {
             Concept::DividendsDeclaredPerShare => unknown(),
