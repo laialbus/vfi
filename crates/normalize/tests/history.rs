@@ -1,4 +1,4 @@
-//! One filer's history, as `canonical-concepts` v2 publishes it.
+//! One filer's history, as `canonical-concepts` v3 publishes it.
 //!
 //! The fixture cases run the three merged fetch fixtures the milestone names
 //! through the crate's surface against the committed registry, and pin what
@@ -12,13 +12,14 @@ mod fixture;
 
 use vfi_contracts::canonical_concepts::{
     Attempted, Concept, History, Kind, Measure, Period, Resolution, Row, SetBy, Silence, SourceTag,
+    Unit,
 };
 use vfi_contracts::fetch_normalize::{self, Fact, Filer};
 use vfi_normalize::history::history;
 use vfi_normalize::registry::{Outcome, Registry};
 use vfi_normalize::settling;
 
-use fixture::{CASE, FILER, committed, instant, overriding, planted, read, recorded_in};
+use fixture::{CASE, FILER, committed, duration, instant, overriding, planted, read, recorded_in};
 
 fn run(registry: &Registry, filer: &Filer) -> History {
     history(registry, filer).unwrap_or_else(|why| panic!("{why}"))
@@ -73,10 +74,11 @@ fn declined(attempted: &Attempted) -> Vec<(&str, &str)> {
         .collect()
 }
 
-fn tag(taxonomy: &str, tag: &str) -> SourceTag {
+fn tag(taxonomy: &str, tag: &str, currency: Option<&str>) -> SourceTag {
     SourceTag {
         taxonomy: taxonomy.into(),
         tag: tag.into(),
+        currency: currency.map(Into::into),
     }
 }
 
@@ -283,7 +285,10 @@ fn a_read_zero_and_a_silence_zero_cross_as_two_ways_at_one_instant() {
         panic!("{:?}", row.of(Concept::PreferredEquity));
     };
     assert_eq!(&**amount, "0");
-    assert_eq!(source_tags, &[tag("us-gaap", "PreferredStockValue")]);
+    assert_eq!(
+        source_tags,
+        &[tag("us-gaap", "PreferredStockValue", Some("USD"))]
+    );
     assert_eq!(&**filing, AMENDED_QUARTER);
     assert_eq!(*rule.registry, *version);
 
@@ -555,4 +560,161 @@ fn a_period_crosses_as_its_dates() {
     for row in history.periods() {
         assert!(carried.contains(row.period()), "{:?}", row.period());
     }
+}
+
+/// A year no merged fixture reaches, ending on [`AT`].
+const YEAR_START: &str = "2029-07-01";
+
+fn stated_in(unit: &str, tag: &str, value: &str, period: fetch_normalize::Period) -> Fact {
+    Fact {
+        unit: unit.into(),
+        period,
+        ..fact(tag, value, earlier())
+    }
+}
+
+fn read_tags(resolution: &Resolution) -> &[SourceTag] {
+    match resolution {
+        Resolution::Value {
+            set_by: SetBy::Read { source_tags, .. },
+            ..
+        } => source_tags,
+        other => panic!("expected a read Value, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_fact_under_a_currency_or_a_currency_per_share_gives_its_code_and_a_count_none() {
+    let registry = read(&committed());
+    let year = || duration(YEAR_START, AT);
+    let history = run(
+        &registry,
+        &filer(
+            FILER,
+            vec![
+                stated_in("CAD", "Assets", "900", instant(AT)),
+                stated_in("CAD/shares", "EarningsPerShareDiluted", "1.25", year()),
+                stated_in(
+                    "shares",
+                    "WeightedAverageNumberOfDilutedSharesOutstanding",
+                    "4000",
+                    year(),
+                ),
+            ],
+        ),
+    );
+
+    assert_eq!(
+        read_tags(row(&history, &at(AT)).of(Concept::TotalAssets)),
+        [tag("us-gaap", "Assets", Some("CAD"))]
+    );
+    let year = row(&history, &between(YEAR_START, AT));
+    assert_eq!(
+        read_tags(year.of(Concept::EarningsPerShareDiluted)),
+        [tag("us-gaap", "EarningsPerShareDiluted", Some("CAD"))]
+    );
+    assert_eq!(
+        read_tags(year.of(Concept::DilutedSharesWeightedAverage)),
+        [tag(
+            "us-gaap",
+            "WeightedAverageNumberOfDilutedSharesOutstanding",
+            None
+        )]
+    );
+}
+
+#[test]
+fn each_tag_of_a_value_read_from_several_facts_carries_its_own_facts_code() {
+    let registry = read(&committed());
+    let history = run(
+        &registry,
+        &filer(
+            FILER,
+            vec![
+                stated_in("CAD", "LongTermDebtNoncurrent", "300", instant(AT)),
+                stated_in("CAD", "FinanceLeaseLiabilityNoncurrent", "20", instant(AT)),
+            ],
+        ),
+    );
+
+    let resolution = row(&history, &at(AT)).of(Concept::LongTermDebt);
+    let Resolution::Value { amount, .. } = resolution else {
+        panic!("{resolution:?}");
+    };
+    assert_eq!(&**amount, "320");
+    assert_eq!(
+        read_tags(resolution),
+        [
+            tag("us-gaap", "LongTermDebtNoncurrent", Some("CAD")),
+            tag("us-gaap", "FinanceLeaseLiabilityNoncurrent", Some("CAD")),
+        ]
+    );
+}
+
+/// The merged fetch fixtures the normalize golden cases are recorded from.
+fn golden_cases() -> Vec<String> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/normalize");
+    let mut cases: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|why| panic!("{}: {why}", dir.display()))
+        .map(|entry| {
+            entry
+                .expect("an entry of the fixtures can be read")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    cases.sort();
+    assert!(!cases.is_empty(), "{}: holds no case", dir.display());
+    cases
+}
+
+/// Over every recorded filer the golden cases read, a read figure measured in
+/// currency carries, on each tag, a code that a fact of its filing under that
+/// tag names, and a count carries none.
+#[test]
+fn every_read_figure_of_the_recorded_filers_carries_its_facts_code_and_a_count_none() {
+    let registry = read(&committed());
+    let (mut coded, mut counts) = (0, 0);
+    for case in golden_cases() {
+        let filer = recorded_in(&case);
+        let history = run(&registry, &filer);
+        for row in history.periods() {
+            for (concept, resolution) in row.concepts() {
+                let Resolution::Value {
+                    set_by:
+                        SetBy::Read {
+                            source_tags,
+                            filing,
+                            ..
+                        },
+                    ..
+                } = resolution
+                else {
+                    continue;
+                };
+                for source in source_tags {
+                    if concept.definition().unit == Unit::Shares {
+                        assert_eq!(source.currency, None, "{case} {concept:?} {source:?}");
+                        counts += 1;
+                        continue;
+                    }
+                    let code = source
+                        .currency
+                        .as_deref()
+                        .unwrap_or_else(|| panic!("{case} {concept:?} {source:?}"));
+                    let named = filer.facts.iter().any(|fact| {
+                        fact.accession == *filing
+                            && fact.taxonomy == source.taxonomy
+                            && fact.tag == source.tag
+                            && (&*fact.unit == code
+                                || fact.unit.strip_suffix("/shares") == Some(code))
+                    });
+                    assert!(named, "{case} {concept:?} {source:?} in {filing}");
+                    coded += 1;
+                }
+            }
+        }
+    }
+    assert!(coded > 0 && counts > 0, "{coded} coded, {counts} counts");
 }

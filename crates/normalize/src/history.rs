@@ -1,4 +1,4 @@
-//! One filer's history, in the shape `canonical-concepts` v2 publishes.
+//! One filer's history, in the shape `canonical-concepts` v3 publishes.
 //!
 //! `docs/adr/what-normalize-emits.md` fixes what the stage hands the next: "for
 //! one filer: the filer, and the set of periods Rule 1 admits, each named by
@@ -16,9 +16,10 @@
 //! no period for.
 //!
 //! **A value crosses as the way [`SetBy`] already names.** A rule's value is
-//! `read`, carrying each element it read, the filing those facts were reported
-//! in — the attempt Rule 3 chose — and the rule as the pair of registry version
-//! and rule id. An assertion is `asserted`, carrying that pair and the filing it
+//! `read`, carrying each element it read with the currency code its fact's unit
+//! key names, as [`answering::currency_of`] reads it, the filing those facts
+//! were reported in — the attempt Rule 3 chose — and the rule as the pair of
+//! registry version and rule id. An assertion is `asserted`, carrying that pair and the filing it
 //! cites. A silence zero is `silence`, carrying its reading and the registry it
 //! was found under. None carries a field of another way.
 //!
@@ -38,10 +39,11 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use vfi_contracts::canonical_concepts::{
-    self as v2, Attempted, Attempts, Concept, History, Resolution, Row, SourceTag, Tie,
+    self as v3, Attempted, Attempts, Concept, History, Resolution, Row, SourceTag, Tie,
 };
 use vfi_contracts::fetch_normalize::{self, Filer};
 
+use crate::answering;
 use crate::periods;
 use crate::registry::Registry;
 use crate::settling::SetBy;
@@ -72,7 +74,7 @@ impl fmt::Display for Undated {
     }
 }
 
-/// `filer`'s history as `canonical-concepts` v2 publishes it, over every fact
+/// `filer`'s history as `canonical-concepts` v3 publishes it, over every fact
 /// fetch handed over for it and the registry.
 pub fn history(registry: &Registry, filer: &Filer) -> Result<History, Undated> {
     let cik = &*filer.cik;
@@ -88,7 +90,7 @@ pub fn history(registry: &Registry, filer: &Filer) -> Result<History, Undated> {
         for concept in Concept::ALL {
             let stood = standing::stands(registry, cik, kind, *concept, period, facts)
                 .expect("a fact carries every period Rule 1 admits, so a filing answers it");
-            match crossed(stood) {
+            match crossed(*concept, stood) {
                 Ok(resolution) => resolutions.push(resolution),
                 Err(accessions) => undated.extend(accessions),
             }
@@ -109,15 +111,15 @@ pub fn history(registry: &Registry, filer: &Filer) -> Result<History, Undated> {
     Ok(History::of(filer.cik.clone(), rows))
 }
 
-/// What stands, as the state v2 publishes, or the filings whose `filed` left
-/// Rule 3 nothing to order.
-fn crossed<'f>(stood: Stands<'_, 'f>) -> Result<Resolution, Vec<&'f str>> {
+/// What stands for `concept`, as the state v3 publishes, or the filings whose
+/// `filed` left Rule 3 nothing to order.
+fn crossed<'f>(concept: Concept, stood: Stands<'_, 'f>) -> Result<Resolution, Vec<&'f str>> {
     let unsettled = match stood {
         Stands::NotApplicable(state) => return Ok(state),
         Stands::Value(value) => {
             return Ok(Resolution::Value {
                 amount: value.amount().into(),
-                set_by: way(value.set_by()),
+                set_by: way(concept, value.set_by()),
             });
         }
         Stands::Unknown(unsettled) => unsettled,
@@ -147,19 +149,22 @@ fn crossed<'f>(stood: Stands<'_, 'f>) -> Result<Resolution, Vec<&'f str>> {
     })
 }
 
-/// The way a value was set, with the carriage v2 fixes for that way.
-fn way(set_by: &SetBy) -> v2::SetBy {
+/// The way a value of `concept` was set, with the carriage v3 fixes for that
+/// way.
+fn way(concept: Concept, set_by: &SetBy) -> v3::SetBy {
     match set_by {
         SetBy::Rule {
             version,
             rule,
             facts,
-        } => v2::SetBy::Read {
+        } => v3::SetBy::Read {
             source_tags: facts
                 .iter()
                 .map(|fact| SourceTag {
                     taxonomy: fact.taxonomy.clone(),
                     tag: fact.tag.clone(),
+                    currency: answering::currency_of(&fact.unit, concept.definition().unit)
+                        .map(Into::into),
                 })
                 .collect(),
             filing: facts
@@ -167,30 +172,30 @@ fn way(set_by: &SetBy) -> v2::SetBy {
                 .expect("every form a rule takes reads at least one element")
                 .accession
                 .clone(),
-            rule: v2::Rule {
+            rule: v3::Rule {
                 registry: version.rendered().into(),
                 id: rule.id().into(),
             },
         },
-        SetBy::Assertion { version, assertion } => v2::SetBy::Asserted {
-            rule: v2::Rule {
+        SetBy::Assertion { version, assertion } => v3::SetBy::Asserted {
+            rule: v3::Rule {
                 registry: version.rendered().into(),
                 id: assertion.rule().into(),
             },
             filing: assertion.source().accession().into(),
         },
-        SetBy::Silence { reading, version } => v2::SetBy::Silence {
+        SetBy::Silence { reading, version } => v3::SetBy::Silence {
             reading: *reading,
             registry: version.rendered().into(),
         },
     }
 }
 
-/// A period as v2 names it: the dates, as the characters the facts carried.
-fn dated(period: &fetch_normalize::Period) -> v2::Period {
+/// A period as v3 names it: the dates, as the characters the facts carried.
+fn dated(period: &fetch_normalize::Period) -> v3::Period {
     match period {
-        fetch_normalize::Period::Instant { at } => v2::Period::Instant { at: at.clone() },
-        fetch_normalize::Period::Duration { start, end } => v2::Period::Duration {
+        fetch_normalize::Period::Instant { at } => v3::Period::Instant { at: at.clone() },
+        fetch_normalize::Period::Duration { start, end } => v3::Period::Duration {
             start: start.clone(),
             end: end.clone(),
         },

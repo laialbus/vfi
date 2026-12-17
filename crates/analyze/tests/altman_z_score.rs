@@ -6,12 +6,14 @@
 //! crossing with a close of 60, computed at the year, unless a test says
 //! otherwise. A figure's working is its five products in formula order.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Outcome, Prices, Reason, Reasons,
 };
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
 };
 use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
 
@@ -70,16 +72,7 @@ fn read_at(concept: Concept) -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn unknown() -> Resolution {
@@ -93,7 +86,7 @@ fn unknown() -> Resolution {
 
 /// A row at `period` where each concept is what `stated` gives for it.
 fn row(period: Period, stated: impl Fn(Concept) -> Resolution) -> Row {
-    Row::at(period, std::array::from_fn(|at| stated(Concept::ALL[at])))
+    support::row_at(period, std::array::from_fn(|at| stated(Concept::ALL[at])))
 }
 
 /// The record's worked history: the year, then the instants it opens and
