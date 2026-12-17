@@ -35,7 +35,7 @@ struct Recorder {
 impl Transport for Recorder {
     fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
         self.sent.push(request.host().to_owned());
-        for (name, value) in request.headers() {
+        for &(name, value) in request.headers() {
             if name == DECLARATION_HEADER {
                 self.declared.push(value.to_owned());
             }

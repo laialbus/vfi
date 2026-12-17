@@ -25,6 +25,12 @@ native-tls = "0.2.18"
 # nothing about the one on the other side.
 vfi-contracts = { path = "../contracts" }
 
+# Inflate, and only inflate: the zip archive around the ticker list is read by
+# hand beside it, as the HTTP above is. Without its std feature it is no_std,
+# with alloc alone, so it has no way to a file, a socket or a process, and the
+# one dependency it brings, adler2, is no_std the same way.
+miniz_oxide = "0.9.1"
+
 # The golden fixture harness. `test = false` keeps it out of what `cargo test`
 # selects on its own; scripts/gates.sh runs it by name, as its own gate. Why it
 # is kept apart from the test gate is in the target's own header.

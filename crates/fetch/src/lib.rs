@@ -18,8 +18,9 @@
 //! carries the [`Declaration`] of who is asking. That declaration names a
 //! person and how to reach them, so it is the user's to supply and arrives as
 //! a parameter. Requests to Tiingo leave at Tiingo's pace carrying the user's
-//! [`ApiKey`], which arrives the same way. An [`Egress`] is one source's or the
-//! other's by type, so neither header reaches the other source.
+//! [`ApiKey`], which arrives the same way. Requests for the files Tiingo
+//! publishes for anyone carry neither, at a pace of their own. An [`Egress`]
+//! is one source's by type, so no header reaches another source.
 //!
 //! What reaches a real source is [`Https`], and it sits inside the chokepoint
 //! because that is the one place the gate allows a connection to be opened. It
@@ -75,7 +76,7 @@ pub use edgar::{
     Directory, Entry, Listed, Metadata, Retrieved, Seeds, Unretrieved, company_facts,
     filing_history, history, metadata, seed_set,
 };
-pub use egress::{ApiKey, Cleared, Egress, Error, Https, Response, Transport};
+pub use egress::{ApiKey, Cleared, Egress, Error, Https, Response, Transport, Unnamed};
 pub use filing::{Filing, History};
 pub use hosts::{ALLOWED_HOSTS, TIINGO_HOST, Upstream};
 pub use pace::{Clock, Pace, SystemClock};

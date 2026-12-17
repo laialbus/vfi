@@ -21,11 +21,16 @@ pub const ALLOWED_HOSTS: &[(&str, Upstream)] = &[
     ("data.sec.gov", Upstream::Edgar),
     // Tiingo's end-of-day prices.
     (TIINGO_HOST, Upstream::Tiingo),
+    // Tiingo's published files: the list of every ticker it prices.
+    (TIINGO_MEDIA_HOST, Upstream::TiingoMedia),
 ];
 
 /// The host Tiingo's prices come from, and the one its spent record is opened
 /// for.
 pub const TIINGO_HOST: &str = "api.tiingo.com";
+
+/// The host Tiingo's ticker list is published on.
+pub(crate) const TIINGO_MEDIA_HOST: &str = "apimedia.tiingo.com";
 
 /// Whose a listed host is. Not [`crate::Source`], which is the one request a
 /// record came from.
@@ -35,6 +40,8 @@ pub enum Upstream {
     Edgar,
     /// Market prices, asked under the user's key.
     Tiingo,
+    /// Files the price source publishes for anyone, asked naming nobody.
+    TiingoMedia,
 }
 
 /// The source `host` belongs to, or `None` where the list does not allow it.

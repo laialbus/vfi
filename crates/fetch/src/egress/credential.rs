@@ -16,19 +16,17 @@ use crate::policy::{DECLARATION_HEADER, Declaration};
 pub trait Credential {
     /// The only source this is ever sent to.
     const SOURCE: Upstream;
-    /// The header it travels in.
-    const HEADER: &'static str;
 
-    /// What that header says.
-    fn value(&self) -> &str;
+    /// The header it travels in and what that says, or `None` where a request
+    /// carries no header of the source's own.
+    fn header(&self) -> Option<(&'static str, &str)>;
 }
 
 impl Credential for Declaration {
     const SOURCE: Upstream = Upstream::Edgar;
-    const HEADER: &'static str = DECLARATION_HEADER;
 
-    fn value(&self) -> &str {
-        self.as_str()
+    fn header(&self) -> Option<(&'static str, &str)> {
+        Some((DECLARATION_HEADER, self.as_str()))
     }
 }
 
@@ -72,10 +70,9 @@ impl ApiKey {
 
 impl Credential for ApiKey {
     const SOURCE: Upstream = Upstream::Tiingo;
-    const HEADER: &'static str = "Authorization";
 
-    fn value(&self) -> &str {
-        &self.authorization
+    fn header(&self) -> Option<(&'static str, &str)> {
+        Some(("Authorization", &self.authorization))
     }
 }
 
@@ -97,3 +94,23 @@ impl fmt::Display for KeyNotAHeaderValue {
 }
 
 impl std::error::Error for KeyNotAHeaderValue {}
+
+/// What a request for Tiingo's published files carries: nothing. Those files
+/// are served with no key, so the user's key is not sent where it buys
+/// nothing, and the declaration, which names the user, is EDGAR's alone.
+#[derive(Debug)]
+pub struct Unnamed(());
+
+impl Unnamed {
+    pub(super) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl Credential for Unnamed {
+    const SOURCE: Upstream = Upstream::TiingoMedia;
+
+    fn header(&self) -> Option<(&'static str, &str)> {
+        None
+    }
+}

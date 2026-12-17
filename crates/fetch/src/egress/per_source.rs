@@ -1,5 +1,6 @@
-//! That Tiingo is sent its own header at its own pace, and neither source is
-//! sent the other's.
+//! That Tiingo is sent its own header at its own pace, that Tiingo's published
+//! files are sent none at a pace of their own, and that no source is sent
+//! another's.
 //!
 //! These are beside the chokepoint because Tiingo's is built nowhere else.
 //! Nothing here reaches a real source, and the key is invented.
@@ -8,7 +9,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use super::{ApiKey, Cleared, Egress, Error, KeyNotAHeaderValue, Response, Transport};
+use super::{ApiKey, Cleared, Egress, Error, KeyNotAHeaderValue, Response, Transport, Unnamed};
 use crate::hosts::{ALLOWED_HOSTS, Upstream};
 use crate::pace::{Clock, Pace};
 use crate::policy::{Declaration, TIINGO_MINIMUM_SPACING};
@@ -20,6 +21,8 @@ const KEY: &str = "INVENTED0KEY0FOR0TESTS";
 const WHO: &str = "VFI test suite nobody@example.invalid";
 
 const PRICES: &str = "https://api.tiingo.com/tiingo/daily/VFIQ/prices";
+
+const LIST: &str = "https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip";
 
 /// Keeps what each request was to send and how it prints, then answers or fails
 /// as the case says.
@@ -83,6 +86,10 @@ fn tiingo(transport: Recorder, clock: &Driven) -> Egress<Recorder, ApiKey> {
         .expect("the invented key is a header value")
 }
 
+fn media(clock: &Driven) -> Egress<Recorder, Unnamed> {
+    Egress::tiingo_media(Recorder::default(), Pace::tiingo_media(clock.clone()))
+}
+
 fn urls_of(source: Upstream) -> Vec<String> {
     let urls: Vec<_> = ALLOWED_HOSTS
         .iter()
@@ -116,15 +123,51 @@ fn tiingo_is_sent_the_key_and_nothing_else_at_its_own_pace() {
     assert_eq!(egress.transport().sent, vec![request; 3]);
 }
 
+/// Neither the key nor the declaration, which names the user, goes to the
+/// list's host.
+#[test]
+fn tiingos_published_files_are_sent_no_header_at_their_own_pace() {
+    let clock = Driven::new();
+    let start = clock.now();
+    let mut egress = media(&clock);
+
+    for nth in 0..3 {
+        egress.fetch(LIST).expect("the list's host is sent");
+        assert_eq!(clock.now(), start + TIINGO_MINIMUM_SPACING * nth);
+    }
+
+    let request = ("apimedia.tiingo.com".to_owned(), Vec::new());
+    assert_eq!(egress.transport().sent, vec![request; 3]);
+    for printed in &egress.transport().printed {
+        assert_no_part_of_the_key(printed);
+        assert!(!printed.contains(WHO), "{printed}");
+    }
+}
+
+/// The list is asked for before the first price, and that price still owes
+/// no wait.
+#[test]
+fn asking_for_the_list_delays_no_price() {
+    let clock = Driven::new();
+    let start = clock.now();
+
+    media(&clock).fetch(LIST).expect("the list's host is sent");
+    tiingo(Recorder::default(), &clock)
+        .fetch(PRICES)
+        .expect("Tiingo's host is sent");
+
+    assert_eq!(clock.now(), start);
+}
+
 /// The turn is read off the next request that does leave: one that was refused
 /// and had still been counted would have pushed it out by a spacing.
 #[test]
-fn neither_source_is_asked_through_the_other() {
+fn no_source_is_asked_through_another() {
     let clock = Driven::new();
     let start = clock.now();
 
     let mut to_edgar = edgar(&clock);
-    for url in urls_of(Upstream::Tiingo) {
+    for url in [urls_of(Upstream::Tiingo), urls_of(Upstream::TiingoMedia)].concat() {
         let refused = to_edgar.fetch(&url);
         assert!(matches!(refused, Err(Error::Withheld { .. })), "{url}");
     }
@@ -134,12 +177,20 @@ fn neither_source_is_asked_through_the_other() {
         .expect("EDGAR's host is sent");
 
     let mut to_tiingo = tiingo(Recorder::default(), &clock);
-    for url in urls_of(Upstream::Edgar) {
+    for url in [urls_of(Upstream::Edgar), urls_of(Upstream::TiingoMedia)].concat() {
         let refused = to_tiingo.fetch(&url);
         assert!(matches!(refused, Err(Error::Withheld { .. })), "{url}");
     }
     assert!(to_tiingo.transport().sent.is_empty());
     to_tiingo.fetch(PRICES).expect("Tiingo's host is sent");
+
+    let mut to_media = media(&clock);
+    for url in [urls_of(Upstream::Edgar), urls_of(Upstream::Tiingo)].concat() {
+        let refused = to_media.fetch(&url);
+        assert!(matches!(refused, Err(Error::Withheld { .. })), "{url}");
+    }
+    assert!(to_media.transport().sent.is_empty());
+    to_media.fetch(LIST).expect("the list's host is sent");
 
     assert_eq!(clock.now(), start);
 }

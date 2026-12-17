@@ -439,7 +439,7 @@ mod tests {
         Cleared {
             url,
             host: host_of(url).expect("a URL the check clears"),
-            header: (DECLARATION_HEADER, WHO),
+            header: Some((DECLARATION_HEADER, WHO)),
         }
     }
 
@@ -684,7 +684,7 @@ mod tests {
                 &Cleared {
                     url,
                     host: host_of(url).expect("a URL the check clears"),
-                    header: (ApiKey::HEADER, key.value()),
+                    header: key.header(),
                 },
             );
 
