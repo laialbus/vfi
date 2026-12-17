@@ -16,3 +16,4 @@ docs/adr/TEMPLATE.md
 # Not yet created; protected from the day they exist.
 scripts/gates.sh
 contracts/
+crates/store/schema/

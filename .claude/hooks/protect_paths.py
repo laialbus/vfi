@@ -164,7 +164,7 @@ SEGMENT_BREAKS = ";|&()\n"
 # The constitution, the ADR template, the settings file, and .claude/hooks/
 # are deliberately absent and must stay absent: everything else in this file
 # is enforced by what is on this tuple.
-GRANTABLE = ("scripts/gates.sh", ".github/", "contracts/")
+GRANTABLE = ("scripts/gates.sh", ".github/", "contracts/", "crates/store/schema/")
 
 # One grant lookup per process. The value is the owns list from origin/main's
 # copy of the claimed task file, or [] when anything at all went wrong.
