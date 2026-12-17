@@ -1,10 +1,13 @@
-//! The numbers Graham's earnings rule cannot do without: how many times the
-//! AAA yield an earnings yield must be, and the ceiling and floor of the
-//! multiple the rule pays. Why these, and where each enters the buying point,
-//! is `docs/adr/graham-simple-criteria.md`'s, under the method version.
+//! The numbers Graham's two rules cannot do without: for the earnings rule,
+//! how many times the AAA yield an earnings yield must be, and the ceiling and
+//! floor of the multiple the rule pays; for the working capital rule, the
+//! fraction of working capital it pays. Why these, and where each enters its
+//! buying point, is `docs/adr/graham-simple-criteria.md`'s, under the method
+//! version.
 //!
-//! Each is held as the characters the copy prints and read through
-//! `Number::read`, as Altman's coefficients are. No rate is a constant: the
+//! Each is held as characters and read through `Number::read`, as Altman's
+//! coefficients are; two-thirds, which the copy prints in words, is held as
+//! two and three, so no decimal of it is ever written. No rate is a constant: the
 //! page's five and seven percent are where the ceiling and the floor meet the
 //! doubling, and enter nowhere.
 //!
@@ -39,3 +42,18 @@ pub(crate) const GRAHAM_MULTIPLE_CEILING: &str = "10";
 /// Source: the copy's printed page 37, "a maximum multiple of 7 times even
 /// when interest rates are above seven percent".
 pub(crate) const GRAHAM_MULTIPLE_FLOOR: &str = "7";
+
+/// The fraction of working capital the working capital rule pays, over
+/// [`GRAHAM_WORKING_CAPITAL_DENOMINATOR`]. Two-thirds is held exactly, as two
+/// and three, and never as a decimal.
+///
+/// Source: the copy's printed page 38, "if you buy stocks at two-thirds of the
+/// working capital value".
+pub(crate) const GRAHAM_WORKING_CAPITAL_NUMERATOR: &str = "2";
+
+/// The fraction of working capital the working capital rule pays, under
+/// [`GRAHAM_WORKING_CAPITAL_NUMERATOR`].
+///
+/// Source: the copy's printed page 38, "if you buy stocks at two-thirds of the
+/// working capital value".
+pub(crate) const GRAHAM_WORKING_CAPITAL_DENOMINATOR: &str = "3";

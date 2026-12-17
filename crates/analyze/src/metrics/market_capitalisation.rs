@@ -8,7 +8,7 @@
 //! method version.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
-//! catalogue entry, and no name crosses `analyze-store` v2 for it. As a
+//! catalogue entry, and no name crosses `analyze-store` for it. As a
 //! metric it would need a unit of currency, which the record names,
 //! `Currency`, and leaves open.
 //!
@@ -29,7 +29,11 @@ use crate::arithmetic::Number;
 /// A count of shares outstanding that was read is zero or below, and where a
 /// reader averages, either count is. A zero count makes the market value
 /// zero, which reads as a free filer, and a negative count is no count.
-/// Averaged in, a zero halves the term and looks like a real figure.
+/// Averaged in, a zero halves the term and looks like a real figure. It also
+/// guards a division by the count, in
+/// [`super::graham_working_capital_buying_point`]: no amount per share is
+/// defined over zero shares, and over a negative count the amount's sign
+/// would be the count's.
 pub(super) const NON_POSITIVE_SHARES_OUTSTANDING: &str = "non_positive_shares_outstanding";
 
 /// Market capitalisation: `close`, the close at the valuation date, times

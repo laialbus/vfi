@@ -6,7 +6,7 @@
 //! under the method version.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
-//! catalogue entry, and no name crosses `analyze-store` v2 for it.
+//! catalogue entry, and no name crosses `analyze-store` for it.
 //! `docs/adr/price-provider.md` lists the past period ends "for relative
 //! yield only", so a metric that stated this yield under a name of its own
 //! would be a second consumer of them, which needs a record of its own.

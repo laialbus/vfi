@@ -6,7 +6,7 @@
 //! version.
 //!
 //! It is no metric of the method and is handed over nowhere: it has no
-//! catalogue entry, and no name crosses `analyze-store` v2 for it. It is
+//! catalogue entry, and no name crosses `analyze-store` for it. It is
 //! formed at the duration its reader computes at, and no year test is made
 //! here. Its reader makes both reads, and the term's reasons are theirs: no
 //! outcome says the term was absent.

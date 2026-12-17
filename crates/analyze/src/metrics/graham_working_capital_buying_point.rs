@@ -1,0 +1,199 @@
+//! Graham's working capital buying point: two-thirds of working capital, per
+//! common share outstanding, at one instant. Its form, its instant, its
+//! conditions and its reading of working capital are
+//! `docs/adr/graham-simple-criteria.md`'s, under the method version, and its
+//! constants are `constants/graham.rs`'s.
+//!
+//! Working capital is the term [`super::working_capital`] forms, current
+//! assets less current liabilities, and no subtraction is written here. The
+//! record's copy says "working capital" and subtracts no other liability, so
+//! none is read: not long-term debt, and not the preferred claim.
+//!
+//! It is stated at an instant and reads three balances at its own row and at
+//! no other, as `price_to_common_book` does, so it is computed at every
+//! instant the history holds, a quarter's balance sheet date included. It
+//! reads no price and no setting, so it asks no share-basis rule. Every step
+//! is exact, so nothing rounds until the figure is written.
+
+use std::cmp::Ordering;
+
+use vfi_contracts::analyze_store::Reasons;
+use vfi_contracts::canonical_concepts::Concept;
+
+use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
+use super::working_capital::working_capital;
+use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
+use crate::arithmetic::Number;
+use crate::constants::graham::{
+    GRAHAM_WORKING_CAPITAL_DENOMINATOR, GRAHAM_WORKING_CAPITAL_NUMERATOR,
+};
+
+/// Working capital is zero. A buying point of zero is a price no seller
+/// takes.
+pub(super) const ZERO_WORKING_CAPITAL: &str = "zero_working_capital";
+
+/// Working capital is below zero. A buying point below zero is a price no
+/// seller takes, and a close over it is a negative ratio, which would sort
+/// below every real one, so a screen for low ratios would pass the filer
+/// whose current liabilities exceed its current assets by most.
+pub(super) const NEGATIVE_WORKING_CAPITAL: &str = "negative_working_capital";
+
+pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
+    entry: Entry {
+        name: "graham_working_capital_buying_point",
+        meaning: "Graham's working capital buying point: two-thirds of current assets less \
+                  current liabilities, per common share outstanding, at one instant. No other \
+                  liability is subtracted.",
+        unit: Unit::CurrencyPerShare,
+        stated_at: Shape::Instant,
+        inputs: &[
+            Concept::SharesOutstanding,
+            Concept::CurrentAssets,
+            Concept::CurrentLiabilities,
+        ],
+        conditions: &[
+            NON_POSITIVE_SHARES_OUTSTANDING,
+            ZERO_WORKING_CAPITAL,
+            NEGATIVE_WORKING_CAPITAL,
+        ],
+    },
+    readings: &[None, None, None],
+    derived: graham_working_capital_buying_point,
+};
+
+/// The three reads, then the point.
+fn graham_working_capital_buying_point(computing: &Computing) -> Result<Number, Reasons> {
+    let [shares_outstanding, current_assets, current_liabilities] =
+        read(computing, &GRAHAM_WORKING_CAPITAL_BUYING_POINT)?;
+    buying_point(&shares_outstanding, &current_assets, &current_liabilities)
+}
+
+/// The point over the three balances as read at one instant; or the first of
+/// the entry's conditions that holds, in its order. The ratio over the point
+/// reaches the point through this.
+pub(super) fn buying_point(
+    shares_outstanding: &Number,
+    current_assets: &Number,
+    current_liabilities: &Number,
+) -> Result<Number, Reasons> {
+    if shares_outstanding.sign() != Ordering::Greater {
+        return Err(declined(NON_POSITIVE_SHARES_OUTSTANDING));
+    }
+    let working_capital = working_capital(current_assets, current_liabilities);
+    match working_capital.sign() {
+        Ordering::Equal => Err(declined(ZERO_WORKING_CAPITAL)),
+        Ordering::Less => Err(declined(NEGATIVE_WORKING_CAPITAL)),
+        Ordering::Greater => Ok(working_capital
+            .times(&two_thirds())
+            .divided(shares_outstanding)
+            .expect("the count is above zero")),
+    }
+}
+
+fn two_thirds() -> Number {
+    let constant =
+        |characters| Number::read(characters).expect("a constant is in the reading grammar");
+    constant(GRAHAM_WORKING_CAPITAL_NUMERATOR)
+        .divided(&constant(GRAHAM_WORKING_CAPITAL_DENOMINATOR))
+        .expect("the denominator is not zero")
+}
+
+#[cfg(test)]
+mod tests {
+    use vfi_contracts::canonical_concepts::Concept;
+
+    use super::{
+        GRAHAM_WORKING_CAPITAL_BUYING_POINT, NEGATIVE_WORKING_CAPITAL, ZERO_WORKING_CAPITAL,
+        two_thirds,
+    };
+    use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
+    use crate::date::START_NOT_A_DATE;
+    use crate::metrics::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
+    use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
+    use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
+    use crate::metrics::{DERIVATIONS, Shape, Unit};
+
+    #[test]
+    fn the_entry_states_the_metric_once() {
+        let entry = &GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry;
+        assert_eq!(entry.name, "graham_working_capital_buying_point");
+        assert_eq!(
+            entry.meaning,
+            "Graham's working capital buying point: two-thirds of current assets less current \
+             liabilities, per common share outstanding, at one instant. No other liability is \
+             subtracted."
+        );
+        assert_eq!(entry.unit, Unit::CurrencyPerShare);
+        assert_eq!(entry.stated_at, Shape::Instant);
+        assert_eq!(
+            entry.inputs,
+            [
+                Concept::SharesOutstanding,
+                Concept::CurrentAssets,
+                Concept::CurrentLiabilities
+            ]
+        );
+        assert_eq!(
+            GRAHAM_WORKING_CAPITAL_BUYING_POINT.readings,
+            [None, None, None]
+        );
+        assert_eq!(
+            entry.declined().collect::<Vec<_>>(),
+            [
+                "non_positive_shares_outstanding",
+                "zero_working_capital",
+                "negative_working_capital",
+                INPUT_NOT_A_DECIMAL
+            ]
+        );
+    }
+
+    #[test]
+    fn each_condition_it_reaches_is_listed_by_its_one_constant() {
+        assert_eq!(
+            GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry.conditions,
+            [
+                NON_POSITIVE_SHARES_OUTSTANDING,
+                ZERO_WORKING_CAPITAL,
+                NEGATIVE_WORKING_CAPITAL,
+            ]
+        );
+    }
+
+    #[test]
+    fn it_reads_no_price_and_makes_no_year_test() {
+        for condition in [
+            SHARE_BASIS_DATE_NOT_A_DATE,
+            START_NOT_A_DATE,
+            END_NOT_A_DATE,
+            NOT_A_YEAR,
+            OVERLAPS_ANOTHER_YEAR,
+        ] {
+            assert!(
+                !GRAHAM_WORKING_CAPITAL_BUYING_POINT
+                    .entry
+                    .conditions
+                    .contains(&condition),
+                "{condition}"
+            );
+        }
+    }
+
+    /// Three times two-thirds is two, which no rounded decimal of it gives.
+    #[test]
+    fn two_thirds_is_exact() {
+        let number = |characters| Number::read(characters).expect("a decimal");
+        assert_eq!(two_thirds().times(&number("3")), number("2"));
+    }
+
+    #[test]
+    fn the_hand_over_carries_the_entrys_name_once() {
+        let named = DERIVATIONS
+            .iter()
+            .filter(|derivation| {
+                derivation.entry.name == GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry.name
+            })
+            .count();
+        assert_eq!(named, 1);
+    }
+}
