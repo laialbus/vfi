@@ -255,12 +255,25 @@ fn falls_at(
 fn counts_in(key: &str, unit: Unit) -> bool {
     match unit {
         Unit::Shares => key == SHARES,
-        Unit::CurrencyPerShare => match key.split_once(PER) {
-            Some((amount, per)) => currency(amount) && per == SHARES,
-            None => false,
-        },
-        Unit::Currency => currency(key),
+        Unit::CurrencyPerShare | Unit::Currency => currency_of(key, unit).is_some(),
     }
+}
+
+/// The currency code a fact published under `key` names, for a concept the
+/// vocabulary measures in `unit`: `CAD` from `CAD`, and from `CAD/shares`.
+///
+/// None for a count of shares, and none for a key that is not a figure in
+/// `unit`. The code is copied as its characters and compared with nothing.
+pub fn currency_of(key: &str, unit: Unit) -> Option<&str> {
+    let amount = match unit {
+        Unit::Shares => return None,
+        Unit::CurrencyPerShare => match key.split_once(PER) {
+            Some((amount, SHARES)) => amount,
+            _ => return None,
+        },
+        Unit::Currency => key,
+    };
+    currency(amount).then_some(amount)
 }
 
 fn currency(key: &str) -> bool {

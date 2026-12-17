@@ -14,12 +14,14 @@
 //! capitalisation is 5400 and 6600, net debt 600 and 1000, enterprise value
 //! 6000 and 7600, and their average 6800. EBITDA is 1000.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Outcome, Prices, Reason, Reasons,
 };
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
 };
 use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
 
@@ -69,16 +71,7 @@ fn year() -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn unknown() -> Resolution {
@@ -103,7 +96,7 @@ fn not_applicable() -> Resolution {
 
 /// A row at `period` where each concept is what `stated` gives for it.
 fn row(period: Period, stated: impl Fn(Concept) -> Resolution) -> Row {
-    Row::at(period, std::array::from_fn(|at| stated(Concept::ALL[at])))
+    support::row_at(period, std::array::from_fn(|at| stated(Concept::ALL[at])))
 }
 
 /// A row at `period` with every concept as `state`.

@@ -6,12 +6,14 @@
 //! worked history of six years and its worked crossing, under the preset and
 //! computed at 2024, unless a test says otherwise.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Outcome, Prices, Reason, Reasons,
 };
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
 };
 use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
 
@@ -60,16 +62,7 @@ fn quarter() -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn unknown() -> Resolution {
@@ -85,7 +78,7 @@ fn unknown() -> Resolution {
 /// `dividends_paid` 300, and every other concept a value the metric does not
 /// read.
 fn row(period: Period, dividend: Resolution) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| match Concept::ALL[at] {
             DIVIDEND => dividend.clone(),

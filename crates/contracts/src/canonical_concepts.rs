@@ -1,13 +1,15 @@
-//! The canonical concept vocabulary at v2: what normalize resolves and analyze
+//! The canonical concept vocabulary at v3: what normalize resolves and analyze
 //! consumes.
 //!
-//! `contracts/canonical-concepts/v2.toml` is the surface and it is frozen. This
+//! `contracts/canonical-concepts/v3.toml` is the surface and it is frozen. This
 //! is that surface as Rust — the two shapes a period takes, the three states a
 //! concept resolves to, the five filer kinds, and the twenty-eight concepts,
 //! each read on the four axes the file defines once and names once per concept,
 //! and the [`History`] of one filer that the boundary carries. Why each concept is in the set and what each reading was argued against is
 //! `docs/adr/canonical-concepts.md` and the open-questions record beside it,
-//! what v2 reshaped is `docs/adr/what-normalize-emits.md`, and none of that
+//! what v2 reshaped is `docs/adr/what-normalize-emits.md`, why v3 carries a
+//! source tag's currency is
+//! `docs/adr/which-currency-a-close-may-stand-beside.md`, and none of that
 //! argument is repeated here.
 //!
 //! What the type states is the shape; what the file states is the content. A
@@ -335,6 +337,10 @@ impl Attempts {
 pub struct SourceTag {
     pub taxonomy: Box<str>,
     pub tag: Box<str>,
+    /// The currency code the fact's unit key names, as its characters: `CAD`
+    /// for `CAD` and for `CAD/shares`. Present exactly where the concept's unit
+    /// is a currency or a currency per share, and never for a count of shares.
+    pub currency: Option<Box<str>>,
 }
 
 /// A rule as the pair that names it: the version of the registry it was read
@@ -642,7 +648,7 @@ impl Row {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v2.toml` and never reads it, so a type that
+/// The contracts gate digests `v3.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every gate this
 /// repository has. This is the comparison that closes that: a name, a member or
 /// a reading changed on either side leaves the two readings unequal, and the
@@ -654,7 +660,7 @@ mod states_what_is_published {
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/canonical-concepts/v2.toml";
+    const PATH: &str = "contracts/canonical-concepts/v3.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)

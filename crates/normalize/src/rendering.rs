@@ -27,7 +27,7 @@
 //! the dates, as the record asks.
 //!
 //! **Every concept, in the order the vocabulary publishes them,** one to a
-//! line, naming its state as v2 names it. A `Value` names its way as a word,
+//! line, naming its state as v3 names it. A `Value` names its way as a word,
 //! `read`, `asserted` or `silence`, so a silence zero and a read zero differ on
 //! their line even where the amounts agree.
 //!

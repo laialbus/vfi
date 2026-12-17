@@ -2,7 +2,7 @@
 //!
 //! [`normalize`] is the stage. Given one filer's facts as the fetch boundary
 //! publishes them and a registry, it writes the filer's history as
-//! `canonical-concepts` v2 publishes it — the filer, the periods Rule 1 admits,
+//! `canonical-concepts` v3 publishes it — the filer, the periods Rule 1 admits,
 //! and every concept at each — in the spelling [`rendering`] fixes. The golden
 //! fixtures and the benchmark measure it there.
 //!
@@ -22,7 +22,7 @@
 //! then Rule 3, which of several answering filings sets the value. [`periods`]
 //! is Rule 1, which canonical periods a filer has, asked of what stands.
 //! [`history`] runs the two over one filer's history end to end and hands over
-//! what `canonical-concepts` v2 publishes: the filer, its periods, and every
+//! what `canonical-concepts` v3 publishes: the filer, its periods, and every
 //! concept at each. [`rendering`] writes that out.
 
 pub mod answering;
