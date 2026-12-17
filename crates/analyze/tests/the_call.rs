@@ -109,7 +109,7 @@ fn the_premises_are_the_version_and_each_setting_by_name_with_the_value_handed()
             .expect("no crossing is handed")
             .premises()
             .clone();
-        assert_eq!(premises.method_version().get(), 2);
+        assert_eq!(premises.method_version().get(), 3);
         premises
             .settings()
             .iter()

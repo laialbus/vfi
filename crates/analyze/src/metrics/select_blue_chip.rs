@@ -4,27 +4,32 @@
 //! year more is read. Every metric that counts such years reads its window
 //! and counts it here, and none compares years in its own file. Why the
 //! window and the count are as they are is
-//! `docs/adr/dividend-quality-heuristics.md`'s, under the method version.
+//! `docs/adr/dividend-quality-heuristics.md`'s, and why the window is one
+//! group of the one-currency rule, each year compared with the one before,
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the method
+//! version.
 
 use std::num::NonZeroUsize;
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
-use super::reading::over_years;
+use super::reading::currency::in_one_currency;
 use super::reading::year::Year;
+use super::reading::{over_years, over_years_at};
 use crate::arithmetic::Number;
 use crate::constants::select_blue_chip::SELECT_BLUE_CHIP_YEARS;
 
 /// What `concept` states at `year` and at each of the
-/// `SELECT_BLUE_CHIP_YEARS` years before it, in series order, or a reason for
-/// each of those reads that states none. The window is never shortened.
+/// `SELECT_BLUE_CHIP_YEARS` years before it, in series order; or a reason for
+/// each of those reads that states none; or, where every read gave a number,
+/// the one-currency rule's reason where the window, one group, is not in one
+/// currency. The window is never shortened.
 pub(super) fn window(year: &Year<'_, '_>, concept: Concept) -> Result<Vec<Number>, Reasons> {
-    over_years(
-        year,
-        concept,
-        NonZeroUsize::MIN.saturating_add(SELECT_BLUE_CHIP_YEARS),
-    )
+    let years = NonZeroUsize::MIN.saturating_add(SELECT_BLUE_CHIP_YEARS);
+    let figures = over_years(year, concept, years)?;
+    in_one_currency(&[&over_years_at(year, concept, years)])?;
+    Ok(figures)
 }
 
 /// How many of `figures`, in series order, are above the figure after them,

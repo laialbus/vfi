@@ -670,7 +670,7 @@ fn an_instant_carries_no_ratio() {
 #[test]
 fn adding_the_ratio_adds_no_setting_and_keeps_the_version() {
     let premises = handed(worked(), Some(closing_at("60"))).premises().clone();
-    assert_eq!(premises.method_version().get(), 2);
+    assert_eq!(premises.method_version().get(), 3);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

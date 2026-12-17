@@ -707,11 +707,11 @@ fn the_crossing_moves_no_metric_but_those_that_read_a_price_and_is_handed_on_as_
 }
 
 #[test]
-fn the_premises_are_the_settings_under_method_version_two() {
+fn the_premises_are_the_settings_under_the_method_version() {
     let premises = handed(off_preset_row().rows(), &off_preset(), Some(preset()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 2);
+    assert_eq!(premises.method_version().get(), 3);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

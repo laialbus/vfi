@@ -3,9 +3,11 @@
 //! the year it is computed at, grown once at `dividend_discount_growth_rate`,
 //! over `dividend_discount_required_return` less that rate. Its four steps,
 //! its settings, its conditions and how its absence composes are
-//! `docs/adr/dividend-discount-valuation-and-margin-of-safety.md`'s, and its
-//! window `docs/adr/which-duration-precedes-a-duration.md`'s, under the
-//! method version.
+//! `docs/adr/dividend-discount-valuation-and-margin-of-safety.md`'s, its
+//! window `docs/adr/which-duration-precedes-a-duration.md`'s, and its one
+//! group, every year of the window,
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the method
+//! version.
 //!
 //! It is stated over a year, so at a duration that is not one it gives the
 //! year test's one reason and makes no read. At a year it reads that year and
@@ -107,6 +109,7 @@ use vfi_contracts::canonical_concepts::{Concept, Row};
 
 use super::dividend_coverage_per_share::ZERO_DIVIDENDS_DECLARED_PER_SHARE;
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, Year, year};
 use super::reading::{mean, over_years, over_years_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
@@ -130,6 +133,7 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE,
             ZERO_DIVIDENDS_DECLARED_PER_SHARE,
             REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE,
@@ -143,9 +147,9 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
     derived: dividend_discount_value_per_share,
 };
 
-/// The year test, then every read of the window, then the three conditions in
-/// their order, then the base dividend, the dividend expected one year on,
-/// and the value.
+/// The year test, then every read of the window, then the one-currency rule
+/// over the window, then the three conditions in their order, then the base
+/// dividend, the dividend expected one year on, and the value.
 ///
 /// Where the conditions have passed, every figure read is at least zero and
 /// the computing year's is above it, one plus the growth rate is above zero
@@ -156,6 +160,7 @@ fn dividend_discount_value_per_share(computing: &Computing) -> Result<Number, Re
     let (dividends_declared_per_share, base_years) = window(computing);
     let settings = computing.settings();
     let dividends = over_years(&year, dividends_declared_per_share, base_years)?;
+    in_one_currency(&[&read_at(&year)])?;
 
     if dividends
         .iter()
@@ -231,6 +236,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "negative_dividends_declared_per_share",
                 "zero_dividends_declared_per_share",
                 "required_return_not_above_growth_rate",

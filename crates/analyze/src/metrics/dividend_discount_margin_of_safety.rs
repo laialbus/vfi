@@ -26,8 +26,9 @@
 //! The value and the price read are both made and neither stops the other,
 //! so a filer with no price still has the value and the reason this is
 //! missing. Where the value is absent its reasons are given as it gives them,
-//! and the price read's one reason follows. Where the value is a figure it is
-//! above zero, so no condition is asked of it.
+//! `not_in_one_currency` among them, and the price read's one reason follows.
+//! Where the value is a figure it is above zero, so no condition is asked of
+//! it.
 
 use std::cmp::Ordering;
 
@@ -39,6 +40,7 @@ use super::dividend_discount_value_per_share::{
     DIVIDEND_DISCOUNT_VALUE_PER_SHARE, REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE, read_at,
 };
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
+use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit};
@@ -59,6 +61,7 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
         stated_at: Shape::Duration,
         inputs: DIVIDEND_DISCOUNT_VALUE_PER_SHARE.entry.inputs,
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE,
             ZERO_DIVIDENDS_DECLARED_PER_SHARE,
             REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE,
@@ -116,6 +119,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "negative_dividends_declared_per_share",
                 "zero_dividends_declared_per_share",
                 "required_return_not_above_growth_rate",

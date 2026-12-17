@@ -2,8 +2,10 @@
 //! declared per common share grew over `dividend_growth_years` years, ending
 //! at the year it is computed at. Its formula, the two years it reads, its
 //! conditions and how its absence composes are
-//! `docs/adr/dividend-growth-rate.md`'s, and its window
-//! `docs/adr/which-duration-precedes-a-duration.md`'s, under the method
+//! `docs/adr/dividend-growth-rate.md`'s, its window
+//! `docs/adr/which-duration-precedes-a-duration.md`'s, and its one group,
+//! the two years it reads,
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the method
 //! version.
 //!
 //! It reads the computing year and the base year, the year
@@ -44,8 +46,9 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
-use super::reading::first_and_last;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
+use super::reading::{first_and_last, first_and_last_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -74,6 +77,7 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
             NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE,
             ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
         ],
@@ -85,7 +89,8 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
 /// The computing year's figure over the base year's, to the root of
 /// `dividend_growth_years`, less one; or the year test's one reason, the
 /// reasons of the two reads, or the first condition that holds of the two
-/// figures read.
+/// figures read, the one-currency rule first. The two figures are the one
+/// group the rate joins, and no year between is in it.
 ///
 /// The conditions are asked before the root, so the root is never handed a
 /// negative radicand, and the setting's domain gives it no zero index.
@@ -97,6 +102,11 @@ fn dividend_growth_rate(computing: &Computing) -> Result<Number, Reasons> {
     let years = computing.settings().dividend_growth_years();
     let back = usize::try_from(years.get()).expect("the setting's every value fits a usize");
     let (computing_year, base_year) = first_and_last(&year, dividends_declared_per_share, back)?;
+    in_one_currency(&[&first_and_last_at(
+        &year,
+        dividends_declared_per_share,
+        back,
+    )])?;
     if [&computing_year, &base_year]
         .into_iter()
         .any(|figure| figure.sign() == Ordering::Less)
@@ -149,6 +159,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 "negative_dividends_declared_per_share",
                 "zero_base_year_dividends_declared_per_share",
                 INPUT_NOT_A_DECIMAL
