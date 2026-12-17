@@ -1,14 +1,15 @@
-//! The analyze → store contract at v4: what the caller of analyze hands store
+//! The analyze → store contract at v5: what the caller of analyze hands store
 //! for one filer.
 //!
-//! `contracts/analyze-store/v4.toml` is the surface and it is frozen. This is
+//! `contracts/analyze-store/v5.toml` is the surface and it is frozen. This is
 //! that surface as Rust — the [`HandOver`], the [`Premises`] its results were
 //! computed under, the [`Results`] at each period, the two shapes an
 //! [`Outcome`] takes, and the closed set a [`Reason`] names. Why a result
 //! crosses this way is `docs/adr/what-analyze-takes-and-returns.md`, why v2
 //! carries `fetch-analyze` v2 is `docs/adr/how-a-price-date-reaches-analyze.md`,
 //! why v3 carries `fetch-analyze` v3 is `docs/adr/how-old-a-close-may-be.md`,
-//! why v4 carries `canonical-concepts` v3 is
+//! why v4 carries `canonical-concepts` v3 and v5 carries `fetch-analyze` v4
+//! with the reason `currency_unproven` is
 //! `docs/adr/which-currency-a-close-may-stand-beside.md`, and none of that
 //! argument is repeated here.
 //!
@@ -22,15 +23,15 @@
 //! A [`Reason`] is had only from its constructors, and anything can build the
 //! [`Names`] store reads off one. Where this crate holds the state a reason
 //! names — a concept's state in a [`Row`], the hand-over's [`Prices`], the
-//! crossing's answers and split list — the constructor takes that state and
-//! hands out nothing when it is some other one, the way `canonical-concepts`
-//! v3's two absences are built. Where it holds no such state, the constructor
-//! says so.
+//! crossing's answers, split list and closes' currency — the constructor takes
+//! that state and hands out nothing when it is some other one, the way
+//! `canonical-concepts` v3's two absences are built. Where it holds no such
+//! state, the constructor says so.
 
 use std::num::NonZeroU32;
 
-use crate::canonical_concepts::{Concept, History, Period, Resolution, Row};
-use crate::fetch_analyze::{Answer, Crossing, SplitFactor, Splits};
+use crate::canonical_concepts::{Concept, History, Period, Resolution, Row, SetBy};
+use crate::fetch_analyze::{Answer, CloseCurrency, Crossing, SplitFactor, Splits};
 
 carries! {
     /// What the caller of analyze hands store for one filer.
@@ -239,6 +240,7 @@ shapes! {
         NoPrice { no_price: NoPrice },
         BasisUnproven { basis_unproven: BasisUnproven },
         Declined { condition: Box<str> },
+        CurrencyUnproven { currency_unproven: CurrencyUnproven },
     }
 }
 
@@ -268,6 +270,17 @@ shapes! {
             period_end: Box<str>,
             trading_date: Box<str>,
         },
+    }
+}
+
+shapes! {
+    /// How a figure an answered price is put beside cannot be shown to be in
+    /// the close's currency: one of these.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub enum CurrencyUnproven {
+        CurrencyDiffers { concept: Concept, period: Period },
+        CurrencyUnstated { concept: Concept, period: Period },
+        CloseCurrencyUnstated {},
     }
 }
 
@@ -416,6 +429,72 @@ impl Reason {
         Reason(Names::Declined { condition })
     }
 
+    /// `crossing` states a currency for its closes, and `concept` is a `Value`
+    /// at `row`'s period read from a source tag whose code is another or is
+    /// missing. Nothing where the crossing states none, the concept is in
+    /// another state or was set another way, or every tag it was read from
+    /// carries the close's code, character for character.
+    ///
+    /// The amount is not read, so whether it is zero, which is in every
+    /// currency, is not checked here.
+    pub fn currency_differs(crossing: &Crossing, row: &Row, concept: Concept) -> Option<Self> {
+        let CloseCurrency::Stated { code, .. } = &crossing.close_currency else {
+            return None;
+        };
+        let Resolution::Value {
+            set_by: SetBy::Read { source_tags, .. },
+            ..
+        } = row.of(concept)
+        else {
+            return None;
+        };
+        source_tags
+            .iter()
+            .any(|tag| tag.currency.as_deref() != Some(&**code))
+            .then(|| {
+                Reason(Names::CurrencyUnproven {
+                    currency_unproven: CurrencyUnproven::CurrencyDiffers {
+                        concept,
+                        period: row.period().clone(),
+                    },
+                })
+            })
+    }
+
+    /// `concept` is a `Value` at `row`'s period set by assertion, which states
+    /// no currency, or nothing where it is in another state or was set another
+    /// way.
+    ///
+    /// The amount is not read, so whether it is zero, which is in every
+    /// currency, is not checked here.
+    pub fn currency_unstated(row: &Row, concept: Concept) -> Option<Self> {
+        matches!(
+            row.of(concept),
+            Resolution::Value {
+                set_by: SetBy::Asserted { .. },
+                ..
+            }
+        )
+        .then(|| {
+            Reason(Names::CurrencyUnproven {
+                currency_unproven: CurrencyUnproven::CurrencyUnstated {
+                    concept,
+                    period: row.period().clone(),
+                },
+            })
+        })
+    }
+
+    /// `crossing` states no currency for its closes, or nothing where it
+    /// states one. Why it states none stays in the crossing.
+    pub fn close_currency_unstated(crossing: &Crossing) -> Option<Self> {
+        matches!(crossing.close_currency, CloseCurrency::Unstated { .. }).then(|| {
+            Reason(Names::CurrencyUnproven {
+                currency_unproven: CurrencyUnproven::CloseCurrencyUnstated {},
+            })
+        })
+    }
+
     /// What this reason names.
     pub fn names(&self) -> &Names {
         &self.0
@@ -439,7 +518,7 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> bool {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v4.toml` and never reads it, so a type that
+/// The contracts gate digests `v5.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every other gate.
 /// This is the comparison that closes that: a field, a shape or a reason
 /// renamed, added or dropped on either side leaves the two readings unequal,
@@ -447,15 +526,15 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> bool {
 #[cfg(test)]
 mod states_what_is_published {
     use super::{
-        BasisUnproven, CoveredRange, HandOver, Metric, Names, NoPrice, Outcome, Premises, Prices,
-        Results, Setting,
+        BasisUnproven, CoveredRange, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Outcome,
+        Premises, Prices, Results, Setting,
     };
     use crate::canonical_concepts::Period;
     use crate::published::{as_published, Contract};
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/analyze-store/v4.toml";
+    const PATH: &str = "contracts/analyze-store/v5.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
@@ -491,6 +570,7 @@ mod states_what_is_published {
             (Names::SHAPES, "reason"),
             (NoPrice::SHAPES, "no_price.shape"),
             (BasisUnproven::SHAPES, "basis_unproven.shape"),
+            (CurrencyUnproven::SHAPES, "currency_unproven.shape"),
         ] {
             let declared: Vec<(String, Vec<&str>)> = shapes
                 .iter()
@@ -569,14 +649,16 @@ mod the_reasons_are_built_from_their_witnesses {
     use std::num::NonZeroU32;
 
     use super::{
-        BasisUnproven, HandOver, Metric, Names, NoPrice, Outcome, Premises, Prices, Reason,
-        Results, Setting,
+        BasisUnproven, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Outcome, Premises,
+        Prices, Reason, Results, Setting,
     };
     use crate::canonical_concepts::{
-        Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy,
-        Silence,
+        Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule,
+        SetBy, Silence, SourceTag,
     };
-    use crate::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
+    use crate::fetch_analyze::{
+        self, Answer, CloseCurrency, Crossing, SplitFactor, Splits, Unstated,
+    };
 
     const CIK: &str = "0000320193";
     const PRICED: &str = "2026-10-01";
@@ -656,6 +738,57 @@ mod the_reasons_are_built_from_their_witnesses {
                 reason: fetch_analyze::Reason::NoClose {},
             }],
             splits,
+            close_currency: stated_usd(),
+        }
+    }
+
+    fn stated_usd() -> CloseCurrency {
+        CloseCurrency::Stated {
+            code: "USD".into(),
+            retrieved_from: "https://example.invalid/tickers.zip".into(),
+        }
+    }
+
+    fn priced_in(close_currency: CloseCurrency) -> Crossing {
+        Crossing {
+            close_currency,
+            ..crossing(CIK, listed())
+        }
+    }
+
+    /// A `Value` read from one tag per code in `codes`, `None` for a tag
+    /// carrying none.
+    fn read_in(codes: &[Option<&str>]) -> Resolution {
+        Resolution::Value {
+            amount: "1".into(),
+            set_by: SetBy::Read {
+                source_tags: codes
+                    .iter()
+                    .map(|code| SourceTag {
+                        taxonomy: "us-gaap".into(),
+                        tag: "GrossProfit".into(),
+                        currency: code.map(Box::from),
+                    })
+                    .collect(),
+                filing: "0000320193-25-000079".into(),
+                rule: Rule {
+                    registry: "1".into(),
+                    id: "gross_profit.tag".into(),
+                },
+            },
+        }
+    }
+
+    fn asserted(amount: &str) -> Resolution {
+        Resolution::Value {
+            amount: amount.into(),
+            set_by: SetBy::Asserted {
+                rule: Rule {
+                    registry: "1".into(),
+                    id: "asserted".into(),
+                },
+                filing: "0000320193-25-000079".into(),
+            },
         }
     }
 
@@ -778,6 +911,95 @@ mod the_reasons_are_built_from_their_witnesses {
             None,
             "a split the list does not hold built split_within"
         );
+    }
+
+    fn currency_unproven(reason: Option<Reason>) -> Option<CurrencyUnproven> {
+        reason.map(|reason| match reason.names() {
+            Names::CurrencyUnproven { currency_unproven } => currency_unproven.clone(),
+            other => panic!("a currency constructor built {other:?}"),
+        })
+    }
+
+    #[test]
+    fn currency_differs_is_built_only_from_a_read_value_with_a_tag_not_in_the_closes_code() {
+        let concept = Concept::GrossProfit;
+        let differs = Some(CurrencyUnproven::CurrencyDiffers {
+            concept,
+            period: year_end(),
+        });
+        let stated = priced_in(stated_usd());
+
+        for (state, expected) in [
+            (read_in(&[Some("USD")]), None),
+            (read_in(&[Some("USD"), Some("USD")]), None),
+            (read_in(&[Some("CAD")]), differs.clone()),
+            (read_in(&[Some("USD"), Some("CAD")]), differs.clone()),
+            (read_in(&[None]), differs.clone()),
+            (read_in(&[Some("usd")]), differs.clone()),
+            (asserted("5"), None),
+            (a_value(), None),
+            (not_applicable(), None),
+            (unknown(), None),
+        ] {
+            let row = row_where(concept, &state);
+            assert_eq!(
+                currency_unproven(Reason::currency_differs(&stated, &row, concept)),
+                expected,
+                "currency_differs was not built exactly from {state:?}"
+            );
+        }
+
+        let unstated = priced_in(CloseCurrency::Unstated {
+            reason: Unstated::NoRow {},
+        });
+        let row = row_where(concept, &read_in(&[Some("CAD")]));
+        assert_eq!(
+            Reason::currency_differs(&unstated, &row, concept),
+            None,
+            "currency_differs was built where the crossing states no currency"
+        );
+    }
+
+    #[test]
+    fn currency_unstated_is_built_only_from_an_asserted_value() {
+        let concept = Concept::GrossProfit;
+        let unstated = Some(CurrencyUnproven::CurrencyUnstated {
+            concept,
+            period: year_end(),
+        });
+
+        for (state, expected) in [
+            (asserted("5"), unstated.clone()),
+            (asserted("0"), unstated.clone()),
+            (read_in(&[None]), None),
+            (read_in(&[Some("CAD")]), None),
+            (a_value(), None),
+            (not_applicable(), None),
+            (unknown(), None),
+        ] {
+            let row = row_where(concept, &state);
+            assert_eq!(
+                currency_unproven(Reason::currency_unstated(&row, concept)),
+                expected,
+                "currency_unstated was not built exactly from {state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn close_currency_unstated_is_built_only_from_a_crossing_stating_none() {
+        assert_eq!(
+            Reason::close_currency_unstated(&priced_in(stated_usd())),
+            None
+        );
+        for reason in [Unstated::NoRow {}, Unstated::RowsDisagree {}] {
+            let crossing = priced_in(CloseCurrency::Unstated { reason });
+            assert_eq!(
+                currency_unproven(Reason::close_currency_unstated(&crossing)),
+                Some(CurrencyUnproven::CloseCurrencyUnstated {}),
+                "{reason:?}"
+            );
+        }
     }
 
     fn premises() -> Premises {

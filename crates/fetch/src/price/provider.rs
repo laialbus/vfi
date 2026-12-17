@@ -1,9 +1,10 @@
 //! The price provider: what any price source answers an ask with.
 
-use vfi_contracts::fetch_analyze::{Answer, Reason, Splits};
+use vfi_contracts::fetch_analyze::{Answer, CloseCurrency, Reason, Splits};
 
 use super::ask::Ask;
 use super::spent::SpentRecord;
+use super::tickers::TickerList;
 use crate::funnel::Calendar;
 
 /// A price source, asked one ticker at a time.
@@ -16,9 +17,9 @@ pub trait PriceProvider {
     fn ask(&mut self, ask: &Ask, spent: &mut dyn SpentRecord, wall: &dyn Calendar) -> Answers;
 }
 
-/// What a provider answers one ask with: an answer for each date asked and the
-/// split list. The filer is not the provider's business, so whoever asked
-/// attaches it.
+/// What a provider answers one ask with: an answer for each date asked, the
+/// split list, and the currency of the closes. The filer is not the provider's
+/// business, so whoever asked attaches it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Answers {
     /// The answer for the ask's valuation date.
@@ -28,11 +29,15 @@ pub struct Answers {
     /// The split factors inside the range the request covered, or why there is
     /// no list.
     pub splits: Splits,
+    /// The currency the source states the closes answered are in, or why it
+    /// states none.
+    pub close_currency: CloseCurrency,
 }
 
 impl Answers {
-    /// `reason` for every date `ask` names and for the split list.
-    pub(super) fn absent(ask: &Ask, reason: &Reason) -> Self {
+    /// `reason` for every date `ask` names and for the split list, beside the
+    /// currency `tickers` states for the ticker where no close is answered.
+    pub(super) fn absent(ask: &Ask, reason: &Reason, tickers: &TickerList) -> Self {
         let absence = |date: super::Date| Answer::Absence {
             date_asked: date.to_string().into(),
             reason: reason.clone(),
@@ -43,6 +48,7 @@ impl Answers {
             splits: Splits::Absence {
                 reason: reason.clone(),
             },
+            close_currency: tickers.currency(ask.ticker(), []),
         }
     }
 }

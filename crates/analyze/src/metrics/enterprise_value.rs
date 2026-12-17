@@ -138,7 +138,7 @@ pub(super) fn enterprise_value(
 mod tests {
     use vfi_contracts::analyze_store::{Reason, Reasons};
     use vfi_contracts::canonical_concepts::{Concept, Period, Resolution, Row, Rule, SetBy};
-    use vfi_contracts::fetch_analyze::{Answer, Crossing, Splits};
+    use vfi_contracts::fetch_analyze::{Answer, CloseCurrency, Crossing, Splits};
 
     use super::{NON_POSITIVE_ENTERPRISE_VALUE, enterprise_value};
     use crate::date::START_NOT_A_DATE;
@@ -269,6 +269,10 @@ mod tests {
             at_earlier_dates: vec![traded(CLOSING, "50")],
             splits: Splits::Listed {
                 factors: Vec::new(),
+            },
+            close_currency: CloseCurrency::Stated {
+                code: "USD".into(),
+                retrieved_from: "https://example.invalid/tickers.zip".into(),
             },
         };
         let settings = Settings::preset();

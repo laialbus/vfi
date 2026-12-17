@@ -70,7 +70,7 @@ fn a_check_that_never_says_stop_is_called_between_each_two_filers_and_never_befo
     let valuation = value(
         histories(),
         &Settings::preset(),
-        None::<vfi_valuation::PriceRequest<Forbidden, Forbidden, Time, Time>>,
+        None::<vfi_valuation::PriceRequest<Forbidden, Forbidden, Time, Time, Forbidden>>,
         stop,
     )
     .expect("with no request there is no date to refuse");

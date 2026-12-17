@@ -16,7 +16,7 @@ const FILERS: [u64; 2] = [9_000_001, 9_000_002];
 /// The transports a request would carry are ones that fail the test when
 /// handed anything. With no request there is none to hand, so the record's
 /// path stays unmade.
-type NoRequest = PriceRequest<Forbidden, Forbidden, Time, Time>;
+type NoRequest = PriceRequest<Forbidden, Forbidden, Time, Time, Forbidden>;
 
 #[test]
 fn nothing_is_sent_no_record_is_opened_and_analyze_answers_as_with_no_crossing() {

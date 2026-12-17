@@ -13,6 +13,8 @@ mod tests;
 
 use std::fmt;
 
+use vfi_contracts::fetch_analyze::{CloseCurrency, Unstated};
+
 use super::date::Date;
 use crate::company::Ticker;
 use crate::edgar::Unretrieved;
@@ -73,29 +75,11 @@ impl fmt::Debug for TickerList {
     }
 }
 
-/// Which currency a ticker's closes are in, by the list.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CloseCurrency {
-    /// The list states one currency for the closes.
-    Stated {
-        /// The currency's code, three capital letters, as the list writes it.
-        code: Box<str>,
-        /// The list that states it.
-        source: Source,
-    },
-    /// The list states none for them, for this reason.
-    Unstated(Unstated),
-}
-
-/// Why the list states no one currency for a ticker's closes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Unstated {
-    /// No row of the list is the ticker's.
-    NoRow,
-    /// The ticker's rows state more than one currency, and the closes do not
-    /// all trade inside rows of one of them.
-    RowsDisagree,
-}
+/// The closes of a ticker whose rows state two codes, where they do not show
+/// one of them.
+const DISAGREE: CloseCurrency = CloseCurrency::Unstated {
+    reason: Unstated::RowsDisagree {},
+};
 
 /// One row of the list, as the fields it was written with.
 struct Row<'list> {
@@ -152,7 +136,9 @@ impl TickerList {
     ) -> CloseCurrency {
         let rows: Vec<Row<'_>> = self.rows_of(ticker.as_str()).collect();
         let Some(first) = rows.first() else {
-            return CloseCurrency::Unstated(Unstated::NoRow);
+            return CloseCurrency::Unstated {
+                reason: Unstated::NoRow {},
+            };
         };
         if rows.iter().all(|row| row.code == first.code) {
             return self.stated(first.code);
@@ -164,23 +150,23 @@ impl TickerList {
             for row in rows.iter().filter(|row| row.holds(date)) {
                 held = true;
                 if *code.get_or_insert(row.code) != row.code {
-                    return CloseCurrency::Unstated(Unstated::RowsDisagree);
+                    return DISAGREE;
                 }
             }
             if !held {
-                return CloseCurrency::Unstated(Unstated::RowsDisagree);
+                return DISAGREE;
             }
         }
         match code {
             Some(code) => self.stated(code),
-            None => CloseCurrency::Unstated(Unstated::RowsDisagree),
+            None => DISAGREE,
         }
     }
 
     fn stated(&self, code: &str) -> CloseCurrency {
         CloseCurrency::Stated {
             code: code.into(),
-            source: self.source.clone(),
+            retrieved_from: self.source.url().into(),
         }
     }
 

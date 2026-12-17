@@ -1,24 +1,26 @@
 //! One ask of Tiingo: the request it becomes, the order it is sent in, and how
 //! its answer is read.
 //!
-//! Nothing here reaches a real source. The key, every ticker and every body are
-//! invented, but for `BRK-B`, which is how Tiingo spells a class share. Each
-//! body has the shape `sessions/2026-12-14-lead.md` recorded, and none of its
-//! figures is one Tiingo published. Time is driven, on both clocks at once.
+//! Nothing here reaches a real source. The key, every ticker, every row of the
+//! ticker list and every body are invented, but for `BRK-B`, which is how
+//! Tiingo spells a class share. Each body has the shape
+//! `sessions/2026-12-14-lead.md` recorded, and none of its figures is one Tiingo
+//! published. Time is driven, on both clocks at once.
 
 use std::collections::BTreeSet;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use vfi_contracts::fetch_analyze::{Answer, Reason, SplitFactor, Splits};
+use vfi_contracts::fetch_analyze::{Answer, CloseCurrency, Reason, SplitFactor, Splits, Unstated};
 use vfi_fetch::funnel::Calendar;
 use vfi_fetch::price::spent::{Entry, InMemory, SpentRecord, Unkept};
 use vfi_fetch::price::{
-    Answers, Ask, PriceProvider, REQUESTS_PER_DAY, SYMBOLS_PER_MONTH, Tiingo,
+    Answers, Ask, PriceProvider, REQUESTS_PER_DAY, SYMBOLS_PER_MONTH, TickerList, Tiingo,
+    ticker_list,
 };
 use vfi_fetch::{
-    ApiKey, Cleared, Clock, Pace, Response, TIINGO_DAILY_WINDOW, TIINGO_HOST,
+    ApiKey, Cleared, Clock, Pace, Response, SystemClock, TIINGO_DAILY_WINDOW, TIINGO_HOST,
     TIINGO_MINIMUM_SPACING, TIINGO_MONTHLY_WINDOW, TIINGO_REQUESTS_PER_DAY,
     TIINGO_SYMBOLS_PER_MONTH, Ticker, Transport,
 };
@@ -169,6 +171,117 @@ impl Transport for Source {
     }
 }
 
+/// Where the invented ticker list is served from, as the provider records it.
+const LIST: &str = "https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip";
+
+/// The list's header, which the provider reads it under.
+const HEADER: &str = "ticker,exchange,assetType,priceCurrency,startDate,endDate";
+
+/// A source of the ticker list with no wire, answering its one request with an
+/// archive of `rows`.
+struct Listing(Option<Vec<u8>>);
+
+impl Transport for Listing {
+    fn send(&mut self, _: Cleared<'_>) -> io::Result<Response> {
+        let body = self.0.take().expect("the list is asked for once");
+        Ok(Response { status: 200, body })
+    }
+}
+
+/// The invented list holding `rows`, each written as the list writes one.
+fn listing(rows: &[&str]) -> TickerList {
+    let mut text = format!("{HEADER}\n");
+    for row in rows {
+        text.push_str(row);
+        text.push('\n');
+    }
+    ticker_list(
+        Listing(Some(archive(text.as_bytes()))),
+        Pace::tiingo_media(SystemClock),
+    )
+    .expect("the invented list reads")
+}
+
+/// A list stating dollars for every ticker a case here prices, whatever the
+/// dates.
+fn dollars() -> TickerList {
+    let rows: Vec<String> = ["BRK-B", "NEW", "OLD", "ONEMORE", "VF IQ", "VFIQ"]
+        .iter()
+        .map(|ticker| format!("{ticker},EXCH,Stock,USD,2000-01-03,2030-12-31"))
+        .collect();
+    listing(&rows.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+fn usd() -> CloseCurrency {
+    CloseCurrency::Stated {
+        code: "USD".into(),
+        retrieved_from: LIST.into(),
+    }
+}
+
+/// A zip archive of one stored file holding `content`, laid out as PKWARE's
+/// APPNOTE.TXT lays one out.
+fn archive(content: &[u8]) -> Vec<u8> {
+    let name = b"tickers.csv";
+    let name_length = u16::try_from(name.len()).expect("a short name");
+    let size = u32::try_from(content.len()).expect("an invented list is small");
+    let crc = crc32(content);
+
+    let mut zip = Vec::new();
+    zip.extend(0x0403_4b50_u32.to_le_bytes());
+    for half in [20_u16, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    for word in [crc, size, size] {
+        zip.extend(word.to_le_bytes());
+    }
+    zip.extend(name_length.to_le_bytes());
+    zip.extend(0_u16.to_le_bytes());
+    zip.extend(name);
+    zip.extend(content);
+
+    let central = u32::try_from(zip.len()).expect("an invented archive is small");
+    zip.extend(0x0201_4b50_u32.to_le_bytes());
+    for half in [20_u16, 20, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    for word in [crc, size, size] {
+        zip.extend(word.to_le_bytes());
+    }
+    for half in [name_length, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    zip.extend(0_u32.to_le_bytes());
+    zip.extend(0_u32.to_le_bytes());
+    zip.extend(name);
+    let directory = u32::try_from(zip.len()).expect("an invented archive is small") - central;
+
+    zip.extend(0x0605_4b50_u32.to_le_bytes());
+    for half in [0_u16, 0, 1, 1] {
+        zip.extend(half.to_le_bytes());
+    }
+    zip.extend(directory.to_le_bytes());
+    zip.extend(central.to_le_bytes());
+    zip.extend(0_u16.to_le_bytes());
+    zip
+}
+
+/// The CRC-32 a zip archive states, bit by bit.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                0xEDB8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 /// A session: a fresh provider and a fresh pace over a record that may have been
 /// kept before it.
 struct Session {
@@ -190,6 +303,17 @@ impl Session {
         time: &Time,
         spent: &Spent,
     ) -> Self {
+        Self::listed_under(key, status, body, time, spent, dollars())
+    }
+
+    fn listed_under(
+        key: Option<ApiKey>,
+        status: Option<u16>,
+        body: &[u8],
+        time: &Time,
+        spent: &Spent,
+        tickers: TickerList,
+    ) -> Self {
         let sent = Arc::default();
         let source = Source {
             status,
@@ -199,7 +323,7 @@ impl Session {
             sent: Arc::clone(&sent),
         };
         Self {
-            tiingo: Tiingo::new(source, key, Pace::tiingo(time.clone())),
+            tiingo: Tiingo::new(source, key, Pace::tiingo(time.clone()), tickers),
             time: time.clone(),
             spent: spent.clone(),
             sent,
@@ -262,6 +386,7 @@ fn absent(reason: Reason) -> Answers {
         },
         at_earlier_dates: vec![],
         splits: Splits::Absence { reason },
+        close_currency: usd(),
     }
 }
 
@@ -342,6 +467,7 @@ fn one_ask_is_one_request_and_its_answer_comes_back_read() {
                 price("2029-12-31", "2029-12-31", "20.0", url),
             ],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
     assert_eq!(session.spent.entries(), [left(time.wall(), "BRK-B")]);
@@ -703,6 +829,7 @@ fn a_day_published_at_midnight_utc_crosses_as_its_full_date_on_a_close_and_on_a_
             splits: Splits::Listed {
                 factors: vec![split("2030-01-02", "10.0")],
             },
+            close_currency: usd(),
         }
     );
 }
@@ -756,6 +883,7 @@ fn each_date_takes_the_last_close_on_or_before_it_by_the_rows_dates_and_not_thei
                 price("2030-06-27", "2030-06-21", "20.10", url),
             ],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
 }
@@ -809,6 +937,7 @@ fn an_answer_with_no_trading_day_has_no_close_for_any_date_and_an_empty_split_li
             at_valuation_date: no_close("2030-06-28"),
             at_earlier_dates: vec![no_close("2030-06-24")],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
 }
@@ -835,6 +964,7 @@ fn a_date_before_the_first_row_of_an_ask_cut_at_thirty_years_has_no_close_alone(
                 price("2000-06-30", "2000-06-30", "5.5", url),
             ],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
 }
@@ -911,6 +1041,7 @@ fn no_field_but_the_three_read_can_make_the_answer_unreadable() {
             at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
             at_earlier_dates: vec![],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
 }
@@ -933,6 +1064,7 @@ fn whitespace_between_the_tokens_is_no_part_of_what_is_read() {
             splits: Splits::Listed {
                 factors: vec![split("2030-06-28", "0.5")],
             },
+            close_currency: usd(),
         }
     );
 }
@@ -961,6 +1093,7 @@ fn a_close_seven_days_old_is_a_price_and_one_eight_days_old_is_too_old() {
                 at_valuation_date: expected,
                 at_earlier_dates: vec![price("2030-06-14", "2030-06-14", "20.0", url)],
                 splits: Splits::Listed { factors: vec![] },
+                close_currency: usd(),
             }
         );
     }
@@ -1016,6 +1149,7 @@ fn a_company_that_stopped_trading_has_a_close_too_old_with_its_period_ends_and_n
             splits: Splits::Listed {
                 factors: vec![split("2027-03-12", "2.0")],
             },
+            close_currency: usd(),
         }
     );
 
@@ -1034,6 +1168,7 @@ fn a_company_that_stopped_trading_has_a_close_too_old_with_its_period_ends_and_n
             at_valuation_date: no_close("2030-06-28"),
             at_earlier_dates: vec![],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
 }
@@ -1050,6 +1185,7 @@ fn one_ask_can_have_no_close_before_its_first_row_and_a_close_too_old_after_it()
             at_valuation_date: too_old("2030-06-28", "2030-01-02"),
             at_earlier_dates: vec![no_close("2029-12-31")],
             splits: Splits::Listed { factors: vec![] },
+            close_currency: usd(),
         }
     );
 }
@@ -1097,4 +1233,109 @@ fn a_body_that_is_one_json_string_is_named_and_none_of_it_quoted() {
     let answers = session.ask("VFIQ");
 
     assert_eq!(unreadable(&answers), "not a JSON array but a string");
+}
+
+/// An invented ticker reused: dollars once, then Australian dollars.
+const REUSED: [&str; 2] = [
+    "VFIQ,EXCH,Stock,USD,2010-10-15,2026-05-01",
+    "VFIQ,EXCH,Stock,AUD,2026-05-04,2030-12-31",
+];
+
+fn australian() -> CloseCurrency {
+    CloseCurrency::Stated {
+        code: "AUD".into(),
+        retrieved_from: LIST.into(),
+    }
+}
+
+const DISAGREE: CloseCurrency = CloseCurrency::Unstated {
+    reason: Unstated::RowsDisagree {},
+};
+
+/// A session under the invented key whose source answers 200 with `rows`, and
+/// whose ticker list is `tickers`.
+fn listed(rows: &[String], tickers: &[&str]) -> Session {
+    let key = Some(ApiKey::new(KEY));
+    let time = Time::new();
+    let spent = Spent::holding([]);
+    Session::listed_under(key, Some(200), &body(rows), &time, &spent, listing(tickers))
+}
+
+#[test]
+fn the_currency_is_read_off_the_closes_answered() {
+    let in_one = [
+        row("2026-05-15T00:00:00.000Z", "10.0", "1.0"),
+        row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
+    ];
+    let answers = listed(&in_one, &REUSED).answer(&ask("VFIQ", "2030-06-28", &["2026-05-15"]));
+    assert_eq!(answers.close_currency, australian());
+
+    let across = [
+        row("2026-05-01T00:00:00.000Z", "10.0", "1.0"),
+        row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
+    ];
+    let answers = listed(&across, &REUSED).answer(&ask("VFIQ", "2030-06-28", &["2026-05-08"]));
+    assert!(matches!(answers.at_earlier_dates[0], Answer::Price { .. }));
+    assert_eq!(answers.close_currency, DISAGREE);
+}
+
+/// A date answered by an absence has no close, so it puts no trading date
+/// before the list, even where its reason names one.
+#[test]
+fn a_date_answered_by_an_absence_adds_no_trading_date() {
+    let rows = [
+        row("2026-04-30T00:00:00.000Z", "10.0", "1.0"),
+        row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
+    ];
+    let answers =
+        listed(&rows, &REUSED).answer(&ask("VFIQ", "2030-06-28", &["2026-04-20", "2026-05-15"]));
+
+    assert_eq!(
+        answers.at_earlier_dates,
+        [no_close("2026-04-20"), too_old("2026-05-15", "2026-04-30")]
+    );
+    assert_eq!(answers.close_currency, australian());
+}
+
+#[test]
+fn the_currency_is_answered_where_every_date_is_an_absence() {
+    let time = Time::new();
+    for (tickers, expected) in [
+        (&["VFIQ,EXCH,Stock,USD,2010-10-15,2030-12-31"][..], usd()),
+        (&REUSED[..], DISAGREE),
+    ] {
+        for (key, status) in [(None, Some(200)), (Some(ApiKey::new(KEY)), Some(404))] {
+            let mut session = Session::listed_under(
+                key,
+                status,
+                BODY,
+                &time,
+                &Spent::holding([]),
+                listing(tickers),
+            );
+
+            let answers = session.ask("VFIQ");
+
+            assert!(!is_answered(&answers));
+            assert_eq!(answers.close_currency, expected);
+        }
+    }
+}
+
+#[test]
+fn a_ticker_the_list_does_not_hold_is_still_priced_and_its_currency_unstated() {
+    let mut session = listed(
+        &[row("2030-06-28T00:00:00.000Z", "21.25", "1.0")],
+        &["VFIR,EXCH,Stock,USD,2010-10-15,2030-12-31"],
+    );
+
+    let answers = session.ask("VFIQ");
+
+    assert!(is_answered(&answers));
+    assert_eq!(
+        answers.close_currency,
+        CloseCurrency::Unstated {
+            reason: Unstated::NoRow {}
+        }
+    );
 }

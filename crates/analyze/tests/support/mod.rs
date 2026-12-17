@@ -11,9 +11,19 @@
 use vfi_contracts::canonical_concepts::{
     Concept, Period, Resolution, Row, Rule, SetBy, SourceTag, Unit,
 };
+use vfi_contracts::fetch_analyze::CloseCurrency;
 
 /// The currency every figure here is stated in.
 const CURRENCY: &str = "USD";
+
+/// The closes' currency every crossing here carries: [`CURRENCY`], as an
+/// invented ticker list states it.
+pub fn close_currency() -> CloseCurrency {
+    CloseCurrency::Stated {
+        code: CURRENCY.into(),
+        retrieved_from: "https://example.invalid/tickers.zip".into(),
+    }
+}
 
 /// `amount`, read from one fact stated in [`CURRENCY`].
 pub fn read(amount: &str) -> Resolution {

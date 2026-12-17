@@ -11,13 +11,15 @@
 //!
 //! The key and the spent record's path are held apart, the key by [`Quotes`]
 //! and the path by [`Spent`], because the `secrets` gate refuses the disk in
-//! any file that names the key's type.
+//! any file that names the key's type. The ticker list, asked for with no key,
+//! is [`Tickers`]'s.
 
 mod dates;
 mod key;
 mod pairing;
 mod reason;
 mod record;
+mod tickers;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -36,9 +38,10 @@ use vfi_fetch::{Cik, Clock, Egress, Ticker, Transport, seed_set};
 pub use key::Quotes;
 pub use reason::Unpriced;
 pub use record::Spent;
+pub use tickers::Tickers;
 
 /// What a call that asks prices is handed beside the histories and settings.
-pub struct PriceRequest<E, T, C, W> {
+pub struct PriceRequest<E, T, C, W, L> {
     /// The date the valuation is for, written `YYYY-MM-DD`. The caller names
     /// it, and nothing here reads a clock for it.
     pub valuation_date: Box<str>,
@@ -48,6 +51,9 @@ pub struct PriceRequest<E, T, C, W> {
     pub edgar: Egress<E>,
     /// The key, Tiingo's transport and the clock its pace reads.
     pub quotes: Quotes<T, C>,
+    /// Where Tiingo's ticker list is asked for, which states the closes'
+    /// currency.
+    pub tickers: Tickers<L>,
     /// The spent record's path and the wall clock its entries are stamped from.
     pub spent: Spent<W>,
 }
@@ -138,10 +144,10 @@ impl From<AnotherFiler> for Unvalued {
 /// `stop` is called between one history and the next, and never before the
 /// first. Once it answers true, every history not yet reached is handed back
 /// as not reached, and it is not called again.
-pub fn value<E, T, C, W>(
+pub fn value<E, T, C, W, L>(
     histories: Vec<History>,
     settings: &Settings,
-    prices: Option<PriceRequest<E, T, C, W>>,
+    prices: Option<PriceRequest<E, T, C, W, L>>,
     stop: impl FnMut() -> bool,
 ) -> Result<Valuation, Unvalued>
 where
@@ -149,6 +155,7 @@ where
     T: Transport,
     C: Clock + 'static,
     W: Calendar,
+    L: Transport,
 {
     let Some(request) = prices else {
         let filers = each(histories, stop, |history| {
@@ -165,6 +172,7 @@ where
         chosen,
         mut edgar,
         quotes,
+        tickers,
         spent,
     } = request;
     let Some(valuation) = Date::read(&valuation_date) else {
@@ -192,7 +200,11 @@ where
             return none_asked(histories, settings, stop, &reason, unwritten(&journal));
         }
     };
-    let mut provider = quotes.provider();
+    let tickers = match tickers.read() {
+        Ok(tickers) => tickers,
+        Err(reason) => return none_asked(histories, settings, stop, &reason, unwritten(&journal)),
+    };
+    let mut provider = quotes.provider(tickers);
 
     let filers = each(histories, stop, |history| {
         let choice = chosen
@@ -217,6 +229,7 @@ where
             at_valuation_date: answers.at_valuation_date,
             at_earlier_dates: answers.at_earlier_dates,
             splits: answers.splits,
+            close_currency: answers.close_currency,
         };
         Ok(Valued::Reached {
             hand_over: analyze(history, Some(crossing), settings)?,

@@ -18,6 +18,7 @@ use super::close::LONGEST_CLOSE_AGE_DAYS;
 use super::date::Date;
 use super::provider::{Answers, PriceProvider};
 use super::spent::{Entry, SpentRecord};
+use super::tickers::TickerList;
 use crate::egress::{ApiKey, Egress, Response, Transport};
 use crate::funnel::Calendar;
 use crate::hosts::TIINGO_HOST;
@@ -48,6 +49,8 @@ const OK: u16 = 200;
 pub struct Tiingo<T> {
     /// Where requests leave, or why there is no key to send one under.
     egress: Result<Egress<T, ApiKey>, Reason>,
+    /// The list the closes' currency is read from.
+    tickers: TickerList,
 }
 
 /// What came of sending one ask.
@@ -65,16 +68,17 @@ enum Reply {
 
 impl<T: Transport> Tiingo<T> {
     /// Ask through `transport` under `key`, at `pace`, which is the one shared
-    /// by everything asking under that key.
+    /// by everything asking under that key, and read the closes' currency from
+    /// `tickers`.
     ///
     /// This is the one public way to Tiingo's chokepoint, so a request sent
     /// there is on a spent record before it leaves. The chokepoint cannot be
     /// built around it:
     ///
     /// ```compile_fail,E0624
-    /// # use vfi_fetch::price::Tiingo;
+    /// # use vfi_fetch::price::{TickerList, Tiingo};
     /// # use vfi_fetch::{ApiKey, Egress, Pace, SystemClock, Transport};
-    /// fn built<T: Transport>(transport: T, key: ApiKey) {
+    /// fn built<T: Transport>(transport: T, key: ApiKey, tickers: TickerList) {
     ///     let _ = Egress::tiingo(transport, key, Pace::tiingo(SystemClock));
     /// }
     /// ```
@@ -82,40 +86,43 @@ impl<T: Transport> Tiingo<T> {
     /// Nor can this be built over EDGAR's pace:
     ///
     /// ```compile_fail,E0308
-    /// # use vfi_fetch::price::Tiingo;
+    /// # use vfi_fetch::price::{TickerList, Tiingo};
     /// # use vfi_fetch::{ApiKey, Egress, Pace, SystemClock, Transport};
-    /// fn built<T: Transport>(transport: T, key: ApiKey) {
-    ///     let _ = Tiingo::new(transport, Some(key), Pace::system());
+    /// fn built<T: Transport>(transport: T, key: ApiKey, tickers: TickerList) {
+    ///     let _ = Tiingo::new(transport, Some(key), Pace::system(), tickers);
     /// }
     /// ```
     ///
     /// What compiles differs from each only in the call:
     ///
     /// ```
-    /// # use vfi_fetch::price::Tiingo;
+    /// # use vfi_fetch::price::{TickerList, Tiingo};
     /// # use vfi_fetch::{ApiKey, Egress, Pace, SystemClock, Transport};
-    /// fn built<T: Transport>(transport: T, key: ApiKey) {
-    ///     let _ = Tiingo::new(transport, Some(key), Pace::tiingo(SystemClock));
+    /// fn built<T: Transport>(transport: T, key: ApiKey, tickers: TickerList) {
+    ///     let _ = Tiingo::new(transport, Some(key), Pace::tiingo(SystemClock), tickers);
     /// }
     /// ```
-    pub fn new(transport: T, key: Option<ApiKey>, pace: Pace<ApiKey>) -> Self {
+    pub fn new(transport: T, key: Option<ApiKey>, pace: Pace<ApiKey>, tickers: TickerList) -> Self {
         let egress = match key {
             None => Err(Reason::NoKey {}),
             Some(key) => {
                 Egress::tiingo(transport, key, pace).map_err(|_| Reason::KeyNotAHeaderValue {})
             }
         };
-        Self { egress }
+        Self { egress, tickers }
     }
 }
 
 impl<T: Transport> PriceProvider for Tiingo<T> {
     /// The one request `ask` is sent as, and its body read, or the reason there
-    /// is no body for every date and for the split list.
+    /// is no body for every date and for the split list. Either way, beside
+    /// them, the currency the list states for the closes answered.
     fn ask(&mut self, ask: &Ask, spent: &mut dyn SpentRecord, wall: &dyn Calendar) -> Answers {
         match self.send(ask, spent, wall) {
-            Reply::Answered { body, source } => answer::read(&body, ask, start(ask), &source),
-            Reply::Absent(reason) => Answers::absent(ask, &reason),
+            Reply::Answered { body, source } => {
+                answer::read(&body, ask, start(ask), &source, &self.tickers)
+            }
+            Reply::Absent(reason) => Answers::absent(ask, &reason, &self.tickers),
         }
     }
 }

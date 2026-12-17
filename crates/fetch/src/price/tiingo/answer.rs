@@ -13,7 +13,7 @@ use serde_json::value::RawValue;
 use vfi_contracts::fetch_analyze::{Answer, Reason, SplitFactor, Splits};
 
 use crate::price::close::last_close;
-use crate::price::{Answers, Ask, Date};
+use crate::price::{Answers, Ask, Date, TickerList};
 use crate::source::Source;
 
 /// One trading day as published. Every other field it carries goes unread,
@@ -35,11 +35,18 @@ struct Day<'body> {
 }
 
 /// The answer to `ask` that `body` holds, where the request that produced it
-/// was `source` and covered `start` through the valuation date.
-pub(super) fn read(body: &[u8], ask: &Ask, start: Date, source: &Source) -> Answers {
+/// was `source` and covered `start` through the valuation date, beside the
+/// currency `tickers` states for the closes it answers.
+pub(super) fn read(
+    body: &[u8],
+    ask: &Ask,
+    start: Date,
+    source: &Source,
+    tickers: &TickerList,
+) -> Answers {
     match days(body, start, ask.valuation_date()) {
-        Ok(days) => answered(&days, ask, source),
-        Err(why) => Answers::absent(ask, &Reason::Unreadable { why: why.into() }),
+        Ok(days) => answered(&days, ask, source, tickers),
+        Err(why) => Answers::absent(ask, &Reason::Unreadable { why: why.into() }, tickers),
     }
 }
 
@@ -105,19 +112,30 @@ fn number(value: &RawValue) -> Option<&str> {
         .then_some(written)
 }
 
-fn answered(days: &BTreeMap<Date, Day<'_>>, ask: &Ask, source: &Source) -> Answers {
-    let answer = |asked: Date| {
+fn answered(
+    days: &BTreeMap<Date, Day<'_>>,
+    ask: &Ask,
+    source: &Source,
+    tickers: &TickerList,
+) -> Answers {
+    let mut traded = Vec::new();
+    let mut answer = |asked: Date| {
         let date_asked = asked.to_string().into();
         match last_close(days, asked) {
-            Ok((trading, day)) => Answer::Price {
-                date_asked,
-                trading_date: trading.to_string().into(),
-                close: day.close.into(),
-                retrieved_from: source.url().into(),
-            },
+            Ok((trading, day)) => {
+                traded.push(trading);
+                Answer::Price {
+                    date_asked,
+                    trading_date: trading.to_string().into(),
+                    close: day.close.into(),
+                    retrieved_from: source.url().into(),
+                }
+            }
             Err(reason) => Answer::Absence { date_asked, reason },
         }
     };
+    let at_valuation_date = answer(ask.valuation_date());
+    let at_earlier_dates = ask.earlier_dates().map(&mut answer).collect();
 
     let factors = days
         .iter()
@@ -129,9 +147,10 @@ fn answered(days: &BTreeMap<Date, Day<'_>>, ask: &Ask, source: &Source) -> Answe
         .collect();
 
     Answers {
-        at_valuation_date: answer(ask.valuation_date()),
-        at_earlier_dates: ask.earlier_dates().map(answer).collect(),
+        at_valuation_date,
+        at_earlier_dates,
         splits: Splits::Listed { factors },
+        close_currency: tickers.currency(ask.ticker(), traded),
     }
 }
 

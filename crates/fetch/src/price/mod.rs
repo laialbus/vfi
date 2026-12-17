@@ -24,5 +24,5 @@ mod tiingo;
 pub use ask::{Ask, Unaskable};
 pub use date::Date;
 pub use provider::{Answers, PriceProvider};
-pub use tickers::{CloseCurrency, TickerList, Unstated, ticker_list};
+pub use tickers::{TickerList, ticker_list};
 pub use tiingo::{REQUESTS_PER_DAY, SYMBOLS_PER_MONTH, Tiingo};

@@ -1,16 +1,19 @@
-//! The fetch → analyze contract at v3: the prices one ask of the price provider
+//! The fetch → analyze contract at v4: the prices one ask of the price provider
 //! hands analyze.
 //!
-//! `contracts/fetch-analyze/v3.toml` is the surface and it is frozen. This is
+//! `contracts/fetch-analyze/v4.toml` is the surface and it is frozen. This is
 //! that surface as Rust — the [`Crossing`] one ask produces, the two shapes an
-//! [`Answer`] takes, the split list or its absence, and the eight reasons a
-//! date has no price. Why prices cross here is
+//! [`Answer`] takes, the split list or its absence, the closes' currency or why
+//! none is stated, and the eight reasons a date has no price. Why prices cross
+//! here is
 //! `docs/adr/what-analyze-takes-and-returns.md`, what the provider is asked and
 //! answers is `docs/adr/price-provider.md`, why a trading date and a split's
 //! date cross in RFC 3339's `full-date` is
 //! `docs/adr/how-a-price-date-reaches-analyze.md`, why a close too old to use
-//! crosses as an absence is `docs/adr/how-old-a-close-may-be.md`, and none of
-//! that argument is repeated here.
+//! crosses as an absence is `docs/adr/how-old-a-close-may-be.md`, why the
+//! crossing carries its closes' currency is
+//! `docs/adr/which-currency-a-close-may-stand-beside.md`, and none of that
+//! argument is repeated here.
 //!
 //! These are the provider's answer types, defined once: the provider returns
 //! them, and whoever asks it attaches the filer, the ticker and which answer is
@@ -42,6 +45,9 @@ carries! {
             /// The split factors inside the range the request covered, or why
             /// there is no list.
             pub splits: Splits,
+            /// The currency the source states the closes are in, or why it
+            /// states none. One per crossing, not one per close.
+            pub close_currency: CloseCurrency,
         }
     }
 }
@@ -112,6 +118,40 @@ carries! {
 }
 
 shapes! {
+    /// Which currency the closes a crossing answers are in, by the source's
+    /// ticker list: one of these, never both and never neither.
+    ///
+    /// The closes are the prices the crossing answers. A date answered by an
+    /// absence has no close, so it has no say in which currency is stated.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub enum CloseCurrency {
+        /// The list states one currency for the closes: `code`, as the
+        /// characters the list writes it, in the list the request
+        /// `retrieved_from` produced.
+        Stated {
+            code: Box<str>,
+            retrieved_from: Box<str>,
+        },
+        /// The list states no one currency for them.
+        Unstated { reason: Unstated },
+    }
+}
+
+shapes! {
+    /// Why the list states no one currency for a crossing's closes. The set is
+    /// closed, and neither is an error.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    pub enum Unstated {
+        /// No row of the list is the ticker asked, character for character.
+        NoRow {},
+        /// The ticker's rows state more than one currency, and the closes do
+        /// not show one of them: a close trades inside no row, or inside rows
+        /// of two currencies, or there is no close.
+        RowsDisagree {},
+    }
+}
+
+shapes! {
     /// Why a date, or the split list, has no answer. The set is closed, and
     /// none of these is an error.
     #[derive(Clone, Debug, Eq, PartialEq)]
@@ -135,19 +175,19 @@ shapes! {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v3.toml` and never reads it, so a type that
+/// The contracts gate digests `v4.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every other gate.
 /// This is the comparison that closes that: a field, a shape or a reason
 /// renamed, added or dropped on either side leaves the two readings unequal,
 /// and the failure prints both.
 #[cfg(test)]
 mod states_what_is_published {
-    use super::{Answer, Crossing, Reason, SplitFactor, Splits};
+    use super::{Answer, CloseCurrency, Crossing, Reason, SplitFactor, Splits, Unstated};
     use crate::published::{as_published, Contract};
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/fetch-analyze/v3.toml";
+    const PATH: &str = "contracts/fetch-analyze/v4.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
@@ -207,43 +247,71 @@ mod states_what_is_published {
         );
     }
 
+    /// Which shapes the closes' currency takes, and for each the fields the
+    /// published bytes list under that shape's own name.
+    #[test]
+    fn the_close_currency_takes_the_shapes_the_published_bytes_name_with_their_fields() {
+        let published = published();
+        assert_eq!(
+            shape_names(CloseCurrency::SHAPES),
+            owned(published.names_under("close_currency.shape")),
+            "the shapes `CloseCurrency` declares are not the [[close_currency.shape]] names {PATH} states"
+        );
+
+        for (shape, carried) in CloseCurrency::SHAPES {
+            let table = format!("{}.field", as_published(shape));
+            assert_eq!(
+                *carried,
+                published.names_under(&table).as_slice(),
+                "the fields `CloseCurrency::{shape}` carries are not the [[{table}]] names {PATH} states"
+            );
+        }
+    }
+
     #[test]
     fn the_reasons_are_the_ones_the_published_bytes_name_with_what_each_carries() {
         let published = published();
-        let declared: Vec<(String, Vec<&str>)> = Reason::SHAPES
-            .iter()
-            .map(|(reason, carried)| (as_published(reason), carried.to_vec()))
-            .collect();
-        let stated: Vec<(String, Vec<&str>)> = published
-            .occurrences("reason")
-            .iter()
-            .map(|pairs| {
-                let name = published.unquoted(published.value_of(pairs, "name", "[[reason]]"));
-                let carried = published
-                    .members(published.value_of(pairs, "carries", "[[reason]]"))
-                    .into_iter()
-                    .map(|field| published.unquoted(field))
-                    .collect();
-                (name.to_owned(), carried)
-            })
-            .collect();
+        for (shapes, table) in [
+            (Reason::SHAPES, "reason"),
+            (Unstated::SHAPES, "unstated_reason"),
+        ] {
+            let declared: Vec<(String, Vec<&str>)> = shapes
+                .iter()
+                .map(|(reason, carried)| (as_published(reason), carried.to_vec()))
+                .collect();
+            let stated: Vec<(String, Vec<&str>)> = published
+                .occurrences(table)
+                .iter()
+                .map(|pairs| {
+                    let name = published.unquoted(published.value_of(pairs, "name", table));
+                    let carried = published
+                        .members(published.value_of(pairs, "carries", table))
+                        .into_iter()
+                        .map(|field| published.unquoted(field))
+                        .collect();
+                    (name.to_owned(), carried)
+                })
+                .collect();
 
-        assert_eq!(
-            declared, stated,
-            "the reasons `Reason` declares are not the [[reason]] entries {PATH} states"
-        );
+            assert_eq!(
+                declared, stated,
+                "the reasons declared are not the [[{table}]] entries {PATH} states"
+            );
+        }
     }
 
-    /// The enum closes what the file closes. An enum over a set the file had
+    /// Each enum closes what the file closes. An enum over a set the file had
     /// reopened would be wrong in a way no name comparison could show.
     #[test]
-    fn the_set_the_type_closes_is_the_set_the_published_bytes_close() {
+    fn the_sets_the_types_close_are_the_sets_the_published_bytes_close() {
         let published = published();
-        let stated = published.keys_of("reason_set");
-        assert_eq!(
-            published.value_of(&stated, "closed", "reason_set"),
-            "true",
-            "{PATH} no longer states [reason_set] closed, and the enum closing it rests on that"
-        );
+        for set in ["reason_set", "unstated_reason_set"] {
+            let stated = published.keys_of(set);
+            assert_eq!(
+                published.value_of(&stated, "closed", set),
+                "true",
+                "{PATH} no longer states [{set}] closed, and the enum closing it rests on that"
+            );
+        }
     }
 }
