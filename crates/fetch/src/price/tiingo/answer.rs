@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use vfi_contracts::fetch_analyze::{Answer, Reason, SplitFactor, Splits};
 
+use crate::price::close::last_close;
 use crate::price::{Answers, Ask, Date};
 use crate::source::Source;
 
@@ -45,8 +46,8 @@ pub(super) fn read(body: &[u8], ask: &Ask, start: Date, source: &Source) -> Answ
 /// Every trading day in `body`, each read and each inside `start` to `end`, or
 /// why not.
 fn days(body: &[u8], start: Date, end: Date) -> Result<BTreeMap<Date, Day<'_>>, String> {
-    let rows: Vec<&RawValue> = serde_json::from_slice(body)
-        .map_err(|error| format!("not a JSON array: {error}"))?;
+    let rows: Vec<&RawValue> =
+        serde_json::from_slice(body).map_err(|error| not_an_array(body, &error))?;
 
     let mut days = BTreeMap::new();
     for (nth, row) in rows.into_iter().enumerate() {
@@ -76,6 +77,25 @@ fn days(body: &[u8], start: Date, end: Date) -> Result<BTreeMap<Date, Day<'_>>, 
     Ok(days)
 }
 
+/// Why `body` is not a JSON array, quoting none of it.
+///
+/// serde_json quotes a value of the wrong type in its message, so that case is
+/// named by the kind of value instead. It reports one only once the first byte
+/// has started a value, so that byte says which kind.
+fn not_an_array(body: &[u8], error: &serde_json::Error) -> String {
+    if !error.is_data() {
+        return format!("not a JSON array: {error}");
+    }
+    let kind = match body.trim_ascii_start().first() {
+        Some(b'{') => "an object",
+        Some(b'"') => "a string",
+        Some(b't' | b'f') => "a boolean",
+        Some(b'n') => "null",
+        _ => "a number",
+    };
+    format!("not a JSON array but {kind}")
+}
+
 /// The characters of `value` if it is a JSON number. It is valid JSON already,
 /// and only a number starts with a minus sign or a digit.
 fn number(value: &RawValue) -> Option<&str> {
@@ -88,17 +108,14 @@ fn number(value: &RawValue) -> Option<&str> {
 fn answered(days: &BTreeMap<Date, Day<'_>>, ask: &Ask, source: &Source) -> Answers {
     let answer = |asked: Date| {
         let date_asked = asked.to_string().into();
-        match days.range(..=asked).next_back() {
-            Some((trading, day)) => Answer::Price {
+        match last_close(days, asked) {
+            Ok((trading, day)) => Answer::Price {
                 date_asked,
                 trading_date: trading.to_string().into(),
                 close: day.close.into(),
                 retrieved_from: source.url().into(),
             },
-            None => Answer::Absence {
-                date_asked,
-                reason: Reason::NoClose {},
-            },
+            Err(reason) => Answer::Absence { date_asked, reason },
         }
     };
 

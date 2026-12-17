@@ -291,6 +291,15 @@ fn no_close(date_asked: &str) -> Answer {
     }
 }
 
+fn too_old(date_asked: &str, last_traded: &str) -> Answer {
+    Answer::Absence {
+        date_asked: date_asked.into(),
+        reason: Reason::CloseTooOld {
+            last_traded: last_traded.into(),
+        },
+    }
+}
+
 fn split(date: &str, factor: &str) -> SplitFactor {
     SplitFactor {
         date: date.into(),
@@ -724,13 +733,13 @@ fn a_day_published_in_any_other_form_makes_the_whole_answer_unreadable_and_is_qu
     }
 }
 
-/// The rows stand newest first here, and the second date asked is half a year
+/// The rows stand newest first here, and the second date asked is six days
 /// after the last trading day before it.
 #[test]
 fn each_date_takes_the_last_close_on_or_before_it_by_the_rows_dates_and_not_their_order() {
     let mut session = Session::answering(&body(&[
         row("2030-06-28T00:00:00.000Z", "21.25", "1.0"),
-        row("2030-01-02T00:00:00.000Z", "20.10", "1.0"),
+        row("2030-06-21T00:00:00.000Z", "20.10", "1.0"),
         row("2029-12-24T00:00:00.000Z", "19.5", "1.0"),
     ]));
 
@@ -744,7 +753,7 @@ fn each_date_takes_the_last_close_on_or_before_it_by_the_rows_dates_and_not_thei
             at_valuation_date: price("2030-06-28", "2030-06-28", "21.25", url),
             at_earlier_dates: vec![
                 price("2029-12-31", "2029-12-24", "19.5", url),
-                price("2030-06-27", "2030-01-02", "20.10", url),
+                price("2030-06-27", "2030-06-21", "20.10", url),
             ],
             splits: Splits::Listed { factors: vec![] },
         }
@@ -926,4 +935,166 @@ fn whitespace_between_the_tokens_is_no_part_of_what_is_read() {
             },
         }
     );
+}
+
+/// The earlier date is asked so that both closes are in range whichever stands
+/// in the body.
+#[test]
+fn a_close_seven_days_old_is_a_price_and_one_eight_days_old_is_too_old() {
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2030-06-07&endDate=2030-06-28";
+    for (traded, expected) in [
+        ("2030-06-21", price("2030-06-28", "2030-06-21", "20.5", url)),
+        ("2030-06-20", too_old("2030-06-28", "2030-06-20")),
+    ] {
+        let mut session = Session::answering(&body(&[
+            row("2030-06-14T00:00:00.000Z", "20.0", "1.0"),
+            row(&format!("{traded}T00:00:00.000Z"), "20.5", "1.0"),
+        ]));
+
+        let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2030-06-14"]));
+
+        assert_eq!(session.sent()[0].url, url);
+        assert_eq!(
+            answers,
+            Answers {
+                at_valuation_date: expected,
+                at_earlier_dates: vec![price("2030-06-14", "2030-06-14", "20.0", url)],
+                splits: Splits::Listed { factors: vec![] },
+            }
+        );
+    }
+}
+
+/// The shape of 11 to 16 September 2001: Monday's close is six days old by
+/// Sunday.
+#[test]
+fn a_monday_close_answers_the_sunday_after_it() {
+    let mut session = Session::answering(&body(&[row("2030-07-01T00:00:00.000Z", "20.5", "1.0")]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-07-07", &[]));
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2030-06-30&endDate=2030-07-07";
+    assert_eq!(
+        answers.at_valuation_date,
+        price("2030-07-07", "2030-07-01", "20.5", url)
+    );
+}
+
+/// Example Mills, of `docs/adr/how-old-a-close-may-be.md`: every row, close and
+/// split invented. It last trades on 2027-03-12, on a split, and is valued at
+/// 2030-06-28. Each period end is judged against itself and not against the
+/// valuation date.
+#[test]
+fn a_company_that_stopped_trading_has_a_close_too_old_with_its_period_ends_and_none_alone() {
+    let mut session = Session::answering(&body(&[
+        row("2024-12-31T00:00:00.000Z", "12.0", "1.0"),
+        row("2025-12-31T00:00:00.000Z", "13.5", "1.0"),
+        row("2026-12-31T00:00:00.000Z", "14.0", "1.0"),
+        row("2027-03-12T00:00:00.000Z", "14.20", "2.0"),
+    ]));
+
+    let answers = session.answer(&ask(
+        "VFIQ",
+        "2030-06-28",
+        &["2024-12-31", "2025-12-31", "2026-12-31"],
+    ));
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2024-12-24&endDate=2030-06-28";
+    assert_eq!(session.sent()[0].url, url);
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: too_old("2030-06-28", "2027-03-12"),
+            at_earlier_dates: vec![
+                price("2024-12-31", "2024-12-31", "12.0", url),
+                price("2025-12-31", "2025-12-31", "13.5", url),
+                price("2026-12-31", "2026-12-31", "14.0", url),
+            ],
+            splits: Splits::Listed {
+                factors: vec![split("2027-03-12", "2.0")],
+            },
+        }
+    );
+
+    // Asked alone, the range holds none of its rows.
+    let mut session = Session::answering(b"[]");
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &[]));
+
+    assert_eq!(
+        session.sent()[0].url,
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2030-06-21&endDate=2030-06-28"
+    );
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: no_close("2030-06-28"),
+            at_earlier_dates: vec![],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
+}
+
+#[test]
+fn one_ask_can_have_no_close_before_its_first_row_and_a_close_too_old_after_it() {
+    let mut session = Session::answering(&body(&[row("2030-01-02T00:00:00.000Z", "20.5", "1.0")]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2029-12-31"]));
+
+    assert_eq!(
+        answers,
+        Answers {
+            at_valuation_date: too_old("2030-06-28", "2030-01-02"),
+            at_earlier_dates: vec![no_close("2029-12-31")],
+            splits: Splits::Listed { factors: vec![] },
+        }
+    );
+}
+
+/// The age of a close is judged and its amount never is.
+#[test]
+fn a_close_of_zero_is_a_price_while_fresh_and_too_old_after() {
+    let mut session = Session::answering(&body(&[
+        row("2030-06-14T00:00:00.000Z", "0", "1.0"),
+        row("2030-06-20T00:00:00.000Z", "0", "1.0"),
+    ]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2030-06-14"]));
+
+    let url =
+        "https://api.tiingo.com/tiingo/daily/VFIQ/prices?startDate=2030-06-07&endDate=2030-06-28";
+    assert_eq!(
+        answers.at_valuation_date,
+        too_old("2030-06-28", "2030-06-20")
+    );
+    assert_eq!(
+        answers.at_earlier_dates,
+        [price("2030-06-14", "2030-06-14", "0", url)]
+    );
+}
+
+#[test]
+fn a_close_too_old_beside_a_row_that_cannot_be_read_leaves_everything_unreadable() {
+    let mut session = Session::answering(&body(&[
+        row("2029-12-31T00:00:00.000Z", "null", "1.0"),
+        row("2030-01-02T00:00:00.000Z", "20.5", "1.0"),
+    ]));
+
+    let answers = session.answer(&ask("VFIQ", "2030-06-28", &["2029-12-31"]));
+
+    assert!(unreadable(&answers).contains("\"2029-12-31T00:00:00.000Z\""));
+}
+
+/// A source echoing what it was sent would put the key in such a body.
+#[test]
+fn a_body_that_is_one_json_string_is_named_and_none_of_it_quoted() {
+    let shown = format!("Token {KEY} is an invented echo");
+    let mut session = Session::answering(format!("{shown:?}").as_bytes());
+
+    let answers = session.ask("VFIQ");
+
+    assert_eq!(unreadable(&answers), "not a JSON array but a string");
 }
