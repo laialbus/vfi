@@ -255,6 +255,43 @@ pub(super) fn read<const N: usize>(
     Ok(reads(computing, derivation)?.map(|reads| reads.mean()))
 }
 
+/// Each of `derivation`'s inputs at each row [`reads`] reads it at, in read
+/// order: the row computed at, or each instant its reading reads that the
+/// history holds. A metric hands this to the price read as the figure it
+/// puts beside the close.
+pub(super) fn read_at<'a>(
+    computing: &Computing<'a>,
+    derivation: &Derivation,
+) -> Vec<(&'a Row, Concept)> {
+    inputs(derivation)
+        .flat_map(|(concept, reading)| {
+            match reading {
+                None => vec![computing.row],
+                Some(reading) => reading
+                    .seeks()
+                    .iter()
+                    .filter_map(|seek| seek.row(computing).ok())
+                    .collect(),
+            }
+            .into_iter()
+            .map(move |row| (row, concept))
+        })
+        .collect()
+}
+
+/// `concept` at each of the `years` years ending at `year` that the series
+/// finds, in series order: the rows [`over_years`] reads it at.
+pub(super) fn over_years_at<'a>(
+    year: &Year<'_, 'a>,
+    concept: Concept,
+    years: NonZeroUsize,
+) -> Vec<(&'a Row, Concept)> {
+    year.series(years.get() - 1)
+        .filter_map(Result::ok)
+        .map(|row| (row, concept))
+        .collect()
+}
+
 /// What each of `derivation`'s inputs' reads give, in their order, each read
 /// as the derivation names; or, where any read states none, a reason for each
 /// read that states none, in read order. Every read is made, none stops

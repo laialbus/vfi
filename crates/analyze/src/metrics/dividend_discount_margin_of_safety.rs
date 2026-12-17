@@ -36,7 +36,7 @@ use vfi_contracts::analyze_store::Reasons;
 use super::discounted_cash_flow_margin_of_safety::{NON_POSITIVE_CLOSE, margin_of_safety};
 use super::dividend_coverage_per_share::ZERO_DIVIDENDS_DECLARED_PER_SHARE;
 use super::dividend_discount_value_per_share::{
-    DIVIDEND_DISCOUNT_VALUE_PER_SHARE, REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE,
+    DIVIDEND_DISCOUNT_VALUE_PER_SHARE, REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE, read_at,
 };
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
@@ -77,10 +77,10 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
 /// The year test, so that a year's price is the only one read, then the value
 /// and the price read side by side, then the form and its one condition.
 fn dividend_discount_margin_of_safety(computing: &Computing) -> Result<Number, Reasons> {
-    year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
+    let year = year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let (value, close) = beside_the_close(
         (DIVIDEND_DISCOUNT_VALUE_PER_SHARE.derived)(computing),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(&year)),
     )?;
     if value.sign() != Ordering::Greater {
         unreachable!("the value is above zero wherever it is a figure");

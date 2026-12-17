@@ -272,7 +272,7 @@ fn every_earlier_metric_is_computed_as_before_beside_it() {
 #[test]
 fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(year(), &[])]).premises().clone();
-    assert_eq!(premises.method_version().get(), 1);
+    assert_eq!(premises.method_version().get(), 2);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

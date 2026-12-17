@@ -76,7 +76,7 @@ use super::common_shareholder::{ZERO_COMMON_EQUITY, common_equity};
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::market_capitalisation::{NON_POSITIVE_SHARES_OUTSTANDING, market_capitalisation};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
-use super::reading::reads;
+use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 
@@ -116,7 +116,7 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
 fn price_to_common_book(computing: &Computing) -> Result<Number, Reasons> {
     let ([shares_outstanding, shareholders_equity, preferred_equity], close) = beside_the_close(
         reads(computing, &PRICE_TO_COMMON_BOOK),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(computing, &PRICE_TO_COMMON_BOOK)),
     )?;
     let market_capitalisation = market_capitalisation(&close, &shares_outstanding)?.mean();
     let common_equity = common_equity(&shareholders_equity, &preferred_equity).mean();

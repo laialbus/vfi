@@ -2,17 +2,20 @@
 //! one place it reaches the history. The share-basis rule's three clauses are
 //! `docs/adr/what-analyze-takes-and-returns.md`'s, and the comparisons it
 //! makes and the condition it declines under are
-//! `docs/adr/share-basis-rule-dates.md`'s, all under the method version.
+//! `docs/adr/share-basis-rule-dates.md`'s, all under the method version. The
+//! currency rule beside it, and the order its reasons take, are
+//! `docs/adr/which-currency-a-close-may-stand-beside.md`'s.
 //!
 //! Every date is read through `Date::read` and compared through
 //! `Date::on_or_before`. Nothing is sorted, no row of the history is found,
 //! and no date asked is read as a date: a past period end's answer is found
 //! by the characters of its date asked.
 
+use std::cmp::Ordering;
 use std::iter;
 
-use vfi_contracts::analyze_store::{CoveredRange, Prices, Reason, Reasons};
-use vfi_contracts::canonical_concepts::{Period, Row};
+use vfi_contracts::analyze_store::{CoveredRange, Names, Prices, Reason, Reasons};
+use vfi_contracts::canonical_concepts::{Concept, Period, Resolution, Row, Unit};
 use vfi_contracts::fetch_analyze::{Answer, Crossing, Splits};
 
 use super::Computing;
@@ -110,6 +113,99 @@ pub(in crate::metrics) fn share_basis(
         })
 }
 
+/// Nothing where an answered close in `crossing` can be put beside `figure`,
+/// each concept a metric's figure reads beside the close at a row it reads it
+/// at; otherwise the currency rule's reasons. The rule:
+///
+/// > A price, or anything derived from one, can be put beside a figure whose
+/// > unit is `currency` or `currency_per_share`, or beside anything derived
+/// > from one, only when the crossing states the close's currency and every
+/// > `Value` the figure reads is in it. A `Value` is in it when its amount is
+/// > zero, or when it was read and each source tag's code is the close's
+/// > code, character for character.
+///
+/// A count of shares is never asked about, so a figure of counts alone asks
+/// nothing. Where the crossing states no currency, the one reason is
+/// `close_currency_unstated`, whatever the figure's amounts. Otherwise there
+/// is one reason per `Value` that fails, in `figure`'s order, a `Value` named
+/// twice giving one. An amount outside the reader's grammar is not asked
+/// about: its read already gives `INPUT_NOT_A_DECIMAL`.
+fn currency(crossing: &Crossing, figure: &[(&Row, Concept)]) -> Vec<Reason> {
+    let asked: Vec<&(&Row, Concept)> = figure
+        .iter()
+        .filter(|(_, concept)| {
+            matches!(
+                concept.definition().unit,
+                Unit::Currency | Unit::CurrencyPerShare
+            )
+        })
+        .collect();
+    if asked.is_empty() {
+        return Vec::new();
+    }
+    if let Some(unstated) = Reason::close_currency_unstated(crossing) {
+        return vec![unstated];
+    }
+    asked
+        .into_iter()
+        .filter(|(row, concept)| match row.of(*concept) {
+            Resolution::Value { amount, .. } => {
+                Number::read(amount).is_some_and(|amount| amount.sign() != Ordering::Equal)
+            }
+            Resolution::NotApplicable { .. } | Resolution::Unknown { .. } => false,
+        })
+        .filter_map(|(row, concept)| {
+            Reason::currency_differs(crossing, row, *concept)
+                .or_else(|| Reason::currency_unstated(row, *concept))
+        })
+        .fold(Vec::new(), |mut once, reason| {
+            if !once.contains(&reason) {
+                once.push(reason);
+            }
+            once
+        })
+}
+
+/// `close`, a price read's outcome from `crossing`, beside `figure`: the close
+/// where the read gave one and the currency rule passes; otherwise the rule's
+/// reasons and then the read's one. With no price for the date, the read's
+/// `no_price` alone: the rule is asked only of a price that was answered.
+fn in_currency(
+    crossing: Option<&Crossing>,
+    figure: &[(&Row, Concept)],
+    close: Result<Number, Reason>,
+) -> Result<Number, Reasons> {
+    let answered = match &close {
+        Err(reason) if matches!(reason.names(), Names::NoPrice { .. }) => None,
+        _ => crossing,
+    };
+    let mut reasons = answered
+        .map_or_else(Vec::new, |crossing| currency(crossing, figure))
+        .into_iter()
+        .chain(close.clone().err());
+    match reasons.next() {
+        Some(first) => Err(Reasons::of(first, reasons.collect())),
+        None => Ok(close.expect("the price read gave no reason")),
+    }
+}
+
+/// `reasons` in their order, less each currency reason an earlier one
+/// equals: where a metric reads several closes, a `Value` beside more than
+/// one, or a crossing stating no currency, gives its reason once.
+pub(in crate::metrics) fn currency_once(reasons: Vec<Reason>) -> Vec<Reason> {
+    reasons
+        .iter()
+        .enumerate()
+        .fold(Vec::new(), |mut once, (at, reason)| {
+            let repeated = matches!(reason.names(), Names::CurrencyUnproven { .. })
+                && reasons[..at].contains(reason);
+            if !repeated {
+                once.push(reason.clone());
+            }
+            once
+        })
+}
+
 /// The close at the valuation date, to be put beside a figure whose period
 /// ends `period_end`, or the one reason there is none, in the order
 /// `docs/adr/discounted-cash-flow-and-margin-of-safety.md` lists under "The
@@ -175,13 +271,31 @@ fn close_at_past_period_end(
     }
 }
 
+/// What a price read gives where it gives no close: the read's one reason,
+/// or the currency rule's reasons and then the read's.
+pub(in crate::metrics) trait NoClose {
+    fn reasons(self) -> Vec<Reason>;
+}
+
+impl NoClose for Reason {
+    fn reasons(self) -> Vec<Reason> {
+        vec![self]
+    }
+}
+
+impl NoClose for Reasons {
+    fn reasons(self) -> Vec<Reason> {
+        self.each().cloned().collect()
+    }
+}
+
 /// What a metric's reads gave and the close, where both were given; otherwise
 /// every reason either has, the reads' in their order and then the price
-/// read's one. Both are made before this is asked, so neither stops the
-/// other, and this reads no row and no crossing.
+/// read's. Both are made before this is asked, so neither stops the other,
+/// and this reads no row and no crossing.
 pub(in crate::metrics) fn beside_the_close<T>(
     reads: Result<T, Reasons>,
-    close: Result<Number, Reason>,
+    close: Result<Number, impl NoClose>,
 ) -> Result<(T, Number), Reasons> {
     match (reads, close) {
         (Ok(reads), Ok(close)) => Ok((reads, close)),
@@ -190,7 +304,7 @@ pub(in crate::metrics) fn beside_the_close<T>(
                 .err()
                 .into_iter()
                 .flat_map(|reasons| reasons.each().cloned().collect::<Vec<_>>())
-                .chain(close.err());
+                .chain(close.err().into_iter().flat_map(NoClose::reasons));
             let first = reasons.next().expect("a read or the price read is absent");
             Err(Reasons::of(first, reasons.collect()))
         }
@@ -202,8 +316,8 @@ impl Computing<'_> {
     /// period computed at: E is a duration's end, as
     /// `docs/adr/share-basis-rule-dates.md` fixes it, and an instant's date,
     /// as `docs/adr/market-capitalisation-and-the-equity-multiples.md` does.
-    /// The crossing is private to `reading`, so a metric reaches it through
-    /// this and in no other way.
+    /// This is the price read alone, without the currency rule: a price
+    /// metric reads its close through [`Self::close_at_valuation_date_beside`].
     pub(in crate::metrics) fn close_at_valuation_date(&self) -> Result<Number, Reason> {
         let period_end = match self.row.period() {
             Period::Duration { end, .. } => end,
@@ -212,24 +326,47 @@ impl Computing<'_> {
         close_at_valuation_date(self.crossing, period_end)
     }
 
-    /// The close at the end of `past`, a year the series found, to be put
-    /// beside a figure read at it. A metric reaches the crossing for it
-    /// through this and in no other way.
-    pub(in crate::metrics) fn close_at_the_end_of(&self, past: &Row) -> Result<Number, Reason> {
+    /// The close at the valuation date beside `figure`, each concept the
+    /// metric's figure reads beside the close at a row it reads it at; or
+    /// the currency rule's reasons and then the price read's. The crossing is
+    /// private to `reading`, so a metric reaches it through this and in no
+    /// other way.
+    pub(in crate::metrics) fn close_at_valuation_date_beside(
+        &self,
+        figure: &[(&Row, Concept)],
+    ) -> Result<Number, Reasons> {
+        in_currency(self.crossing, figure, self.close_at_valuation_date())
+    }
+
+    /// The close at the end of `past`, a year the series found, beside
+    /// `concept` read at it; or the currency rule's reasons and then the price
+    /// read's. A metric reaches the crossing for it through this and in no
+    /// other way.
+    pub(in crate::metrics) fn close_at_the_end_of(
+        &self,
+        past: &Row,
+        concept: Concept,
+    ) -> Result<Number, Reasons> {
         let Period::Duration { end, .. } = past.period() else {
             unreachable!("a year is a duration")
         };
-        close_at_past_period_end(self.crossing, end)
+        in_currency(
+            self.crossing,
+            &[(past, concept)],
+            close_at_past_period_end(self.crossing, end),
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use vfi_contracts::analyze_store::{CoveredRange, Prices, Reason};
+    use vfi_contracts::canonical_concepts::{Concept, Period, Resolution, Row, Rule, SetBy};
     use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
 
     use super::{
-        SHARE_BASIS_DATE_NOT_A_DATE, close_at_past_period_end, close_at_valuation_date, share_basis,
+        SHARE_BASIS_DATE_NOT_A_DATE, close_at_past_period_end, close_at_valuation_date, currency,
+        share_basis,
     };
     use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 
@@ -649,5 +786,34 @@ mod tests {
     #[test]
     fn the_condition_is_named_as_the_record_names_it() {
         assert_eq!(SHARE_BASIS_DATE_NOT_A_DATE, "share_basis_date_not_a_date");
+    }
+
+    /// Every concept an invented amount set by assertion, which states no
+    /// currency, so each one the rule asks about fails it.
+    #[test]
+    fn a_value_named_twice_gives_one_reason_and_a_count_is_never_asked_about() {
+        let row = Row::at(
+            Period::Instant { at: E.into() },
+            std::array::from_fn(|_| Resolution::Value {
+                amount: "7".into(),
+                set_by: SetBy::Asserted {
+                    rule: Rule {
+                        registry: "1".into(),
+                        id: "asserted".into(),
+                    },
+                    filing: "0000000001-25-000001".into(),
+                },
+            }),
+        );
+        let liabilities = Concept::TotalLiabilities;
+        let shares = Concept::SharesOutstanding;
+        assert_eq!(
+            currency(
+                &preset(),
+                &[(&row, liabilities), (&row, shares), (&row, liabilities)]
+            ),
+            [Reason::currency_unstated(&row, liabilities).expect("the amount was asserted")]
+        );
+        assert_eq!(currency(&preset(), &[(&row, shares)]), []);
     }
 }

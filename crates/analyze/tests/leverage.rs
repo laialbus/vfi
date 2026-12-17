@@ -353,7 +353,7 @@ fn an_instant_carries_each_metric_by_its_entrys_name_in_order() {
 #[test]
 fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(year_end(), &[])]).premises().clone();
-    assert_eq!(premises.method_version().get(), 1);
+    assert_eq!(premises.method_version().get(), 2);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

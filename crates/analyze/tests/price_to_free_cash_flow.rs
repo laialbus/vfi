@@ -740,7 +740,7 @@ fn adding_the_multiple_adds_no_setting_and_keeps_the_version() {
     let premises = handed(worked(), &Settings::preset(), Some(preset()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 1);
+    assert_eq!(premises.method_version().get(), 2);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

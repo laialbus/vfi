@@ -103,12 +103,12 @@ use std::cmp::Ordering;
 use std::num::NonZeroUsize;
 
 use vfi_contracts::analyze_store::Reasons;
-use vfi_contracts::canonical_concepts::Concept;
+use vfi_contracts::canonical_concepts::{Concept, Row};
 
 use super::dividend_coverage_per_share::ZERO_DIVIDENDS_DECLARED_PER_SHARE;
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
-use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
-use super::reading::{mean, over_years};
+use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, Year, year};
+use super::reading::{mean, over_years, over_years_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -153,15 +153,9 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
 /// above zero.
 fn dividend_discount_value_per_share(computing: &Computing) -> Result<Number, Reasons> {
     let year = year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
-    let &[dividends_declared_per_share] = DIVIDEND_DISCOUNT_VALUE_PER_SHARE.entry.inputs else {
-        unreachable!("the value reads one input")
-    };
+    let (dividends_declared_per_share, base_years) = window(computing);
     let settings = computing.settings();
-    let dividends = over_years(
-        &year,
-        dividends_declared_per_share,
-        NonZeroUsize::from(settings.dividend_discount_base_years()),
-    )?;
+    let dividends = over_years(&year, dividends_declared_per_share, base_years)?;
 
     if dividends
         .iter()
@@ -186,6 +180,25 @@ fn dividend_discount_value_per_share(computing: &Computing) -> Result<Number, Re
     Ok(expected_one_year_on
         .divided(&required_return_less_growth)
         .expect("the required return is above the growth rate"))
+}
+
+/// The one input the value reads, and how many years ending at the year
+/// computed at it reads it over.
+fn window(computing: &Computing) -> (Concept, NonZeroUsize) {
+    let &[dividends_declared_per_share] = DIVIDEND_DISCOUNT_VALUE_PER_SHARE.entry.inputs else {
+        unreachable!("the value reads one input")
+    };
+    (
+        dividends_declared_per_share,
+        NonZeroUsize::from(computing.settings().dividend_discount_base_years()),
+    )
+}
+
+/// Each year's dividend the value reads at `year`, at the row it is read at,
+/// in series order: the figure a margin of safety puts beside the close.
+pub(super) fn read_at<'a>(year: &Year<'_, 'a>) -> Vec<(&'a Row, Concept)> {
+    let (dividends_declared_per_share, base_years) = window(year.computing());
+    over_years_at(year, dividends_declared_per_share, base_years)
 }
 
 #[cfg(test)]

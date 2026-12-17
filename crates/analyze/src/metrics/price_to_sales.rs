@@ -74,7 +74,7 @@ use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::market_capitalisation::{NON_POSITIVE_SHARES_OUTSTANDING, market_capitalisation};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
-use super::reading::{Reading, reads};
+use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -122,7 +122,7 @@ fn price_to_sales(computing: &Computing) -> Result<Number, Reasons> {
     year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let ([shares_outstanding, revenue], close) = beside_the_close(
         reads(computing, &PRICE_TO_SALES),
-        computing.close_at_valuation_date(),
+        computing.close_at_valuation_date_beside(&read_at(computing, &PRICE_TO_SALES)),
     )?;
     let market_capitalisation = market_capitalisation(&close, &shares_outstanding)?.mean();
     let revenue = revenue.mean();
