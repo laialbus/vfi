@@ -120,20 +120,27 @@ expected_gates() {
 gates="$(expected_gates | tr '\n' ' ')"
 
 # Anchor 2: the pipeline runs fetch → normalize → analyze → store, and a later
-# stage never calls an earlier one, so every edge points forward — the dependent
-# is the earlier stage. This is the whole permitted set, and the only place the
-# direction is written down. A forward edge that skips a stage is left out on
-# purpose: anchor 3 gives a stage the contract on either side of it and nothing
-# else about its neighbours. Adding an edge here changes the shape anchor 2
-# fixes, so it belongs to a task that says so, never to a task that wants one.
+# stage never calls an earlier one. This is the whole permitted set, and the
+# only place the direction is written down. Adding an edge here changes the
+# shape anchor 2 fixes, so it belongs to a task that says so, never to a task
+# that wants one. The list holds three kinds of edge.
 #
-# The last two are not the pipeline's. vfi-contracts is not a stage: it is the
-# code beside the contract files, it depends on nothing, and the layout put the
-# type the stages compile against there. So the two stages on either side of the
-# fetch → normalize boundary reach the same type without either learning
-# anything about the other, which is the shape anchor 3 asks for and the reverse
-# of what a stage-to-stage edge would be. A stage not named here does not reach
-# it, and a task that wants one added says so, exactly as above.
+# The first three are the pipeline's, and each points forward: the dependent is
+# the earlier stage. A forward edge that skips a stage is left out on purpose:
+# anchor 3 gives a stage the contract on either side of it and nothing else
+# about its neighbours.
+#
+# The next three are onto vfi-contracts, which is not a stage: it is the code
+# beside the contract files, it depends on nothing, and the layout put the types
+# the stages compile against there. So the stages on either side of a boundary
+# reach the same type without either learning anything about the other, which
+# is the shape anchor 3 asks for and the reverse of what a stage-to-stage edge
+# would be. A stage not named here does not reach it.
+#
+# The last three are vfi-valuation's, which is not a stage either. It sits above
+# the pipeline: it calls fetch and then analyze, and names the contracts' types
+# between them, and no stage depends on it, so no stage calls another through
+# it. Why is docs/adr/which-crate-asks-for-prices-and-calls-analyze.md.
 allowed_edges="
 	vfi-fetch>vfi-normalize
 	vfi-normalize>vfi-analyze
@@ -141,6 +148,9 @@ allowed_edges="
 	vfi-fetch>vfi-contracts
 	vfi-normalize>vfi-contracts
 	vfi-analyze>vfi-contracts
+	vfi-valuation>vfi-fetch
+	vfi-valuation>vfi-analyze
+	vfi-valuation>vfi-contracts
 "
 
 # Anchor 4: analyze takes data in and returns results out — no network, no disk,

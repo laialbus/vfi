@@ -1,0 +1,13 @@
+[package]
+name = "vfi-valuation"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# The three edges `docs/adr/which-crate-asks-for-prices-and-calls-analyze.md`
+# admits, and no other: no stage depends on this crate, and it takes no edge to
+# normalize, store or jobs.
+[dependencies]
+vfi-fetch = { path = "../fetch" }
+vfi-analyze = { path = "../analyze" }
+vfi-contracts = { path = "../contracts" }
