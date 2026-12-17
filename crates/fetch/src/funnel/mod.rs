@@ -1,11 +1,13 @@
 //! The funnel: which filers this stage considers, and why each one goes on or
 //! stops.
 //!
-//! Three steps, and [`run`] is all of them in one pass. [`seed`] reads the
+//! Four steps, and [`run`] is all of them in one pass. [`seed`] reads the
 //! filers there are out of what EDGAR publishes. [`gate`] judges each of them on
 //! what EDGAR publishes about it, before anything asks what it has filed.
 //! [`history`] retrieves what the survivors have filed, and nothing at all for
-//! anyone else — which is the arithmetic the whole shape is for.
+//! anyone else — which is the arithmetic the whole shape is for. [`facts`]
+//! retrieves what the filers with a history reported, which is what normalize
+//! reads.
 //!
 //! Every filer any step reaches leaves a verdict behind, through
 //! [`crate::ledger`] and nowhere else. That is not bookkeeping: most of the
@@ -18,6 +20,7 @@
 //! ledger, so a filer reaching the step after without a record is not something
 //! a caller has to remember to prevent — there is no path that produces one.
 
+mod facts;
 mod gate;
 mod history;
 mod seed;
@@ -25,9 +28,12 @@ mod seed;
 use std::fmt;
 use std::time::SystemTime;
 
+pub use facts::facts;
 pub use gate::gate;
 pub use history::history;
 pub use seed::seed;
+
+use vfi_contracts::fetch_normalize;
 
 use crate::edgar::Unretrieved;
 use crate::egress::{Egress, Transport};
@@ -136,7 +142,7 @@ impl std::error::Error for Unswept {
 
 /// One pass of the funnel, end to end: the filers EDGAR publishes, then the
 /// ones its metadata does not rule out, then a history for those and for nobody
-/// else.
+/// else, then the facts of the filers whose history arrived.
 ///
 /// Every step is handed the same thing — the filers the pass considered — and
 /// each reads out of the ledger which of them its own step is about. Nothing
@@ -145,10 +151,10 @@ impl std::error::Error for Unswept {
 ///
 /// What comes back is that same set, in the order EDGAR published them. What the
 /// pass decided about each is the ledger's to answer — [`admitted`] over
-/// [`Step::History`] is who came out the far end — and the histories themselves
-/// went to `retrieved` as they arrived. A pass hands back the question it asked,
-/// because the answer is on record and a second copy of it would eventually
-/// disagree.
+/// [`Step::Facts`] is who came out the far end — and the histories and facts
+/// themselves went to `retrieved` and `reported` as they arrived. A pass hands
+/// back the question it asked, because the answer is on record and a second
+/// copy of it would eventually disagree.
 ///
 /// A pass that stops stops where it stopped. The verdicts it completed are on
 /// record and stay there; the filers it never reached have whatever they had
@@ -161,10 +167,12 @@ pub fn run<T: Transport, L: FilerLedger>(
     ledger: &mut L,
     sweep: &Sweep,
     retrieved: impl FnMut(History),
+    reported: impl FnMut(fetch_normalize::Filer),
 ) -> Result<Vec<FilerKey>, Unswept> {
     let considered = seed(edgar, ledger, sweep)?;
     gate(edgar, ledger, sweep, &considered)?;
     history(edgar, ledger, sweep, &considered, retrieved)?;
+    facts(edgar, ledger, sweep, &considered, reported)?;
 
     Ok(considered)
 }

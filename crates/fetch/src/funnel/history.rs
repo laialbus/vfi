@@ -16,7 +16,7 @@
 //! no second way to fetch one. What it adds is the boundary and the verdict.
 //!
 //! Three outcomes, and each of them goes on record. The history arrived, and the
-//! filer goes on to the stage after this one. EDGAR names the filer and
+//! filer goes on to the step after this one. EDGAR names the filer and
 //! publishes no filing for it, which is an answer rather than a failure: a
 //! correct absence, and the filer goes no further because there is nothing there
 //! to read. Or the retrieval itself failed, which says nothing about the filer —
@@ -66,9 +66,9 @@ const NOTHING_TO_ASK_WITH: &str = "the filer is keyed by no identifier to ask wi
 ///
 /// `retrieved` is handed each history as it arrives, and is handed it only once
 /// the verdict for that filer is on record. What a history becomes after that is
-/// the caller's: what the next stage is owed is the fetch → normalize contract,
-/// which is not settled here, and a step that returned every history of a pass
-/// would be holding the whole corpus in memory until somebody settled it.
+/// the caller's. It is not what the next stage is owed, which is the facts the
+/// step after this one retrieves, and a step that returned every history of a
+/// pass would be holding the whole corpus in memory.
 pub fn history<T: Transport, L: FilerLedger>(
     edgar: &mut Egress<T>,
     ledger: &mut L,
