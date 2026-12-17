@@ -1,12 +1,13 @@
-//! The analyze → store contract at v2: what the caller of analyze hands store
+//! The analyze → store contract at v3: what the caller of analyze hands store
 //! for one filer.
 //!
-//! `contracts/analyze-store/v2.toml` is the surface and it is frozen. This is
+//! `contracts/analyze-store/v3.toml` is the surface and it is frozen. This is
 //! that surface as Rust — the [`HandOver`], the [`Premises`] its results were
 //! computed under, the [`Results`] at each period, the two shapes an
 //! [`Outcome`] takes, and the closed set a [`Reason`] names. Why a result
 //! crosses this way is `docs/adr/what-analyze-takes-and-returns.md`, why v2
 //! carries `fetch-analyze` v2 is `docs/adr/how-a-price-date-reaches-analyze.md`,
+//! why v3 carries `fetch-analyze` v3 is `docs/adr/how-old-a-close-may-be.md`,
 //! and none of that argument is repeated here.
 //!
 //! The history and the crossing are not restated. They are the
@@ -436,7 +437,7 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> bool {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v2.toml` and never reads it, so a type that
+/// The contracts gate digests `v3.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every other gate.
 /// This is the comparison that closes that: a field, a shape or a reason
 /// renamed, added or dropped on either side leaves the two readings unequal,
@@ -452,7 +453,7 @@ mod states_what_is_published {
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/analyze-store/v2.toml";
+    const PATH: &str = "contracts/analyze-store/v3.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
