@@ -108,15 +108,15 @@ pub enum Unretrieved {
         /// What the chokepoint said about it.
         why: crate::Error,
     },
-    /// EDGAR answered with a status other than [`OK`], so there is no document
-    /// to read.
+    /// The source answered with a status other than 200, so there is no
+    /// document to read.
     Refused {
         /// The request that was answered.
         source: Source,
         /// The status it was answered with.
         status: u16,
     },
-    /// EDGAR answered, and the body is not the document this endpoint
+    /// The source answered, and the body is not the document this endpoint
     /// publishes. Nothing is taken from a document that is not the one
     /// expected: a value read out of a shape this did not recognise is a guess
     /// wearing a number's clothes.

@@ -9,8 +9,9 @@
 //! nobody granted.
 //!
 //! Which source is in the type, as what that source's requests carry: a
-//! `Pace<ApiKey>` is Tiingo's and a `Pace` is EDGAR's, so the chokepoint of one
-//! cannot be built over the pace of the other.
+//! `Pace<ApiKey>` is Tiingo's prices', a `Pace<Unnamed>` Tiingo's published
+//! files' and a `Pace` EDGAR's, so the chokepoint of one cannot be built over
+//! the pace of another.
 //!
 //! The clock is a parameter for the same reason storage is an interface: a
 //! bound that can only be watched by waiting for it can only be proved by
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::egress::ApiKey;
+use crate::egress::{ApiKey, Unnamed};
 use crate::policy::{self, Declaration};
 
 /// What time it is, to whatever this is a pace against.
@@ -94,6 +95,17 @@ impl Pace {
 impl Pace<ApiKey> {
     /// Tiingo's pace against `clock`.
     pub fn tiingo(clock: impl Clock + 'static) -> Self {
+        Self::spaced(clock, policy::TIINGO_MINIMUM_SPACING)
+    }
+}
+
+impl Pace<Unnamed> {
+    /// The pace of Tiingo's published files against `clock`.
+    ///
+    /// No page read gives a rate for that host, so it takes the one Tiingo
+    /// states for its prices. It is a pace of its own, so a request for a file
+    /// takes no turn a price request is owed.
+    pub fn tiingo_media(clock: impl Clock + 'static) -> Self {
         Self::spaced(clock, policy::TIINGO_MINIMUM_SPACING)
     }
 }
@@ -200,13 +212,15 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_from_one_source_costs_the_other_nothing() {
+    fn a_turn_from_one_source_costs_the_others_nothing() {
         let held = Held(Arc::new(Mutex::new(Instant::now())));
         let start = held.now();
         let edgar = Pace::new(held.clone());
-        let tiingo = Pace::tiingo(held);
+        let tiingo = Pace::tiingo(held.clone());
+        let media = Pace::tiingo_media(held);
 
         for nth in 0..3 {
+            assert_eq!(media.take_turn(), start + TIINGO_MINIMUM_SPACING * nth);
             assert_eq!(tiingo.take_turn(), start + TIINGO_MINIMUM_SPACING * nth);
             assert_eq!(edgar.take_turn(), start + MINIMUM_SPACING * nth);
         }

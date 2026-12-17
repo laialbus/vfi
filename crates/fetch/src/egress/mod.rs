@@ -16,12 +16,13 @@
 //! Being the one way out is also what makes this the place the source's access
 //! policy is kept: a request takes its turn from the shared [`Pace`] here, and
 //! leaves carrying what the [`Egress`] was built with, which is the user's
-//! declaration to EDGAR and the user's key to Tiingo. A transport neither counts
-//! nor declares — it is handed a [`Cleared`] that already says what to send.
+//! declaration to EDGAR, the user's key to Tiingo's prices, and nothing to
+//! Tiingo's published files. A transport neither counts nor declares — it is
+//! handed a [`Cleared`] that already says what to send.
 //!
 //! An [`Egress`] is one source's. Its type names what its requests carry, and
-//! that fixes the hosts it reaches and the pace it takes, so neither source can
-//! be sent the other's header or asked at the other's rate.
+//! that fixes the hosts it reaches and the pace it takes, so no source can be
+//! sent another's header or asked at another's rate.
 //!
 //! That is what this directory is for. Code that talks to a real source belongs
 //! here, underneath the check; everything else in the crate belongs outside it,
@@ -41,7 +42,7 @@ use crate::policy::Declaration;
 
 use credential::Credential;
 
-pub use credential::{ApiKey, KeyNotAHeaderValue};
+pub use credential::{ApiKey, KeyNotAHeaderValue, Unnamed};
 pub use https::Https;
 
 /// The scheme a fetch speaks, and the only one. A list of hosts is a statement
@@ -58,7 +59,7 @@ const SCHEME: &str = "https://";
 pub struct Cleared<'a> {
     url: &'a str,
     host: &'a str,
-    header: (&'static str, &'a str),
+    header: Option<(&'static str, &'a str)>,
 }
 
 /// Without the header's value, which may be the user's key.
@@ -67,7 +68,7 @@ impl fmt::Debug for Cleared<'_> {
         f.debug_struct("Cleared")
             .field("url", &self.url)
             .field("host", &self.host)
-            .field("header", &self.header.0)
+            .field("header", &self.header.map(|(name, _)| name))
             .finish_non_exhaustive()
     }
 }
@@ -111,11 +112,12 @@ impl<'a> Cleared<'a> {
     /// which of them matter: the policy is read in one place, and this is that
     /// place saying what it came to.
     ///
-    /// To Tiingo the value is the user's key, and this is the only way out of
-    /// the crate for it. A transport writes it to the cleared host and puts it
-    /// nowhere else, an error it returns included.
-    pub fn headers(&self) -> [(&'static str, &'a str); 1] {
-        [self.header]
+    /// To Tiingo's prices the value is the user's key, and this is the only way
+    /// out of the crate for it. A transport writes it to the cleared host and
+    /// puts it nowhere else, an error it returns included. To Tiingo's
+    /// published files there is none.
+    pub fn headers(&self) -> &[(&'static str, &'a str)] {
+        self.header.as_slice()
     }
 }
 
@@ -205,8 +207,9 @@ impl std::error::Error for Error {
 ///
 /// `C` is what its requests carry, and an `Egress<T>` that does not say is
 /// EDGAR's. Tiingo's is built only inside [`crate::price::Tiingo`], which puts
-/// every request on a spent record before it leaves. EDGAR's cannot be built
-/// over Tiingo's pace:
+/// every request on a spent record before it leaves. The one to Tiingo's
+/// published files is built only inside [`crate::price::ticker_list`]. EDGAR's
+/// cannot be built over Tiingo's pace:
 ///
 /// ```compile_fail,E0308
 /// # use vfi_fetch::{Declaration, Egress, Pace, SystemClock, Transport};
@@ -253,6 +256,18 @@ impl<T: Transport> Egress<T, ApiKey> {
             credential: key.sendable()?,
             pace,
         })
+    }
+}
+
+impl<T: Transport> Egress<T, Unnamed> {
+    /// The chokepoint to Tiingo's published files, at `pace`. What leaves
+    /// through it carries no header of its own.
+    pub(crate) fn tiingo_media(transport: T, pace: Pace<Unnamed>) -> Self {
+        Self {
+            transport,
+            credential: Unnamed::new(),
+            pace,
+        }
     }
 }
 
@@ -319,7 +334,7 @@ impl<T: Transport, C: Credential> Egress<T, C> {
         let request = Cleared {
             url,
             host,
-            header: (C::HEADER, self.credential.value()),
+            header: self.credential.header(),
         };
         self.transport
             .send(request)
@@ -392,7 +407,7 @@ mod tests {
             let cleared = Cleared {
                 url,
                 host: host_of(url).expect("a URL the check clears"),
-                header: (DECLARATION_HEADER, "VFI vfi@example.invalid"),
+                header: Some((DECLARATION_HEADER, "VFI vfi@example.invalid")),
             };
 
             assert_eq!(cleared.target(), target, "{url}");
