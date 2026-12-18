@@ -19,8 +19,8 @@ use vfi_contracts::canonical_concepts::Period;
 
 use crate::arithmetic::Number;
 use crate::constants::altman::ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND;
+use crate::constants::ranking::RANKING_VERSION;
 use crate::date::Date;
-use crate::method::RANKING_VERSION;
 use crate::metrics;
 use read::Reading;
 
