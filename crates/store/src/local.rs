@@ -1,23 +1,30 @@
 //! The store as a SQLite file at a path the caller names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::num::NonZeroU32;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::decompress_to_vec;
+use rusqlite::types::{Value, ValueRef};
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+    params_from_iter,
 };
 use vfi_contracts::analyze_store::{HandOver, Metric, Outcome, Premises, Prices};
 use vfi_contracts::canonical_concepts::Period;
 
 use crate::encoding;
 use crate::order;
-use crate::{Held, Kept, Reads, Refusal, Unopened, Unread, Unwritten, Writes};
+use crate::{
+    Answer, Condition, Direction, Filers, Found, Held, Kept, Periods, Query, Reads, Refusal, Row,
+    Under, Unopened, Unread, Unwritten, Writes,
+};
 
 /// Every table and index a store holds: the bytes of `schema/v1.sql`, which a
 /// test holds this to. `create` runs these, and nothing else makes a store.
@@ -185,6 +192,13 @@ impl LocalStore {
             .map_err(unopened)?;
         connection.busy_timeout(WAIT).map_err(unopened)?;
         Ok(LocalStore { connection })
+    }
+
+    /// Sets how long this handle's writes wait for another writer, so that a
+    /// test of `Busy` need not wait the whole of `WAIT`.
+    #[cfg(test)]
+    pub(crate) fn waiting(&self, wait: Duration) {
+        self.connection.busy_timeout(wait).expect("the wait is set");
     }
 
     /// `write`, calling `midway` once every change is made and before any is
@@ -390,6 +404,390 @@ impl Reads for LocalStore {
             });
         }
         Ok(held)
+    }
+
+    fn query(&self, query: &Query) -> Result<Answer, Unread> {
+        let statement = Statement::of(query)?;
+        let transaction = self.connection.unchecked_transaction().map_err(unread)?;
+
+        let mut named: BTreeSet<&str> = query.metrics.iter().map(|name| &**name).collect();
+        named.extend(query.conditions.iter().map(|condition| match condition {
+            Condition::Within { metric, .. }
+            | Condition::Absent { metric, .. }
+            | Condition::NotHeld { metric } => &**metric,
+        }));
+        named.extend(query.order.iter().map(|order| &*order.metric));
+        let mut answer = Answer::default();
+        for name in named {
+            let held: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM cell WHERE metric = ?1)",
+                    [name],
+                    |row| row.get(0),
+                )
+                .map_err(unread)?;
+            if !held {
+                answer.unheld.push(name.into());
+            }
+        }
+
+        let mut prepared = transaction.prepare(&statement.text).map_err(unread)?;
+        let mut found = prepared
+            .query(params_from_iter(&statement.values))
+            .map_err(unread)?;
+        let mut premises: BTreeMap<(i64, String), Arc<Premises>> = BTreeMap::new();
+        let mut current: Option<(i64, Row, bool)> = None;
+        while let Some(at) = found.next().map_err(unread)? {
+            let id: i64 = at.get(0).map_err(unread)?;
+            if current.as_ref().is_none_or(|(held, ..)| *held != id) {
+                if let Some((_, row, valued)) = current.take() {
+                    answer.place(row, valued, query.order.is_some());
+                }
+                current = Some((
+                    id,
+                    begun(at, query, &mut premises)?,
+                    at.get(7).map_err(unread)?,
+                ));
+            }
+            let Some((_, row, _)) = current.as_mut() else {
+                unreachable!("a row was begun above");
+            };
+            let ValueRef::Text(metric) = at.get_ref(8).map_err(unread)? else {
+                continue;
+            };
+            let cell = match (
+                at.get_ref(9).map_err(unread)?,
+                at.get_ref(10).map_err(unread)?,
+            ) {
+                (ValueRef::Text(figure), ValueRef::Null) => Found::Value {
+                    figure: text(figure, &row.cik)?.into(),
+                },
+                (ValueRef::Null, ValueRef::Text(reasons)) => Found::Absent {
+                    shapes: text(reasons, &row.cik)?
+                        .split(' ')
+                        .filter(|shape| !shape.is_empty())
+                        .map(Into::into)
+                        .collect(),
+                },
+                _ => {
+                    return Err(damaged(
+                        &row.cik,
+                        "a cell that is neither a value nor an absence",
+                    ));
+                }
+            };
+            let mut slots = query
+                .metrics
+                .iter()
+                .enumerate()
+                .filter(|(_, name)| name.as_bytes() == metric)
+                .map(|(slot, _)| slot);
+            if let Some(first) = slots.next() {
+                for other in slots {
+                    row.cells[other] = cell.clone();
+                }
+                row.cells[first] = cell;
+            }
+        }
+        if let Some((_, row, valued)) = current.take() {
+            answer.place(row, valued, query.order.is_some());
+        }
+        Ok(answer)
+    }
+}
+
+impl Answer {
+    fn place(&mut self, row: Row, valued: bool, ordered: bool) {
+        if valued || !ordered {
+            self.rows.push(row);
+        } else {
+            self.apart.push(row);
+        }
+    }
+}
+
+/// A row as its period and filer columns state it, with every metric asked not
+/// held until its cell is read.
+fn begun(
+    at: &rusqlite::Row<'_>,
+    query: &Query,
+    premises: &mut BTreeMap<(i64, String), Arc<Premises>>,
+) -> Result<Row, Unread> {
+    let cik: String = at.get(1).map_err(unread)?;
+    let shape: String = at.get(2).map_err(unread)?;
+    let starts: Option<String> = at.get(3).map_err(unread)?;
+    let ends: String = at.get(4).map_err(unread)?;
+    let period = match (shape.as_str(), starts) {
+        ("instant", None) => Period::Instant { at: ends.into() },
+        ("duration", Some(start)) => Period::Duration {
+            start: start.into(),
+            end: ends.into(),
+        },
+        _ => return Err(damaged(&cik, "a period whose shape and dates disagree")),
+    };
+    let key: (i64, String) = (at.get(5).map_err(unread)?, at.get(6).map_err(unread)?);
+    let under = match premises.get(&key) {
+        Some(under) => Arc::clone(under),
+        None => {
+            let method_version = u32::try_from(key.0)
+                .ok()
+                .and_then(NonZeroU32::new)
+                .ok_or_else(|| damaged(&cik, "a method version that is no count above zero"))?;
+            let settings = encoding::decode_settings(&key.1)
+                .map_err(|fault| damaged(&cik, &format!("its settings do not decode: {fault}")))?;
+            let under = Arc::new(
+                Premises::under(method_version, settings)
+                    .ok_or_else(|| damaged(&cik, "two settings that share a name"))?,
+            );
+            premises.insert(key, Arc::clone(&under));
+            under
+        }
+    };
+    Ok(Row {
+        cik: cik.into(),
+        period,
+        premises: under,
+        cells: vec![Found::NotHeld; query.metrics.len()],
+    })
+}
+
+fn text<'a>(bytes: &'a [u8], cik: &str) -> Result<&'a str, Unread> {
+    std::str::from_utf8(bytes).map_err(|_| damaged(cik, "a cell that is not text"))
+}
+
+fn damaged(cik: &str, what: &str) -> Unread {
+    Unread::Damaged {
+        cik: cik.into(),
+        what: what.into(),
+    }
+}
+
+/// A query as one SQL statement and the values bound to it. Everything the
+/// caller gives reaches the statement as a bound value, never as its text:
+/// the text is written only from this function's own words and the numbers
+/// of the parameters.
+///
+/// Each result row is one period and one of its cells for a metric asked, or
+/// the period alone where it holds none. Its columns are the period's id,
+/// CIK, shape, start and end, the filer's method version and settings,
+/// whether the order's metric has a value there, and the cell's metric,
+/// figure and reasons. A period's rows come together, in the answer's order.
+struct Statement {
+    text: String,
+    values: Vec<Value>,
+}
+
+impl Statement {
+    fn of(query: &Query) -> Result<Self, Unread> {
+        let mut statement = Statement {
+            text: String::new(),
+            values: Vec::new(),
+        };
+        let mut wheres: Vec<String> = Vec::new();
+
+        match &query.periods {
+            Periods::Any => {}
+            Periods::Instants { at } => {
+                wheres.push("period.starts IS NULL".to_owned());
+                if let Some(at) = at {
+                    let at = statement.bind(at);
+                    wheres.push(format!("period.ends = {at}"));
+                }
+            }
+            Periods::Durations { start, end } => {
+                wheres.push("period.starts IS NOT NULL".to_owned());
+                if let Some(start) = start {
+                    let start = statement.bind(start);
+                    wheres.push(format!("period.starts = {start}"));
+                }
+                if let Some(end) = end {
+                    let end = statement.bind(end);
+                    wheres.push(format!("period.ends = {end}"));
+                }
+            }
+            Periods::Ending { on } => {
+                let on = statement.bind(on);
+                wheres.push(format!("period.ends = {on}"));
+            }
+        }
+
+        match &query.premises {
+            Under::Any => {}
+            Under::MethodVersion(version) => {
+                let version = statement.bind(i64::from(version.get()));
+                wheres.push(format!("filer.method_version = {version}"));
+            }
+            Under::Premises(premises) => {
+                let version = statement.bind(i64::from(premises.method_version().get()));
+                let settings = statement.bind(encoding::encode_settings(premises.settings()));
+                wheres.push(format!(
+                    "filer.method_version = {version} AND filer.settings = {settings}"
+                ));
+            }
+        }
+
+        if let Filers::Ciks(ciks) = &query.filers {
+            let ciks = statement.list(ciks);
+            wheres.push(format!("period.cik IN ({ciks})"));
+        }
+
+        for condition in &query.conditions {
+            wheres.push(statement.condition(condition)?);
+        }
+
+        let order = match &query.order {
+            Some(order) => {
+                let metric = statement.bind(&order.metric);
+                let direction = match order.direction {
+                    Direction::Up => "ASC",
+                    Direction::Down => "DESC",
+                };
+                Some((metric, direction))
+            }
+            None => None,
+        };
+        let metrics = statement.list(&query.metrics);
+
+        let text = &mut statement.text;
+        text.push_str(
+            "SELECT period.id, period.cik, period.shape, period.starts, period.ends, \
+             filer.method_version, filer.settings, ",
+        );
+        text.push_str(match order {
+            Some(_) => "ordered.order_key IS NOT NULL, ",
+            None => "0, ",
+        });
+        text.push_str(
+            "cell.metric, cell.figure, cell.reasons \
+             FROM period JOIN filer ON filer.cik = period.cik ",
+        );
+        if let Some((metric, _)) = &order {
+            let _ = write!(
+                text,
+                "LEFT JOIN cell AS ordered \
+                 ON ordered.period = period.id AND ordered.metric = {metric} "
+            );
+        }
+        let _ = write!(
+            text,
+            "LEFT JOIN cell ON cell.period = period.id AND cell.metric IN ({metrics}) "
+        );
+        if !wheres.is_empty() {
+            let _ = write!(text, "WHERE {} ", wheres.join(" AND "));
+        }
+        text.push_str("ORDER BY ");
+        if let Some((_, direction)) = order {
+            let _ = write!(
+                text,
+                "ordered.order_key IS NULL, ordered.order_key {direction}, "
+            );
+        }
+        text.push_str("period.cik, period.shape, period.starts, period.ends");
+        Ok(statement)
+    }
+
+    /// The parameter `value` is bound to.
+    fn bind(&mut self, value: impl Bindable) -> String {
+        self.values.push(value.value());
+        format!("?{}", self.values.len())
+    }
+
+    fn list(&mut self, names: &[Box<str>]) -> String {
+        names
+            .iter()
+            .map(|name| self.bind(name))
+            .collect::<Vec<String>>()
+            .join(", ")
+    }
+
+    /// One condition, as what must hold of the row's period. A bound outside
+    /// the grammar refuses the whole query before anything is read.
+    ///
+    /// Each is a set of periods read once, through `cell_order` where it
+    /// can be, and not a subquery per period: correlated to the period, SQLite
+    /// would range over a bound's index entries once for every period.
+    fn condition(&mut self, condition: &Condition) -> Result<String, Unread> {
+        Ok(match condition {
+            Condition::Within {
+                metric,
+                lower,
+                upper,
+            } => {
+                let mut held = format!(
+                    "period.id IN (SELECT held.period FROM cell AS held \
+                     WHERE held.metric = {} AND held.order_key IS NOT NULL",
+                    self.bind(metric)
+                );
+                for (bound, inclusive, exclusive) in [(lower, ">=", ">"), (upper, "<=", "<")] {
+                    let Some(bound) = bound else { continue };
+                    let key = order::key(&bound.figure).ok_or_else(|| Unread::Refused {
+                        metric: metric.clone(),
+                        bound: bound.figure.clone(),
+                    })?;
+                    let operator = if bound.inclusive {
+                        inclusive
+                    } else {
+                        exclusive
+                    };
+                    let key = self.bind(key);
+                    let _ = write!(held, " AND held.order_key {operator} {key}");
+                }
+                held.push(')');
+                held
+            }
+            Condition::Absent { metric, reason } => {
+                let mut held = format!(
+                    "period.id IN (SELECT held.period FROM cell AS held \
+                     WHERE held.metric = {} AND held.order_key IS NULL \
+                     AND held.reasons IS NOT NULL",
+                    self.bind(metric)
+                );
+                if let Some(reason) = reason {
+                    let reason = self.bind(reason);
+                    let _ = write!(
+                        held,
+                        " AND instr({reason}, ' ') = 0 \
+                         AND instr(' ' || held.reasons || ' ', ' ' || {reason} || ' ') > 0"
+                    );
+                }
+                held.push(')');
+                held
+            }
+            Condition::NotHeld { metric } => format!(
+                "period.id NOT IN (SELECT held.period FROM cell AS held \
+                 WHERE held.metric = {})",
+                self.bind(metric)
+            ),
+        })
+    }
+}
+
+/// What a statement binds: text, a count or an order key.
+trait Bindable {
+    fn value(self) -> Value;
+}
+
+impl Bindable for &Box<str> {
+    fn value(self) -> Value {
+        Value::Text(self.to_string())
+    }
+}
+
+impl Bindable for String {
+    fn value(self) -> Value {
+        Value::Text(self)
+    }
+}
+
+impl Bindable for i64 {
+    fn value(self) -> Value {
+        Value::Integer(self)
+    }
+}
+
+impl Bindable for Vec<u8> {
+    fn value(self) -> Value {
+        Value::Blob(self)
     }
 }
 

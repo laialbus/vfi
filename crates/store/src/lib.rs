@@ -23,10 +23,14 @@ use vfi_contracts::canonical_concepts::Period;
 mod encoding;
 mod local;
 mod order;
+mod query;
 #[cfg(test)]
 mod tests;
 
 pub use local::LocalStore;
+pub use query::{
+    Answer, Bound, Condition, Direction, Filers, Found, Order, Periods, Query, Row, Under,
+};
 
 /// What a store can be asked without changing it.
 pub trait Reads {
@@ -36,6 +40,9 @@ pub trait Reads {
 
     /// Every filer held, in CIK order, without its history.
     fn held(&self) -> Result<Vec<Held>, Unread>;
+
+    /// A query over every company's rows.
+    fn query(&self, query: &Query) -> Result<Answer, Unread>;
 }
 
 /// What changes a store. Each call is one transaction, so a reader sees all of
@@ -141,6 +148,12 @@ pub enum Refusal {
 /// Why a read answered nothing.
 #[derive(Debug)]
 pub enum Unread {
+    /// A query whose bound on `metric` is outside the grammar a figure is
+    /// read in, which states no number to compare. Nothing was read.
+    Refused {
+        metric: Box<str>,
+        bound: Box<str>,
+    },
     /// What is kept for `cik` failed to decode, or its parts disagree.
     Damaged {
         cik: Box<str>,
@@ -192,6 +205,10 @@ impl fmt::Display for Refusal {
 impl fmt::Display for Unread {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Unread::Refused { metric, bound } => write!(
+                out,
+                "the bound {bound:?} on {metric} is outside the figure grammar"
+            ),
             Unread::Damaged { cik, what } => write!(out, "the store is damaged at {cik}: {what}"),
             Unread::Io(why) => write!(out, "the store could not be read: {why}"),
         }
@@ -222,7 +239,7 @@ impl Error for Unread {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Unread::Io(why) => Some(why),
-            Unread::Damaged { .. } => None,
+            Unread::Refused { .. } | Unread::Damaged { .. } => None,
         }
     }
 }

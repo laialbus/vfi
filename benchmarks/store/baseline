@@ -1,0 +1,22 @@
+# What one measurement of the workload benchmarks/store/workload names costs
+# the store stage: the ranking read and a screen, over the invented corpus the
+# workload sizes. Recorded deliberately, read by crates/store/tests/bench.rs,
+# and compared against the multiples in benchmarks/thresholds.
+#
+# allocations and bytes are counted, not timed: what the two queries ask of
+# Rust's allocator to read their rows into answers. SQLite allocates through
+# its own, which this does not count. Both numbers are the same on every
+# machine.
+allocations 2770137
+bytes 141778027
+
+# How many times one measurement runs the queries: the count every number in
+# this file was taken at, so changing it restates them all. One pass of both is
+# about a second in release, and the counted numbers are exact at any count.
+passes 1
+
+# The queries' time as a multiple of a plain copy of the characters their
+# answers hold, measured in the same run. Three runs on the machine that
+# recorded it measured 1,433, 1,242 and 741, with other builds running. A
+# second significant figure would be recording that noise.
+cost 1100

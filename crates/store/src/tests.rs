@@ -4,6 +4,7 @@
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::decompress_to_vec;
@@ -780,4 +781,39 @@ fn settings_are_kept_in_one_spelling_per_set() {
         encoding::decode_settings("setting \"b\" \"1\"\nsetting \"a\" \"1\"\n").is_err(),
         "settings out of name order decoded"
     );
+}
+
+#[test]
+fn a_write_while_another_connection_holds_the_write_lock_is_busy_and_changes_nothing() {
+    let scratch = Scratch::new("a_write_while_another_holds_the_lock");
+    let (mut store, path) = scratch.store();
+    write(&mut store, &v1(), WRITTEN);
+    store.waiting(Duration::from_millis(50));
+    let before = everything(&path);
+
+    let holder = raw(&path);
+    holder
+        .execute_batch("BEGIN IMMEDIATE")
+        .expect("the other connection takes the write lock");
+    let second = beside_v1(Prices::NotAsked {}, vec![value("net_margin", "0.2")]);
+    assert!(
+        matches!(store.write(&second, LATER), Err(Unwritten::Busy)),
+        "a write went ahead while another connection held the lock"
+    );
+    assert!(
+        matches!(store.write(&other_filer(), LATER), Err(Unwritten::Busy)),
+        "a new filer was written while another connection held the lock"
+    );
+    assert!(
+        matches!(store.remove("9999999901"), Err(Unwritten::Busy)),
+        "a filer was removed while another connection held the lock"
+    );
+    assert_eq!(everything(&path), before, "a busy write changed the store");
+    assert_eq!(read(&store, "9999999901"), kept(&v1(), WRITTEN));
+
+    holder
+        .execute_batch("ROLLBACK")
+        .expect("the other connection lets the lock go");
+    write(&mut store, &second, LATER);
+    assert_eq!(read(&store, "9999999901"), kept(&second, LATER));
 }
