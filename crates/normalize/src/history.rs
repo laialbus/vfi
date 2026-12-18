@@ -212,8 +212,9 @@ pub enum Likeness {
     /// The same filer and the same rows, the rows as a set whose order means
     /// nothing.
     Equal,
-    /// Equal once each history's own registry version, the one it names
-    /// throughout, is set aside.
+    /// Under two registries, equal once each history's own version, the one it
+    /// names throughout, is set aside, and with it the candidates each filing
+    /// declined and the reasons for them.
     OtherRegistry,
     /// Anything else.
     Unlike,
@@ -224,8 +225,14 @@ pub enum Likeness {
 /// A version stands in a rule's pair, beside a silence, and inside both halves
 /// of a declined pair, where it is a word spelled as [`Version::rendered`]
 /// spells one with the separator after it that [`crate::settling::named`]
-/// writes. Those characters anywhere else are compared as they are. A history
-/// naming two versions is never [`Likeness::OtherRegistry`].
+/// writes. Those characters anywhere else are not a version.
+///
+/// Two histories are under two registries where each names one version
+/// throughout and the two differ. Only then is anything set aside, as the
+/// decider ruled in `sessions/2026-12-17-decider-5.md`: under one registry, or
+/// where either history names none or two, what is not [`Likeness::Equal`] is
+/// [`Likeness::Unlike`]. The filings an `Unknown` was sought in, their
+/// accessions and any tie still count.
 ///
 /// Not built on [`crate::rendering`], which omits a source tag's currency.
 pub fn likeness(one: &History, other: &History) -> Likeness {
@@ -238,14 +245,19 @@ pub fn likeness(one: &History, other: &History) -> Likeness {
         return Likeness::Equal;
     }
 
-    let mut aside = Aside::default();
+    // The walk that sets aside reads no text, so it goes first and stops at the
+    // first difference. The walk that finds the versions reads every declined
+    // pair, so a version there counts though the pair itself is set aside.
     let alike = ones
         .iter()
         .zip(&others)
-        .all(|(one, other)| rows_alike(one, other, &mut aside));
-    match alike {
-        true => Likeness::OtherRegistry,
-        false => Likeness::Unlike,
+        .all(|(one, other)| rows_alike(one, other));
+    if !alike {
+        return Likeness::Unlike;
+    }
+    match (one_version(&ones), one_version(&others)) {
+        (Some(one), Some(other)) if one != other => Likeness::OtherRegistry,
+        _ => Likeness::Unlike,
     }
 }
 
@@ -268,33 +280,47 @@ fn dates(period: &v3::Period) -> (&str, Option<&str>) {
     }
 }
 
-/// The version each history has named so far.
-#[derive(Default)]
-struct Aside<'h> {
-    one: Option<&'h str>,
-    other: Option<&'h str>,
-}
-
-impl<'h> Aside<'h> {
-    /// Whether each history names here the version it named everywhere before.
-    fn versions(&mut self, one: &'h str, other: &'h str) -> bool {
-        *self.one.get_or_insert(one) == one && *self.other.get_or_insert(other) == other
+/// The one version `rows` name throughout, or none where they name none or
+/// more than one.
+fn one_version<'h>(rows: &[&'h Row]) -> Option<&'h str> {
+    let mut named: Option<&'h str> = None;
+    let mut names = |version: &'h str| *named.get_or_insert(version) == version;
+    for row in rows {
+        for (_, resolution) in row.concepts() {
+            let throughout = match resolution {
+                Resolution::Value { set_by, .. } => match set_by {
+                    v3::SetBy::Read { rule, .. } | v3::SetBy::Asserted { rule, .. } => {
+                        names(&rule.registry)
+                    }
+                    v3::SetBy::Silence { registry, .. } => names(registry),
+                },
+                Resolution::NotApplicable { .. } => true,
+                Resolution::Unknown { attempted } => attempted
+                    .in_each_filing()
+                    .flat_map(|filing| filing.attempt().declined())
+                    .all(|Declined { candidate, rule }| {
+                        versions_in(candidate).all(&mut names) && versions_in(rule).all(&mut names)
+                    }),
+            };
+            if !throughout {
+                return None;
+            }
+        }
     }
+    named
 }
 
-fn rows_alike<'h>(one: &'h Row, other: &'h Row, aside: &mut Aside<'h>) -> bool {
+/// Whether two rows are alike once versions, declined candidates and their
+/// reasons are set aside.
+fn rows_alike(one: &Row, other: &Row) -> bool {
     one.period() == other.period()
         && one
             .concepts()
             .zip(other.concepts())
-            .all(|((_, one), (_, other))| resolutions_alike(one, other, aside))
+            .all(|((_, one), (_, other))| resolutions_alike(one, other))
 }
 
-fn resolutions_alike<'h>(
-    one: &'h Resolution,
-    other: &'h Resolution,
-    aside: &mut Aside<'h>,
-) -> bool {
+fn resolutions_alike(one: &Resolution, other: &Resolution) -> bool {
     match (one, other) {
         (
             Resolution::Value { amount, set_by },
@@ -302,7 +328,7 @@ fn resolutions_alike<'h>(
                 amount: other_amount,
                 set_by: other_set_by,
             },
-        ) => amount == other_amount && ways_alike(set_by, other_set_by, aside),
+        ) => amount == other_amount && ways_alike(set_by, other_set_by),
         (
             Resolution::NotApplicable { excluded },
             Resolution::NotApplicable {
@@ -314,12 +340,19 @@ fn resolutions_alike<'h>(
             Resolution::Unknown {
                 attempted: other_attempted,
             },
-        ) => attempts_alike(attempted, other_attempted, aside),
+        ) => {
+            attempted.tie() == other_attempted.tie()
+                && each_alike(
+                    attempted.in_each_filing(),
+                    other_attempted.in_each_filing(),
+                    |one, other| one.accession() == other.accession(),
+                )
+        }
         _ => false,
     }
 }
 
-fn ways_alike<'h>(one: &'h v3::SetBy, other: &'h v3::SetBy, aside: &mut Aside<'h>) -> bool {
+fn ways_alike(one: &v3::SetBy, other: &v3::SetBy) -> bool {
     match (one, other) {
         (
             v3::SetBy::Read {
@@ -332,53 +365,23 @@ fn ways_alike<'h>(one: &'h v3::SetBy, other: &'h v3::SetBy, aside: &mut Aside<'h
                 filing: other_filing,
                 rule: other_rule,
             },
-        ) => {
-            source_tags == other_source_tags
-                && filing == other_filing
-                && rules_alike(rule, other_rule, aside)
-        }
+        ) => source_tags == other_source_tags && filing == other_filing && rule.id == other_rule.id,
         (
             v3::SetBy::Asserted { rule, filing },
             v3::SetBy::Asserted {
                 rule: other_rule,
                 filing: other_filing,
             },
-        ) => filing == other_filing && rules_alike(rule, other_rule, aside),
+        ) => filing == other_filing && rule.id == other_rule.id,
         (
-            v3::SetBy::Silence { reading, registry },
+            v3::SetBy::Silence { reading, .. },
             v3::SetBy::Silence {
                 reading: other_reading,
-                registry: other_registry,
+                ..
             },
-        ) => reading == other_reading && aside.versions(registry, other_registry),
+        ) => reading == other_reading,
         _ => false,
     }
-}
-
-fn rules_alike<'h>(one: &'h v3::Rule, other: &'h v3::Rule, aside: &mut Aside<'h>) -> bool {
-    let v3::Rule { registry, id } = one;
-    id == &other.id && aside.versions(registry, &other.registry)
-}
-
-fn attempts_alike<'h>(one: &'h Attempts, other: &'h Attempts, aside: &mut Aside<'h>) -> bool {
-    one.tie() == other.tie()
-        && each_alike(
-            one.in_each_filing(),
-            other.in_each_filing(),
-            |one, other| {
-                one.accession() == other.accession()
-                    && each_alike(
-                        one.attempt().declined().iter(),
-                        other.attempt().declined().iter(),
-                        |one, other| declined_alike(one, other, aside),
-                    )
-            },
-        )
-}
-
-fn declined_alike<'h>(one: &'h Declined, other: &'h Declined, aside: &mut Aside<'h>) -> bool {
-    let Declined { candidate, rule } = one;
-    texts_alike(candidate, &other.candidate, aside) && texts_alike(rule, &other.rule, aside)
 }
 
 /// Whether two iterators give as many items, each alike its counterpart.
@@ -400,25 +403,14 @@ fn each_alike<T>(
     }
 }
 
-/// Whether two texts are the same once each version standing in them is set
-/// aside.
-fn texts_alike<'h>(mut one: &'h str, mut other: &'h str, aside: &mut Aside<'h>) -> bool {
-    loop {
-        match (version_in(one), version_in(other)) {
-            (None, None) => return one == other,
-            (Some(at), Some(other_at)) => {
-                let (end, other_end) = (at + SPELLED, other_at + SPELLED);
-                if one[..at] != other[..other_at]
-                    || !aside.versions(&one[at..end], &other[other_at..other_end])
-                {
-                    return false;
-                }
-                one = &one[end..];
-                other = &other[other_end..];
-            }
-            _ => return false,
-        }
-    }
+/// Each version standing in `text`, in the order it stands there.
+fn versions_in(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        let end = version_in(text)? + SPELLED;
+        let version = &text[end - SPELLED..end];
+        text = &text[end..];
+        Some(version)
+    })
 }
 
 /// Where the first version standing in `text` starts: a word of [`SPELLED`]

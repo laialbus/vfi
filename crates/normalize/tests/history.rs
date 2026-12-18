@@ -726,16 +726,17 @@ mod likened {
 
     use vfi_contracts::canonical_concepts::{
         Attempt, Attempted, Attempts, Concept, Declined, History, Kind, Period, Resolution, Row,
-        Rule, SetBy, Silence, SourceTag,
+        Rule, SetBy, Silence, SourceTag, Tie,
     };
     use vfi_normalize::history::{Likeness, history, likeness};
     use vfi_normalize::registry::Version;
     use vfi_normalize::rendering;
     use vfi_normalize::settling::named;
 
+    use super::fixture::adding;
     use super::{
-        AT, CASE, EARLIER, FILER, LATER, at, between, committed, overriding, planted, read,
-        recorded_in,
+        AT, CASE, EARLIER, FILER, LATER, SAME_DAY, at, between, committed, overriding, planted,
+        read, recorded_in,
     };
 
     /// The committed registry's version, and that of a copy with a comment
@@ -763,6 +764,14 @@ mod likened {
         currency: String,
         rule: String,
         reason: String,
+        /// Each candidate declined after the first, which is the rule.
+        declined: Vec<String>,
+        /// Each filing an `Unknown` was sought in.
+        sought: Vec<String>,
+        tied: bool,
+        /// The kind gross profit is not applicable to, or none where it is
+        /// unknown instead.
+        excluded: Option<Kind>,
     }
 
     fn made() -> Made {
@@ -775,6 +784,10 @@ mod likened {
             currency: "USD".into(),
             rule: "revenue|*|tag|element:us-gaap:Revenues".into(),
             reason: "no fact answering the period asked for".into(),
+            declined: vec!["income_tax_expense|*|tag|element:us-gaap:Taxes".into()],
+            sought: vec![EARLIER.into(), LATER.into()],
+            tied: false,
+            excluded: Some(Kind::Bank),
         }
     }
 
@@ -813,9 +826,10 @@ mod likened {
     }
 
     /// Revenue read, gross profit not applicable, operating income asserted,
-    /// pretax income a silence zero and income tax unknown with two candidates
-    /// declined, each place under the version `under` names there; every other
-    /// concept, and a place that names none, unknown with nothing declined.
+    /// pretax income a silence zero and income tax unknown with the rule and
+    /// each of `made.declined` declined in each filing, each place under the
+    /// version `under` names there; every other concept, and a place that names
+    /// none, unknown with nothing declined.
     fn state(made: &Made, under: Under, concept: Concept) -> Resolution {
         let pair = |version: Version, id: &str| Rule {
             registry: version.rendered().into(),
@@ -839,12 +853,15 @@ mod likened {
                 filing: made.filing.as_str().into(),
                 rule: pair(at, &made.rule),
             }),
-            (Concept::GrossProfit, _) => Resolution::NotApplicable {
-                excluded: concept
-                    .definition()
-                    .applies_to
-                    .excluding(Kind::Bank)
-                    .expect("gross profit applies to operating filers alone"),
+            (Concept::GrossProfit, _) => match made.excluded {
+                Some(kind) => Resolution::NotApplicable {
+                    excluded: concept
+                        .definition()
+                        .applies_to
+                        .excluding(kind)
+                        .expect("gross profit applies to operating filers alone"),
+                },
+                None => unknown(made, Vec::new(), false),
             },
             (
                 Concept::OperatingIncome,
@@ -864,37 +881,53 @@ mod likened {
                 reading: Silence::Zero,
                 registry: at.rendered().into(),
             }),
-            (Concept::IncomeTaxExpense, _) => unknown(
-                made,
-                vec![
-                    Declined {
-                        candidate: candidate(&made.rule).into(),
-                        rule: made.reason.as_str().into(),
-                    },
-                    Declined {
-                        candidate: candidate("income_tax_expense|*|tag|element:us-gaap:Taxes")
-                            .into(),
-                        rule: match under.reason {
-                            Some(version) => format!(
-                                "undecided among survivors, which names the others: {}",
-                                named(version, &made.rule)
-                            ),
-                            None => made.reason.clone(),
-                        }
-                        .into(),
-                    },
-                ],
-            ),
-            _ => unknown(made, Vec::new()),
+            (Concept::IncomeTaxExpense, _) => {
+                let first = Declined {
+                    candidate: candidate(&made.rule).into(),
+                    rule: made.reason.as_str().into(),
+                };
+                let rest = made.declined.iter().map(|id| Declined {
+                    candidate: candidate(id).into(),
+                    rule: match under.reason {
+                        Some(version) => format!(
+                            "undecided among survivors, which names the others: {}",
+                            named(version, &made.rule)
+                        ),
+                        None => made.reason.clone(),
+                    }
+                    .into(),
+                });
+                unknown(
+                    made,
+                    std::iter::once(first).chain(rest).collect(),
+                    made.tied,
+                )
+            }
+            _ => unknown(made, Vec::new(), false),
         }
     }
 
-    fn unknown(made: &Made, declined: Vec<Declined>) -> Resolution {
+    /// Unknown, with `declined` declined in each filing it was sought in, and
+    /// those filings tied where `tied` says so.
+    fn unknown(made: &Made, declined: Vec<Declined>, tied: bool) -> Resolution {
+        let mut each = made.sought.iter().map(|accession| {
+            Attempted::in_filing(
+                accession.as_str().into(),
+                Attempt::that_ran(declined.clone()),
+            )
+        });
+        let first = each.next().expect("an Unknown is sought in a filing");
+        let attempted = Attempts::in_filings(first, each.collect());
         Resolution::Unknown {
-            attempted: Attempts::in_filings(
-                Attempted::in_filing(made.filing.as_str().into(), Attempt::that_ran(declined)),
-                Vec::new(),
-            ),
+            attempted: match tied {
+                true => attempted.undecided_by(Tie::between(
+                    made.sought
+                        .iter()
+                        .map(|held| held.as_str().into())
+                        .collect(),
+                )),
+                false => attempted,
+            },
         }
     }
 
@@ -965,7 +998,7 @@ mod likened {
     #[test]
     fn each_change_alone_is_unlike_under_the_same_version_and_under_another() {
         let (one, other) = versions();
-        let changes: [(&str, fn(&mut Made)); 9] = [
+        let changes: [(&str, fn(&mut Made)); 14] = [
             ("another amount", |made| made.amount = "751".into()),
             ("another filing", |made| made.filing = LATER.into()),
             ("another source tag", |made| {
@@ -977,9 +1010,20 @@ mod likened {
             ("another rule id", |made| {
                 made.rule = "revenue|*|tag|element:us-gaap:SalesRevenueNet".into()
             }),
-            ("another reason for a declined candidate", |made| {
-                made.reason = "a stand-in dropped behind an exact reading".into()
+            ("a concept in another state", |made| made.excluded = None),
+            ("another exclusion", |made| {
+                made.excluded = Some(Kind::Insurer)
             }),
+            ("a filing more among those sought", |made| {
+                made.sought.push(SAME_DAY.into())
+            }),
+            ("a filing fewer among those sought", |made| {
+                made.sought.pop();
+            }),
+            ("another accession among those sought", |made| {
+                *made.sought.last_mut().expect("two filings") = SAME_DAY.into()
+            }),
+            ("a tie where there was none", |made| made.tied = true),
             // Each last in the order of the dates, where a comparison that
             // stopped at the shorter history would miss it.
             ("a period more", |made| made.periods.push(at("2031-06-30"))),
@@ -999,6 +1043,83 @@ mod likened {
                 assert_eq!(likeness(&likened, &history), Likeness::Unlike, "{change}");
             }
         }
+    }
+
+    #[test]
+    fn each_change_to_what_was_declined_is_unlike_under_one_version_and_other_registry_under_two() {
+        let (one, other) = versions();
+        let changes: [(&str, fn(&mut Made)); 4] = [
+            ("another reason for a declined candidate", |made| {
+                made.reason = "a stand-in dropped behind an exact reading".into()
+            }),
+            ("another declined candidate", |made| {
+                made.declined[0] =
+                    "income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit".into()
+            }),
+            ("a declined candidate more", |made| {
+                made.declined
+                    .push("income_tax_expense|*|tag|element:us-gaap:IncomeTaxesPaid".into())
+            }),
+            ("a declined candidate fewer", |made| made.declined.clear()),
+        ];
+
+        let history = invented(&made(), all(one));
+        for (change, applied) in changes {
+            let mut changed = made();
+            applied(&mut changed);
+            for (version, expected) in [(one, Likeness::Unlike), (other, Likeness::OtherRegistry)] {
+                let likened = invented(&changed, all(version));
+                assert_eq!(likeness(&history, &likened), expected, "{change}");
+                assert_eq!(likeness(&likened, &history), expected, "{change}");
+            }
+        }
+    }
+
+    /// A history naming one version everywhere but in one half of a declined
+    /// pair, which names the other.
+    #[test]
+    fn a_version_in_a_declined_pair_counts_though_the_pair_is_set_aside() {
+        let (one, other) = versions();
+        let in_candidate = Under {
+            candidate: Some(other),
+            ..all(one)
+        };
+        let in_reason = Under {
+            reason: Some(other),
+            ..all(one)
+        };
+        for under in [in_candidate, in_reason] {
+            let twice = invented(&made(), under);
+            for version in [one, other] {
+                both_ways(&twice, &invented(&made(), all(version)), Likeness::Unlike);
+            }
+        }
+    }
+
+    /// Where either history names no version, nothing shows two registries.
+    #[test]
+    fn where_a_history_names_no_version_what_was_declined_counts() {
+        let (one, _) = versions();
+        let none = invented(&made(), Under::default());
+        let mut changed = made();
+        changed.reason = "a stand-in dropped behind an exact reading".into();
+
+        both_ways(
+            &none,
+            &invented(&changed, Under::default()),
+            Likeness::Unlike,
+        );
+        both_ways(
+            &none,
+            &invented(
+                &changed,
+                Under {
+                    candidate: Some(one),
+                    ..Under::default()
+                },
+            ),
+            Likeness::Unlike,
+        );
     }
 
     /// The rows of `history` in the reverse of the order it holds them.
@@ -1096,7 +1217,13 @@ mod likened {
                 made.reason = text(version);
                 invented(&made, all(version))
             };
-            both_ways(&under(one), &under(other), Likeness::Unlike);
+            let mut elsewhere = made();
+            elsewhere.reason = text(other);
+            both_ways(
+                &under(one),
+                &invented(&elsewhere, all(one)),
+                Likeness::Unlike,
+            );
 
             let mut alike = made();
             alike.reason = text(one);
@@ -1133,6 +1260,41 @@ mod likened {
         assert!(!committed.periods().is_empty());
 
         both_ways(&committed, &committed.clone(), Likeness::Equal);
+        both_ways(&committed, &edited, Likeness::OtherRegistry);
+    }
+
+    #[test]
+    fn a_recorded_filer_read_under_a_general_mapping_with_an_entry_more_is_other_registry() {
+        const NEVER_REPORTED: &str = "InventoryNobodyReports";
+        let root = planted("likeness-an-entry-more");
+        adding(
+            &root,
+            "inventory",
+            &format!(
+                "\n[[entry]]\nform = \"tag\"\nreading = \"exact\"\noperands = [\n  \
+                 {{ taxonomy = \"us-gaap\", tag = \"{NEVER_REPORTED}\" }},\n]\n"
+            ),
+        );
+        let filer = recorded_in(CASE);
+        assert!(filer.facts.iter().all(|fact| &*fact.tag != NEVER_REPORTED));
+        let run = |registry| history(&read(registry), &filer).unwrap_or_else(|why| panic!("{why}"));
+        let (committed, edited) = (run(&committed()), run(&root));
+
+        let declining = |history: &History| {
+            history
+                .periods()
+                .iter()
+                .flat_map(Row::concepts)
+                .filter_map(|(_, resolution)| match resolution {
+                    Resolution::Unknown { attempted } => Some(attempted),
+                    _ => None,
+                })
+                .flat_map(|attempted| attempted.in_each_filing())
+                .flat_map(|filing| filing.attempt().declined())
+                .any(|declined| declined.candidate.contains(NEVER_REPORTED))
+        };
+        assert!(!declining(&committed) && declining(&edited));
+
         both_ways(&committed, &edited, Likeness::OtherRegistry);
     }
 }
