@@ -1,0 +1,827 @@
+//! The ranking of what store holds: invented hand-overs written through
+//! `Writes` to a store in a temporary directory, ranked through
+//! `vfi_corpus::rank_stored`, giving the answers
+//! `docs/adr/how-a-ranking-scores-and-orders-companies.md` works through.
+//!
+//! Every company, figure, setting, ticker, accession and date here is
+//! invented, as the record's own: "*Every company and figure here is
+//! invented.*"
+
+mod support;
+
+use std::cell::{Cell, RefCell};
+use std::num::NonZeroU32;
+
+use vfi_analyze::rank::{
+    Answer, Apart, Better, Bound, Company, Condition, Criterion, Order, Range, Ranking, Refusal,
+    Request, Scored, Struck, Why,
+};
+use vfi_contracts::analyze_store::{
+    HandOver, Metric, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
+};
+use vfi_contracts::canonical_concepts::{
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
+};
+use vfi_contracts::fetch_analyze::{self, CloseCurrency, Crossing, Splits};
+use vfi_corpus::{Unranked, rank_stored};
+use vfi_store::{Filers, Held, Kept, LocalStore, Periods, Query, Reads, Under, Unread, Writes};
+
+use support::*;
+
+const RETURN_ON_ASSETS: &str = "return_on_assets";
+const DEBT_TO_EQUITY: &str = "debt_to_equity";
+const CURRENT_RATIO: &str = "current_ratio";
+const PRICE_TO_SALES: &str = "price_to_sales";
+
+const AS_OF: &str = "2026-12-17";
+const YEAR: (&str, &str) = ("2025-01-01", "2025-12-31");
+const YEAR_END: &str = "2025-12-31";
+/// A quarter ending after the year, which a ranking never reads.
+const QUARTER: (&str, &str) = ("2026-07-01", "2026-09-30");
+
+fn premises() -> Premises {
+    let setting = |name: &str, value: &str| Setting {
+        name: name.into(),
+        value: value.into(),
+    };
+    Premises::under(
+        NonZeroU32::new(1).expect("one is positive"),
+        vec![
+            setting("graham_aaa_bond_yield", "0.05"),
+            setting("dividend_growth_years", "5"),
+        ],
+    )
+    .expect("each name once")
+}
+
+/// The same settings under the next method version.
+fn other_premises() -> Premises {
+    let premises = premises();
+    Premises::under(
+        premises
+            .method_version()
+            .checked_add(1)
+            .expect("a small version"),
+        premises.settings().to_vec(),
+    )
+    .expect("each name once")
+}
+
+/// The ten digits of the `at`th company.
+fn cik(at: usize) -> String {
+    digits(9_999_999_900 + u64::try_from(at).expect("a small count"))
+}
+
+/// The time the `at`th company's filer is written, its own to each.
+fn written(at: usize) -> String {
+    format!("pass {at} at 2026-12-01T09:00:00Z")
+}
+
+fn duration(start: &str, end: &str) -> Period {
+    Period::Duration {
+        start: start.into(),
+        end: end.into(),
+    }
+}
+
+fn instant(at: &str) -> Period {
+    Period::Instant { at: at.into() }
+}
+
+fn value(name: &str, figure: &str) -> Metric {
+    Metric {
+        name: name.into(),
+        outcome: Outcome::Value {
+            figure: figure.into(),
+        },
+    }
+}
+
+fn absent(name: &str, reason: Reason) -> Metric {
+    Metric {
+        name: name.into(),
+        outcome: Outcome::Absent {
+            reasons: Reasons::of(reason, Vec::new()),
+        },
+    }
+}
+
+/// A row of the history at `period` where every concept is unknown but
+/// `not_applicable`, which a bank's kind excludes.
+fn witness(period: Period, not_applicable: Option<Concept>) -> Row {
+    Row::at(
+        period,
+        std::array::from_fn(|at| {
+            let concept = Concept::ALL[at];
+            if Some(concept) == not_applicable {
+                Resolution::NotApplicable {
+                    excluded: concept
+                        .definition()
+                        .applies_to
+                        .excluding(Kind::Bank)
+                        .expect("the concept does not apply to a bank"),
+                }
+            } else {
+                Resolution::Unknown {
+                    attempted: Attempts::in_filings(
+                        Attempted::in_filing(
+                            "0009999999-26-000001".into(),
+                            Attempt::that_ran(Vec::new()),
+                        ),
+                        Vec::new(),
+                    ),
+                }
+            }
+        }),
+    )
+}
+
+/// A hand-over for `cik` under `premises`, with `prices`, `results` and the
+/// history rows its absences name.
+fn handover(
+    cik: &str,
+    history: Vec<Row>,
+    prices: Prices,
+    premises: Premises,
+    results: Vec<(Period, Vec<Metric>)>,
+) -> HandOver {
+    HandOver::of(
+        History::of(cik.into(), history),
+        prices,
+        premises,
+        results
+            .into_iter()
+            .map(|(period, metrics)| Results::at(period, metrics).expect("each metric once"))
+            .collect(),
+    )
+    .expect("one filer, each period once")
+}
+
+fn write(store: &mut LocalStore, handover: &HandOver, written: &str) {
+    store
+        .write(handover, written)
+        .unwrap_or_else(|why| panic!("{} is written: {why}", handover.filer()));
+}
+
+// The worked set of the record's "Worked through".
+
+const NAMES: [&str; 10] = [
+    "Alder", "Birch", "Cedar", "Dune", "Elm", "Fir", "Gorse", "Hazel", "Ivy", "Juniper",
+];
+
+/// Each company's return on assets, debt to equity and current ratio, where
+/// `!` marks the absence the record names.
+const WORKED: [(&str, &str, &str); 10] = [
+    ("0.09", "0.4", "1.6"),
+    ("0.06", "0.9", "1.2"),
+    ("0.06", "0.3", "2.1"),
+    ("-0.05", "-3", "0.8"),
+    ("0.04", "0.2", "40"),
+    ("0.07", "1.5", "1.1"),
+    ("0.011", "1.1", "!input_not_applicable"),
+    ("0.1", "!input_unknown", "1.4"),
+    ("0.03", "0.1", "3"),
+    ("-0.02", "0.7", "0.9"),
+];
+
+fn cik_of(name: &str) -> String {
+    cik(NAMES.iter().position(|named| *named == name).expect(name) + 1)
+}
+
+/// The `at`th worked company, under `premises`: its year, the instant the
+/// year ends at, and a later quarter and its instant, which no ranking reads.
+fn worked_handover(at: usize, premises: Premises) -> HandOver {
+    let cik = cik(at + 1);
+    let (roa, debt, current) = WORKED[at];
+    let year_end = || {
+        let row = witness(
+            instant(YEAR_END),
+            (current == "!input_not_applicable").then_some(Concept::CurrentAssets),
+        );
+        let cell = |name: &str, figure: &str| match figure {
+            "!input_not_applicable" => absent(
+                name,
+                Reason::input_not_applicable(&row, Concept::CurrentAssets)
+                    .expect("current assets do not apply"),
+            ),
+            "!input_unknown" => absent(
+                name,
+                Reason::input_unknown(&row, Concept::LongTermDebt)
+                    .expect("long-term debt is unknown"),
+            ),
+            figure => value(name, figure),
+        };
+        let metrics = vec![cell(DEBT_TO_EQUITY, debt), cell(CURRENT_RATIO, current)];
+        (row, metrics)
+    };
+    let (witnessed, at_year_end) = year_end();
+    handover(
+        &cik,
+        vec![witnessed],
+        Prices::NotAsked {},
+        premises,
+        vec![
+            (duration(YEAR.0, YEAR.1), vec![value(RETURN_ON_ASSETS, roa)]),
+            (instant(YEAR_END), at_year_end),
+            (
+                duration(QUARTER.0, QUARTER.1),
+                vec![value(RETURN_ON_ASSETS, "0.5")],
+            ),
+            (
+                instant(QUARTER.1),
+                vec![value(DEBT_TO_EQUITY, "0.01"), value(CURRENT_RATIO, "90")],
+            ),
+        ],
+    )
+}
+
+/// A store holding the ten, written last to first, each under `premises_of`
+/// its place and with a written time of its own.
+fn worked(test: &str, premises_of: impl Fn(usize) -> Premises) -> World {
+    let mut world = World::new(test, Edgar::default());
+    for at in (0..NAMES.len()).rev() {
+        write(
+            &mut world.store,
+            &worked_handover(at, premises_of(at)),
+            &written(at + 1),
+        );
+    }
+    world
+}
+
+fn criterion(metric: &str, better: Better, weight: &str) -> Criterion {
+    Criterion {
+        metric: metric.into(),
+        better,
+        weight: weight.into(),
+    }
+}
+
+fn request(as_of: &str, screen: Vec<Condition>, ranking: Option<Ranking>) -> Request {
+    Request {
+        as_of: as_of.into(),
+        premises: premises(),
+        screen,
+        ranking,
+    }
+}
+
+fn worked_request() -> Request {
+    request(
+        AS_OF,
+        Vec::new(),
+        Some(Ranking {
+            criteria: vec![
+                criterion(RETURN_ON_ASSETS, Better::Higher, "2"),
+                criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+                criterion(CURRENT_RATIO, Better::Higher, "1"),
+            ],
+            valuation_date: None,
+        }),
+    )
+}
+
+fn ranked(store: &impl Reads, request: &Request) -> Answer {
+    rank_stored(store, request).unwrap_or_else(|why| panic!("nothing was ranked: {why}"))
+}
+
+fn scored(answer: &Answer) -> &[Scored] {
+    match &answer.order {
+        Order::Scored(scored) => scored,
+        other => panic!("not a ranking's order: {other:?}"),
+    }
+}
+
+fn apart<'a>(answer: &'a Answer, cik: &str) -> &'a Apart {
+    answer
+        .apart
+        .iter()
+        .find(|apart| *apart.cik == *cik)
+        .unwrap_or_else(|| panic!("{cik} is not listed apart: {answer:#?}"))
+}
+
+fn struck(metric: &str, struck: Struck) -> Why {
+    Why::Struck {
+        metric: metric.into(),
+        struck,
+    }
+}
+
+/// The record's column "Shares (recommended)": each place, company, score and
+/// share per criterion, as analyze writes them.
+const SHARES: [(usize, &str, &str, [&str; 3]); 7] = [
+    (1, "Alder", "0.75", ["1", "0.5", "0.5"]),
+    (
+        2,
+        "Cedar",
+        "0.625",
+        [
+            "0.5833333333333333333333333333333333",
+            "0.6666666666666666666666666666666667",
+            "0.6666666666666666666666666666666667",
+        ],
+    ),
+    (
+        2,
+        "Elm",
+        "0.625",
+        [
+            "0.3333333333333333333333333333333333",
+            "0.8333333333333333333333333333333333",
+            "1",
+        ],
+    ),
+    (
+        4,
+        "Ivy",
+        "0.5416666666666666666666666666666667",
+        [
+            "0.1666666666666666666666666666666667",
+            "1",
+            "0.8333333333333333333333333333333333",
+        ],
+    ),
+    (
+        5,
+        "Fir",
+        "0.4583333333333333333333333333333333",
+        [
+            "0.8333333333333333333333333333333333",
+            "0",
+            "0.1666666666666666666666666666666667",
+        ],
+    ),
+    (
+        6,
+        "Birch",
+        "0.4166666666666666666666666666666667",
+        [
+            "0.5833333333333333333333333333333333",
+            "0.1666666666666666666666666666666667",
+            "0.3333333333333333333333333333333333",
+        ],
+    ),
+    (
+        7,
+        "Juniper",
+        "0.08333333333333333333333333333333333",
+        ["0", "0.3333333333333333333333333333333333", "0"],
+    ),
+];
+
+fn worked_company(name: &str) -> Company {
+    Company {
+        cik: cik_of(name).into(),
+        year: duration(YEAR.0, YEAR.1),
+        passed_over: Vec::new(),
+    }
+}
+
+/// Every row store holds of the three metrics, and every filer it holds.
+fn everything(store: &LocalStore) -> (Vec<Held>, vfi_store::Answer) {
+    let held = store.held().expect("the store reads");
+    let rows = store
+        .query(&Query {
+            metrics: vec![
+                RETURN_ON_ASSETS.into(),
+                DEBT_TO_EQUITY.into(),
+                CURRENT_RATIO.into(),
+            ],
+            ..Query::default()
+        })
+        .expect("the store reads");
+    (held, rows)
+}
+
+#[test]
+fn the_worked_set_written_to_a_store_ranks_as_the_record_works_it() {
+    let world = worked("rank_worked", |_| premises());
+    let before = everything(&world.store);
+
+    let answer = ranked(&world.store, &worked_request());
+
+    let got: Vec<(usize, &str, &str, Vec<&str>)> = scored(&answer)
+        .iter()
+        .map(|scored| {
+            (
+                scored.place,
+                &*scored.company.cik,
+                &*scored.score,
+                scored
+                    .criteria
+                    .iter()
+                    .map(|placed| &*placed.share)
+                    .collect(),
+            )
+        })
+        .collect();
+    let ciks: Vec<String> = SHARES.iter().map(|(_, name, ..)| cik_of(name)).collect();
+    let expected: Vec<(usize, &str, &str, Vec<&str>)> = SHARES
+        .iter()
+        .zip(&ciks)
+        .map(|((place, _, score, shares), cik)| (*place, &**cik, *score, shares.to_vec()))
+        .collect();
+    assert_eq!(got, expected);
+    for scored in scored(&answer) {
+        let at = NAMES
+            .iter()
+            .position(|name| *cik_of(name) == *scored.company.cik)
+            .expect("a worked company");
+        assert_eq!(scored.company, worked_company(NAMES[at]));
+        let (roa, debt, current) = WORKED[at];
+        let figures: Vec<(&str, &str)> = scored
+            .criteria
+            .iter()
+            .map(|placed| (&*placed.metric, &*placed.figure))
+            .collect();
+        assert_eq!(
+            figures,
+            [
+                (RETURN_ON_ASSETS, roa),
+                (DEBT_TO_EQUITY, debt),
+                (CURRENT_RATIO, current)
+            ]
+        );
+    }
+
+    let listed: Vec<Apart> = ["Dune", "Gorse", "Hazel"]
+        .iter()
+        .map(|name| Apart {
+            cik: cik_of(name).into(),
+            read: Some(worked_company(name)),
+            reasons: vec![match *name {
+                "Dune" => struck(
+                    DEBT_TO_EQUITY,
+                    Struck::OutsideRange {
+                        range: Range::AtZeroOrAbove,
+                    },
+                ),
+                "Gorse" => struck(
+                    CURRENT_RATIO,
+                    Struck::Absent {
+                        reasons: vec!["input_not_applicable".into()],
+                    },
+                ),
+                _ => struck(
+                    DEBT_TO_EQUITY,
+                    Struck::Absent {
+                        reasons: vec!["input_unknown".into()],
+                    },
+                ),
+            }],
+        })
+        .collect();
+    assert_eq!(answer.apart, listed);
+    assert!(answer.screened_out.is_empty());
+
+    assert_eq!(answer.made.request, worked_request());
+    assert_eq!(answer.made.scored, SHARES.len());
+    let times: Vec<(Box<str>, Box<str>)> = (1..=NAMES.len())
+        .map(|at| (cik(at).into(), written(at).into()))
+        .collect();
+    assert_eq!(answer.made.written, times);
+
+    assert_eq!(
+        everything(&world.store),
+        before,
+        "the ranking changed store"
+    );
+    assert_eq!(
+        ranked(&world.store, &worked_request()),
+        answer,
+        "a second call answers otherwise"
+    );
+}
+
+#[test]
+fn a_filer_whose_overlapping_year_must_be_refused_is_read_at_the_year_before() {
+    let mut world = World::new("rank_overlapping_year", Edgar::default());
+    let overlapping = duration("2025-04-01", "2026-03-31");
+    write(
+        &mut world.store,
+        &handover(
+            &cik(1),
+            Vec::new(),
+            Prices::NotAsked {},
+            premises(),
+            vec![
+                (
+                    duration("2024-01-01", "2024-12-31"),
+                    vec![value(RETURN_ON_ASSETS, "0.02")],
+                ),
+                (
+                    duration(YEAR.0, YEAR.1),
+                    vec![value(RETURN_ON_ASSETS, "0.05")],
+                ),
+                (overlapping.clone(), vec![value("net_margin", "0.07")]),
+                (instant("2024-12-31"), vec![value(DEBT_TO_EQUITY, "0.3")]),
+                (instant(YEAR_END), vec![value(DEBT_TO_EQUITY, "0.4")]),
+                (instant("2026-03-31"), vec![value(DEBT_TO_EQUITY, "0.1")]),
+            ],
+        ),
+        &written(1),
+    );
+    write(
+        &mut world.store,
+        &handover(
+            &cik(2),
+            Vec::new(),
+            Prices::NotAsked {},
+            premises(),
+            vec![
+                (
+                    duration(YEAR.0, YEAR.1),
+                    vec![value(RETURN_ON_ASSETS, "0.01")],
+                ),
+                (instant(YEAR_END), vec![value(DEBT_TO_EQUITY, "9")]),
+            ],
+        ),
+        &written(2),
+    );
+
+    let answer = ranked(
+        &world.store,
+        &request(
+            "2026-05-01",
+            Vec::new(),
+            Some(Ranking {
+                criteria: vec![
+                    criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+                    criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+                ],
+                valuation_date: None,
+            }),
+        ),
+    );
+    let first = scored(&answer)
+        .iter()
+        .find(|scored| *scored.company.cik == *cik(1))
+        .unwrap_or_else(|| panic!("the first company is not scored: {answer:#?}"));
+    assert_eq!(first.company.year, duration("2024-01-01", "2024-12-31"));
+    assert_eq!(
+        first.company.passed_over,
+        [duration(YEAR.0, YEAR.1), overlapping]
+    );
+    let figures: Vec<&str> = first
+        .criteria
+        .iter()
+        .map(|placed| &*placed.figure)
+        .collect();
+    assert_eq!(figures, ["0.02", "0.3"]);
+}
+
+#[test]
+fn a_filer_held_under_other_premises_is_left_out() {
+    let world = worked("rank_other_premises", |at| {
+        if NAMES[at] == "Birch" {
+            other_premises()
+        } else {
+            premises()
+        }
+    });
+    let birch = cik_of("Birch");
+    assert!(
+        world
+            .store
+            .held()
+            .expect("the store reads")
+            .iter()
+            .any(|held| held.cik() == birch),
+        "Birch is held"
+    );
+
+    let answer = ranked(&world.store, &worked_request());
+    assert!(
+        scored(&answer)
+            .iter()
+            .all(|scored| *scored.company.cik != *birch)
+    );
+    assert!(answer.apart.iter().all(|apart| *apart.cik != *birch));
+    assert!(
+        answer
+            .screened_out
+            .iter()
+            .all(|out| *out.company.cik != *birch)
+    );
+    let read: Vec<&str> = answer.made.written.iter().map(|(cik, _)| &**cik).collect();
+    assert_eq!(read.len(), NAMES.len() - 1);
+    assert!(!read.contains(&&*birch));
+}
+
+#[test]
+fn a_screen_alone_comes_back_in_cik_order() {
+    let world = worked("rank_screen_alone", |_| premises());
+    let answer = ranked(
+        &world.store,
+        &request(
+            AS_OF,
+            vec![Condition::Within {
+                metric: RETURN_ON_ASSETS.into(),
+                lower: Some(Bound {
+                    figure: "0.05".into(),
+                    inclusive: false,
+                }),
+                upper: None,
+            }],
+            None,
+        ),
+    );
+    let Order::Passing(passing) = &answer.order else {
+        panic!("not a screen's order: {:?}", answer.order);
+    };
+    let passing: Vec<&str> = passing.iter().map(|company| &*company.cik).collect();
+    let names = |names: &[&str]| -> Vec<String> { names.iter().map(|name| cik_of(name)).collect() };
+    assert_eq!(passing, names(&["Alder", "Birch", "Cedar", "Fir", "Hazel"]));
+    let out: Vec<&str> = answer
+        .screened_out
+        .iter()
+        .map(|out| &*out.company.cik)
+        .collect();
+    assert_eq!(out, names(&["Dune", "Elm", "Gorse", "Ivy", "Juniper"]));
+    assert!(answer.apart.is_empty());
+}
+
+/// A crossing for `cik` answering a close at `valuation_date`.
+fn priced_at(cik: &str, valuation_date: &str) -> Prices {
+    let retrieved_from: Box<str> = "https://prices.example.invalid/".into();
+    Prices::Asked {
+        crossing: Crossing {
+            cik: cik.into(),
+            ticker: "EXHD".into(),
+            at_valuation_date: fetch_analyze::Answer::Price {
+                date_asked: valuation_date.into(),
+                trading_date: valuation_date.into(),
+                close: "40".into(),
+                retrieved_from: retrieved_from.clone(),
+            },
+            at_earlier_dates: Vec::new(),
+            splits: Splits::Listed {
+                factors: Vec::new(),
+            },
+            close_currency: CloseCurrency::Stated {
+                code: "USD".into(),
+                retrieved_from,
+            },
+        },
+    }
+}
+
+#[test]
+fn a_price_criterion_lists_apart_a_filer_priced_at_another_valuation_date() {
+    let mut world = World::new("rank_valuation_date", Edgar::default());
+    let dates = [
+        Some("2026-12-01"),
+        Some("2026-12-01"),
+        Some("2026-11-02"),
+        None,
+    ];
+    for (at, date) in dates.iter().enumerate() {
+        let cik = cik(at + 1);
+        let prices = match date {
+            Some(date) => priced_at(&cik, date),
+            None => Prices::NotAsked {},
+        };
+        write(
+            &mut world.store,
+            &handover(
+                &cik,
+                Vec::new(),
+                prices,
+                premises(),
+                vec![(duration(YEAR.0, YEAR.1), vec![value(PRICE_TO_SALES, "2")])],
+            ),
+            &written(at + 1),
+        );
+    }
+
+    let answer = ranked(
+        &world.store,
+        &request(
+            AS_OF,
+            Vec::new(),
+            Some(Ranking {
+                criteria: vec![criterion(PRICE_TO_SALES, Better::Lower, "1")],
+                valuation_date: Some("2026-12-01".into()),
+            }),
+        ),
+    );
+    let ranked: Vec<&str> = scored(&answer)
+        .iter()
+        .map(|scored| &*scored.company.cik)
+        .collect();
+    assert_eq!(ranked, [cik(1), cik(2)]);
+    assert_eq!(
+        apart(&answer, &cik(3)).reasons,
+        [struck(
+            PRICE_TO_SALES,
+            Struck::OtherValuationDate {
+                valuation_date: Some("2026-11-02".into())
+            }
+        )]
+    );
+    assert_eq!(
+        apart(&answer, &cik(4)).reasons,
+        [struck(
+            PRICE_TO_SALES,
+            Struck::OtherValuationDate {
+                valuation_date: None
+            }
+        )]
+    );
+}
+
+#[test]
+fn a_metric_no_stored_row_holds_reaches_rank_and_is_refused_by_name() {
+    let world = worked("rank_unheld", |_| premises());
+    let mut asked = worked_request();
+    if let Some(ranking) = &mut asked.ranking {
+        ranking
+            .criteria
+            .push(criterion("quick_ratio", Better::Higher, "1"));
+    }
+    let unheld = world
+        .store
+        .query(&Query {
+            metrics: vec!["quick_ratio".into()],
+            ..Query::default()
+        })
+        .expect("the store reads");
+    assert_eq!(unheld.unheld(), [Box::from("quick_ratio")]);
+
+    match rank_stored(&world.store, &asked) {
+        Err(Unranked::Refused(Refusal::Unheld { metrics })) => {
+            assert_eq!(metrics, [Box::from("quick_ratio")]);
+        }
+        other => panic!("not refused as unheld: {other:?}"),
+    }
+}
+
+/// A store as the call reads it, keeping every query it is asked and counting
+/// every other read.
+struct Watched<'a> {
+    store: &'a LocalStore,
+    queries: RefCell<Vec<Query>>,
+    held: Cell<usize>,
+    read: Cell<usize>,
+}
+
+impl<'a> Watched<'a> {
+    fn new(store: &'a LocalStore) -> Self {
+        Watched {
+            store,
+            queries: RefCell::new(Vec::new()),
+            held: Cell::new(0),
+            read: Cell::new(0),
+        }
+    }
+}
+
+impl Reads for Watched<'_> {
+    fn read(&self, cik: &str) -> Result<Option<Kept>, Unread> {
+        self.read.set(self.read.get() + 1);
+        self.store.read(cik)
+    }
+
+    fn held(&self) -> Result<Vec<Held>, Unread> {
+        self.held.set(self.held.get() + 1);
+        self.store.held()
+    }
+
+    fn query(&self, query: &Query) -> Result<vfi_store::Answer, Unread> {
+        self.queries.borrow_mut().push(query.clone());
+        self.store.query(query)
+    }
+}
+
+/// Store binds a query's method version and its settings, one value each, and
+/// each metric named, one value each, and a CIK only where `filers` names
+/// some. This query names three metrics and no filer, so it binds five values
+/// at one filer, at ten, and at 8,000. Past 32,766, a query fails as `Io`.
+#[test]
+fn the_one_query_binds_as_many_values_at_ten_filers_as_at_one() {
+    let expected = Query {
+        metrics: vec![
+            CURRENT_RATIO.into(),
+            DEBT_TO_EQUITY.into(),
+            RETURN_ON_ASSETS.into(),
+        ],
+        periods: Periods::Any,
+        premises: Under::Premises(premises()),
+        filers: Filers::Any,
+        conditions: Vec::new(),
+        order: None,
+    };
+
+    let mut one = World::new("rank_query_one", Edgar::default());
+    write(&mut one.store, &worked_handover(0, premises()), &written(1));
+    let ten = worked("rank_query_ten", |_| premises());
+
+    for (world, filers) in [(&one, 1), (&ten, NAMES.len())] {
+        let watched = Watched::new(&world.store);
+        let answer = ranked(&watched, &worked_request());
+        assert_eq!(answer.made.written.len(), filers);
+        assert_eq!(*watched.queries.borrow(), std::slice::from_ref(&expected));
+        assert_eq!(watched.held.get(), 1);
+        assert_eq!(watched.read.get(), 0, "a kept hand-over was read");
+    }
+}
