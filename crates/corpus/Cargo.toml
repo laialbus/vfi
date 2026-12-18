@@ -13,3 +13,10 @@ vfi-analyze = { path = "../analyze" }
 vfi-valuation = { path = "../valuation" }
 vfi-store = { path = "../store" }
 vfi-contracts = { path = "../contracts" }
+
+# The benchmark harness, kept out of `cargo test` and run by name in release,
+# as store keeps its own.
+[[test]]
+name = "bench"
+path = "tests/bench.rs"
+test = false

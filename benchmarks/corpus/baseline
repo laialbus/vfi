@@ -1,0 +1,24 @@
+# What one measurement of the workload benchmarks/corpus/workload names costs
+# the ranking, called through vfi_corpus::rank_stored: five criteria over
+# every filer of the invented corpus the workload sizes. Recorded
+# deliberately, read by crates/corpus/tests/bench.rs, and compared against the
+# multiples in benchmarks/thresholds.
+#
+# allocations and bytes are counted, not timed: what the ranking asks of
+# Rust's allocator, store's read of the rows and rank's scoring together.
+# SQLite allocates through its own, which this does not count. Both numbers
+# are the same on every machine.
+allocations 84513965
+bytes 2413482220
+
+# How many times one measurement runs the ranking: the count every number in
+# this file was taken at, so changing it restates them all. One ranking is
+# about four and a half seconds in release, and the counted numbers are exact
+# at any count.
+passes 1
+
+# The ranking's time as a multiple of a plain copy of the characters its
+# answer holds, measured in the same run. Three runs on the machine that
+# recorded it measured 75,110, 74,202 and 40,580, with other builds running.
+# A second significant figure would be recording that noise.
+cost 60000

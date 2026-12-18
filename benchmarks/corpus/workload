@@ -1,0 +1,13 @@
+# The invented corpus benchmarks/corpus/baseline was taken over, which
+# crates/corpus/tests/bench.rs builds through the store's writes before it
+# ranks it: how many filers, and how many years the most of them hold. A
+# year is a duration and the instant it ends on, and how the rest is
+# generated is the harness's. Changing either number restates the baseline.
+#
+# The size is docs/adr/how-a-ranking-scores-and-orders-companies.md's: "The
+# read is about 24 cells per metric per filer", and "Five metrics over 7,997
+# filers is about a million cells." Twelve years are 24 rows, and a third of
+# the filers hold one year fewer and a third two, so the ranking's one read
+# asks 175,936 rows of five cells, 879,680 cells.
+filers 7997
+years 12

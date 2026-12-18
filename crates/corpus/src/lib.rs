@@ -29,6 +29,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::SystemTime;
 
+use vfi_analyze::rank::{Answer, Request};
 use vfi_analyze::{AnotherFiler, Settings, analyze};
 use vfi_contracts::analyze_store::{Premises, Prices};
 use vfi_contracts::fetch_normalize;
@@ -37,9 +38,9 @@ use vfi_fetch::ledger::{FilerKey, FilerLedger, Step, Unkept};
 use vfi_fetch::{Cik, Egress, Transport};
 use vfi_normalize::history::{self, Likeness};
 use vfi_normalize::registry::{Refusal, Registry};
-use vfi_store::{Unread, Unwritten, Writes};
+use vfi_store::{Reads, Unread, Unwritten, Writes};
 
-pub use ranking::{Unranked, rank_stored};
+pub use ranking::Unranked;
 pub use shortlist::{
     NoPrice, SHORTLIST_MOST, Shortlist, Shortlisted, Unshortlisted, Unstored, value_shortlist,
 };
@@ -146,6 +147,21 @@ impl fmt::Display for Unresumable {
 }
 
 impl std::error::Error for Unpassed {}
+
+/// `rank`'s answer to `request` over every filer `store` holds under the
+/// request's premises, each with every row store holds for it.
+///
+/// The one query asks the metrics the request names, at every period, under
+/// its premises, of any filer, with no condition and no order. It binds the
+/// method version, the settings and one value per metric named, whatever the
+/// number of filers held.
+//
+// The first `pub fn` in this file with its signature on one line ending in
+// `{`, which the benchmark proof in `scripts/gates.sh` slows. Every ranking
+// goes through it, so `tests/bench.rs` counts what the proof adds.
+pub fn rank_stored<S: Reads>(store: &S, request: &Request) -> Result<Answer, Unranked> {
+    ranking::ranked(store, request)
+}
 
 /// The corpus pass, or the rest of one where `run` resumes it.
 ///
