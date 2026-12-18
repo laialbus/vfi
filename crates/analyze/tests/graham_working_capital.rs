@@ -533,5 +533,5 @@ fn it_reads_no_setting_and_keeps_the_version() {
     let at = |name| outcome_at(&hand_over, &instant(E), name);
     assert_eq!(at(POINT), Some(figure(WORKED_POINT)));
     assert_eq!(at(RATIO), Some(figure("0.96")));
-    assert_eq!(hand_over.premises().method_version().get(), 5);
+    assert_eq!(hand_over.premises().method_version().get(), 6);
 }

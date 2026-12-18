@@ -2,10 +2,12 @@
 //! the count of the nine signals that are one, or the reasons it has none.
 //! Each case is the record's worked history, changed as the test says.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
 };
 
 const CIK: &str = "0000320193";
@@ -42,16 +44,7 @@ fn instant(at: &str) -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn not_applicable(concept: Concept) -> Resolution {
@@ -166,7 +159,7 @@ fn without(history: Vec<Stated>, period: &Period) -> Vec<Stated> {
 }
 
 fn row((period, given): &Stated) -> Row {
-    Row::at(
+    support::row_at(
         period.clone(),
         std::array::from_fn(|at| {
             given
@@ -580,7 +573,7 @@ fn it_is_stated_at_every_year_and_at_no_instant() {
 #[test]
 fn adding_the_score_adds_no_setting_and_keeps_the_version() {
     let premises = handed(&worked()).premises().clone();
-    assert_eq!(premises.method_version().get(), 5);
+    assert_eq!(premises.method_version().get(), 6);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

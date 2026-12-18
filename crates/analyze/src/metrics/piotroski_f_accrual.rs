@@ -4,11 +4,17 @@
 //! which cites its source, and is stated over a year as
 //! `docs/adr/piotroski-signals-and-score.md` fixes it. It reads the year
 //! alone, and nothing of the year before.
+//!
+//! Its one group, cash flow from operations and net income, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version, and is asked after the year test. Total assets scale both
+//! terms alike and are in no group.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
-use super::piotroski::{ZERO_OPENING_TOTAL_ASSETS, f_accrual, over_a_year};
+use super::piotroski::{ZERO_OPENING_TOTAL_ASSETS, accrual_group, f_accrual, over_a_year};
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
@@ -33,6 +39,7 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
             ZERO_OPENING_TOTAL_ASSETS,
         ],
     },
@@ -43,6 +50,7 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
 fn piotroski_f_accrual(computing: &Computing) -> Result<Number, Reasons> {
     let [net_income, operating_cash_flow, opening_total_assets] =
         over_a_year(computing, &PIOTROSKI_F_ACCRUAL)?;
+    in_one_currency(&[&accrual_group(computing, &PIOTROSKI_F_ACCRUAL)])?;
     f_accrual(&net_income, &operating_cash_flow, &opening_total_assets)
 }
 
@@ -89,6 +97,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 "zero_opening_total_assets",
                 INPUT_NOT_A_DECIMAL
             ]

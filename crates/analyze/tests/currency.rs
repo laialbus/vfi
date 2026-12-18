@@ -983,13 +983,16 @@ fn a_history_wholly_in_another_currency_gives_the_figures_it_gives_in_the_first(
     );
 }
 
-/// Where a metric of [`ONE_PERIOD`] or [`TWO_INSTANTS`] is stated, or reads
-/// an amount: at the year 2024, or at the instant it opens or closes at.
+/// Where a metric of [`ONE_PERIOD`], [`TWO_INSTANTS`] or [`PIOTROSKI`] is
+/// stated, or reads an amount: at the year 2024, or at the instant it opens
+/// or closes at; or at the year before, 2023, or the instant that opens at.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum At {
     Year,
     Open,
     Close,
+    Before,
+    OpenBefore,
 }
 
 impl At {
@@ -998,6 +1001,8 @@ impl At {
             At::Year => year(2024),
             At::Open => year_end(2023),
             At::Close => year_end(2024),
+            At::Before => year(2023),
+            At::OpenBefore => year_end(2022),
         }
     }
 }
@@ -2110,4 +2115,645 @@ fn the_price_metrics_that_share_a_term_over_two_instants_give_what_they_gave() {
     );
     assert_eq!(ebit, declined("zero_operating_income"));
     assert_eq!(ebitda, declined("zero_ebitda"));
+}
+
+/// The amounts of one group, each with where it is read.
+type Group = &'static [(Concept, At)];
+
+/// Each of Piotroski's signals the record's table numbers 39 to 42, 44 and
+/// 45, stated at the year 2024, and its groups as the table gives them: each
+/// amount, and where it is read. A signal that compares two ratios has a group
+/// for each year; the change in leverage is one group across both years.
+const PIOTROSKI: &[(&str, &[Group])] = &[
+    (
+        "piotroski_f_delta_roa",
+        &[
+            &[
+                (Concept::NetIncome, At::Year),
+                (Concept::TotalAssets, At::Open),
+            ],
+            &[
+                (Concept::NetIncome, At::Before),
+                (Concept::TotalAssets, At::OpenBefore),
+            ],
+        ],
+    ),
+    (
+        "piotroski_f_accrual",
+        &[&[
+            (Concept::OperatingCashFlow, At::Year),
+            (Concept::NetIncome, At::Year),
+        ]],
+    ),
+    (
+        "piotroski_f_delta_margin",
+        &[
+            &[
+                (Concept::GrossProfit, At::Year),
+                (Concept::Revenue, At::Year),
+            ],
+            &[
+                (Concept::GrossProfit, At::Before),
+                (Concept::Revenue, At::Before),
+            ],
+        ],
+    ),
+    (
+        "piotroski_f_delta_turn",
+        &[
+            &[
+                (Concept::Revenue, At::Year),
+                (Concept::TotalAssets, At::Open),
+            ],
+            &[
+                (Concept::Revenue, At::Before),
+                (Concept::TotalAssets, At::OpenBefore),
+            ],
+        ],
+    ),
+    (
+        "piotroski_f_delta_lever",
+        &[&[
+            (Concept::LongTermDebt, At::Close),
+            (Concept::LongTermDebt, At::Open),
+            (Concept::TotalAssets, At::OpenBefore),
+            (Concept::TotalAssets, At::Open),
+            (Concept::TotalAssets, At::Close),
+        ]],
+    ),
+    (
+        "piotroski_f_delta_liquid",
+        &[
+            &[
+                (Concept::CurrentAssets, At::Close),
+                (Concept::CurrentLiabilities, At::Close),
+            ],
+            &[
+                (Concept::CurrentAssets, At::Open),
+                (Concept::CurrentLiabilities, At::Open),
+            ],
+        ],
+    ),
+];
+
+const SCORE: &str = "piotroski_f_score";
+
+/// Each of the seven Piotroski metrics that join amounts and its groups: the
+/// six signals of [`PIOTROSKI`], and the score, which holds every group of
+/// the six, each as its signal forms it.
+fn piotroski_joining() -> Vec<(&'static str, Vec<Group>)> {
+    PIOTROSKI
+        .iter()
+        .map(|(name, groups)| (*name, groups.to_vec()))
+        .chain(std::iter::once((
+            SCORE,
+            PIOTROSKI
+                .iter()
+                .flat_map(|(_, groups)| groups.iter().copied())
+                .collect(),
+        )))
+        .collect()
+}
+
+/// The years 2023 and 2024 and their instants, each concept at each what
+/// `state` gives it there.
+fn two_years_stating(state: impl Fn(Concept, At) -> Resolution) -> Vec<Row> {
+    [At::OpenBefore, At::Before, At::Open, At::Year, At::Close]
+        .into_iter()
+        .map(|at| {
+            support::row_at(
+                at.period(),
+                std::array::from_fn(|of| state(Concept::ALL[of], at)),
+            )
+        })
+        .collect()
+}
+
+/// The years 2023 and 2024 and their instants, every figure its [`amount`]
+/// read in US dollars, except each amount `changed` names, which is what
+/// `state` gives its concept.
+fn two_years_changed(changed: &[(Concept, At)], state: impl Fn(Concept) -> Resolution) -> Vec<Row> {
+    two_years_stating(|concept, at| {
+        if changed.contains(&(concept, at)) {
+            state(concept)
+        } else {
+            read_in(USD, amount(concept))
+        }
+    })
+}
+
+/// `name` at the year 2024 over `rows`, with no price.
+fn at_2024(rows: Vec<Row>, name: &str) -> Outcome {
+    unpriced_at(rows, name, At::Year)
+}
+
+/// Each amount alone, at each year and instant it is read at, so that an
+/// amount left out of its group turns this red.
+#[test]
+fn each_amount_of_a_piotroski_group_alone_in_another_code_makes_its_metric_absent() {
+    for (name, groups) in piotroski_joining() {
+        for &(concept, read) in groups.iter().copied().flatten() {
+            let rows =
+                two_years_changed(&[(concept, read)], |concept| read_in(CAD, amount(concept)));
+            assert_eq!(
+                at_2024(rows, name),
+                absent(vec![not_in_one_currency()]),
+                "{name}: {concept:?} at {read:?}"
+            );
+        }
+    }
+}
+
+/// A signal of two ratios leaves its figure as it is with either ratio's
+/// group whole in another code, and so does the score with either of the
+/// change in liquidity's, which share no amount with any other group.
+#[test]
+fn each_whole_group_of_a_two_group_signal_in_another_code_leaves_it_unchanged() {
+    let liquid: &[Group] = PIOTROSKI
+        .iter()
+        .find(|(name, _)| *name == "piotroski_f_delta_liquid")
+        .map(|(_, groups)| *groups)
+        .expect("the change in liquidity is one of the six");
+    let cases = PIOTROSKI
+        .iter()
+        .filter(|(_, groups)| groups.len() > 1)
+        .map(|(name, groups)| (*name, *groups))
+        .chain(std::iter::once((SCORE, liquid)));
+    for (name, groups) in cases {
+        let in_usd = at_2024(two_years_changed(&[], |_| unreachable!()), name);
+        assert!(stands(&in_usd), "{name}: {in_usd:?}");
+        for group in groups {
+            let rows = two_years_changed(group, |concept| read_in(CAD, amount(concept)));
+            assert_eq!(at_2024(rows, name), in_usd, "{name}: {group:?}");
+        }
+    }
+}
+
+/// The record's worked margins, 0.30 at 2023 and 0.32 at 2024, give one in
+/// one currency and with each year whole in its own.
+#[test]
+fn the_change_in_margin_is_the_same_with_each_year_whole_in_its_own_currency() {
+    let margin = |before: &str, this: &str| {
+        let rows = two_years_stating(|concept, at| match (concept, at) {
+            (Concept::GrossProfit, At::Before) => read_in(before, "240"),
+            (Concept::Revenue, At::Before) => read_in(before, "800"),
+            (Concept::GrossProfit, At::Year) => read_in(this, "352"),
+            (Concept::Revenue, At::Year) => read_in(this, "1100"),
+            _ => read_in(USD, amount(concept)),
+        });
+        at_2024(rows, "piotroski_f_delta_margin")
+    };
+    assert_eq!(margin(USD, USD), figure("1"));
+    for (before, this) in [(CAD, USD), (USD, CAD), (CAD, CAD)] {
+        assert_eq!(margin(before, this), figure("1"), "{before} {this}");
+    }
+}
+
+/// Each year's ratio alone in another code makes the change in leverage
+/// absent, since the balance at the instant the year opens at ties the two.
+/// Where that balance is zero it is in no code, and the two years' other
+/// amounts are still one group.
+#[test]
+fn the_change_in_leverage_is_one_group_across_both_years() {
+    const NAME: &str = "piotroski_f_delta_lever";
+    let this_year = [
+        (Concept::LongTermDebt, At::Close),
+        (Concept::TotalAssets, At::Close),
+    ];
+    let year_before = [
+        (Concept::LongTermDebt, At::Open),
+        (Concept::TotalAssets, At::OpenBefore),
+    ];
+    let opening = (Concept::TotalAssets, At::Open);
+    for ratio in [&this_year[..], &year_before[..]] {
+        let rows = two_years_changed(ratio, |concept| read_in(CAD, amount(concept)));
+        assert_eq!(
+            at_2024(rows, NAME),
+            absent(vec![not_in_one_currency()]),
+            "{ratio:?}"
+        );
+        let with_the_opening: Vec<(Concept, At)> = ratio.iter().copied().chain([opening]).collect();
+        let rows = two_years_changed(&with_the_opening, |concept| read_in(CAD, amount(concept)));
+        assert_eq!(
+            at_2024(rows, NAME),
+            absent(vec![not_in_one_currency()]),
+            "{ratio:?} with the opening balance"
+        );
+        let zero_opening = |code: &'static str| {
+            two_years_stating(|concept, at| {
+                if (concept, at) == opening {
+                    read_in(USD, "0")
+                } else if ratio.contains(&(concept, at)) {
+                    read_in(code, amount(concept))
+                } else {
+                    read_in(USD, amount(concept))
+                }
+            })
+        };
+        let in_usd = at_2024(zero_opening(USD), NAME);
+        assert!(stands(&in_usd), "{in_usd:?}");
+        assert_eq!(
+            at_2024(zero_opening(CAD), NAME),
+            absent(vec![not_in_one_currency()]),
+            "{ratio:?} beside a zero opening balance"
+        );
+    }
+}
+
+/// Total assets at the instant the year opens at scale each term of the
+/// accrual alike, and F_ROA and F_CFO read a sign alone, so the balance in
+/// another code leaves all three as they are.
+#[test]
+fn total_assets_alone_in_another_code_leave_the_accrual_f_roa_and_f_cfo_unchanged() {
+    for name in ["piotroski_f_accrual", "piotroski_f_roa", "piotroski_f_cfo"] {
+        let in_usd = at_2024(two_years_changed(&[], |_| unreachable!()), name);
+        assert!(stands(&in_usd), "{name}: {in_usd:?}");
+        let rows = two_years_changed(&[(Concept::TotalAssets, At::Open)], |concept| {
+            read_in(CAD, amount(concept))
+        });
+        assert_eq!(at_2024(rows, name), in_usd, "{name}");
+    }
+}
+
+/// A group in two codes beside an amount at which the metric's own condition
+/// holds gives the rule's reason alone, and the same amounts in one code give
+/// the condition. The score asks the rule before all eight of its conditions.
+#[test]
+fn the_rule_is_asked_before_the_own_conditions_of_each_piotroski_metric() {
+    type Holding = (Concept, At, &'static str);
+    let cases: [(&str, Holding, (Concept, At), &str); 7] = [
+        (
+            "piotroski_f_delta_roa",
+            (Concept::TotalAssets, At::OpenBefore, "0"),
+            (Concept::NetIncome, At::Year),
+            "zero_preceding_opening_total_assets",
+        ),
+        (
+            "piotroski_f_accrual",
+            (Concept::TotalAssets, At::Open, "0"),
+            (Concept::NetIncome, At::Year),
+            "zero_opening_total_assets",
+        ),
+        (
+            "piotroski_f_delta_margin",
+            (Concept::Revenue, At::Before, "0"),
+            (Concept::GrossProfit, At::Year),
+            "zero_preceding_revenue",
+        ),
+        (
+            "piotroski_f_delta_turn",
+            (Concept::TotalAssets, At::OpenBefore, "0"),
+            (Concept::Revenue, At::Year),
+            "zero_preceding_opening_total_assets",
+        ),
+        (
+            "piotroski_f_delta_lever",
+            (Concept::TotalAssets, At::Close, "-7"),
+            (Concept::LongTermDebt, At::Close),
+            "zero_average_total_assets",
+        ),
+        (
+            "piotroski_f_delta_liquid",
+            (Concept::CurrentLiabilities, At::Open, "0"),
+            (Concept::CurrentAssets, At::Close),
+            "zero_preceding_current_liabilities",
+        ),
+        (
+            SCORE,
+            (Concept::CurrentLiabilities, At::Open, "0"),
+            (Concept::CurrentAssets, At::Close),
+            "zero_preceding_current_liabilities",
+        ),
+    ];
+    for (name, (held, held_at, held_amount), other, condition) in cases {
+        let in_code = |code: &'static str| {
+            let rows = two_years_stating(|concept, at| {
+                if (concept, at) == (held, held_at) {
+                    read_in(USD, held_amount)
+                } else if (concept, at) == other {
+                    read_in(code, amount(concept))
+                } else {
+                    read_in(USD, amount(concept))
+                }
+            });
+            at_2024(rows, name)
+        };
+        assert_eq!(
+            in_code(USD),
+            absent(vec![Reason::declined(condition.into())]),
+            "{name}"
+        );
+        assert_eq!(in_code(CAD), absent(vec![not_in_one_currency()]), "{name}");
+    }
+}
+
+/// A duration that is not a year gives the year test's reason, which comes
+/// before the rule, and makes no read.
+#[test]
+fn the_year_test_comes_before_the_rule_in_each_piotroski_metric() {
+    let half = Period::Duration {
+        start: "2024-01-01".into(),
+        end: "2024-06-30".into(),
+    };
+    let rows = vec![
+        row(year_end(2023), USD),
+        row_but(
+            half.clone(),
+            USD,
+            Concept::NetIncome,
+            read_in(CAD, amount(Concept::NetIncome)),
+        ),
+        row(
+            Period::Instant {
+                at: "2024-06-30".into(),
+            },
+            USD,
+        ),
+    ];
+    let hand_over = handed(rows, None);
+    for (name, _) in piotroski_joining() {
+        assert_eq!(
+            at(&hand_over, name, &half),
+            absent(vec![Reason::declined("not_a_year".into())]),
+            "{name}"
+        );
+    }
+}
+
+/// Where a read states no number, the metric gives that read's reason, as it
+/// does in one currency, and the rule is not asked: an amount beside it in
+/// another code, which fails a group once every read gives a number, adds no
+/// reason.
+#[test]
+fn a_read_that_states_no_number_is_named_and_the_rule_is_not_asked() {
+    let cases: [(&str, (Concept, At), (Concept, At)); 7] = [
+        (
+            "piotroski_f_delta_roa",
+            (Concept::NetIncome, At::Before),
+            (Concept::NetIncome, At::Year),
+        ),
+        (
+            "piotroski_f_accrual",
+            (Concept::TotalAssets, At::Open),
+            (Concept::NetIncome, At::Year),
+        ),
+        (
+            "piotroski_f_delta_margin",
+            (Concept::GrossProfit, At::Before),
+            (Concept::GrossProfit, At::Year),
+        ),
+        (
+            "piotroski_f_delta_turn",
+            (Concept::Revenue, At::Before),
+            (Concept::Revenue, At::Year),
+        ),
+        (
+            "piotroski_f_delta_lever",
+            (Concept::TotalAssets, At::OpenBefore),
+            (Concept::LongTermDebt, At::Close),
+        ),
+        (
+            "piotroski_f_delta_liquid",
+            (Concept::CurrentAssets, At::Open),
+            (Concept::CurrentAssets, At::Close),
+        ),
+        (
+            SCORE,
+            (Concept::CurrentLiabilities, At::Open),
+            (Concept::NetIncome, At::Year),
+        ),
+    ];
+    for (name, missing, other) in cases {
+        let in_code = |state: &dyn Fn(Concept) -> Resolution, code: &'static str| {
+            let rows = two_years_stating(|concept, at| {
+                if (concept, at) == missing {
+                    state(concept)
+                } else if (concept, at) == other {
+                    read_in(code, amount(concept))
+                } else {
+                    read_in(USD, amount(concept))
+                }
+            });
+            at_2024(rows, name)
+        };
+        let stated = |concept| read_in(USD, amount(concept));
+        assert_eq!(
+            in_code(&stated, CAD),
+            absent(vec![not_in_one_currency()]),
+            "{name}"
+        );
+        let in_usd = in_code(&|_| unknown(), USD);
+        assert!(!stands(&in_usd), "{name}: {in_usd:?}");
+        assert!(!gives_not_in_one_currency(&in_usd), "{name}: {in_usd:?}");
+        assert_eq!(in_code(&|_| unknown(), CAD), in_usd, "{name}");
+    }
+}
+
+/// Example Maple: its flows are in US dollars from 2022, and its balances from
+/// 2023-12-31. The changes in return on assets and in turnover, and the score,
+/// read a flow over one year beside the balance the year opens at, and are
+/// blank from 2022 to 2024; the change in leverage reads three instants, and
+/// is blank at 2023 and 2024. The accrual, margin and liquidity signals read
+/// one year's flows or one instant's balances at each year, and are never
+/// blank, and nor are the three that ask nothing.
+#[test]
+fn example_maples_piotroski_metrics_are_absent_over_the_records_spans() {
+    let maple = handed(maple(), None);
+    let blank: [(&str, &[u16]); 10] = [
+        ("piotroski_f_delta_roa", &[2022, 2023, 2024]),
+        ("piotroski_f_delta_turn", &[2022, 2023, 2024]),
+        (SCORE, &[2022, 2023, 2024]),
+        ("piotroski_f_delta_lever", &[2023, 2024]),
+        ("piotroski_f_accrual", &[]),
+        ("piotroski_f_delta_margin", &[]),
+        ("piotroski_f_delta_liquid", &[]),
+        ("piotroski_f_roa", &[]),
+        ("piotroski_f_cfo", &[]),
+        ("piotroski_eq_offer", &[]),
+    ];
+    for (name, years) in blank {
+        for at_year in 2010..=2034 {
+            let outcome = at(&maple, name, &year(at_year));
+            if years.contains(&at_year) {
+                assert_eq!(
+                    outcome,
+                    absent(vec![not_in_one_currency()]),
+                    "{name} at {at_year}"
+                );
+            } else {
+                assert!(stands(&outcome), "{name} at {at_year}: {outcome:?}");
+            }
+        }
+    }
+}
+
+/// Every metric the record's table marks **Joins**, by name.
+const JOINS: [&str; 38] = [
+    "gross_margin",
+    "operating_margin",
+    "net_margin",
+    "interest_coverage",
+    "debt_to_equity",
+    "liabilities_to_assets",
+    "current_ratio",
+    "quick_ratio",
+    "cash_ratio",
+    "dividend_payout_on_earnings",
+    "dividend_payout_on_free_cash_flow",
+    "dividend_coverage",
+    "dividend_payout_per_share",
+    "dividend_coverage_per_share",
+    "return_on_assets",
+    "asset_turnover",
+    "return_on_equity",
+    "return_on_common_equity",
+    "return_on_capital_employed",
+    "return_on_invested_capital",
+    "retention_per_share",
+    "sustainable_growth_on_common_equity",
+    "discounted_cash_flow_value_per_share",
+    "dividend_growth_rate",
+    "dividend_discount_value_per_share",
+    "piotroski_f_accrual",
+    "piotroski_f_delta_roa",
+    "piotroski_f_delta_margin",
+    "piotroski_f_delta_turn",
+    "piotroski_f_delta_lever",
+    "piotroski_f_delta_liquid",
+    "piotroski_f_score",
+    "altman_working_capital_to_total_assets",
+    "altman_retained_earnings_to_total_assets",
+    "altman_ebit_to_total_assets",
+    "dividend_per_share_increase_years",
+    "earnings_per_share_increase_years",
+    "graham_working_capital_buying_point",
+];
+
+/// Every metric the record's table marks **Cannot**, by name.
+const CANNOT: [&str; 5] = [
+    "dividend_streak",
+    "piotroski_f_roa",
+    "piotroski_f_cfo",
+    "piotroski_eq_offer",
+    "graham_earnings_buying_point",
+];
+
+/// The two of [`PRICE_METRICS`] the record's table, at 25 and 28, has carry
+/// the reasons of the metric each is built on.
+const CARRYING: [&str; 2] = [
+    "discounted_cash_flow_margin_of_safety",
+    "dividend_discount_margin_of_safety",
+];
+
+/// `rows` with every `Value` read in a code of its own, no two alike; a count
+/// of shares still names none.
+fn each_in_a_code_of_its_own(rows: &[Row]) -> Vec<Row> {
+    rows.iter()
+        .enumerate()
+        .map(|(at, row)| {
+            support::row_at(
+                row.period().clone(),
+                std::array::from_fn(|of| match row.of(Concept::ALL[of]) {
+                    Resolution::Value { amount, .. } => read_in(&format!("X{at}-{of}"), amount),
+                    other => other.clone(),
+                }),
+            )
+        })
+        .collect()
+}
+
+fn gives_not_in_one_currency(outcome: &Outcome) -> bool {
+    match outcome {
+        Outcome::Value { .. } => false,
+        Outcome::Absent { reasons } => reasons
+            .each()
+            .any(|reason| *reason == not_in_one_currency()),
+    }
+}
+
+/// The whole catalogue, over a history in which every `Value` carries a code
+/// of its own and no price is asked. Each metric the hand-over carries is
+/// placed in one of the record's three kinds, and a name placed in none or in
+/// two turns this red, as a metric added later that joins amounts and asks
+/// nothing does. Wherever a metric that joins stands in one currency beside a
+/// close in it, it is absent with `not_in_one_currency`; the two margins
+/// carry it. The five that cannot join give what they give in one currency,
+/// and the other price metrics, with no price, never give the rule's reason.
+#[test]
+fn every_metric_that_joins_amounts_meets_the_rule_and_no_other_does() {
+    let in_usd = rising(2009, 2034, |_| USD, |_| USD);
+    let in_its_own = handed(each_in_a_code_of_its_own(&in_usd), None);
+    let unpriced_usd = handed(in_usd.clone(), None);
+    let priced_usd = handed(
+        in_usd,
+        Some(crossing(
+            "2035-06-29",
+            2008,
+            2034,
+            support::close_currency(),
+        )),
+    );
+
+    let mut asked: Vec<&str> = Vec::new();
+    let mut kept: Vec<&str> = Vec::new();
+    for results in in_its_own.results() {
+        let period = results.period();
+        for metric in results.metrics() {
+            let name = &*metric.name;
+            let joins = JOINS.contains(&name) || CARRYING.contains(&name);
+            let kinds = [
+                JOINS.contains(&name),
+                CANNOT.contains(&name),
+                PRICE_METRICS.contains(&name),
+            ];
+            assert_eq!(
+                kinds.iter().filter(|kind| **kind).count(),
+                1,
+                "{name} is placed in exactly one kind"
+            );
+            if joins {
+                let one_currency = outcome(&priced_usd, name, period)
+                    .expect("the metric is stated at the period in one currency");
+                if stands(&one_currency) {
+                    asked.push(name);
+                    assert!(
+                        gives_not_in_one_currency(&metric.outcome),
+                        "{name} at {period:?}: {:?}",
+                        metric.outcome
+                    );
+                }
+            } else if CANNOT.contains(&name) {
+                let one_currency = outcome(&unpriced_usd, name, period)
+                    .expect("the metric is stated at the period in one currency");
+                if stands(&one_currency) {
+                    kept.push(name);
+                }
+                assert_eq!(metric.outcome, one_currency, "{name} at {period:?}");
+            } else {
+                assert!(
+                    !stands(&metric.outcome) && !gives_not_in_one_currency(&metric.outcome),
+                    "{name} at {period:?}: {:?}",
+                    metric.outcome
+                );
+            }
+        }
+    }
+    for name in JOINS.iter().chain(&CARRYING) {
+        assert!(
+            asked.contains(name),
+            "{name} stands nowhere in one currency"
+        );
+    }
+    for name in CANNOT {
+        assert!(kept.contains(&name), "{name} stands nowhere");
+    }
+    for name in JOINS.iter().chain(&CANNOT).chain(&PRICE_METRICS) {
+        assert!(
+            in_its_own.results().iter().any(|results| results
+                .metrics()
+                .iter()
+                .any(|metric| &*metric.name == *name)),
+            "{name} is carried by the hand-over"
+        );
+    }
 }

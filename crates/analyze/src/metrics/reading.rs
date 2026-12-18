@@ -264,15 +264,31 @@ pub(super) fn read_at<'a>(
     computing: &Computing<'a>,
     derivation: &Derivation,
 ) -> Vec<(&'a Row, Concept)> {
+    rows_at(At::Computing(computing), derivation)
+}
+
+/// Each of `derivation`'s inputs at each row [`read_with_the_year_before`]
+/// reads it at the year before `year`, in read order: the year before's own
+/// row, or each instant its reading reads there, where the history holds it.
+pub(super) fn read_at_the_year_before<'a>(
+    year: &Year<'_, 'a>,
+    derivation: &Derivation,
+) -> Vec<(&'a Row, Concept)> {
+    rows_at(At::YearBefore(year), derivation)
+}
+
+/// Each of `derivation`'s inputs at each row its reads find at `at`, in read
+/// order.
+fn rows_at<'a>(at: At<'_, '_, 'a>, derivation: &Derivation) -> Vec<(&'a Row, Concept)> {
     inputs(derivation)
         .flat_map(|(concept, reading)| {
             match reading {
-                None => vec![computing.row],
-                Some(reading) => reading
-                    .seeks()
+                None => at.row().ok().into_iter().collect(),
+                Some(reading) => at
+                    .seeks(reading)
                     .iter()
-                    .filter_map(|seek| seek.row(computing).ok())
-                    .collect(),
+                    .filter_map(|seek| at.instant(*seek).ok())
+                    .collect::<Vec<_>>(),
             }
             .into_iter()
             .map(move |row| (row, concept))

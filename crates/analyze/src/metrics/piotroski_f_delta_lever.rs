@@ -6,13 +6,20 @@
 //! `docs/adr/piotroski-signals-and-score.md` fixes it. Total assets at the
 //! instant the year opens at are also the year before's at its close, and are
 //! read once.
+//!
+//! Its one group, every amount it reads at both years, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version, and is asked after the year test. The balance at the
+//! instant the year opens at stands in both years' averages and ties them.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS, f_delta_lever, over_a_year_and_the_year_before_averaged,
+    ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS, both_years_a_group, f_delta_lever,
+    over_a_year_and_the_year_before_averaged,
 };
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS};
 use crate::arithmetic::Number;
@@ -33,6 +40,7 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
             ZERO_AVERAGE_TOTAL_ASSETS,
             ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
         ],
@@ -46,6 +54,7 @@ fn piotroski_f_delta_lever(computing: &Computing) -> Result<Number, Reasons> {
         [long_term_debt, average_total_assets],
         [preceding_long_term_debt, preceding_average_total_assets],
     ) = over_a_year_and_the_year_before_averaged(computing, &PIOTROSKI_F_DELTA_LEVER)?;
+    in_one_currency(&[&both_years_a_group(computing, &PIOTROSKI_F_DELTA_LEVER)?])?;
     f_delta_lever(
         &long_term_debt,
         &average_total_assets,
@@ -88,6 +97,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 "zero_average_total_assets",
                 "zero_preceding_average_total_assets",
                 INPUT_NOT_A_DECIMAL

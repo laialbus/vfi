@@ -5,14 +5,19 @@
 //! average beside it, and is stated over a year as
 //! `docs/adr/piotroski-signals-and-score.md` fixes it. Each year's turnover
 //! is scaled by the balance at the instant that year opens at.
+//!
+//! Its two groups, each year's turnover, are
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version, and are asked after the year test.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_OPENING_TOTAL_ASSETS, f_delta_turn,
-    over_a_year_and_the_year_before,
+    ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_OPENING_TOTAL_ASSETS, each_year_a_group,
+    f_delta_turn, over_a_year_and_the_year_before,
 };
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
@@ -32,6 +37,7 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
             ZERO_OPENING_TOTAL_ASSETS,
             ZERO_PRECEDING_OPENING_TOTAL_ASSETS,
         ],
@@ -43,6 +49,8 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
 fn piotroski_f_delta_turn(computing: &Computing) -> Result<Number, Reasons> {
     let ([revenue, opening_total_assets], [preceding_revenue, preceding_opening_total_assets]) =
         over_a_year_and_the_year_before(computing, &PIOTROSKI_F_DELTA_TURN)?;
+    let (this, before) = each_year_a_group(computing, &PIOTROSKI_F_DELTA_TURN)?;
+    in_one_currency(&[&this, &before])?;
     f_delta_turn(
         &revenue,
         &opening_total_assets,
@@ -83,6 +91,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 "zero_opening_total_assets",
                 "zero_preceding_opening_total_assets",
                 INPUT_NOT_A_DECIMAL
