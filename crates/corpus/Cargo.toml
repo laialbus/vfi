@@ -1,0 +1,15 @@
+[package]
+name = "vfi-corpus"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Five of the six edges `docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md`
+# admits. No stage depends on this crate. `vfi-valuation`, the sixth, enters
+# with the priced shortlist, and `vfi-jobs` never does.
+[dependencies]
+vfi-fetch = { path = "../fetch" }
+vfi-normalize = { path = "../normalize" }
+vfi-analyze = { path = "../analyze" }
+vfi-store = { path = "../store" }
+vfi-contracts = { path = "../contracts" }

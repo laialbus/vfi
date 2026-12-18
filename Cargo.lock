@@ -424,6 +424,17 @@ name = "vfi-contracts"
 version = "0.1.0"
 
 [[package]]
+name = "vfi-corpus"
+version = "0.1.0"
+dependencies = [
+ "vfi-analyze",
+ "vfi-contracts",
+ "vfi-fetch",
+ "vfi-normalize",
+ "vfi-store",
+]
+
+[[package]]
 name = "vfi-fetch"
 version = "0.1.0"
 dependencies = [

@@ -137,10 +137,16 @@ gates="$(expected_gates | tr '\n' ' ')"
 # is the shape anchor 3 asks for and the reverse of what a stage-to-stage edge
 # would be. A stage not named here does not reach it.
 #
-# The last three are vfi-valuation's, which is not a stage either. It sits above
+# The next three are vfi-valuation's, which is not a stage either. It sits above
 # the pipeline: it calls fetch and then analyze, and names the contracts' types
 # between them, and no stage depends on it, so no stage calls another through
 # it. Why is docs/adr/which-crate-asks-for-prices-and-calls-analyze.md.
+#
+# The last six are vfi-corpus's, which sits above the pipeline beside it. It
+# runs the corpus pass, calling each stage in its order and vfi-valuation for a
+# priced shortlist, and it is the one crate that writes to store. Nothing
+# depends on it, so no stage calls another through it. Why is
+# docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md.
 allowed_edges="
 	vfi-fetch>vfi-normalize
 	vfi-normalize>vfi-analyze
@@ -152,6 +158,12 @@ allowed_edges="
 	vfi-valuation>vfi-fetch
 	vfi-valuation>vfi-analyze
 	vfi-valuation>vfi-contracts
+	vfi-corpus>vfi-fetch
+	vfi-corpus>vfi-normalize
+	vfi-corpus>vfi-analyze
+	vfi-corpus>vfi-valuation
+	vfi-corpus>vfi-store
+	vfi-corpus>vfi-contracts
 "
 
 # Anchor 4: analyze takes data in and returns results out — no network, no disk,
