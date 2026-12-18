@@ -364,7 +364,7 @@ fn the_rate_is_stated_at_every_duration_and_at_no_instant() {
 #[test]
 fn the_setting_arrives_last_among_the_premises_and_the_version_stays() {
     let premises = handed(growing(), &years(3)).premises().clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

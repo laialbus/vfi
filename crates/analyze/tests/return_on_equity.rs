@@ -124,8 +124,18 @@ fn over_the_average_of_the_two_instants_it_is_its_figure() {
 }
 
 #[test]
-fn a_negative_average_equity_is_a_value_that_gives_a_negative_figure() {
-    assert_eq!(outcome(year_of("10", "-40", "-60")), figure("-0.2"));
+fn a_negative_average_equity_declines_as_negative_average_shareholders_equity() {
+    assert_eq!(
+        outcome(year_of("10", "-40", "-60")),
+        absent(declined("negative_average_shareholders_equity"), Vec::new())
+    );
+}
+
+/// Equity of 60 then -20 averages 20: the condition asks the average, and
+/// over it a loss reads as a loss.
+#[test]
+fn an_equity_below_zero_at_one_instant_over_an_average_above_zero_is_its_figure() {
+    assert_eq!(outcome(year_of("-80", "60", "-20")), figure("-4"));
 }
 
 #[test]
@@ -236,7 +246,7 @@ fn an_instant_period_carries_no_return_on_equity() {
 #[test]
 fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of("10", "90", "110")).premises().clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

@@ -500,7 +500,7 @@ fn an_instant_carries_none_of_the_three() {
 #[test]
 fn adding_the_ratios_adds_no_setting_and_keeps_the_version() {
     let premises = handed(worked(), None).premises().clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

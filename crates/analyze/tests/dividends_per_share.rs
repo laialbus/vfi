@@ -133,9 +133,12 @@ fn a_payout_that_does_not_terminate_is_written_to_the_precision() {
 }
 
 #[test]
-fn a_loss_per_share_gives_a_negative_payout_and_coverage() {
+fn a_loss_per_share_declines_the_payout_and_gives_a_negative_coverage() {
     let given = per_share(value("0.5"), value("-2"));
-    assert_eq!(outcome(PAYOUT, &given), figure("-0.25"));
+    assert_eq!(
+        outcome(PAYOUT, &given),
+        absent(declined("negative_earnings_per_share_diluted"), Vec::new())
+    );
     assert_eq!(outcome(COVERAGE, &given), figure("-4"));
 }
 
@@ -277,7 +280,7 @@ fn every_earlier_metric_is_computed_as_before_beside_them() {
 #[test]
 fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(fiscal_year(), &[])]).premises().clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

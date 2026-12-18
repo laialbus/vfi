@@ -331,6 +331,57 @@ fn a_zero_pretax_income_over_a_zero_invested_capital_gives_non_positive_pretax_i
     );
 }
 
+/// Invested capital is 100 + 0 + 50 - 300 - 50 = -200 at both instants.
+fn negative_invested_capital() -> [Resolution; 5] {
+    values(["100", "0", "50", "300", "50"])
+}
+
+#[test]
+fn a_negative_average_invested_capital_declines_as_negative_invested_capital() {
+    assert_eq!(
+        outcome(year_of(
+            worked_flows(),
+            negative_invested_capital(),
+            negative_invested_capital()
+        )),
+        declined("negative_invested_capital")
+    );
+}
+
+/// The rate's conditions are asked before the divisor's twin as before its
+/// zero condition.
+#[test]
+fn a_rate_condition_over_a_negative_invested_capital_is_the_one_reason() {
+    for (flowing, condition) in [
+        (["120", "25", "0"], "non_positive_pretax_income"),
+        (["120", "110", "100"], "tax_rate_outside_zero_to_one"),
+    ] {
+        assert_eq!(
+            outcome(year_of(
+                values(flowing),
+                negative_invested_capital(),
+                negative_invested_capital()
+            )),
+            declined(condition),
+            "{condition}"
+        );
+    }
+}
+
+/// Invested capital -200 then 960 + 50 + 250 - 60 - 100 = 1100, whose average
+/// is 450: the condition asks the average.
+#[test]
+fn an_invested_capital_below_zero_at_one_instant_over_an_average_above_zero_is_its_figure() {
+    assert_eq!(
+        outcome(year_of(
+            worked_flows(),
+            negative_invested_capital(),
+            values(["960", "50", "250", "60", "100"])
+        )),
+        figure("0.2")
+    );
+}
+
 /// The worked balances with short-term investments as stated at each
 /// instant.
 fn worked_with_short_term_investments(
@@ -477,7 +528,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of(worked_flows(), worked_opening(), worked_closing()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

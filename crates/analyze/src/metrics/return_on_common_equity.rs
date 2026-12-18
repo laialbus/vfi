@@ -12,7 +12,9 @@
 //! common equity at each instant before the two are averaged. A preferred
 //! concept that is `Unknown` is an absence and is never read as zero, and
 //! `return_on_equity` stands beside this as the total form. A negative
-//! average common equity is a value that gives a negative figure.
+//! average common equity is a condition, beside the one at zero, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides and `price_to_common_book` already names.
 //!
 //! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
 //! *International Financial Statement Analysis*, 3rd ed., CFA Institute
@@ -28,10 +30,13 @@
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
 
+use std::cmp::Ordering;
+
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::common_shareholder::{ZERO_COMMON_EQUITY, common_equity, income_available_to_common};
+use super::price_to_common_book::NEGATIVE_COMMON_EQUITY;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
@@ -54,7 +59,12 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
             Concept::ShareholdersEquity,
             Concept::PreferredEquity,
         ],
-        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_COMMON_EQUITY, START_NOT_A_DATE],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_COMMON_EQUITY,
+            NEGATIVE_COMMON_EQUITY,
+            START_NOT_A_DATE,
+        ],
     },
     readings: &[None, None, Some(Reading::Averaged), Some(Reading::Averaged)],
     derived: return_on_common_equity,
@@ -68,10 +78,17 @@ fn return_on_common_equity(computing: &Computing) -> Result<Number, Reasons> {
         preferred_equity,
     ] = reads(computing, &RETURN_ON_COMMON_EQUITY)?;
     in_one_currency(&[&read_at(computing, &RETURN_ON_COMMON_EQUITY)])?;
-    income_available_to_common(&net_income, &preferred_dividends)
-        .mean()
-        .divided(&common_equity(&shareholders_equity, &preferred_equity).mean())
-        .ok_or_else(|| declined(ZERO_COMMON_EQUITY))
+    let average_common_equity = common_equity(&shareholders_equity, &preferred_equity).mean();
+    match average_common_equity.sign() {
+        Ordering::Equal => Err(declined(ZERO_COMMON_EQUITY)),
+        Ordering::Less => Err(declined(NEGATIVE_COMMON_EQUITY)),
+        Ordering::Greater => Ok(
+            income_available_to_common(&net_income, &preferred_dividends)
+                .mean()
+                .divided(&average_common_equity)
+                .expect("the average is above zero"),
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -108,6 +125,7 @@ mod tests {
             [
                 "not_in_one_currency",
                 "zero_common_equity",
+                "negative_common_equity",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL
             ]

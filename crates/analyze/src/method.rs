@@ -5,7 +5,7 @@
 //! `docs/adr/what-analyze-takes-and-returns.md`'s. The ranking version stands
 //! beside it, where that ranking's record puts it.
 
-pub const METHOD_VERSION: u32 = 6;
+pub const METHOD_VERSION: u32 = 7;
 
 /// The ranking version: how a screen and a ranking read stored rows and
 /// score companies, named once so that every answer records it. When it moves

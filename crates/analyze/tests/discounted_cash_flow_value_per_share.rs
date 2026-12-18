@@ -429,7 +429,7 @@ fn the_premises_record_the_settings_the_value_was_computed_under() {
     let premises = handed(off_preset_row().rows(), &off_preset())
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

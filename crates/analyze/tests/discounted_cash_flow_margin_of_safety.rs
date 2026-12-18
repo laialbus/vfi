@@ -711,7 +711,7 @@ fn the_premises_are_the_settings_under_the_method_version() {
     let premises = handed(off_preset_row().rows(), &off_preset(), Some(preset()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

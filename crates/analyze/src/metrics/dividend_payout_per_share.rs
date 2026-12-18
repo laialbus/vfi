@@ -7,15 +7,21 @@
 //! reports them are already after preferred dividends, so the per-share form
 //! is common-specific and reads no `preferred_dividends`. A
 //! `dividends_declared_per_share` a silence reading set to zero is a value of
-//! zero, and the payout is then zero. A loss gives a negative figure.
+//! zero, and the payout is then zero. A loss is a condition, beside the one
+//! at zero, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides: there are no earnings for a dividend to be a share of.
 //!
 //! Its one group, every amount it reads, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
 
+use std::cmp::Ordering;
+
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
@@ -38,7 +44,11 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
             Concept::DividendsDeclaredPerShare,
             Concept::EarningsPerShareDiluted,
         ],
-        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_EARNINGS_PER_SHARE_DILUTED],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_EARNINGS_PER_SHARE_DILUTED,
+            NEGATIVE_EARNINGS_PER_SHARE_DILUTED,
+        ],
     },
     readings: &[None, None],
     derived: dividend_payout_per_share,
@@ -48,9 +58,13 @@ fn dividend_payout_per_share(computing: &Computing) -> Result<Number, Reasons> {
     let [dividends_declared_per_share, earnings_per_share_diluted] =
         read(computing, &DIVIDEND_PAYOUT_PER_SHARE)?;
     in_one_currency(&[&read_at(computing, &DIVIDEND_PAYOUT_PER_SHARE)])?;
-    dividends_declared_per_share
-        .divided(&earnings_per_share_diluted)
-        .ok_or_else(|| declined(ZERO_EARNINGS_PER_SHARE_DILUTED))
+    match earnings_per_share_diluted.sign() {
+        Ordering::Equal => Err(declined(ZERO_EARNINGS_PER_SHARE_DILUTED)),
+        Ordering::Less => Err(declined(NEGATIVE_EARNINGS_PER_SHARE_DILUTED)),
+        Ordering::Greater => Ok(dividends_declared_per_share
+            .divided(&earnings_per_share_diluted)
+            .expect("the figure is above zero")),
+    }
 }
 
 #[cfg(test)]
@@ -79,6 +93,7 @@ mod tests {
             [
                 "not_in_one_currency",
                 "zero_earnings_per_share_diluted",
+                "negative_earnings_per_share_diluted",
                 INPUT_NOT_A_DECIMAL
             ]
         );

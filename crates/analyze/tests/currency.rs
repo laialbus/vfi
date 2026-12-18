@@ -126,9 +126,11 @@ fn unknown() -> Resolution {
 }
 
 /// The amount each concept states in every row here: each price metric is a
-/// figure at it, and each condition a price metric asks passes.
+/// figure at it, each condition a price metric asks passes, and total assets
+/// are above current liabilities, so capital employed is above zero.
 fn amount(concept: Concept) -> &'static str {
     match concept {
+        Concept::TotalAssets => "70",
         Concept::EarningsPerShareDiluted => "3.00",
         Concept::DividendsDeclaredPerShare => "0.90",
         Concept::OperatingCashFlow => "100",
@@ -1676,11 +1678,11 @@ fn short_term_investments_read_as_nothing_are_in_no_group() {
 
 /// A group in two codes beside amounts at which the metric's own condition
 /// holds gives the rule's reason alone, and the same amounts in one code give
-/// the condition. Return on invested capital is held once by each group.
+/// the condition. Return on invested capital is held by each group.
 #[test]
 fn the_rule_is_asked_before_the_own_conditions_of_each_metric_over_two_instants() {
     type Holding = &'static [(Concept, At, &'static str)];
-    let cases: [(&str, Holding, (Concept, At), &str); 9] = [
+    let cases: [(&str, Holding, (Concept, At), &str); 13] = [
         (
             "return_on_assets",
             &[
@@ -1709,6 +1711,24 @@ fn the_rule_is_asked_before_the_own_conditions_of_each_metric_over_two_instants(
             "zero_average_shareholders_equity",
         ),
         (
+            "return_on_equity",
+            &[
+                (Concept::ShareholdersEquity, At::Open, "-5"),
+                (Concept::ShareholdersEquity, At::Close, "-5"),
+            ],
+            (Concept::NetIncome, At::Year),
+            "negative_average_shareholders_equity",
+        ),
+        (
+            "return_on_common_equity",
+            &[
+                (Concept::ShareholdersEquity, At::Open, "5"),
+                (Concept::ShareholdersEquity, At::Close, "5"),
+            ],
+            (Concept::NetIncome, At::Year),
+            "negative_common_equity",
+        ),
+        (
             "return_on_common_equity",
             &[
                 (Concept::ShareholdersEquity, At::Open, "10"),
@@ -1727,6 +1747,15 @@ fn the_rule_is_asked_before_the_own_conditions_of_each_metric_over_two_instants(
             "zero_capital_employed",
         ),
         (
+            "return_on_capital_employed",
+            &[
+                (Concept::TotalAssets, At::Open, "10"),
+                (Concept::TotalAssets, At::Close, "10"),
+            ],
+            (Concept::OperatingIncome, At::Year),
+            "negative_capital_employed",
+        ),
+        (
             "return_on_invested_capital",
             &[(Concept::PretaxIncome, At::Year, "-7")],
             (Concept::IncomeTaxExpense, At::Year),
@@ -1740,6 +1769,15 @@ fn the_rule_is_asked_before_the_own_conditions_of_each_metric_over_two_instants(
             ],
             (Concept::OperatingIncome, At::Year),
             "zero_invested_capital",
+        ),
+        (
+            "return_on_invested_capital",
+            &[
+                (Concept::ShareholdersEquity, At::Open, "-300"),
+                (Concept::ShareholdersEquity, At::Close, "-300"),
+            ],
+            (Concept::OperatingIncome, At::Year),
+            "negative_invested_capital",
         ),
         (
             "discounted_cash_flow_value_per_share",
@@ -1802,6 +1840,34 @@ fn the_rule_is_asked_before_retentions_own_condition() {
         retention(read_in_both(amount(DIVIDENDS))),
         absent(vec![not_in_one_currency()])
     );
+}
+
+/// At a loss both amounts are asked about, so a dividend in another code than
+/// the loss's fails the rule before the condition at a loss is asked.
+#[test]
+fn the_rule_is_asked_before_the_condition_at_a_loss_of_retention_and_the_payout() {
+    for name in ["retention_per_share", "dividend_payout_per_share"] {
+        let at_a_loss = |code: &'static str| {
+            let rows = one_year_stating(|concept, at| match (concept, at) {
+                (EARNINGS, At::Year) => read_in(USD, "-3.00"),
+                (DIVIDENDS, At::Year) => read_in(code, amount(DIVIDENDS)),
+                _ => read_in(USD, amount(concept)),
+            });
+            unpriced_at(rows, name, At::Year)
+        };
+        assert_eq!(
+            at_a_loss(USD),
+            absent(vec![Reason::declined(
+                "negative_earnings_per_share_diluted".into()
+            )]),
+            "{name}"
+        );
+        assert_eq!(
+            at_a_loss(CAD),
+            absent(vec![not_in_one_currency()]),
+            "{name}"
+        );
+    }
 }
 
 /// A duration that is not a year gives the year test's reason, which comes
@@ -2408,7 +2474,7 @@ fn the_rule_is_asked_before_the_own_conditions_of_each_piotroski_metric() {
         ),
         (
             "piotroski_f_delta_lever",
-            (Concept::TotalAssets, At::Close, "-7"),
+            (Concept::TotalAssets, At::Close, "-70"),
             (Concept::LongTermDebt, At::Close),
             "zero_average_total_assets",
         ),

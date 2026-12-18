@@ -195,10 +195,20 @@ fn operating_income_over_the_average_capital_employed_is_its_figure() {
 }
 
 #[test]
-fn a_negative_average_capital_employed_is_a_value_that_gives_a_negative_figure() {
+fn a_negative_average_capital_employed_declines_as_negative_capital_employed() {
     assert_eq!(
         outcome(year_of("135", ["300", "400"], ["300", "500"])),
-        figure("-0.9")
+        absent(declined("negative_capital_employed"), Vec::new())
+    );
+}
+
+/// Capital employed is 100 then -50, whose average is 25: the condition asks
+/// the average.
+#[test]
+fn a_capital_employed_below_zero_at_one_instant_over_an_average_above_zero_is_its_figure() {
+    assert_eq!(
+        outcome(year_of("5", ["600", "500"], ["400", "450"])),
+        figure("0.2")
     );
 }
 
@@ -322,7 +332,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of("135", ["1000", "200"], ["1400", "400"]))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()
