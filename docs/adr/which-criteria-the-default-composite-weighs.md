@@ -1,10 +1,10 @@
 # The default ranking weighs return on assets at 2 and liabilities to assets and the current ratio at 1 each, reads no price, scores operating companies and lists every other kind apart, and stands as a preset in `crates/analyze/src/settings/` that is not a setting
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with four choices set apart for the owner (see
   "For the owner")
 - **Proposed:** 2026-12-17, by `M6-22`
-- **Decided:**
+- **Decided:** 2026-12-18, by the decider, and the four choices by the owner
 - **Touches:** a preset ranking in `crates/analyze/src/settings/`, which is
   not a field of `Settings`, and what a first-time user's list shows. No
   contract, schema, gate, edge, setting, constant, method version, ranking
@@ -488,7 +488,48 @@ This applies anchor 5 and edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach. No anchor, gate, edge, schema
+  or protected path moves, and nothing accepted is superseded. The four
+  choices under "For the owner" were put to the owner in plain words, and the
+  owner answered each:
+  - Banks, insurers, REITs and investment companies out of the default list:
+    accepted.
+  - No dividend measure in the default: accepted on one condition, that the
+    tool still shows a company's dividend analysis. It does. Analyze computes
+    and store keeps the twelve dividend metrics for every filer whatever the
+    default ranks on, a user can rank or screen on any of them that the table
+    allows, and GOALS.md's M7 opens a company onto its "dividend safety". A
+    later change that hid a company's dividend figures would break this
+    condition.
+  - Profit counting as much as safety: accepted.
+  - The preset in the settings directory, outside `Settings`: accepted. This
+    is a reading of where anchor 5's "settings layer" reaches, and it is the
+    owner's.
 - **Checked:**
-- **Verdict and why:**
+  - The invented set, worked again by hand: every share, the five scores, and
+    Oak and Sorrel sharing third. The equal-weights alternative over the same
+    set.
+  - The two tables over the golden filers: each score follows from the shares
+    printed, and each share from the figures printed.
+  - The four sentences listed as applied, each in its own record, word for
+    word.
+  - Against the code: the three metrics are `Ranked` with no range and no
+    price in `crates/analyze/src/rank/table.rs`; total liabilities are read
+    from the one tag the record names.
+  - Not run again: the throwaway program over the golden filers. Not opened:
+    the paper. Not checked: which kinds each concept applies to, beyond the
+    two golden banks reading `input_not_applicable`.
+- **Verdict and why:** Accepted. Each criterion is one every operating company
+  can have, reads the right way at its extremes, and needs no price, no debt
+  and no dividend to be stated. The weights say what they do: profit half,
+  safety half. The strongest rival, equal weights, lets the number of
+  measures in a theme set how much the theme counts. The list that scores
+  every kind puts a profitable bank behind a company that lost money, which
+  would teach a first-time reader the wrong thing about banks.
 - **What would have changed it:**
+  - A first pass over the corpus showing that a large share of operating
+    filers state no total for liabilities. Many filers state only liabilities
+    and equity together. The default would then list them apart, and the
+    remedy is a registry rule for total liabilities, or another safety
+    measure, by a record of its own.
+  - A source that gives weights for these three measures.
