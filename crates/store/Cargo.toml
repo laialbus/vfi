@@ -16,3 +16,10 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 
 # DEFLATE for the kept hand-over, as fetch has it: no_std with alloc alone.
 miniz_oxide = "0.9.1"
+
+# The benchmark harness, kept out of `cargo test` and run by name in release,
+# as normalize keeps its own.
+[[test]]
+name = "bench"
+path = "tests/bench.rs"
+test = false

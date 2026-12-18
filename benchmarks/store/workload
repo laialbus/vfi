@@ -1,0 +1,7 @@
+# The invented corpus benchmarks/store/baseline was taken over, which
+# crates/store/tests/bench.rs builds through the store's writes before it
+# measures: how many filers, and how many years the most of them hold. A
+# year is a duration and the instant it ends on, and how the rest is
+# generated is the harness's. Changing either number restates the baseline.
+filers 8000
+years 12
