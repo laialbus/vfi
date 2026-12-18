@@ -2,15 +2,17 @@
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`, over rows as a
 //! caller reads them from store. Every company and figure here is invented.
 
+mod support;
+
 use std::num::NonZeroU32;
 
 use vfi_analyze::rank::{
     Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
     Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Use, Why, table,
 };
-use vfi_analyze::{metric_names, rank};
-use vfi_contracts::analyze_store::{Names, Premises, Reason, Setting};
-use vfi_contracts::canonical_concepts::Period;
+use vfi_analyze::{Settings, analyze, metric_names, rank};
+use vfi_contracts::analyze_store::{Names, Outcome, Premises, Reason, Setting};
+use vfi_contracts::canonical_concepts::{self, Concept, History, Period};
 
 const RETURN_ON_ASSETS: &str = "return_on_assets";
 const DEBT_TO_EQUITY: &str = "debt_to_equity";
@@ -633,7 +635,7 @@ fn every_answer_records_the_request_the_ranking_version_and_each_filers_written_
     let request = worked_request();
     let answer = ranked(&worked(), &request);
     assert_eq!(answer.made.request, request);
-    assert_eq!(answer.made.ranking_version.get(), 1);
+    assert_eq!(answer.made.ranking_version.get(), 2);
     let written: Vec<(Box<str>, Box<str>)> = (1..=NAMES.len())
         .map(|at| (cik(at), WRITTEN.into()))
         .collect();
@@ -1163,10 +1165,10 @@ fn ranking_on(metric: &str) -> Request {
 }
 
 #[test]
-fn metrics_17_to_22_are_refused_for_a_screen_and_a_ranking_alike() {
-    let not_yet = numbered(17..=22);
+fn metrics_17_to_22_are_placed_for_a_screen_and_a_ranking_alike_with_any_sign() {
+    let placed_with_their_sign = numbered(17..=22);
     assert_eq!(
-        not_yet,
+        placed_with_their_sign,
         [
             "return_on_equity",
             "return_on_common_equity",
@@ -1176,13 +1178,205 @@ fn metrics_17_to_22_are_refused_for_a_screen_and_a_ranking_alike() {
             "sustainable_growth_on_common_equity"
         ]
     );
-    for metric in not_yet {
-        let refused = Refusal::NotUsable {
-            metric: metric.into(),
-            held: Use::NotYet,
-        };
-        assert_eq!(refusal(&screening(metric)), refused, "{metric} screened");
-        assert_eq!(refusal(&ranking_on(metric)), refused, "{metric} ranked");
+    for metric in placed_with_their_sign {
+        let held = table()
+            .iter()
+            .find(|(placed, _)| *placed == metric)
+            .map(|(_, held)| *held);
+        assert_eq!(held, Some(Use::Ranked { range: Range::Any }), "{metric}");
+        for figure in ["-0.01", "0", "0.01"] {
+            assert_eq!(
+                placed(metric, figure),
+                Ok(()),
+                "{metric} placed at {figure}"
+            );
+            assert_eq!(
+                matched(metric, figure),
+                Ok(()),
+                "{metric} matched at {figure}"
+            );
+        }
+    }
+}
+
+/// A ranking on `metric` alone, the higher the better, over one company for
+/// each of `figures`: the `at`th company's figure over the year is the
+/// `at`th.
+fn ranked_on_alone(metric: &str, figures: &[&str]) -> Answer {
+    let ciks: Vec<Box<str>> = (1..=figures.len()).map(cik).collect();
+    ranked(
+        &Stored {
+            filers: ciks.iter().map(|cik| filer(cik)).collect(),
+            rows: ciks
+                .iter()
+                .zip(figures)
+                .map(|(cik, figure)| {
+                    row(cik, duration(YEAR.0, YEAR.1), vec![value(metric, figure)])
+                })
+                .collect(),
+        },
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![criterion(metric, Better::Higher, "1")]),
+        ),
+    )
+}
+
+/// A company scored on one criterion: its place, CIK, figure and share.
+type Placing = (usize, Box<str>, Box<str>, Box<str>);
+
+fn placings(answer: &Answer) -> Vec<Placing> {
+    scored(answer)
+        .iter()
+        .map(|scored| match scored.criteria.as_slice() {
+            [placed] => (
+                scored.place,
+                scored.company.cik.clone(),
+                placed.figure.clone(),
+                placed.share.clone(),
+            ),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// The first and third company made a profit and the second a loss, each
+/// over an average capital above zero, so the loss reads as the lowest.
+#[test]
+fn a_return_over_a_positive_capital_is_placed_with_its_sign_on_a_profit_and_a_loss() {
+    for metric in numbered(17..=20) {
+        let answer = ranked_on_alone(metric, &["0.12", "-0.05", "0.03"]);
+        assert!(answer.apart.is_empty(), "{metric}: {:?}", answer.apart);
+        assert_eq!(
+            placings(&answer),
+            [
+                (1, cik(1), "0.12".into(), "1".into()),
+                (2, cik(3), "0.03".into(), "0.5".into()),
+                (3, cik(2), "-0.05".into(), "0".into())
+            ],
+            "{metric}"
+        );
+    }
+}
+
+/// A row of a filed history at `period`, each of `given` read as stated and
+/// every other concept read as 7.
+fn filed(period: Period, given: &[(Concept, &str)]) -> canonical_concepts::Row {
+    support::row_at(
+        period,
+        std::array::from_fn(|at| {
+            let amount = given
+                .iter()
+                .find(|(concept, _)| *concept == Concept::ALL[at])
+                .map_or("7", |(_, amount)| *amount);
+            support::read(amount)
+        }),
+    )
+}
+
+/// The first company's return on capital employed is absent as analyze
+/// writes it over total assets of 300 at both ends of the year and current
+/// liabilities of 400 then 500, and handed in as store keeps it.
+#[test]
+fn a_return_declined_under_a_negative_capital_is_listed_apart_with_its_reason() {
+    let metric = "return_on_capital_employed";
+    let year = duration(YEAR.0, YEAR.1);
+    let balances = |total_assets, current_liabilities| {
+        [
+            (Concept::TotalAssets, total_assets),
+            (Concept::CurrentLiabilities, current_liabilities),
+        ]
+    };
+    let history = History::of(
+        cik(1),
+        vec![
+            filed(year.clone(), &[(Concept::OperatingIncome, "5")]),
+            filed(instant("2024-12-31"), &balances("300", "400")),
+            filed(instant(YEAR_END), &balances("300", "500")),
+        ],
+    );
+    let handed = analyze(history, None, &Settings::preset()).expect("no crossing is handed");
+    let outcome = handed
+        .results()
+        .iter()
+        .find(|results| *results.period() == year)
+        .and_then(|results| results.metrics().iter().find(|held| &*held.name == metric))
+        .map(|held| held.outcome.clone())
+        .expect("the metric is stated over the year");
+    let Outcome::Absent { reasons } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(
+        reasons.each().map(Reason::names).collect::<Vec<_>>(),
+        [&Names::Declined {
+            condition: "negative_capital_employed".into()
+        }]
+    );
+    let kept: Vec<&str> = reasons
+        .each()
+        .map(|reason| ReasonName::of(reason.names()).name())
+        .collect();
+
+    let rows = [(2, "0.2"), (3, "-0.1")]
+        .map(|(at, figure)| row(&cik(at), year.clone(), vec![value(metric, figure)]));
+    let stored = Stored {
+        filers: (1..=3).map(|at| filer(&cik(at))).collect(),
+        rows: [row(&cik(1), year.clone(), vec![absent(metric, &kept)])]
+            .into_iter()
+            .chain(rows)
+            .collect(),
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![criterion(metric, Better::Higher, "1")]),
+        ),
+    );
+    assert_eq!(
+        answer.apart,
+        [Apart {
+            cik: cik(1),
+            read: Some(Company {
+                cik: cik(1),
+                year,
+                passed_over: Vec::new(),
+            }),
+            reasons: vec![struck(
+                metric,
+                Struck::Absent {
+                    reasons: vec!["declined".into()]
+                }
+            )],
+        }]
+    );
+    assert_eq!(
+        placings(&answer),
+        [
+            (1, cik(2), "0.2".into(), "1".into()),
+            (2, cik(3), "-0.1".into(), "0".into())
+        ]
+    );
+}
+
+/// The second company paid out 1.2 a share over earnings of 1 a share, and
+/// kept less than nothing.
+#[test]
+fn a_retention_below_zero_over_a_profit_is_placed_with_its_sign() {
+    for metric in numbered(21..=22) {
+        let answer = ranked_on_alone(metric, &["0.6", "-0.2", "0.3"]);
+        assert!(answer.apart.is_empty(), "{metric}: {:?}", answer.apart);
+        assert_eq!(
+            placings(&answer),
+            [
+                (1, cik(1), "0.6".into(), "1".into()),
+                (2, cik(3), "0.3".into(), "0.5".into()),
+                (3, cik(2), "-0.2".into(), "0".into())
+            ],
+            "{metric}"
+        );
     }
 }
 

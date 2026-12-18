@@ -21,9 +21,6 @@ pub enum Use {
     Priced,
     /// Screened, and never a criterion: a yes or a no gives two places.
     Screened,
-    /// Neither, until a record says when its capital, or its earnings, are
-    /// above zero.
-    NotYet,
     /// Neither: an amount per share compares share counts and currencies,
     /// not companies.
     No,
@@ -56,7 +53,7 @@ impl Range {
 impl Use {
     /// Whether a screen's condition may name the metric.
     pub(crate) fn screened(self) -> bool {
-        !matches!(self, Use::NotYet | Use::No)
+        self != Use::No
     }
 
     /// The range a figure must be in, where the metric may be ranked.
@@ -64,7 +61,7 @@ impl Use {
         match self {
             Use::Ranked { range } => Some(range),
             Use::Priced => Some(Range::Any),
-            Use::Screened | Use::NotYet | Use::No => None,
+            Use::Screened | Use::No => None,
         }
     }
 
@@ -72,7 +69,7 @@ impl Use {
     pub(crate) fn range(self) -> Range {
         match self {
             Use::Ranked { range } => range,
-            Use::Priced | Use::Screened | Use::NotYet | Use::No => Range::Any,
+            Use::Priced | Use::Screened | Use::No => Range::Any,
         }
     }
 }
@@ -130,12 +127,12 @@ const TABLE: &[(&str, Use)] = &[
     ("dividend_coverage_per_share", YES),
     ("return_on_assets", YES),
     ("asset_turnover", YES),
-    ("return_on_equity", Use::NotYet),
-    ("return_on_common_equity", Use::NotYet),
-    ("return_on_capital_employed", Use::NotYet),
-    ("return_on_invested_capital", Use::NotYet),
-    ("retention_per_share", Use::NotYet),
-    ("sustainable_growth_on_common_equity", Use::NotYet),
+    ("return_on_equity", YES),
+    ("return_on_common_equity", YES),
+    ("return_on_capital_employed", YES),
+    ("return_on_invested_capital", YES),
+    ("retention_per_share", YES),
+    ("sustainable_growth_on_common_equity", YES),
     ("dividend_streak", YES),
     ("discounted_cash_flow_value_per_share", Use::No),
     ("discounted_cash_flow_margin_of_safety", Use::Priced),
