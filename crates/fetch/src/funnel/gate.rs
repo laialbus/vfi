@@ -72,7 +72,8 @@ const NOTHING_TO_ASK_WITH: &str = "the filer is keyed by no identifier to ask wi
 /// Both ends of this are the ledger's answer rather than a list carried in.
 /// Who is judged is who the seed step admitted, read back out of `ledger`; who
 /// goes on is who this step admitted, read back the same way. `seeded` is the
-/// keys that step considered — the question, not the answer.
+/// keys to ask that about — the question, not the answer — and what
+/// [`run`](super::run) hands it is the filers the seed step admitted.
 ///
 /// `stopping` is asked before each filer, ahead of its request.
 pub fn gate<T: Transport, L: FilerLedger>(

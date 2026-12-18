@@ -63,7 +63,8 @@ const NOTHING_TO_ASK_WITH: &str = "the filer is keyed by no identifier to ask wi
 /// Both ends of this are the ledger's answer rather than a list carried in. Who
 /// is asked about is who the gate admitted, read back out of `ledger`; who goes
 /// on is who this step admitted, read back the same way. `judged` is the keys
-/// that step judged — the question, not the answer.
+/// to ask that about — the question, not the answer — and what
+/// [`run`](super::run) hands it is the filers the gate admitted.
 ///
 /// `stopping` is asked before each filer, ahead of its request.
 pub fn history<T: Transport, L: FilerLedger>(

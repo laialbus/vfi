@@ -20,10 +20,12 @@
 //! no metrics and no row anyone can ask about, so the verdict is the whole of
 //! the trace that it was ever considered.
 //!
-//! What a step is handed is filers to consider, never which of them anything
-//! kept. Whether a filer goes on is [`admitted`]'s answer, read back out of the
-//! ledger, so a filer reaching the step after without a record is not something
-//! a caller has to remember to prevent — there is no path that produces one.
+//! What [`run`] hands each step after the seed step is the filers the step
+//! before it admitted, and that is [`admitted`]'s answer, read back out of the
+//! ledger rather than collected as the pass goes. Each step asks [`admitted`]
+//! again about what it is handed, so a filer reaching the step after without a
+//! record is not something a caller has to remember to prevent — there is no
+//! path that produces one.
 
 mod facts;
 mod gate;
@@ -153,17 +155,23 @@ impl std::error::Error for Unswept {
 /// ones its metadata does not rule out, then a history for those and for nobody
 /// else, then the facts of the filers whose history arrived.
 ///
-/// Every step is handed the same thing — the filers the pass considered — and
-/// each reads out of the ledger which of them its own step is about. Nothing
-/// travels between the steps here, so there is no list for a step to be given
-/// that the record does not agree with.
+/// Each step after the seed step is handed the filers the step before it
+/// admitted, and nobody else: the gate the ones the seed step admitted, the
+/// history step the ones the gate admitted, the facts step the ones the history
+/// step admitted. Each of those lists is [`admitted`]'s answer over the filers
+/// that step reached in this pass, so there is no list for a step to be given
+/// that the record does not agree with. And it is this pass's answer: a filer
+/// the gate rejects now is handed to no step after it, even where the last
+/// history verdict on record for it is an admission an earlier pass made.
 ///
-/// What comes back is that same set, in the order EDGAR published them. What the
-/// pass decided about each is the ledger's to answer — [`admitted`] over
-/// [`Step::Facts`] is who came out the far end — and the facts themselves went
-/// to `reported` as they arrived. A pass hands back the question it asked,
-/// because the answer is on record and a second copy of it would eventually
-/// disagree.
+/// What comes back is the filers the pass considered, in the order EDGAR
+/// published them. What the pass decided about each is the ledger's to answer,
+/// and the facts themselves went to `reported` as they arrived. A pass hands
+/// back the question it asked, because the answer is on record and a second
+/// copy of it would eventually disagree. [`admitted`] over [`Step::Facts`] is
+/// who came out the far end, as of the last pass to reach each filer there: a
+/// filer this pass stopped short of that step answers with an earlier pass's
+/// verdict, and the pass on each verdict is what tells the two apart.
 ///
 /// `stopping` is the one stop check all four steps ask, and where it says stop
 /// the pass goes no further.
@@ -182,11 +190,19 @@ pub fn run<T: Transport, L: FilerLedger>(
     reported: impl FnMut(fetch_normalize::Filer),
 ) -> Result<Vec<FilerKey>, Unswept> {
     let considered = seed(edgar, ledger, sweep, &mut stopping)?;
-    gate(edgar, ledger, sweep, &considered, &mut stopping)?;
-    history(edgar, ledger, sweep, &considered, &mut stopping)?;
-    facts(edgar, ledger, sweep, &considered, &mut stopping, reported)?;
+    let seeded = keys(&admitted(ledger, Step::Seed, &considered)?);
+    let gated = keys(&gate(edgar, ledger, sweep, &seeded, &mut stopping)?);
+    let with_history = keys(&history(edgar, ledger, sweep, &gated, &mut stopping)?);
+    facts(edgar, ledger, sweep, &with_history, &mut stopping, reported)?;
 
     Ok(considered)
+}
+
+fn keys(admitting: &[Record]) -> Vec<FilerKey> {
+    admitting
+        .iter()
+        .map(|record| record.filer().key().clone())
+        .collect()
 }
 
 /// The filers `step` admitted, out of the verdicts `ledger` holds for
