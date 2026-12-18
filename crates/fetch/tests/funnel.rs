@@ -2131,3 +2131,185 @@ fn stored_verdicts_change_no_request_no_verdict_and_no_admission() {
         2
     );
 }
+
+/// One pass of [`funnel::run`] numbered `pass` over `ledger`, and what it
+/// considered, asked for and handed on.
+fn run_on(
+    ledger: &mut InMemory,
+    pass: u64,
+    answers: Answers,
+) -> (Vec<FilerKey>, Vec<String>, Vec<String>) {
+    let mut edgar = asking(answers);
+    let mut reported = Vec::new();
+
+    let considered = funnel::run(
+        &mut edgar,
+        ledger,
+        &Sweep::new(Pass::new(pass), Stopped),
+        never,
+        |facts| reported.push(facts.cik.to_string()),
+    )
+    .expect("nothing refused");
+
+    (considered, edgar.transport().asked.clone(), reported)
+}
+
+/// The records `ledger` holds for `key` that pass `pass` made.
+fn made_in(ledger: &InMemory, key: &FilerKey, pass: u64) -> Vec<Record> {
+    ledger
+        .verdicts(key)
+        .expect("a ledger in memory reads")
+        .into_iter()
+        .filter(|record| record.when().pass() == Pass::new(pass))
+        .collect()
+}
+
+/// Two passes over one ledger. CIK 789019 is admitted at every step in the
+/// first; by the second its newest annual report is a 20-F, and the gate
+/// rejects it. Its history verdict from the first pass is still the last one on
+/// record for that step, so `admitted` still names it there — and the second
+/// pass hands it to no step after the gate all the same. What shows it is the
+/// requests: nothing past the metadata its rejection was read out of.
+#[test]
+fn a_filer_the_gate_rejects_in_a_later_pass_has_neither_history_nor_facts_asked_in_it() {
+    let mut ledger = InMemory::new();
+    let microsoft = FilerKey::Cik(Cik::new(789019));
+
+    let (considered, _, reported) = run_on(&mut ledger, 1, two_admitted());
+    assert_eq!(reported, ["0000320193", "0000789019"]);
+    let first = made_in(&ledger, &microsoft, 1);
+    assert_eq!(
+        first.iter().map(Record::step).collect::<Vec<_>>(),
+        [Step::Seed, Step::Metadata, Step::History, Step::Facts]
+    );
+
+    let (again, asked, reported) = run_on(
+        &mut ledger,
+        2,
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[
+                    entry(0, 320193, "AAPL", "Apple Inc."),
+                    entry(1, 789019, "MSFT", "Microsoft Corp"),
+                ]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(
+                &submissions_url(789019),
+                200,
+                &submissions_of(
+                    789019,
+                    &[("10-K", "2025-07-30"), ("20-F", "2026-07-30")],
+                    &[],
+                ),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1))
+            .to(&facts_url(789019), 200, &facts_of(789019, 1)),
+    );
+
+    assert_eq!(
+        asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(789019),
+            submissions_url(320193),
+            facts_url(320193),
+            submissions_url(320193),
+        ]
+    );
+    assert_eq!(reported, ["0000320193"]);
+
+    let second = made_in(&ledger, &microsoft, 2);
+    assert_eq!(
+        second.iter().map(Record::step).collect::<Vec<_>>(),
+        [Step::Seed, Step::Metadata]
+    );
+    assert!(matches!(second[1].verdict(), Verdict::Rejected(_)));
+    assert_eq!(made_in(&ledger, &microsoft, 1), first);
+
+    assert_eq!(again, considered);
+    assert_eq!(
+        considered,
+        [FilerKey::Cik(Cik::new(320193)), microsoft.clone()]
+    );
+    assert_eq!(
+        admitted(&ledger, Step::History, &considered)
+            .expect("a ledger in memory reads")
+            .len(),
+        2,
+        "the last history verdict on record for it is still the first pass's"
+    );
+}
+
+/// A ledger outlives the pass that wrote it, and this one holds admissions at
+/// the seed, gate and history steps for an entry naming no filer. The seed step
+/// rejects that entry in this pass, so no step after it is handed it: it gains
+/// no verdict past the seed step's, whatever the ledger says about the steps
+/// after. It is still among the filers the pass hands back, in EDGAR's order.
+#[test]
+fn a_filer_the_seed_step_rejects_is_handed_to_no_step_after_it() {
+    let answers = || {
+        Answers::default()
+            .to(
+                TICKER_MAP,
+                200,
+                &map_of(&[
+                    entry(0, 0, "ZZZZ", "A row naming no filer"),
+                    entry(1, 320193, "AAPL", "Apple Inc."),
+                ]),
+            )
+            .to(
+                &submissions_url(320193),
+                200,
+                &submissions_of(320193, &[("10-K", "2025-11-01")], &[]),
+            )
+            .to(&facts_url(320193), 200, &facts_of(320193, 1))
+    };
+    let unresolved = FilerKey::Unresolved(Box::from("ZZZZ"));
+    let mut ledger = InMemory::new();
+
+    run_on(&mut ledger, 1, answers());
+    let seeded = made_in(&ledger, &unresolved, 1).remove(0);
+    for step in [Step::Seed, Step::Metadata, Step::History] {
+        ledger
+            .record(Record::new(
+                seeded.filer().clone(),
+                step,
+                Verdict::Admitted(Reason::new("planted by this case", "cik", 0)),
+                seeded.source().clone(),
+                seeded.when(),
+            ))
+            .expect("a ledger in memory refuses nothing");
+    }
+
+    let (considered, asked, reported) = run_on(&mut ledger, 2, answers());
+
+    assert_eq!(
+        considered,
+        [unresolved.clone(), FilerKey::Cik(Cik::new(320193))]
+    );
+    let second = made_in(&ledger, &unresolved, 2);
+    assert_eq!(
+        second.iter().map(Record::step).collect::<Vec<_>>(),
+        [Step::Seed]
+    );
+    assert!(matches!(second[0].verdict(), Verdict::Rejected(_)));
+    assert_eq!(
+        asked,
+        vec![
+            TICKER_MAP.to_owned(),
+            submissions_url(320193),
+            submissions_url(320193),
+            facts_url(320193),
+            submissions_url(320193),
+        ]
+    );
+    assert_eq!(reported, ["0000320193"]);
+}
