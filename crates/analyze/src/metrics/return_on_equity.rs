@@ -10,8 +10,11 @@
 //! in its table. Both are read as v2 carries them: the equity with the
 //! preferred claim included, and the income before any deduction for
 //! preferred dividends. The common form waits on the record that forms common
-//! equity, `docs/adr/common-shareholder-forms.md`. A net loss and a negative
-//! average equity are each a value that gives a negative figure.
+//! equity, `docs/adr/common-shareholder-forms.md`. A net loss is a value that
+//! gives a negative figure over a positive average equity. Below zero the
+//! average is a condition, beside the one at zero, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides.
 //!
 //! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
 //! *International Financial Statement Analysis*, 3rd ed., CFA Institute
@@ -26,6 +29,8 @@
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
 
+use std::cmp::Ordering;
+
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
@@ -38,6 +43,12 @@ use crate::date::START_NOT_A_DATE;
 /// The average of shareholders' equity at the instants a duration opens and
 /// closes at is zero, and no ratio to zero is defined.
 const ZERO_AVERAGE_SHAREHOLDERS_EQUITY: &str = "zero_average_shareholders_equity";
+
+/// The average of shareholders' equity at the instants a duration opens and
+/// closes at is below zero. A return over it is profit for no unit of the
+/// owners' claim, and its sign is the equity's and not the profit's, so a loss
+/// would read as a gain.
+const NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY: &str = "negative_average_shareholders_equity";
 
 pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
     entry: Entry {
@@ -52,6 +63,7 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
         conditions: &[
             NOT_IN_ONE_CURRENCY,
             ZERO_AVERAGE_SHAREHOLDERS_EQUITY,
+            NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY,
             START_NOT_A_DATE,
         ],
     },
@@ -62,9 +74,13 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
 fn return_on_equity(computing: &Computing) -> Result<Number, Reasons> {
     let [net_income, average_shareholders_equity] = read(computing, &RETURN_ON_EQUITY)?;
     in_one_currency(&[&read_at(computing, &RETURN_ON_EQUITY)])?;
-    net_income
-        .divided(&average_shareholders_equity)
-        .ok_or_else(|| declined(ZERO_AVERAGE_SHAREHOLDERS_EQUITY))
+    match average_shareholders_equity.sign() {
+        Ordering::Equal => Err(declined(ZERO_AVERAGE_SHAREHOLDERS_EQUITY)),
+        Ordering::Less => Err(declined(NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY)),
+        Ordering::Greater => Ok(net_income
+            .divided(&average_shareholders_equity)
+            .expect("the average is above zero")),
+    }
 }
 
 #[cfg(test)]
@@ -90,6 +106,7 @@ mod tests {
             [
                 "not_in_one_currency",
                 "zero_average_shareholders_equity",
+                "negative_average_shareholders_equity",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL
             ]

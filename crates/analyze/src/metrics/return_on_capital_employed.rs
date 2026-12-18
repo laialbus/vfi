@@ -10,8 +10,10 @@
 //! employed in its table. Capital employed is formed in [`super::capital`] at
 //! each instant before the two are averaged. Neither operating income nor
 //! current liabilities is a term that contributes nothing where it is absent,
-//! so a filer they do not apply to has no figure, and a negative average
-//! capital employed is a value that gives a figure with its sign.
+//! so a filer they do not apply to has no figure. A negative average capital
+//! employed is a condition, beside the one at zero, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides.
 //!
 //! The formula is `docs/adr/capital-employed-invested-capital-and-nopat.md`'s,
 //! whose source is cited beside the term.
@@ -20,10 +22,12 @@
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
 
+use std::cmp::Ordering;
+
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
-use super::capital::{ZERO_CAPITAL_EMPLOYED, capital_employed};
+use super::capital::{NEGATIVE_CAPITAL_EMPLOYED, ZERO_CAPITAL_EMPLOYED, capital_employed};
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
@@ -44,7 +48,12 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
             Concept::TotalAssets,
             Concept::CurrentLiabilities,
         ],
-        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_CAPITAL_EMPLOYED, START_NOT_A_DATE],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_CAPITAL_EMPLOYED,
+            NEGATIVE_CAPITAL_EMPLOYED,
+            START_NOT_A_DATE,
+        ],
     },
     readings: &[None, Some(Reading::Averaged), Some(Reading::Averaged)],
     derived: return_on_capital_employed,
@@ -54,10 +63,15 @@ fn return_on_capital_employed(computing: &Computing) -> Result<Number, Reasons> 
     let [operating_income, total_assets, current_liabilities] =
         reads(computing, &RETURN_ON_CAPITAL_EMPLOYED)?;
     in_one_currency(&[&read_at(computing, &RETURN_ON_CAPITAL_EMPLOYED)])?;
-    operating_income
-        .mean()
-        .divided(&capital_employed(&total_assets, &current_liabilities).mean())
-        .ok_or_else(|| declined(ZERO_CAPITAL_EMPLOYED))
+    let average_capital_employed = capital_employed(&total_assets, &current_liabilities).mean();
+    match average_capital_employed.sign() {
+        Ordering::Equal => Err(declined(ZERO_CAPITAL_EMPLOYED)),
+        Ordering::Less => Err(declined(NEGATIVE_CAPITAL_EMPLOYED)),
+        Ordering::Greater => Ok(operating_income
+            .mean()
+            .divided(&average_capital_employed)
+            .expect("the average is above zero")),
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +108,7 @@ mod tests {
             [
                 "not_in_one_currency",
                 "zero_capital_employed",
+                "negative_capital_employed",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL
             ]

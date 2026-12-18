@@ -201,10 +201,31 @@ fn a_zero_average_of_common_equity_declines_as_zero_common_equity() {
 }
 
 #[test]
-fn a_negative_average_common_equity_is_a_value_that_gives_a_negative_figure() {
+fn a_negative_average_common_equity_declines_as_negative_common_equity() {
     assert_eq!(
         outcome(year_of("100", "0", ["100", "200"], ["100", "400"])),
-        figure("-0.5")
+        absent(declined("negative_common_equity"), Vec::new())
+    );
+}
+
+/// Common equity is -50 at both instants while shareholders' equity is 100:
+/// the common form is absent and the total form stands.
+#[test]
+fn a_common_equity_below_zero_under_a_total_equity_above_it_leaves_the_total_form_standing() {
+    let rows = year_of("10", "0", ["100", "150"], ["100", "150"]);
+    assert_eq!(
+        outcome(rows.clone()),
+        absent(declined("negative_common_equity"), Vec::new())
+    );
+    assert_eq!(outcome_of(rows, "return_on_equity"), figure("0.1"));
+}
+
+/// Common equity of 200 then -100 averages 50.
+#[test]
+fn a_common_equity_below_zero_at_one_instant_over_an_average_above_zero_is_its_figure() {
+    assert_eq!(
+        outcome(year_of("10", "0", ["300", "100"], ["100", "200"])),
+        figure("0.2")
     );
 }
 
@@ -319,7 +340,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of("120", "20", ["1000", "200"], ["1000", "200"]))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

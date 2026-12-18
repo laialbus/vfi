@@ -22,10 +22,24 @@ use crate::arithmetic::Number;
 /// this one condition.
 pub(super) const ZERO_CAPITAL_EMPLOYED: &str = "zero_capital_employed";
 
+/// The average capital employed a metric divides by is below zero. A return
+/// over it is profit for no unit of capital, and its sign is the capital's and
+/// not the profit's, so a loss would read as a gain. Every metric over capital
+/// employed is undefined under this one condition, which is
+/// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`'s.
+pub(super) const NEGATIVE_CAPITAL_EMPLOYED: &str = "negative_capital_employed";
+
 /// The average invested capital a metric divides by is zero, and no ratio to
 /// zero is defined. Every metric over invested capital is undefined under
 /// this one condition.
 pub(super) const ZERO_INVESTED_CAPITAL: &str = "zero_invested_capital";
+
+/// The average invested capital a metric divides by is below zero. A return
+/// over it is profit for no unit of capital, and its sign is the capital's and
+/// not the profit's, so a loss would read as a gain. Every metric over
+/// invested capital is undefined under this one condition, which is
+/// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`'s.
+pub(super) const NEGATIVE_INVESTED_CAPITAL: &str = "negative_invested_capital";
 
 /// Pretax income is zero or negative: there is no profit for the effective
 /// tax rate to be a share of.
@@ -166,4 +180,49 @@ pub(super) fn net_operating_profit_after_tax(
     effective_tax_rate: &Number,
 ) -> Number {
     operating_income.times(&Number::one().minus(effective_tax_rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::metrics::DERIVATIONS;
+
+    /// Each condition at a zero divisor, beside its twin below zero, as
+    /// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+    /// pairs them.
+    const TWINS: [(&str, &str); 5] = [
+        (
+            "zero_average_shareholders_equity",
+            "negative_average_shareholders_equity",
+        ),
+        ("zero_common_equity", "negative_common_equity"),
+        ("zero_capital_employed", "negative_capital_employed"),
+        ("zero_invested_capital", "negative_invested_capital"),
+        (
+            "zero_earnings_per_share_diluted",
+            "negative_earnings_per_share_diluted",
+        ),
+    ];
+
+    #[test]
+    fn every_entry_that_lists_one_of_the_five_zero_conditions_lists_its_twin_immediately_after_it()
+    {
+        for (zero, negative) in TWINS {
+            let mut listing = 0;
+            for derivation in DERIVATIONS {
+                let conditions = derivation.entry.conditions;
+                for (at, condition) in conditions.iter().enumerate() {
+                    if *condition == zero {
+                        listing += 1;
+                        assert_eq!(
+                            conditions.get(at + 1),
+                            Some(&negative),
+                            "{}: {zero}",
+                            derivation.entry.name
+                        );
+                    }
+                }
+            }
+            assert!(listing > 0, "{zero} is listed by no entry");
+        }
+    }
 }

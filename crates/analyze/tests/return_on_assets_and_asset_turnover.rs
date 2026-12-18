@@ -411,7 +411,7 @@ fn a_net_loss_gives_a_negative_return() {
 #[test]
 fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![flows(year())]).premises().clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

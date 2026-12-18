@@ -8,8 +8,11 @@
 //! no price and no share count. Diluted earnings per share are already after
 //! preferred dividends, so it reads no preferred concept. A
 //! `dividends_declared_per_share` a silence reading set to zero gives a
-//! retention of one. A loss gives a figure above one, as the payout gives a
-//! negative figure, and no condition is added for it.
+//! retention of one. A loss is a condition, beside the one at zero, and the
+//! payout's, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides. A retention below zero over a profit is a figure: the filer kept
+//! less than nothing.
 //!
 //! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
 //! *International Financial Statement Analysis*, 3rd ed., CFA Institute
@@ -31,10 +34,13 @@
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
 
+use std::cmp::Ordering;
+
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED;
+use super::price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
@@ -52,7 +58,11 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
             Concept::DividendsDeclaredPerShare,
             Concept::EarningsPerShareDiluted,
         ],
-        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_EARNINGS_PER_SHARE_DILUTED],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_EARNINGS_PER_SHARE_DILUTED,
+            NEGATIVE_EARNINGS_PER_SHARE_DILUTED,
+        ],
     },
     readings: &[None, None],
     derived: retention_per_share,
@@ -62,10 +72,15 @@ fn retention_per_share(computing: &Computing) -> Result<Number, Reasons> {
     let [dividends_declared_per_share, earnings_per_share_diluted] =
         read(computing, &RETENTION_PER_SHARE)?;
     in_one_currency(&[&read_at(computing, &RETENTION_PER_SHARE)])?;
-    dividends_declared_per_share
-        .divided(&earnings_per_share_diluted)
-        .map(|payout| Number::one().minus(&payout))
-        .ok_or_else(|| declined(ZERO_EARNINGS_PER_SHARE_DILUTED))
+    match earnings_per_share_diluted.sign() {
+        Ordering::Equal => Err(declined(ZERO_EARNINGS_PER_SHARE_DILUTED)),
+        Ordering::Less => Err(declined(NEGATIVE_EARNINGS_PER_SHARE_DILUTED)),
+        Ordering::Greater => Ok(Number::one().minus(
+            &dividends_declared_per_share
+                .divided(&earnings_per_share_diluted)
+                .expect("the figure is above zero"),
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -97,6 +112,7 @@ mod tests {
             [
                 "not_in_one_currency",
                 "zero_earnings_per_share_diluted",
+                "negative_earnings_per_share_diluted",
                 INPUT_NOT_A_DECIMAL
             ]
         );

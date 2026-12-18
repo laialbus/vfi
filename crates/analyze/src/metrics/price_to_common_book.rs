@@ -48,9 +48,10 @@
 //! continuously losing money – where price to book ratios cannot be
 //! computed." The record takes page 5's: page 2 states what the arithmetic
 //! gives, and page 5 what the chapter does with it. So a negative common
-//! equity is [`NEGATIVE_COMMON_EQUITY`] and not a signed figure, while
-//! `return_on_common_equity` keeps giving a figure there: the sign belongs to
-//! the multiple.
+//! equity is [`NEGATIVE_COMMON_EQUITY`] and not a signed figure.
+//! `return_on_common_equity` is absent there under the same condition, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides.
 //!
 //! Where the method is strongest by kind: Damodaran, A., *Valuation
 //! Approaches and Metrics: A Survey of the Theory and Evidence*, Stern School
@@ -83,8 +84,10 @@ use crate::arithmetic::Number;
 /// Common equity is below zero. A negative multiple is a price for no unit of
 /// book, and its sign is the denominator's and not the price's. Stored as a
 /// figure it would sort below every real multiple, so a screen for low
-/// multiples would rank the filer whose book is furthest below zero first.
-const NEGATIVE_COMMON_EQUITY: &str = "negative_common_equity";
+/// multiples would rank the filer whose book is furthest below zero first. A
+/// return over an average common equity below zero is undefined under it too,
+/// since its sign would be the equity's and not the profit's.
+pub(super) const NEGATIVE_COMMON_EQUITY: &str = "negative_common_equity";
 
 pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
     entry: Entry {

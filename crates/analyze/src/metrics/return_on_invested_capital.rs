@@ -13,8 +13,11 @@
 //!
 //! Short-term investments, read for net debt alone, are the one term that
 //! contributes nothing where they are `NotApplicable`, so a REIT has a
-//! figure. Every other input is absent where it is absent, and a negative
-//! average invested capital is a value that gives a figure with its sign.
+//! figure. Every other input is absent where it is absent. A negative
+//! average invested capital is a condition, asked after the rate's two and
+//! beside the one at zero, which
+//! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+//! decides.
 //!
 //! The formula is `docs/adr/capital-employed-invested-capital-and-nopat.md`'s,
 //! whose sources are cited beside the terms.
@@ -26,12 +29,15 @@
 //! instants. Short-term investments `NotApplicable` at an instant are read
 //! as nothing there and are in neither.
 
+use std::cmp::Ordering;
+
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::capital::{
-    NON_POSITIVE_PRETAX_INCOME, NOTHING_WHERE_NOT_APPLICABLE, TAX_RATE_OUTSIDE_ZERO_TO_ONE,
-    ZERO_INVESTED_CAPITAL, effective_tax_rate, invested_capital, net_operating_profit_after_tax,
+    NEGATIVE_INVESTED_CAPITAL, NON_POSITIVE_PRETAX_INCOME, NOTHING_WHERE_NOT_APPLICABLE,
+    TAX_RATE_OUTSIDE_ZERO_TO_ONE, ZERO_INVESTED_CAPITAL, effective_tax_rate, invested_capital,
+    net_operating_profit_after_tax,
 };
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::{read_at, reads_with_nothing};
@@ -66,6 +72,7 @@ pub(super) const RETURN_ON_INVESTED_CAPITAL: Derivation = Derivation {
             NON_POSITIVE_PRETAX_INCOME,
             TAX_RATE_OUTSIDE_ZERO_TO_ONE,
             ZERO_INVESTED_CAPITAL,
+            NEGATIVE_INVESTED_CAPITAL,
             START_NOT_A_DATE,
         ],
     },
@@ -104,18 +111,23 @@ fn return_on_invested_capital(computing: &Computing) -> Result<Number, Reasons> 
         });
     in_one_currency(&[&rate, &capital])?;
     let rate = effective_tax_rate(&income_tax_expense.mean(), &pretax_income.mean())?;
-    net_operating_profit_after_tax(&operating_income.mean(), &rate)
-        .divided(
-            &invested_capital(
-                &shareholders_equity,
-                &short_term_debt,
-                &long_term_debt,
-                &cash_and_equivalents,
-                &short_term_investments,
-            )
-            .mean(),
-        )
-        .ok_or_else(|| declined(ZERO_INVESTED_CAPITAL))
+    let average_invested_capital = invested_capital(
+        &shareholders_equity,
+        &short_term_debt,
+        &long_term_debt,
+        &cash_and_equivalents,
+        &short_term_investments,
+    )
+    .mean();
+    match average_invested_capital.sign() {
+        Ordering::Equal => Err(declined(ZERO_INVESTED_CAPITAL)),
+        Ordering::Less => Err(declined(NEGATIVE_INVESTED_CAPITAL)),
+        Ordering::Greater => Ok(
+            net_operating_profit_after_tax(&operating_income.mean(), &rate)
+                .divided(&average_invested_capital)
+                .expect("the average is above zero"),
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -162,6 +174,7 @@ mod tests {
                 "non_positive_pretax_income",
                 "tax_rate_outside_zero_to_one",
                 "zero_invested_capital",
+                "negative_invested_capital",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL
             ]

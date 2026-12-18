@@ -32,6 +32,8 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::common_shareholder::ZERO_COMMON_EQUITY;
 use super::dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED;
+use super::price_to_common_book::NEGATIVE_COMMON_EQUITY;
+use super::price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED;
 use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::retention_per_share::RETENTION_PER_SHARE;
 use super::return_on_common_equity::RETURN_ON_COMMON_EQUITY;
@@ -62,9 +64,11 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
         conditions: &[
             NOT_IN_ONE_CURRENCY,
             ZERO_COMMON_EQUITY,
+            NEGATIVE_COMMON_EQUITY,
             START_NOT_A_DATE,
             NOT_IN_ONE_CURRENCY,
             ZERO_EARNINGS_PER_SHARE_DILUTED,
+            NEGATIVE_EARNINGS_PER_SHARE_DILUTED,
         ],
     },
     readings: &[
@@ -138,9 +142,11 @@ mod tests {
             [
                 "not_in_one_currency",
                 "zero_common_equity",
+                "negative_common_equity",
                 "start_not_a_date",
                 "not_in_one_currency",
                 "zero_earnings_per_share_diluted",
+                "negative_earnings_per_share_diluted",
                 INPUT_NOT_A_DECIMAL
             ]
         );

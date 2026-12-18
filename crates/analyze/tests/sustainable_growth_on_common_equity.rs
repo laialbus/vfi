@@ -163,8 +163,39 @@ fn return_on_common_equity_times_retention_per_share_is_its_figure() {
 }
 
 #[test]
-fn a_loss_per_share_gives_a_figure_and_no_decline() {
-    assert_eq!(outcome(year_with("-2")), figure("0.15625"));
+fn a_loss_per_share_declines_as_it_declines_retention() {
+    let rows = year_with("-2");
+    let at_a_loss = absent(declined("negative_earnings_per_share_diluted"), Vec::new());
+    assert_eq!(outcome(rows.clone()), at_a_loss);
+    assert_eq!(outcome_of(rows, RETENTION), at_a_loss);
+}
+
+/// Common equity is -50 at both instants, so a loss over it would read as a
+/// positive return, and a positive growth rate.
+#[test]
+fn a_negative_common_equity_and_a_loss_give_both_reasons_return_on_common_equitys_first() {
+    let rows = vec![
+        flows(year(), value("-2")),
+        balances(OPENING, value("150"), value("200")),
+        balances(CLOSING, value("150"), value("200")),
+    ];
+    assert_eq!(
+        outcome(rows.clone()),
+        absent(
+            declined("negative_common_equity"),
+            vec![declined("negative_earnings_per_share_diluted")]
+        )
+    );
+    assert_eq!(
+        outcome_of(rows.clone(), RETURN),
+        absent(declined("negative_common_equity"), Vec::new())
+    );
+    let mut over_a_profit = rows;
+    over_a_profit[0] = flows(year(), value("2"));
+    assert_eq!(
+        outcome(over_a_profit),
+        absent(declined("negative_common_equity"), Vec::new())
+    );
 }
 
 #[test]
@@ -338,7 +369,7 @@ fn every_earlier_metric_is_computed_as_before_beside_it() {
 #[test]
 fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(year(), &[])]).premises().clone();
-    assert_eq!(premises.method_version().get(), 6);
+    assert_eq!(premises.method_version().get(), 7);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()
