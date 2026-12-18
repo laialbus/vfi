@@ -21,10 +21,16 @@
 //! definitions differ: *CFA Program Level II Financial Ratio List*,
 //! <https://www.cfainstitute.org/sites/default/files/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
 //! item 21, "Return on equity = Net income ÷ Average shareholders' equity".
+//!
+//! Its one group, every amount it reads, each balance at both instants, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -43,7 +49,11 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
         unit: Unit::FractionOfOne,
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::ShareholdersEquity],
-        conditions: &[ZERO_AVERAGE_SHAREHOLDERS_EQUITY, START_NOT_A_DATE],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_AVERAGE_SHAREHOLDERS_EQUITY,
+            START_NOT_A_DATE,
+        ],
     },
     readings: &[None, Some(Reading::Averaged)],
     derived: return_on_equity,
@@ -51,6 +61,7 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
 
 fn return_on_equity(computing: &Computing) -> Result<Number, Reasons> {
     let [net_income, average_shareholders_equity] = read(computing, &RETURN_ON_EQUITY)?;
+    in_one_currency(&[&read_at(computing, &RETURN_ON_EQUITY)])?;
     net_income
         .divided(&average_shareholders_equity)
         .ok_or_else(|| declined(ZERO_AVERAGE_SHAREHOLDERS_EQUITY))
@@ -77,6 +88,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "zero_average_shareholders_equity",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL

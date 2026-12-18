@@ -15,6 +15,12 @@
 //! interests is subtracted. A negative equity value is a figure with its
 //! sign.
 //!
+//! Its one group, every amount it reads, each balance at both instants, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version, and is asked after the year test. The diluted share count
+//! has no currency, and short-term investments read as nothing at an instant
+//! are in no group.
+//!
 //! Source: Damodaran, A., *Valuation Approaches and Metrics: A Survey of the
 //! Theory and Evidence*, Stern School of Business, New York University,
 //! November 2006,
@@ -61,8 +67,9 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::capital::{NOTHING_WHERE_NOT_APPLICABLE, net_debt};
 use super::free_cash_flow::free_cash_flow;
-use super::reading::reads_with_nothing;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
+use super::reading::{read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -107,6 +114,7 @@ pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
             Concept::DilutedSharesWeightedAverage,
         ],
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             NON_POSITIVE_FREE_CASH_FLOW,
             DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH,
             NON_POSITIVE_DILUTED_SHARES,
@@ -128,8 +136,8 @@ pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
     derived: discounted_cash_flow_value_per_share,
 };
 
-/// The year test, then every read, then the three conditions in formula
-/// order, then the eight steps.
+/// The year test, then every read, then the one-currency rule, then the
+/// three conditions in formula order, then the eight steps.
 fn discounted_cash_flow_value_per_share(computing: &Computing) -> Result<Number, Reasons> {
     year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     let [
@@ -145,6 +153,7 @@ fn discounted_cash_flow_value_per_share(computing: &Computing) -> Result<Number,
         &DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE,
         NOTHING_WHERE_NOT_APPLICABLE,
     )?;
+    in_one_currency(&[&read_at(computing, &DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE)])?;
     let settings = computing.settings();
     let discount_rate = settings.discounted_cash_flow_discount_rate();
     let terminal_growth_rate = settings.discounted_cash_flow_terminal_growth_rate();
@@ -249,6 +258,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "non_positive_free_cash_flow",
                 "discount_rate_not_above_terminal_growth",
                 "non_positive_diluted_shares",

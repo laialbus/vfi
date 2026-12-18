@@ -9,6 +9,11 @@
 //! are given as that metric gives them, `return_on_common_equity`'s first. It
 //! asks no condition of its own and has no total form.
 //!
+//! Nor does it ask the one-currency rule of
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`: it carries each
+//! metric's groups as that metric asks them, so where both are absent under
+//! the rule, `not_in_one_currency` is given once for each.
+//!
 //! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
 //! *International Financial Statement Analysis*, 3rd ed., CFA Institute
 //! Investment Series, Wiley, 2015, the chapter "Financial Analysis
@@ -27,6 +32,7 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::common_shareholder::ZERO_COMMON_EQUITY;
 use super::dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED;
+use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::retention_per_share::RETENTION_PER_SHARE;
 use super::return_on_common_equity::RETURN_ON_COMMON_EQUITY;
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
@@ -54,8 +60,10 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
             Concept::EarningsPerShareDiluted,
         ],
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             ZERO_COMMON_EQUITY,
             START_NOT_A_DATE,
+            NOT_IN_ONE_CURRENCY,
             ZERO_EARNINGS_PER_SHARE_DILUTED,
         ],
     },
@@ -128,8 +136,10 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "zero_common_equity",
                 "start_not_a_date",
+                "not_in_one_currency",
                 "zero_earnings_per_share_diluted",
                 INPUT_NOT_A_DECIMAL
             ]

@@ -17,10 +17,16 @@
 //! <https://www.cfainstitute.org/sites/default/files/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
 //! item 14, "Total asset turnover ratio = Total revenue ÷ Average total
 //! assets".
+//!
+//! Its one group, every amount it reads, each balance at both instants, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{
     Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS, declined, read,
 };
@@ -36,7 +42,11 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         unit: Unit::Multiple,
         stated_at: Shape::Duration,
         inputs: &[Concept::Revenue, Concept::TotalAssets],
-        conditions: &[ZERO_AVERAGE_TOTAL_ASSETS, START_NOT_A_DATE],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_AVERAGE_TOTAL_ASSETS,
+            START_NOT_A_DATE,
+        ],
     },
     readings: &[None, Some(Reading::Averaged)],
     derived: asset_turnover,
@@ -44,6 +54,7 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
 
 fn asset_turnover(computing: &Computing) -> Result<Number, Reasons> {
     let [revenue, average_total_assets] = read(computing, &ASSET_TURNOVER)?;
+    in_one_currency(&[&read_at(computing, &ASSET_TURNOVER)])?;
     revenue
         .divided(&average_total_assets)
         .ok_or_else(|| declined(ZERO_AVERAGE_TOTAL_ASSETS))
@@ -67,6 +78,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "zero_average_total_assets",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL

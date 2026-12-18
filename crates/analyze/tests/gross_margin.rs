@@ -261,7 +261,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(fiscal_year(), value("2"), value("5"))])
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 4);
+    assert_eq!(premises.method_version().get(), 5);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

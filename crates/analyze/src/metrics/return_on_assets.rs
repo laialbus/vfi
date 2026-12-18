@@ -16,10 +16,16 @@
 //! definitions differ: *CFA Program Level II Financial Ratio List*,
 //! <https://www.cfainstitute.org/sites/default/files/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
 //! item 20, "Return on assets = Net income ÷ Average total assets".
+//!
+//! Its one group, every amount it reads, each balance at both instants, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{
     Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS, declined, read,
 };
@@ -35,7 +41,11 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
         unit: Unit::FractionOfOne,
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::TotalAssets],
-        conditions: &[ZERO_AVERAGE_TOTAL_ASSETS, START_NOT_A_DATE],
+        conditions: &[
+            NOT_IN_ONE_CURRENCY,
+            ZERO_AVERAGE_TOTAL_ASSETS,
+            START_NOT_A_DATE,
+        ],
     },
     readings: &[None, Some(Reading::Averaged)],
     derived: return_on_assets,
@@ -43,6 +53,7 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
 
 fn return_on_assets(computing: &Computing) -> Result<Number, Reasons> {
     let [net_income, average_total_assets] = read(computing, &RETURN_ON_ASSETS)?;
+    in_one_currency(&[&read_at(computing, &RETURN_ON_ASSETS)])?;
     net_income
         .divided(&average_total_assets)
         .ok_or_else(|| declined(ZERO_AVERAGE_TOTAL_ASSETS))
@@ -66,6 +77,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "zero_average_total_assets",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL

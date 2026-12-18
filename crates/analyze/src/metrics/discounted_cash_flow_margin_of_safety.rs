@@ -18,7 +18,7 @@
 //! The value and the price read are both made and neither stops the other,
 //! so a filer with no price still has the value and the reason this is
 //! missing. Where the value is absent its reasons are given as it gives them,
-//! and the price read's one reason follows.
+//! `not_in_one_currency` among them, and the price read's one reason follows.
 
 use std::cmp::Ordering;
 
@@ -28,6 +28,7 @@ use super::discounted_cash_flow_value_per_share::{
     DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH, DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE,
     NON_POSITIVE_DILUTED_SHARES, NON_POSITIVE_FREE_CASH_FLOW,
 };
+use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
@@ -61,6 +62,7 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
         stated_at: Shape::Duration,
         inputs: DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE.entry.inputs,
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             NON_POSITIVE_FREE_CASH_FLOW,
             DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH,
             NON_POSITIVE_DILUTED_SHARES,
@@ -139,6 +141,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "non_positive_free_cash_flow",
                 "discount_rate_not_above_terminal_growth",
                 "non_positive_diluted_shares",

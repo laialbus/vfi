@@ -3,10 +3,12 @@
 //! rate over the average of shareholders' equity plus net debt at the instants
 //! the duration opens and closes at, or the reasons it has none.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
 };
 
 const CIK: &str = "0000320193";
@@ -49,16 +51,7 @@ fn year() -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn unknown() -> Resolution {
@@ -85,7 +78,7 @@ fn not_applicable(concept: Concept, kind: Kind) -> Resolution {
 /// A row at `period` with each of `given` as stated, and every other concept
 /// a value the metric does not read as one of these.
 fn row(period: Period, given: &[(Concept, Resolution)]) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| {
             given
@@ -484,7 +477,7 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(year_of(worked_flows(), worked_opening(), worked_closing()))
         .premises()
         .clone();
-    assert_eq!(premises.method_version().get(), 4);
+    assert_eq!(premises.method_version().get(), 5);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()
