@@ -1,10 +1,10 @@
 //! "One filer through five runs", the record's table, as four passes over the
-//! invented Example Holdings, and the shortlist run between the first two
-//! stood in for: the test writes the filer priced through `Writes`, under a run
-//! of its own, and records that run's verdict as a shortlist would.
+//! invented Example Holdings and the shortlist run between the first two, a
+//! call of `value_shortlist`.
 //!
 //! No price transport is handed to any pass here, since `pass` takes none.
-//! What a pass sent is every request EDGAR's stand-in answered.
+//! What a run sent is every request the stand-ins for EDGAR and Tiingo
+//! answered.
 
 mod support;
 
@@ -33,7 +33,8 @@ fn four_and_the_map() -> Vec<String> {
 }
 
 /// Example Holdings with its 2028 and 2029 annual reports, through pass 100
-/// and priced by the shortlist stand-in, run 120, at 2030-03-02.
+/// and priced by the shortlist, run 120, at 2030-03-02: EDGAR's map and
+/// Tiingo's list once, and Tiingo once for `EXHD`.
 fn priced_by_run_120(test: &str) -> World {
     let edgar = admitted(
         Edgar::default().to(MAP, 200, map(&[EXHD])),
@@ -47,7 +48,12 @@ fn priced_by_run_120(test: &str) -> World {
         matches!(complete, Ok(Ended::Complete { .. })),
         "{complete:?}"
     );
+    world.edgar.forget();
     world.priced(EXHD, 120, VALUED, &Settings::preset());
+    assert_eq!(
+        asked(&world.edgar),
+        [MAP.to_owned(), LIST.to_owned(), prices_url("EXHD")]
+    );
     world.edgar.forget();
     world
 }
@@ -95,6 +101,33 @@ fn a_first_pass_writes_the_filer_whole_and_unpriced() {
     assert!(evidence(&stored, "registry").is_some());
 }
 
+/// Shortlist run 120, valued at 2030-03-02: nothing normalized, the stored
+/// history valued with the crossing, and the filer written whole and priced
+/// under `written` naming run 120; Admitted, written.
+#[test]
+fn a_shortlist_writes_the_filer_whole_and_priced() {
+    let world = priced_by_run_120("shortlist-120");
+
+    let kept = world.kept(EXHD).expect("the filer is held");
+    assert_eq!(kept.written(), "pass 120 at 2030-03-04T00:00:00Z");
+    assert_eq!(valued_at(kept.handover()).as_deref(), Some(VALUED));
+    assert_eq!(kept.handover().results().len(), 4);
+    assert!(priced_at_2029(kept.handover()));
+
+    let stored = last_stored(&world, 120);
+    assert!(is_admitted(&stored));
+    assert_eq!(
+        reason(&stored),
+        (
+            "written".to_owned(),
+            vec![
+                ("periods".to_owned(), "4".to_owned()),
+                ("likeness".to_owned(), "Equal".to_owned()),
+            ]
+        )
+    );
+}
+
 /// Pass 150, nothing filed since: `Equal`, and the premises equal store's, so
 /// nothing is written and the priced rows of run 120 stand; Admitted,
 /// unchanged since run 120.
@@ -108,7 +141,7 @@ fn a_pass_that_finds_nothing_new_leaves_the_priced_filer_as_it_was() {
     assert_eq!(world.edgar.sent(), four_and_the_map());
     let after = world.kept(EXHD).expect("the filer is held");
     assert_eq!(after, before);
-    assert_eq!(after.written(), "shortlist 120 at 2030-03-02T12:00:00Z");
+    assert_eq!(after.written(), "pass 120 at 2030-03-04T00:00:00Z");
     assert!(priced_at_2029(after.handover()));
 
     let stored = last_stored(&world, 150);
@@ -116,7 +149,7 @@ fn a_pass_that_finds_nothing_new_leaves_the_priced_filer_as_it_was() {
     assert_eq!(reason(&stored).0, "unchanged");
     assert_eq!(
         evidence(&stored, "rows written").as_deref(),
-        Some("shortlist 120 at 2030-03-02T12:00:00Z")
+        Some("pass 120 at 2030-03-04T00:00:00Z")
     );
 }
 
@@ -311,6 +344,7 @@ fn one_filer_through_five_runs() {
     let first = world.stored(EXHD);
     assert_eq!(reason(&first[0]).0, "written");
     assert_eq!(first[1].when().pass().as_number(), 120);
+    assert_eq!(reason(&first[1]).0, "written");
 
     complete(world.pass(150, &Settings::preset()));
     assert_eq!(reason(&last_stored(&world, 150)).0, "unchanged");

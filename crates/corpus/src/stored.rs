@@ -8,13 +8,13 @@ use std::time::SystemTime;
 
 use vfi_fetch::funnel::Calendar;
 use vfi_fetch::ledger::{
-    FilerKey, FilerLedger, Pass, Reason, Record, Ruleset, Step, Verdict, When,
+    FilerKey, FilerLedger, Pass, Reason, Record, Ruleset, Step, Unkept, Verdict, When,
 };
 use vfi_normalize::history::{Likeness, Undated};
 use vfi_store::Refusal;
 
-use crate::Halted;
 use crate::ledger::Handle;
+use crate::shortlist::NoPrice;
 
 /// The version of these rules, carried by every verdict they record.
 const RULES: Ruleset = Ruleset::version(1);
@@ -40,7 +40,8 @@ pub(crate) struct Stored<'a, L> {
     handle: Handle<'a, L>,
     pass: Pass,
     calendar: Rc<dyn Calendar>,
-    version: String,
+    /// The registry a pass read. A shortlist reads none.
+    version: Option<String>,
 }
 
 /// What the funnel decided this pass about a filer store holds that the pass
@@ -86,7 +87,7 @@ impl<'a, L: FilerLedger> Stored<'a, L> {
         handle: Handle<'a, L>,
         pass: Pass,
         calendar: Rc<dyn Calendar>,
-        version: String,
+        version: Option<String>,
     ) -> Self {
         Self {
             handle,
@@ -107,39 +108,59 @@ impl<'a, L: FilerLedger> Stored<'a, L> {
         likeness: Option<Likeness>,
         kept_valuation_date: Option<&str>,
         carried: bool,
-    ) -> Result<(), Halted> {
-        let mut reason =
-            Reason::new(WRITTEN, "periods", periods).and("likeness", spelled(likeness));
-        if let Some(date) = kept_valuation_date {
-            reason = match carried {
-                true => reason.and("crossing carried, valued at", date),
-                false => reason.and("crossing replaced, valued at", date),
-            };
-        }
-        self.record(
-            filer,
-            Verdict::Admitted(reason.and(REGISTRY, &self.version)),
-        )
+    ) -> Result<(), Unkept> {
+        let reason = wrote(periods, likeness, kept_valuation_date, carried);
+        self.record(filer, Verdict::Admitted(self.registered(reason)))
     }
 
-    pub(crate) fn unchanged(&self, filer: &FilerKey, written: &str) -> Result<(), Halted> {
-        let reason = Reason::new(UNCHANGED, "rows written", written).and(REGISTRY, &self.version);
+    pub(crate) fn unchanged(&self, filer: &FilerKey, written: &str) -> Result<(), Unkept> {
+        let reason = Reason::new(UNCHANGED, "rows written", written);
+        self.record(filer, Verdict::Admitted(self.registered(reason)))
+    }
+
+    /// A shortlist wrote the filer, its history the one store held, so `Equal`
+    /// to it, replacing any crossing store held. A pass's verdict names the
+    /// registry it read, and a shortlist reads none.
+    pub(crate) fn shortlisted(
+        &self,
+        filer: &FilerKey,
+        periods: usize,
+        kept_valuation_date: Option<&str>,
+        without_price: Option<&NoPrice>,
+    ) -> Result<(), Unkept> {
+        let mut reason = wrote(periods, Some(Likeness::Equal), kept_valuation_date, false);
+        if let Some(because) = without_price {
+            reason = reason.and("written without a price", because);
+        }
         self.record(filer, Verdict::Admitted(reason))
     }
 
-    pub(crate) fn undated(&self, filer: &FilerKey, undated: &Undated) -> Result<(), Halted> {
+    /// A shortlist wrote nothing for the filer, for a price failure.
+    pub(crate) fn unpriced(&self, filer: &FilerKey, because: &NoPrice) -> Result<(), Unkept> {
+        let reason = Reason::new(KEPT, "price failure", because);
+        self.record(filer, Verdict::Unjudged(reason))
+    }
+
+    fn registered(&self, reason: Reason) -> Reason {
+        match &self.version {
+            Some(version) => reason.and(REGISTRY, version),
+            None => reason,
+        }
+    }
+
+    pub(crate) fn undated(&self, filer: &FilerKey, undated: &Undated) -> Result<(), Unkept> {
         let reason = Reason::new(KEPT, "undated filings", undated.accessions().join(", "));
         self.record(filer, Verdict::Unjudged(reason))
     }
 
-    pub(crate) fn refused(&self, filer: &FilerKey, refusal: &Refusal) -> Result<(), Halted> {
+    pub(crate) fn refused(&self, filer: &FilerKey, refusal: &Refusal) -> Result<(), Unkept> {
         let reason = Reason::new(KEPT, "store refused", refusal);
         self.record(filer, Verdict::Unjudged(reason))
     }
 
     /// The verdict for a filer the pass wrote nothing for, once store has
     /// removed it where `judged` removes.
-    pub(crate) fn after(&self, filer: &FilerKey, judged: Judged) -> Result<(), Halted> {
+    pub(crate) fn after(&self, filer: &FilerKey, judged: Judged) -> Result<(), Unkept> {
         let verdict = match judged {
             Judged::Unnamed => {
                 Verdict::Rejected(Reason::new(REMOVED, "named by the seed set", "no"))
@@ -157,13 +178,8 @@ impl<'a, L: FilerLedger> Stored<'a, L> {
     /// `verdict`, filed under the filer and source of the filer's last record,
     /// since a source is fetch's to make. A filer with no record has no source
     /// to take, and nothing is recorded for it.
-    fn record(&self, filer: &FilerKey, verdict: Verdict) -> Result<(), Halted> {
-        let Some(last) = self
-            .handle
-            .verdicts_of(filer)
-            .map_err(Halted::Unkept)?
-            .pop()
-        else {
+    fn record(&self, filer: &FilerKey, verdict: Verdict) -> Result<(), Unkept> {
+        let Some(last) = self.handle.verdicts_of(filer)?.pop() else {
             return Ok(());
         };
         let record = Record::new(
@@ -173,7 +189,23 @@ impl<'a, L: FilerLedger> Stored<'a, L> {
             last.source().clone(),
             When::new(self.now(), self.pass, RULES),
         );
-        self.handle.clone().record(record).map_err(Halted::Unkept)
+        self.handle.clone().record(record)
+    }
+}
+
+/// Admitted, written: the periods, the likeness, and the valuation date of the
+/// crossing store held, carried or replaced.
+fn wrote(
+    periods: usize,
+    likeness: Option<Likeness>,
+    kept_valuation_date: Option<&str>,
+    carried: bool,
+) -> Reason {
+    let reason = Reason::new(WRITTEN, "periods", periods).and("likeness", spelled(likeness));
+    match (kept_valuation_date, carried) {
+        (Some(date), true) => reason.and("crossing carried, valued at", date),
+        (Some(date), false) => reason.and("crossing replaced, valued at", date),
+        (None, _) => reason,
     }
 }
 
