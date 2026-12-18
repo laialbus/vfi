@@ -32,14 +32,8 @@ impl fmt::Display for Unranked {
 
 impl std::error::Error for Unranked {}
 
-/// `rank`'s answer to `request` over every filer `store` holds under the
-/// request's premises, each with every row store holds for it.
-///
-/// The one query asks the metrics the request names, at every period, under
-/// its premises, of any filer, with no condition and no order. It binds the
-/// method version, the settings and one value per metric named, whatever the
-/// number of filers held.
-pub fn rank_stored<S: Reads>(store: &S, request: &Request) -> Result<Answer, Unranked> {
+/// [`rank_stored`](crate::rank_stored)'s work.
+pub(crate) fn ranked<S: Reads>(store: &S, request: &Request) -> Result<Answer, Unranked> {
     let filers: Vec<Filer> = store
         .held()
         .map_err(Unranked::Unread)?
