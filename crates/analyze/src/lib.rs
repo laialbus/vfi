@@ -1,8 +1,10 @@
 //! Analyze stage: derives metrics from facts and settings. Pure.
 //!
-//! The one entry point is [`analyze`]. Everything it reads is handed to it on
-//! the call, and nothing outlives the call. Why it takes and returns what it
-//! does is `docs/adr/what-analyze-takes-and-returns.md`.
+//! There are two entry points. [`analyze`] derives one filer's metrics; why it
+//! takes and returns what it does is `docs/adr/what-analyze-takes-and-returns.md`.
+//! [`rank`] screens and scores companies over the rows store keeps; why is
+//! `docs/adr/how-a-ranking-scores-and-orders-companies.md`. Everything either
+//! reads is handed to it on the call, and nothing outlives the call.
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -16,8 +18,10 @@ mod constants;
 mod date;
 mod method;
 mod metrics;
+pub mod rank;
 pub mod settings;
 
+pub use rank::rank;
 pub use settings::Settings;
 
 const VERSION: NonZeroU32 =
@@ -54,6 +58,11 @@ impl fmt::Display for AnotherFiler {
 }
 
 impl std::error::Error for AnotherFiler {}
+
+/// Every metric the method computes, by name, in the catalogue's order.
+pub fn metric_names() -> impl Iterator<Item = &'static str> {
+    metrics::names()
+}
 
 /// `history`'s filer's hand-over to store, from that filer's `prices`, or none
 /// where no price was asked, under `settings`.

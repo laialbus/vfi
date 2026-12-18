@@ -1,0 +1,177 @@
+//! Which metrics a ranking or a screen can use, and the range a figure of each
+//! must be in to match a bound or get a place: the table under "Which metrics
+//! a ranking or a screen can use" of
+//! `docs/adr/how-a-ranking-scores-and-orders-companies.md`, held here and
+//! nowhere else. Each row's reason is the record's.
+//!
+//! A metric the table does not name is refused for both, so a metric added to
+//! the catalogue is unusable until it is placed here.
+
+use std::cmp::Ordering;
+
+use crate::arithmetic::Number;
+
+/// What a ranking or a screen may do with a metric.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Use {
+    /// Ranked and screened, its figure placed only within `range`.
+    Ranked { range: Range },
+    /// Ranked and screened, and as a criterion read at the valuation date a
+    /// ranking names.
+    Priced,
+    /// Screened, and never a criterion: a yes or a no gives two places.
+    Screened,
+    /// Neither, until a record says when its capital, or its earnings, are
+    /// above zero.
+    NotYet,
+    /// Neither: an amount per share compares share counts and currencies,
+    /// not companies.
+    No,
+}
+
+/// The figures of a metric that read the right way. Each range's only bound
+/// is zero.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Range {
+    Any,
+    /// Below zero, equity is below zero, and the most indebted reads as the
+    /// least.
+    AtZeroOrAbove,
+    /// Below zero is a dividend paid out of a loss or a negative free cash
+    /// flow, and zero is a company that paid nothing or whose dividend read
+    /// zero by silence.
+    AboveZero,
+}
+
+impl Range {
+    pub(crate) fn holds(self, figure: &Number) -> bool {
+        match self {
+            Range::Any => true,
+            Range::AtZeroOrAbove => figure.sign() != Ordering::Less,
+            Range::AboveZero => figure.sign() == Ordering::Greater,
+        }
+    }
+}
+
+impl Use {
+    /// Whether a screen's condition may name the metric.
+    pub(crate) fn screened(self) -> bool {
+        !matches!(self, Use::NotYet | Use::No)
+    }
+
+    /// The range a figure must be in, where the metric may be ranked.
+    pub(crate) fn ranked(self) -> Option<Range> {
+        match self {
+            Use::Ranked { range } => Some(range),
+            Use::Priced => Some(Range::Any),
+            Use::Screened | Use::NotYet | Use::No => None,
+        }
+    }
+
+    /// The range a figure must be in to match a bound.
+    pub(crate) fn range(self) -> Range {
+        match self {
+            Use::Ranked { range } => range,
+            Use::Priced | Use::Screened | Use::NotYet | Use::No => Range::Any,
+        }
+    }
+}
+
+const YES: Use = Use::Ranked { range: Range::Any };
+
+/// Every metric of the catalogue, by name, in the catalogue's order, with its
+/// use.
+pub fn table() -> &'static [(&'static str, Use)] {
+    TABLE
+}
+
+/// What the table says of `metric`, or none where it does not place it.
+pub(crate) fn use_of(metric: &str) -> Option<Use> {
+    TABLE
+        .iter()
+        .find(|(name, _)| *name == metric)
+        .map(|(_, held)| *held)
+}
+
+const TABLE: &[(&str, Use)] = &[
+    ("gross_margin", YES),
+    ("operating_margin", YES),
+    ("net_margin", YES),
+    ("interest_coverage", YES),
+    (
+        "debt_to_equity",
+        Use::Ranked {
+            range: Range::AtZeroOrAbove,
+        },
+    ),
+    ("liabilities_to_assets", YES),
+    ("current_ratio", YES),
+    ("quick_ratio", YES),
+    ("cash_ratio", YES),
+    (
+        "dividend_payout_on_earnings",
+        Use::Ranked {
+            range: Range::AboveZero,
+        },
+    ),
+    (
+        "dividend_payout_on_free_cash_flow",
+        Use::Ranked {
+            range: Range::AboveZero,
+        },
+    ),
+    ("dividend_coverage", YES),
+    (
+        "dividend_payout_per_share",
+        Use::Ranked {
+            range: Range::AboveZero,
+        },
+    ),
+    ("dividend_coverage_per_share", YES),
+    ("return_on_assets", YES),
+    ("asset_turnover", YES),
+    ("return_on_equity", Use::NotYet),
+    ("return_on_common_equity", Use::NotYet),
+    ("return_on_capital_employed", Use::NotYet),
+    ("return_on_invested_capital", Use::NotYet),
+    ("retention_per_share", Use::NotYet),
+    ("sustainable_growth_on_common_equity", Use::NotYet),
+    ("dividend_streak", YES),
+    ("discounted_cash_flow_value_per_share", Use::No),
+    ("discounted_cash_flow_margin_of_safety", Use::Priced),
+    ("dividend_growth_rate", YES),
+    ("dividend_discount_value_per_share", Use::No),
+    ("dividend_discount_margin_of_safety", Use::Priced),
+    ("price_to_earnings_per_share", Use::Priced),
+    ("price_to_common_book", Use::Priced),
+    ("price_to_sales", Use::Priced),
+    ("price_to_free_cash_flow", Use::Priced),
+    ("dividend_yield_per_share", Use::Priced),
+    ("enterprise_value_to_ebit", Use::Priced),
+    ("enterprise_value_to_ebitda", Use::Priced),
+    ("relative_dividend_yield_per_share", Use::Priced),
+    ("piotroski_f_roa", Use::Screened),
+    ("piotroski_f_cfo", Use::Screened),
+    ("piotroski_f_accrual", Use::Screened),
+    ("piotroski_f_delta_roa", Use::Screened),
+    ("piotroski_f_delta_margin", Use::Screened),
+    ("piotroski_f_delta_turn", Use::Screened),
+    ("piotroski_eq_offer", Use::Screened),
+    ("piotroski_f_delta_lever", Use::Screened),
+    ("piotroski_f_delta_liquid", Use::Screened),
+    ("piotroski_f_score", YES),
+    ("altman_working_capital_to_total_assets", YES),
+    ("altman_retained_earnings_to_total_assets", YES),
+    ("altman_ebit_to_total_assets", YES),
+    (
+        "altman_market_value_of_equity_to_total_liabilities",
+        Use::Priced,
+    ),
+    ("altman_z_score", Use::Priced),
+    ("dividend_per_share_increase_years", YES),
+    ("earnings_per_share_increase_years", YES),
+    ("graham_earnings_buying_point", Use::No),
+    ("price_to_graham_earnings_buying_point", Use::Priced),
+    ("graham_working_capital_buying_point", Use::No),
+    ("price_to_graham_working_capital_buying_point", Use::Priced),
+];

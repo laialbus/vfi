@@ -90,12 +90,24 @@ pub(crate) const ALTMAN_SALES_COEFFICIENT: &str = "0.999";
 /// included as 10.0% and not 0.10."; and page 13, "0.10 for 10%".
 pub(crate) const ALTMAN_PERCENT: &str = "100";
 
+/// The cut-off the author advocates for the score, which a screen or a
+/// ranking may take as a bound. Which side of it a user keeps, and whether
+/// the bound is inclusive, is the user's: the pages
+/// `docs/adr/altman-z-score.md` quotes do not say whether the number itself
+/// lies in the zone. Where a cut-off stands is that record's, and that a
+/// ranking offers it is `docs/adr/how-a-ranking-scores-and-orders-companies.md`'s.
+///
+/// Source: the copy's page 18, "I advocate using the lower bond of the
+/// zone-of-ignorance (1.81) as a more realistic cutoff Z-Score than the score
+/// 2.675."
+pub(crate) const ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND: &str = "1.81";
+
 #[cfg(test)]
 mod tests {
     use super::{
         ALTMAN_EBIT_COEFFICIENT, ALTMAN_MARKET_VALUE_OF_EQUITY_COEFFICIENT, ALTMAN_PERCENT,
         ALTMAN_RETAINED_EARNINGS_COEFFICIENT, ALTMAN_SALES_COEFFICIENT,
-        ALTMAN_WORKING_CAPITAL_COEFFICIENT,
+        ALTMAN_WORKING_CAPITAL_COEFFICIENT, ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND,
     };
     use crate::arithmetic::Number;
 
@@ -135,5 +147,13 @@ mod tests {
             );
         }
         assert_eq!(&*number(ALTMAN_SALES_COEFFICIENT).written(), "0.999");
+    }
+
+    #[test]
+    fn the_zone_of_ignorances_lower_bound_is_exactly_page_18s_number() {
+        assert_eq!(
+            Some(number(ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND)),
+            number("181").divided(&number("100"))
+        );
     }
 }

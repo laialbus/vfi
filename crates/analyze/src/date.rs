@@ -7,7 +7,10 @@
 //! a duration is a year and for nothing else. Whether one date is on or before
 //! another is that record's and `docs/adr/share-basis-rule-dates.md`'s: the
 //! ordering is used by that record's alone clause and by the share-basis rule
-//! with its covered range, and by nothing else.
+//! with its covered range. `docs/adr/how-a-ranking-scores-and-orders-companies.md`
+//! gives it a third use, picking each company's latest year and comparing it
+//! with the ranking's date, and reads a date's year and month for how old a
+//! latest year may be.
 
 use crate::constants::calendar::{
     CENTURY_DIVISOR, DAY_DIGITS, LEAP_CENTURY_DIVISOR, LEAP_DIVISOR, MONTH_DIGITS, MONTH_LENGTHS,
@@ -124,15 +127,25 @@ impl Date {
     /// the same day.
     ///
     /// The one ordering of dates in the derivation, used by the alone clause
-    /// of `docs/adr/which-duration-precedes-a-duration.md` and by the
+    /// of `docs/adr/which-duration-precedes-a-duration.md`, by the
     /// share-basis rule of `docs/adr/what-analyze-takes-and-returns.md` with
-    /// its covered range, and by nothing else. It never seeks a row and never
-    /// sorts. It picks the earliest and the latest only among the trading
-    /// dates of one crossing's prices, and the earlier and the later only of
-    /// a figure's period end and a close's trading date. It picks no period,
-    /// row or date of the history.
+    /// its covered range, and by a ranking to pick each company's latest year
+    /// on or before its as-of date. It never seeks a row and never sorts. It
+    /// picks the earliest and the latest only among the trading dates of one
+    /// crossing's prices, the earlier and the later only of a figure's period
+    /// end and a close's trading date, and the latest only among the years
+    /// store holds for one filer.
     pub(crate) fn on_or_before(self, other: Date) -> bool {
         (self.year, self.month, self.day) <= (other.year, other.month, other.day)
+    }
+
+    pub(crate) fn year(self) -> u32 {
+        self.year
+    }
+
+    /// From the first, January, to the `MONTHS`th.
+    pub(crate) fn month(self) -> u32 {
+        self.month
     }
 }
 

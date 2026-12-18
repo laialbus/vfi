@@ -7,7 +7,9 @@
 //! A year is read from the dates of the history's durations alone, through
 //! `date.rs`, and is computed afresh wherever it is asked: nothing in the
 //! history is labelled a year. The year before is found by equality of
-//! characters, and nothing is ordered to find it.
+//! characters, and nothing is ordered to find it. The same test, over the
+//! periods store holds for a filer, picks the years a ranking reads, under
+//! `docs/adr/how-a-ranking-scores-and-orders-companies.md`.
 
 use std::iter;
 
@@ -38,7 +40,7 @@ pub(in crate::metrics) const NOT_A_YEAR: &str = "not_a_year";
 /// The `declined` condition of a metric stated over a year, at a duration
 /// whose own length is a year and which shares a day with another duration of
 /// the history whose own length is a year.
-pub(in crate::metrics) const OVERLAPS_ANOTHER_YEAR: &str = "overlaps_another_year";
+pub(crate) const OVERLAPS_ANOTHER_YEAR: &str = "overlaps_another_year";
 
 /// The duration a metric computes at, which the test found a year.
 pub(in crate::metrics) struct Year<'c, 'a> {
@@ -51,7 +53,7 @@ pub(in crate::metrics) fn year<'c, 'a>(
     computing: &'c Computing<'a>,
 ) -> Result<Year<'c, 'a>, Reason> {
     let (start, end) = computing.duration();
-    test(start, end, computing.history)
+    test(start, end, computing.history.iter().map(Row::period))
         .map(|()| Year { computing })
         .map_err(|condition| Reason::declined(condition.into()))
 }
@@ -124,21 +126,25 @@ fn before<'a>(year: &Row, history: &'a [Row]) -> Option<&'a Row> {
     let (start, _) = dates(year.period()).expect("a year is a duration");
     let opening = day_before(start).expect("a year's start has a day before it");
     history.iter().find(|row| {
-        dates(row.period())
-            .is_some_and(|(start, end)| *end == *opening && test(start, end, history).is_ok())
+        dates(row.period()).is_some_and(|(start, end)| {
+            *end == *opening && test(start, end, history.iter().map(Row::period)).is_ok()
+        })
     })
 }
 
-/// Whether the duration `start` to `end` is a year among `history`'s
-/// durations, or the first condition under which it is not: its own length
-/// is a year, and no other duration whose own length is a year shares a day
-/// with it. Two durations share a day when each starts on or before the
-/// other ends.
-fn test(start: &str, end: &str, history: &[Row]) -> Result<(), &'static str> {
+/// Whether the duration `start` to `end` is a year among the durations of
+/// `periods`, or the first condition under which it is not: its own length is
+/// a year, and no other duration whose own length is a year shares a day with
+/// it. Two durations share a day when each starts on or before the other
+/// ends.
+pub(crate) fn test<'p>(
+    start: &str,
+    end: &str,
+    periods: impl Iterator<Item = &'p Period>,
+) -> Result<(), &'static str> {
     let (first, last) = own_length(start, end)?;
-    let overlapped = history
-        .iter()
-        .filter_map(|row| dates(row.period()))
+    let overlapped = periods
+        .filter_map(dates)
         .filter(|other| *other != (start, end))
         .filter_map(|(start, end)| own_length(start, end).ok())
         .any(|(other_first, other_last)| {

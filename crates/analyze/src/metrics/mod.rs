@@ -16,6 +16,8 @@ use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::settings::Settings;
 use reading::{Computing, Reading, read};
 
+pub(crate) use reading::year::{OVERLAPS_ANOTHER_YEAR, test as year_test};
+
 mod altman;
 mod altman_ebit_to_total_assets;
 mod altman_market_value_of_equity_to_total_liabilities;
@@ -279,6 +281,20 @@ pub(crate) fn at(
             },
         })
         .collect()
+}
+
+/// Every metric's name, in the catalogue's order.
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    DERIVATIONS.iter().map(|derivation| derivation.entry.name)
+}
+
+/// Whether the metric named is stated at an instant, or none where the
+/// catalogue holds no metric of that name.
+pub(crate) fn at_an_instant(name: &str) -> Option<bool> {
+    DERIVATIONS
+        .iter()
+        .find(|derivation| derivation.entry.name == name)
+        .map(|derivation| derivation.entry.stated_at == Shape::Instant)
 }
 
 /// The one reason a metric is absent where every input was read and its

@@ -1,0 +1,1783 @@
+//! The screen and the ranking of
+//! `docs/adr/how-a-ranking-scores-and-orders-companies.md`, over rows as a
+//! caller reads them from store. Every company and figure here is invented.
+
+use std::num::NonZeroU32;
+
+use vfi_analyze::rank::{
+    Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
+    Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Use, Why, table,
+};
+use vfi_analyze::{metric_names, rank};
+use vfi_contracts::analyze_store::{Names, Premises, Reason, Setting};
+use vfi_contracts::canonical_concepts::Period;
+
+const RETURN_ON_ASSETS: &str = "return_on_assets";
+const DEBT_TO_EQUITY: &str = "debt_to_equity";
+const CURRENT_RATIO: &str = "current_ratio";
+
+const AS_OF: &str = "2026-12-17";
+const YEAR: (&str, &str) = ("2025-01-01", "2025-12-31");
+const YEAR_END: &str = "2025-12-31";
+const WRITTEN: &str = "2026-12-01T09:00:00Z";
+
+fn premises() -> Premises {
+    let setting = |name: &str, value: &str| Setting {
+        name: name.into(),
+        value: value.into(),
+    };
+    Premises::under(
+        NonZeroU32::new(6).expect("six is positive"),
+        vec![
+            setting("dividend_growth_years", "5"),
+            setting("graham_aaa_bond_yield", "0.05"),
+        ],
+    )
+    .expect("no settings share a name")
+}
+
+/// Ten digits for the `at`th company.
+fn cik(at: usize) -> Box<str> {
+    format!("{at:010}").into()
+}
+
+fn filer(cik: &str) -> Filer {
+    Filer {
+        cik: cik.into(),
+        written: WRITTEN.into(),
+        premises: premises(),
+        valuation_date: None,
+    }
+}
+
+fn duration(start: &str, end: &str) -> Period {
+    Period::Duration {
+        start: start.into(),
+        end: end.into(),
+    }
+}
+
+fn instant(at: &str) -> Period {
+    Period::Instant { at: at.into() }
+}
+
+fn row(cik: &str, period: Period, cells: Vec<Cell>) -> Row {
+    Row {
+        cik: cik.into(),
+        period,
+        cells,
+    }
+}
+
+fn value(metric: &str, figure: &str) -> Cell {
+    Cell {
+        metric: metric.into(),
+        found: Found::Value {
+            figure: figure.into(),
+        },
+    }
+}
+
+fn absent(metric: &str, reasons: &[&str]) -> Cell {
+    Cell {
+        metric: metric.into(),
+        found: Found::Absent {
+            reasons: reasons.iter().map(|reason| Box::from(*reason)).collect(),
+        },
+    }
+}
+
+fn not_held(metric: &str) -> Cell {
+    Cell {
+        metric: metric.into(),
+        found: Found::NotHeld,
+    }
+}
+
+fn criterion(metric: &str, better: Better, weight: &str) -> Criterion {
+    Criterion {
+        metric: metric.into(),
+        better,
+        weight: weight.into(),
+    }
+}
+
+fn ranking(criteria: Vec<Criterion>) -> Option<Ranking> {
+    Some(Ranking {
+        criteria,
+        valuation_date: None,
+    })
+}
+
+fn request(as_of: &str, screen: Vec<Condition>, ranking: Option<Ranking>) -> Request {
+    Request {
+        as_of: as_of.into(),
+        premises: premises(),
+        screen,
+        ranking,
+    }
+}
+
+fn within(metric: &str, lower: Option<(&str, bool)>, upper: Option<(&str, bool)>) -> Condition {
+    let bound = |(figure, inclusive): (&str, bool)| Bound {
+        figure: figure.into(),
+        inclusive,
+    };
+    Condition::Within {
+        metric: metric.into(),
+        lower: lower.map(bound),
+        upper: upper.map(bound),
+    }
+}
+
+fn ranked(stored: &Stored, request: &Request) -> Answer {
+    rank(stored, request).expect("the request is refused")
+}
+
+fn scored(answer: &Answer) -> &[Scored] {
+    match &answer.order {
+        Order::Scored(scored) => scored,
+        other => panic!("not a ranking's order: {other:?}"),
+    }
+}
+
+fn passing(answer: &Answer) -> Vec<&str> {
+    match &answer.order {
+        Order::Passing(passing) => passing.iter().map(|company| &*company.cik).collect(),
+        other => panic!("not a screen's order: {other:?}"),
+    }
+}
+
+fn apart<'a>(answer: &'a Answer, cik: &str) -> &'a Apart {
+    answer
+        .apart
+        .iter()
+        .find(|apart| *apart.cik == *cik)
+        .unwrap_or_else(|| panic!("{cik} is not listed apart: {answer:#?}"))
+}
+
+fn struck(metric: &str, struck: Struck) -> Why {
+    Why::Struck {
+        metric: metric.into(),
+        struck,
+    }
+}
+
+// The worked set of the record's "Worked through".
+
+const NAMES: [&str; 10] = [
+    "Alder", "Birch", "Cedar", "Dune", "Elm", "Fir", "Gorse", "Hazel", "Ivy", "Juniper",
+];
+
+/// Each company's return on assets, debt to equity and current ratio, a `!`
+/// before an absence's one reason.
+const WORKED: [(&str, &str, &str); 10] = [
+    ("0.09", "0.4", "1.6"),
+    ("0.06", "0.9", "1.2"),
+    ("0.06", "0.3", "2.1"),
+    ("-0.05", "-3", "0.8"),
+    ("0.04", "0.2", "40"),
+    ("0.07", "1.5", "1.1"),
+    ("0.011", "1.1", "!input_not_applicable"),
+    ("0.1", "!input_unknown", "1.4"),
+    ("0.03", "0.1", "3"),
+    ("-0.02", "0.7", "0.9"),
+];
+
+fn cell(metric: &str, figure: &str) -> Cell {
+    match figure.strip_prefix('!') {
+        Some(reason) => absent(metric, &[reason]),
+        None => value(metric, figure),
+    }
+}
+
+fn cik_of(name: &str) -> Box<str> {
+    cik(NAMES.iter().position(|named| *named == name).expect(name) + 1)
+}
+
+fn worked() -> Stored {
+    let rows = WORKED
+        .iter()
+        .enumerate()
+        .flat_map(|(at, (roa, debt, current))| {
+            let cik = cik(at + 1);
+            [
+                row(
+                    &cik,
+                    duration(YEAR.0, YEAR.1),
+                    vec![
+                        cell(RETURN_ON_ASSETS, roa),
+                        not_held(DEBT_TO_EQUITY),
+                        not_held(CURRENT_RATIO),
+                    ],
+                ),
+                row(
+                    &cik,
+                    instant(YEAR_END),
+                    vec![
+                        not_held(RETURN_ON_ASSETS),
+                        cell(DEBT_TO_EQUITY, debt),
+                        cell(CURRENT_RATIO, current),
+                    ],
+                ),
+            ]
+        })
+        .collect();
+    Stored {
+        filers: (1..=NAMES.len()).map(|at| filer(&cik(at))).collect(),
+        rows,
+    }
+}
+
+fn worked_request() -> Request {
+    request(
+        AS_OF,
+        Vec::new(),
+        ranking(vec![
+            criterion(RETURN_ON_ASSETS, Better::Higher, "2"),
+            criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+            criterion(CURRENT_RATIO, Better::Higher, "1"),
+        ]),
+    )
+}
+
+/// The column "Shares (recommended)": each place, company, score and share
+/// per criterion, as analyze writes them.
+const SHARES: [(usize, &str, &str, [&str; 3]); 7] = [
+    (1, "Alder", "0.75", ["1", "0.5", "0.5"]),
+    (
+        2,
+        "Cedar",
+        "0.625",
+        [
+            "0.5833333333333333333333333333333333",
+            "0.6666666666666666666666666666666667",
+            "0.6666666666666666666666666666666667",
+        ],
+    ),
+    (
+        2,
+        "Elm",
+        "0.625",
+        [
+            "0.3333333333333333333333333333333333",
+            "0.8333333333333333333333333333333333",
+            "1",
+        ],
+    ),
+    (
+        4,
+        "Ivy",
+        "0.5416666666666666666666666666666667",
+        [
+            "0.1666666666666666666666666666666667",
+            "1",
+            "0.8333333333333333333333333333333333",
+        ],
+    ),
+    (
+        5,
+        "Fir",
+        "0.4583333333333333333333333333333333",
+        [
+            "0.8333333333333333333333333333333333",
+            "0",
+            "0.1666666666666666666666666666666667",
+        ],
+    ),
+    (
+        6,
+        "Birch",
+        "0.4166666666666666666666666666666667",
+        [
+            "0.5833333333333333333333333333333333",
+            "0.1666666666666666666666666666666667",
+            "0.3333333333333333333333333333333333",
+        ],
+    ),
+    (
+        7,
+        "Juniper",
+        "0.08333333333333333333333333333333333",
+        ["0", "0.3333333333333333333333333333333333", "0"],
+    ),
+];
+
+fn worked_company(name: &str) -> Company {
+    Company {
+        cik: cik_of(name),
+        year: duration(YEAR.0, YEAR.1),
+        passed_over: Vec::new(),
+    }
+}
+
+#[test]
+fn the_worked_set_gives_the_records_shares_scores_and_places() {
+    let answer = ranked(&worked(), &worked_request());
+    let got: Vec<(usize, Box<str>, &str, Vec<&str>)> = scored(&answer)
+        .iter()
+        .map(|scored| {
+            (
+                scored.place,
+                scored.company.cik.clone(),
+                &*scored.score,
+                scored
+                    .criteria
+                    .iter()
+                    .map(|placed| &*placed.share)
+                    .collect(),
+            )
+        })
+        .collect();
+    let expected: Vec<(usize, Box<str>, &str, Vec<&str>)> = SHARES
+        .iter()
+        .map(|(place, name, score, shares)| (*place, cik_of(name), *score, shares.to_vec()))
+        .collect();
+    assert_eq!(got, expected);
+
+    for scored in scored(&answer) {
+        assert_eq!(
+            scored.company,
+            worked_company(NAMES[scored_at(&scored.company)])
+        );
+        assert_eq!(scored.company.year_end(), YEAR_END);
+        let (roa, debt, current) = WORKED[scored_at(&scored.company)];
+        let placed: Vec<(&str, &str)> = scored
+            .criteria
+            .iter()
+            .map(|placed| (&*placed.metric, &*placed.figure))
+            .collect();
+        assert_eq!(
+            placed,
+            [
+                (RETURN_ON_ASSETS, roa),
+                (DEBT_TO_EQUITY, debt),
+                (CURRENT_RATIO, current)
+            ]
+        );
+    }
+    assert_eq!(answer.made.scored, SHARES.len());
+}
+
+fn scored_at(company: &Company) -> usize {
+    (1..=NAMES.len())
+        .position(|at| cik(at) == company.cik)
+        .expect("a worked company")
+}
+
+#[test]
+fn dune_gorse_and_hazel_are_listed_apart_each_with_its_reason() {
+    let answer = ranked(&worked(), &worked_request());
+    let listed: Vec<Apart> = ["Dune", "Gorse", "Hazel"]
+        .iter()
+        .map(|name| Apart {
+            cik: cik_of(name),
+            read: Some(worked_company(name)),
+            reasons: vec![match *name {
+                "Dune" => struck(
+                    DEBT_TO_EQUITY,
+                    Struck::OutsideRange {
+                        range: Range::AtZeroOrAbove,
+                    },
+                ),
+                "Gorse" => struck(
+                    CURRENT_RATIO,
+                    Struck::Absent {
+                        reasons: vec!["input_not_applicable".into()],
+                    },
+                ),
+                _ => struck(
+                    DEBT_TO_EQUITY,
+                    Struck::Absent {
+                        reasons: vec!["input_unknown".into()],
+                    },
+                ),
+            }],
+        })
+        .collect();
+    assert_eq!(answer.apart, listed);
+    assert!(answer.screened_out.is_empty());
+}
+
+#[test]
+fn cedar_and_elm_share_second_place_listed_by_cik() {
+    let answer = ranked(&worked(), &worked_request());
+    let second: Vec<(usize, &str, &str)> = scored(&answer)
+        .iter()
+        .filter(|scored| scored.place == 2)
+        .map(|scored| (scored.place, &*scored.company.cik, &*scored.score))
+        .collect();
+    assert_eq!(
+        second,
+        [
+            (2, &*cik_of("Cedar"), "0.625"),
+            (2, &*cik_of("Elm"), "0.625")
+        ]
+    );
+    assert!(cik_of("Cedar") < cik_of("Elm"));
+    assert_eq!(scored(&answer)[3].place, 4, "the place after a tie of two");
+}
+
+#[test]
+fn a_ties_rank_is_the_mean_of_the_positions_it_fills() {
+    // Three tie at the bottom, filling 1 to 3; their rank is 2, their share
+    // a quarter of the way from the worst, past one of the four others.
+    let figures = ["0.1", "0.1", "0.1", "0.2", "0.3"];
+    let stored = Stored {
+        filers: (1..=figures.len()).map(|at| filer(&cik(at))).collect(),
+        rows: figures
+            .iter()
+            .enumerate()
+            .map(|(at, figure)| {
+                row(
+                    &cik(at + 1),
+                    duration(YEAR.0, YEAR.1),
+                    vec![value(RETURN_ON_ASSETS, figure)],
+                )
+            })
+            .collect(),
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![criterion(RETURN_ON_ASSETS, Better::Higher, "1")]),
+        ),
+    );
+    let got: Vec<(usize, &str, &str)> = scored(&answer)
+        .iter()
+        .map(|scored| (scored.place, &*scored.company.cik, &*scored.score))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (1, &*cik(5), "1"),
+            (2, &*cik(4), "0.75"),
+            (3, &*cik(1), "0.25"),
+            (3, &*cik(2), "0.25"),
+            (3, &*cik(3), "0.25"),
+        ]
+    );
+}
+
+/// Every order of `items`, by Heap's algorithm.
+fn every_order<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+    fn heap<T: Clone>(size: usize, items: &mut Vec<T>, orders: &mut Vec<Vec<T>>) {
+        if size <= 1 {
+            orders.push(items.clone());
+            return;
+        }
+        for at in 0..size {
+            heap(size - 1, items, orders);
+            let swapped = if size.is_multiple_of(2) { at } else { 0 };
+            items.swap(swapped, size - 1);
+        }
+    }
+    let mut orders = Vec::new();
+    heap(items.len(), &mut items.to_vec(), &mut orders);
+    orders
+}
+
+#[test]
+fn every_order_of_the_input_rows_gives_the_same_answer() {
+    // Four companies, with a tie, a balance at each year's end, an older
+    // year beside a latest one, and a company with no row: seven rows, in
+    // each of their 5,040 orders.
+    let stored = Stored {
+        filers: (1..=4).map(|at| filer(&cik(at))).collect(),
+        rows: vec![
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(1),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.5")],
+            ),
+            row(
+                &cik(2),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(2),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.2")],
+            ),
+            row(
+                &cik(3),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.08")],
+            ),
+            row(
+                &cik(3),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.5")],
+            ),
+            row(
+                &cik(3),
+                duration("2024-01-01", "2024-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.5")],
+            ),
+        ],
+    };
+    let request = request(
+        AS_OF,
+        Vec::new(),
+        ranking(vec![
+            criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+            criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+        ]),
+    );
+    let first = ranked(&stored, &request);
+    let orders = every_order(&stored.rows);
+    assert_eq!(orders.len(), 5_040);
+    for (rows, filers) in orders
+        .into_iter()
+        .zip(every_order(&stored.filers).iter().cycle())
+    {
+        let reordered = Stored {
+            filers: filers.clone(),
+            rows,
+        };
+        assert_eq!(ranked(&reordered, &request), first);
+    }
+
+    let worked = worked();
+    let request = worked_request();
+    let first = ranked(&worked, &request);
+    for turn in 0..worked.rows.len() {
+        let mut rows = worked.rows.clone();
+        rows.rotate_left(turn);
+        let mut filers = worked.filers.clone();
+        filers.rotate_left(turn % NAMES.len());
+        for (rows, filers) in [
+            (rows.clone(), filers.clone()),
+            (
+                rows.into_iter().rev().collect(),
+                filers.into_iter().rev().collect(),
+            ),
+        ] {
+            assert_eq!(ranked(&Stored { filers, rows }, &request), first);
+        }
+    }
+}
+
+#[test]
+fn one_company_scored_comes_back_unscored_with_no_share() {
+    let stored = Stored {
+        filers: vec![filer(&cik(1)), filer(&cik(2))],
+        rows: vec![
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.04")],
+            ),
+            row(
+                &cik(2),
+                duration(YEAR.0, YEAR.1),
+                vec![absent(RETURN_ON_ASSETS, &["declined"])],
+            ),
+        ],
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![criterion(RETURN_ON_ASSETS, Better::Higher, "1")]),
+        ),
+    );
+    assert_eq!(
+        answer.order,
+        Order::Only(Only {
+            company: Company {
+                cik: cik(1),
+                year: duration(YEAR.0, YEAR.1),
+                passed_over: Vec::new(),
+            },
+            figures: vec![(RETURN_ON_ASSETS.into(), "0.04".into())],
+        })
+    );
+    assert_eq!(answer.made.scored, 1);
+    assert_eq!(answer.apart.len(), 1);
+}
+
+#[test]
+fn no_company_scored_gives_an_empty_order() {
+    let stored = Stored {
+        filers: vec![filer(&cik(1))],
+        rows: vec![row(
+            &cik(1),
+            duration(YEAR.0, YEAR.1),
+            vec![absent(RETURN_ON_ASSETS, &["declined"])],
+        )],
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![criterion(RETURN_ON_ASSETS, Better::Higher, "1")]),
+        ),
+    );
+    assert_eq!(answer.order, Order::Scored(Vec::new()));
+    assert_eq!(answer.made.scored, 0);
+}
+
+#[test]
+fn every_answer_records_the_request_the_ranking_version_and_each_filers_written_time() {
+    let request = worked_request();
+    let answer = ranked(&worked(), &request);
+    assert_eq!(answer.made.request, request);
+    assert_eq!(answer.made.ranking_version.get(), 1);
+    let written: Vec<(Box<str>, Box<str>)> = (1..=NAMES.len())
+        .map(|at| (cik(at), WRITTEN.into()))
+        .collect();
+    assert_eq!(answer.made.written, written);
+}
+
+// Which row each company is read at.
+
+/// The one company of `rows`, ranked on return on assets and debt to equity
+/// at `as_of`.
+fn read_alone(rows: Vec<Row>, as_of: &str) -> Answer {
+    let filers = vec![filer(&cik(1)), filer(&cik(2))];
+    let other = [
+        row(
+            &cik(2),
+            duration(YEAR.0, YEAR.1),
+            vec![value(RETURN_ON_ASSETS, "0.01")],
+        ),
+        row(&cik(2), instant(YEAR_END), vec![value(DEBT_TO_EQUITY, "9")]),
+    ];
+    ranked(
+        &Stored {
+            filers,
+            rows: rows.into_iter().chain(other).collect(),
+        },
+        &request(
+            as_of,
+            Vec::new(),
+            ranking(vec![
+                criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+                criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+            ]),
+        ),
+    )
+}
+
+fn first_company(answer: &Answer) -> Company {
+    scored(answer)
+        .iter()
+        .find(|scored| scored.company.cik == cik(1))
+        .map(|scored| scored.company.clone())
+        .or_else(|| {
+            answer
+                .apart
+                .iter()
+                .find(|apart| apart.cik == cik(1))
+                .and_then(|apart| apart.read.clone())
+        })
+        .expect("the first company is read")
+}
+
+#[test]
+fn the_latest_year_is_read_over_a_quarter_ending_later() {
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration("2024-01-01", "2024-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.02")],
+            ),
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(1),
+                duration("2026-01-01", "2026-09-30"),
+                vec![value(RETURN_ON_ASSETS, "0.5")],
+            ),
+            row(
+                &cik(1),
+                duration("2026-07-01", "2026-09-30"),
+                vec![value(RETURN_ON_ASSETS, "0.6")],
+            ),
+            row(
+                &cik(1),
+                instant("2024-12-31"),
+                vec![value(DEBT_TO_EQUITY, "0.3")],
+            ),
+            row(
+                &cik(1),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.4")],
+            ),
+            row(
+                &cik(1),
+                instant("2026-09-30"),
+                vec![value(DEBT_TO_EQUITY, "0.1")],
+            ),
+        ],
+        AS_OF,
+    );
+    let first = &scored(&answer)[0];
+    assert_eq!(first.company.cik, cik(1));
+    assert_eq!(first.company.year, duration(YEAR.0, YEAR.1));
+    assert_eq!(first.company.year_end(), YEAR_END);
+    let figures: Vec<&str> = first
+        .criteria
+        .iter()
+        .map(|placed| &*placed.figure)
+        .collect();
+    assert_eq!(figures, ["0.05", "0.4"]);
+}
+
+#[test]
+fn a_year_ending_after_the_as_of_date_is_not_read() {
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(1),
+                duration("2026-01-01", "2026-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.5")],
+            ),
+            row(
+                &cik(1),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.4")],
+            ),
+            row(
+                &cik(1),
+                instant("2026-12-31"),
+                vec![value(DEBT_TO_EQUITY, "0.1")],
+            ),
+        ],
+        AS_OF,
+    );
+    assert_eq!(first_company(&answer).year, duration(YEAR.0, YEAR.1));
+}
+
+#[test]
+fn a_newer_year_overlapped_by_another_is_passed_over_and_the_answer_says_so() {
+    let overlapping = duration("2025-04-01", "2026-03-31");
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration("2024-01-01", "2024-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.02")],
+            ),
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(1),
+                overlapping.clone(),
+                vec![value(RETURN_ON_ASSETS, "0.07")],
+            ),
+            row(
+                &cik(1),
+                instant("2024-12-31"),
+                vec![value(DEBT_TO_EQUITY, "0.3")],
+            ),
+            row(
+                &cik(1),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.4")],
+            ),
+            row(
+                &cik(1),
+                instant("2026-03-31"),
+                vec![value(DEBT_TO_EQUITY, "0.1")],
+            ),
+        ],
+        "2026-05-01",
+    );
+    let first = &scored(&answer)
+        .iter()
+        .find(|scored| scored.company.cik == cik(1))
+        .expect("the first company is scored");
+    assert_eq!(first.company.year, duration("2024-01-01", "2024-12-31"));
+    assert_eq!(
+        first.company.passed_over,
+        [duration(YEAR.0, YEAR.1), overlapping]
+    );
+    let figures: Vec<&str> = first
+        .criteria
+        .iter()
+        .map(|placed| &*placed.figure)
+        .collect();
+    assert_eq!(figures, ["0.02", "0.3"]);
+}
+
+#[test]
+fn a_filer_with_no_year_is_listed_apart_with_the_years_passed_over() {
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(1),
+                duration("2024-10-01", "2025-09-30"),
+                vec![value(RETURN_ON_ASSETS, "0.07")],
+            ),
+            row(
+                &cik(1),
+                duration("2025-10-01", "2025-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.01")],
+            ),
+        ],
+        AS_OF,
+    );
+    assert_eq!(
+        *apart(&answer, &cik(1)),
+        Apart {
+            cik: cik(1),
+            read: None,
+            reasons: vec![Why::NoYear {
+                passed_over: vec![
+                    duration("2024-10-01", "2025-09-30"),
+                    duration(YEAR.0, YEAR.1)
+                ],
+            }],
+        }
+    );
+}
+
+#[test]
+fn a_balance_with_no_instant_at_the_years_end_has_no_figure_and_no_earlier_year_stands_in() {
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration("2024-01-01", "2024-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.02")],
+            ),
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(
+                &cik(1),
+                instant("2024-12-31"),
+                vec![value(DEBT_TO_EQUITY, "0.3")],
+            ),
+            row(
+                &cik(1),
+                instant("2025-12-30"),
+                vec![value(DEBT_TO_EQUITY, "0.4")],
+            ),
+        ],
+        AS_OF,
+    );
+    assert_eq!(
+        *apart(&answer, &cik(1)),
+        Apart {
+            cik: cik(1),
+            read: Some(Company {
+                cik: cik(1),
+                year: duration(YEAR.0, YEAR.1),
+                passed_over: Vec::new(),
+            }),
+            reasons: vec![struck(
+                DEBT_TO_EQUITY,
+                Struck::NoInstant {
+                    at: YEAR_END.into()
+                }
+            )],
+        }
+    );
+}
+
+#[test]
+fn a_latest_year_lacking_a_figure_is_not_read_at_an_older_one() {
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration("2024-01-01", "2024-12-31"),
+                vec![value(RETURN_ON_ASSETS, "0.02")],
+            ),
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![absent(RETURN_ON_ASSETS, &["input_unknown"])],
+            ),
+            row(
+                &cik(1),
+                instant("2024-12-31"),
+                vec![value(DEBT_TO_EQUITY, "0.3")],
+            ),
+            row(
+                &cik(1),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.4")],
+            ),
+        ],
+        AS_OF,
+    );
+    let listed = apart(&answer, &cik(1));
+    assert_eq!(
+        listed.read.as_ref().map(|company| &company.year),
+        Some(&duration(YEAR.0, YEAR.1))
+    );
+    assert_eq!(
+        listed.reasons,
+        [struck(
+            RETURN_ON_ASSETS,
+            Struck::Absent {
+                reasons: vec!["input_unknown".into()]
+            }
+        )]
+    );
+}
+
+/// What a company whose only year runs `start` to `end` comes to at `as_of`,
+/// beside a company whose year is always in date.
+fn of_a_year_at(start: &str, end: &str, as_of: &str) -> Result<(), Vec<Why>> {
+    let answer = read_alone(
+        vec![
+            row(
+                &cik(1),
+                duration(start, end),
+                vec![value(RETURN_ON_ASSETS, "0.05")],
+            ),
+            row(&cik(1), instant(end), vec![value(DEBT_TO_EQUITY, "0.4")]),
+        ],
+        as_of,
+    );
+    match answer.apart.iter().find(|apart| apart.cik == cik(1)) {
+        Some(apart) => Err(apart.reasons.clone()),
+        None => Ok(()),
+    }
+}
+
+#[test]
+fn the_out_of_date_limit_moves_on_the_first_of_june() {
+    let out_of_date = |end: &str| {
+        Err(vec![Why::OutOfDate {
+            year_end: end.into(),
+        }])
+    };
+    // The record's two dates.
+    assert_eq!(
+        of_a_year_at("2024-01-01", "2024-12-31", "2026-12-17"),
+        out_of_date("2024-12-31")
+    );
+    assert_eq!(
+        of_a_year_at("2024-02-01", "2025-01-31", "2026-12-17"),
+        Ok(())
+    );
+    assert_eq!(
+        of_a_year_at("2023-01-01", "2023-12-31", "2026-03-01"),
+        out_of_date("2023-12-31")
+    );
+    assert_eq!(
+        of_a_year_at("2023-02-01", "2024-01-31", "2026-03-01"),
+        Ok(())
+    );
+
+    // Either side of the first of June: a December year two years before
+    // is in date until the last of May, and out of date from June.
+    for (as_of, expected) in [
+        ("2026-05-31", Ok(())),
+        ("2026-06-01", out_of_date("2024-12-31")),
+        ("2026-06-02", out_of_date("2024-12-31")),
+        ("2026-05-30", Ok(())),
+    ] {
+        assert_eq!(
+            of_a_year_at("2024-01-01", "2024-12-31", as_of),
+            expected,
+            "{as_of}"
+        );
+    }
+    // And a year ending in the calendar year before is in date either side.
+    for as_of in ["2026-05-31", "2026-06-01"] {
+        assert_eq!(of_a_year_at(YEAR.0, YEAR.1, as_of), Ok(()), "{as_of}");
+    }
+}
+
+// Ranges, each at zero and either side of it.
+
+/// Whether `figure` of `metric` gets a place, or the reason it does not.
+fn placed(metric: &str, figure: &str) -> Result<(), Struck> {
+    let stored = Stored {
+        filers: vec![filer(&cik(1)), filer(&cik(2))],
+        rows: [(cik(1), figure), (cik(2), "0.5")]
+            .iter()
+            .flat_map(|(cik, figure)| {
+                [
+                    row(cik, duration(YEAR.0, YEAR.1), vec![value(metric, figure)]),
+                    row(cik, instant(YEAR_END), vec![value(metric, figure)]),
+                ]
+            })
+            .collect(),
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![criterion(metric, Better::Higher, "1")]),
+        ),
+    );
+    match answer.apart.as_slice() {
+        [] => Ok(()),
+        [apart] => match apart.reasons.as_slice() {
+            [Why::Struck { struck, .. }] => Err(struck.clone()),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Whether `figure` of `metric` matches a condition with no bound, or the
+/// reason it cannot.
+fn matched(metric: &str, figure: &str) -> Result<(), Struck> {
+    let stored = Stored {
+        filers: vec![filer(&cik(1))],
+        rows: vec![
+            row(
+                &cik(1),
+                duration(YEAR.0, YEAR.1),
+                vec![value(metric, figure)],
+            ),
+            row(&cik(1), instant(YEAR_END), vec![value(metric, figure)]),
+        ],
+    };
+    let answer = ranked(
+        &stored,
+        &request(AS_OF, vec![within(metric, None, None)], None),
+    );
+    match (passing(&answer).as_slice(), answer.apart.as_slice()) {
+        ([_], []) => Ok(()),
+        ([], [apart]) => match apart.reasons.as_slice() {
+            [Why::Struck { struck, .. }] => Err(struck.clone()),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn each_range_holds_at_zero_and_either_side_of_it() {
+    let outside = |range| Err(Struck::OutsideRange { range });
+    let cases = [
+        (
+            DEBT_TO_EQUITY,
+            [outside(Range::AtZeroOrAbove), Ok(()), Ok(())],
+        ),
+        (
+            "dividend_payout_on_earnings",
+            [outside(Range::AboveZero), outside(Range::AboveZero), Ok(())],
+        ),
+        (
+            "dividend_payout_on_free_cash_flow",
+            [outside(Range::AboveZero), outside(Range::AboveZero), Ok(())],
+        ),
+        (
+            "dividend_payout_per_share",
+            [outside(Range::AboveZero), outside(Range::AboveZero), Ok(())],
+        ),
+        ("net_margin", [Ok(()), Ok(()), Ok(())]),
+    ];
+    for (metric, expected) in cases {
+        for (figure, expected) in ["-0.01", "0", "0.01"].iter().zip(expected) {
+            assert_eq!(
+                placed(metric, figure),
+                expected,
+                "{metric} placed at {figure}"
+            );
+            assert_eq!(
+                matched(metric, figure),
+                expected,
+                "{metric} matched at {figure}"
+            );
+        }
+    }
+}
+
+// The table.
+
+#[test]
+fn every_metric_of_the_catalogue_is_placed_in_the_table_exactly_once() {
+    for name in metric_names() {
+        let placed = table().iter().filter(|(placed, _)| *placed == name).count();
+        assert_eq!(placed, 1, "{name} is placed {placed} times");
+    }
+    for (placed, _) in table() {
+        assert!(
+            metric_names().any(|name| name == *placed),
+            "{placed} is in the table and not in the catalogue"
+        );
+    }
+}
+
+/// The catalogue's names, numbered from one as the record numbers them.
+fn numbered(numbers: impl IntoIterator<Item = usize>) -> Vec<&'static str> {
+    let names: Vec<&str> = metric_names().collect();
+    numbers
+        .into_iter()
+        .map(|number| names[number - 1])
+        .collect()
+}
+
+fn refusal(request: &Request) -> Refusal {
+    rank(&worked(), request).expect_err("the request is ranked")
+}
+
+fn screening(metric: &str) -> Request {
+    request(
+        AS_OF,
+        vec![Condition::NotHeld {
+            metric: metric.into(),
+        }],
+        None,
+    )
+}
+
+fn ranking_on(metric: &str) -> Request {
+    request(
+        AS_OF,
+        Vec::new(),
+        ranking(vec![criterion(metric, Better::Higher, "1")]),
+    )
+}
+
+#[test]
+fn metrics_17_to_22_are_refused_for_a_screen_and_a_ranking_alike() {
+    let not_yet = numbered(17..=22);
+    assert_eq!(
+        not_yet,
+        [
+            "return_on_equity",
+            "return_on_common_equity",
+            "return_on_capital_employed",
+            "return_on_invested_capital",
+            "retention_per_share",
+            "sustainable_growth_on_common_equity"
+        ]
+    );
+    for metric in not_yet {
+        let refused = Refusal::NotUsable {
+            metric: metric.into(),
+            held: Use::NotYet,
+        };
+        assert_eq!(refusal(&screening(metric)), refused, "{metric} screened");
+        assert_eq!(refusal(&ranking_on(metric)), refused, "{metric} ranked");
+    }
+}
+
+#[test]
+fn the_four_values_per_share_are_refused_and_the_nine_signals_are_screened_not_ranked() {
+    for metric in numbered([24, 27, 54, 56]) {
+        let refused = Refusal::NotUsable {
+            metric: metric.into(),
+            held: Use::No,
+        };
+        assert_eq!(refusal(&screening(metric)), refused, "{metric} screened");
+        assert_eq!(refusal(&ranking_on(metric)), refused, "{metric} ranked");
+    }
+    for metric in numbered(37..=45) {
+        assert_eq!(
+            refusal(&ranking_on(metric)),
+            Refusal::NotUsable {
+                metric: metric.into(),
+                held: Use::Screened,
+            },
+            "{metric} ranked"
+        );
+        assert!(
+            !matches!(
+                rank(&worked(), &screening(metric)),
+                Err(Refusal::NotUsable { .. })
+            ),
+            "{metric} screened"
+        );
+    }
+}
+
+// Refused before anything is read, and after.
+
+#[test]
+fn each_request_the_record_refuses_is_refused_naming_its_cause() {
+    let one = |criteria: Vec<Criterion>| request(AS_OF, Vec::new(), ranking(criteria));
+    let roa = |weight: &str| criterion(RETURN_ON_ASSETS, Better::Higher, weight);
+    let cases = [
+        (one(Vec::new()), Refusal::NoCriterion),
+        (
+            ranking_on("return_on_everything"),
+            Refusal::NotInCatalogue {
+                metric: "return_on_everything".into(),
+            },
+        ),
+        (
+            screening("return_on_everything"),
+            Refusal::NotInCatalogue {
+                metric: "return_on_everything".into(),
+            },
+        ),
+        (
+            one(vec![roa("0")]),
+            Refusal::WeightNotAboveZero {
+                metric: RETURN_ON_ASSETS.into(),
+                weight: "0".into(),
+            },
+        ),
+        (
+            one(vec![roa("-1")]),
+            Refusal::WeightNotAboveZero {
+                metric: RETURN_ON_ASSETS.into(),
+                weight: "-1".into(),
+            },
+        ),
+        (
+            one(vec![roa("1e2")]),
+            Refusal::WeightNotAboveZero {
+                metric: RETURN_ON_ASSETS.into(),
+                weight: "1e2".into(),
+            },
+        ),
+        (
+            one(vec![roa(".5")]),
+            Refusal::WeightNotAboveZero {
+                metric: RETURN_ON_ASSETS.into(),
+                weight: ".5".into(),
+            },
+        ),
+        (
+            one(vec![
+                roa("1"),
+                criterion(RETURN_ON_ASSETS, Better::Lower, "2"),
+            ]),
+            Refusal::MetricTwice {
+                metric: RETURN_ON_ASSETS.into(),
+            },
+        ),
+        (
+            request(
+                AS_OF,
+                vec![within(RETURN_ON_ASSETS, Some(("0.1.2", true)), None)],
+                None,
+            ),
+            Refusal::BoundNotAFigure {
+                metric: RETURN_ON_ASSETS.into(),
+                bound: "0.1.2".into(),
+            },
+        ),
+        (
+            request(
+                AS_OF,
+                vec![within(RETURN_ON_ASSETS, None, Some(("ten", false)))],
+                None,
+            ),
+            Refusal::BoundNotAFigure {
+                metric: RETURN_ON_ASSETS.into(),
+                bound: "ten".into(),
+            },
+        ),
+        (
+            request(
+                AS_OF,
+                vec![within(
+                    RETURN_ON_ASSETS,
+                    Some(("0.2", true)),
+                    Some(("0.1", true)),
+                )],
+                None,
+            ),
+            Refusal::LowerAboveUpper {
+                metric: RETURN_ON_ASSETS.into(),
+            },
+        ),
+        (
+            request("2026-02-30", Vec::new(), None),
+            Refusal::AsOfNotADate {
+                as_of: "2026-02-30".into(),
+            },
+        ),
+        (
+            request("17 December 2026", Vec::new(), None),
+            Refusal::AsOfNotADate {
+                as_of: "17 December 2026".into(),
+            },
+        ),
+        (
+            ranking_on("price_to_sales"),
+            Refusal::NoValuationDate {
+                metric: "price_to_sales".into(),
+            },
+        ),
+        (
+            request(
+                AS_OF,
+                Vec::new(),
+                Some(Ranking {
+                    criteria: vec![roa("1")],
+                    valuation_date: Some("2026-13-01".into()),
+                }),
+            ),
+            Refusal::ValuationDateNotADate {
+                valuation_date: "2026-13-01".into(),
+            },
+        ),
+    ];
+    for (request, refused) in cases {
+        assert_eq!(refusal(&request), refused, "{request:?}");
+        assert!(!refused.to_string().is_empty());
+    }
+}
+
+#[test]
+fn equal_bounds_are_no_refusal() {
+    let answer = ranked(
+        &worked(),
+        &request(
+            AS_OF,
+            vec![within(
+                RETURN_ON_ASSETS,
+                Some(("0.06", true)),
+                Some(("0.06", true)),
+            )],
+            None,
+        ),
+    );
+    assert_eq!(passing(&answer), [&*cik_of("Birch"), &*cik_of("Cedar")]);
+}
+
+#[test]
+fn a_metric_no_row_handed_holds_is_refused_after_the_read_and_named() {
+    let request = request(
+        AS_OF,
+        vec![within("gross_margin", Some(("0.1", true)), None)],
+        ranking(vec![
+            criterion("piotroski_f_score", Better::Higher, "1"),
+            criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+        ]),
+    );
+    assert_eq!(
+        refusal(&request),
+        Refusal::Unheld {
+            metrics: vec!["gross_margin".into(), "piotroski_f_score".into()],
+        }
+    );
+}
+
+#[test]
+fn a_filer_or_a_row_handed_twice_is_refused() {
+    let mut twice = worked();
+    twice.filers.push(filer(&cik(3)));
+    assert_eq!(
+        rank(&twice, &worked_request()),
+        Err(Refusal::FilerTwice { cik: cik(3) })
+    );
+    let mut twice = worked();
+    twice.rows.push(row(&cik(2), instant(YEAR_END), Vec::new()));
+    assert_eq!(
+        rank(&twice, &worked_request()),
+        Err(Refusal::RowTwice {
+            cik: cik(2),
+            period: instant(YEAR_END),
+        })
+    );
+}
+
+// The screen.
+
+#[test]
+fn a_screen_alone_returns_the_passing_companies_in_cik_order() {
+    let answer = ranked(
+        &worked(),
+        &request(
+            AS_OF,
+            vec![within(RETURN_ON_ASSETS, Some(("0.05", false)), None)],
+            None,
+        ),
+    );
+    let names: Vec<Box<str>> = ["Alder", "Birch", "Cedar", "Fir", "Hazel"]
+        .iter()
+        .map(|name| cik_of(name))
+        .collect();
+    let names: Vec<&str> = names.iter().map(|cik| &**cik).collect();
+    assert_eq!(passing(&answer), names);
+    assert_eq!(answer.made.scored, names.len());
+    assert!(answer.apart.is_empty());
+    let out: Vec<&str> = answer
+        .screened_out
+        .iter()
+        .map(|out| &*out.company.cik)
+        .collect();
+    let expected: Vec<Box<str>> = ["Dune", "Elm", "Gorse", "Ivy", "Juniper"]
+        .iter()
+        .map(|name| cik_of(name))
+        .collect();
+    assert_eq!(out, expected.iter().map(|cik| &**cik).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_screened_out_company_names_the_first_condition_it_failed() {
+    let failed_first = within(DEBT_TO_EQUITY, None, Some(("0.5", true)));
+    let failed_second = within(CURRENT_RATIO, Some(("2", true)), None);
+    let answer = ranked(
+        &worked(),
+        &request(
+            AS_OF,
+            vec![failed_first.clone(), failed_second.clone()],
+            None,
+        ),
+    );
+    let failed = |name: &str| {
+        answer
+            .screened_out
+            .iter()
+            .find(|out| out.company.cik == cik_of(name))
+            .map(|out| out.failed.clone())
+    };
+    assert_eq!(failed("Birch"), Some(failed_first));
+    assert_eq!(failed("Alder"), Some(failed_second));
+    assert_eq!(failed("Cedar"), None);
+}
+
+#[test]
+fn a_bound_never_matches_an_absence_on_either_side() {
+    for condition in [
+        within(DEBT_TO_EQUITY, Some(("-100", true)), None),
+        within(DEBT_TO_EQUITY, None, Some(("100", true))),
+        within(DEBT_TO_EQUITY, Some(("-100", true)), Some(("100", true))),
+        within(DEBT_TO_EQUITY, None, None),
+    ] {
+        let answer = ranked(&worked(), &request(AS_OF, vec![condition.clone()], None));
+        assert!(
+            answer
+                .screened_out
+                .iter()
+                .any(|out| out.company.cik == cik_of("Hazel") && out.failed == condition),
+            "{condition:?}"
+        );
+        assert!(!passing(&answer).contains(&&*cik_of("Hazel")));
+    }
+}
+
+#[test]
+fn an_absence_and_a_metric_not_held_are_screened_for() {
+    let banks = ranked(
+        &worked(),
+        &request(
+            AS_OF,
+            vec![Condition::Absent {
+                metric: CURRENT_RATIO.into(),
+                reason: Some(ReasonName::InputNotApplicable),
+            }],
+            None,
+        ),
+    );
+    assert_eq!(passing(&banks), [&*cik_of("Gorse")]);
+
+    let any_absence = ranked(
+        &worked(),
+        &request(
+            AS_OF,
+            vec![Condition::Absent {
+                metric: DEBT_TO_EQUITY.into(),
+                reason: None,
+            }],
+            None,
+        ),
+    );
+    assert_eq!(passing(&any_absence), [&*cik_of("Hazel")]);
+
+    let mut stored = worked();
+    stored.rows[0].cells[0] = Cell {
+        metric: RETURN_ON_ASSETS.into(),
+        found: Found::NotHeld,
+    };
+    let not_held = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            vec![Condition::NotHeld {
+                metric: RETURN_ON_ASSETS.into(),
+            }],
+            None,
+        ),
+    );
+    assert_eq!(passing(&not_held), [&*cik_of("Alder")]);
+}
+
+#[test]
+fn an_absence_under_a_reason_matches_the_reason_store_names_among_its_shapes() {
+    let mut stored = worked();
+    stored.rows[0].cells[0] = absent(RETURN_ON_ASSETS, &["no_price", "no_price.not_asked"]);
+    let under = |reason| {
+        ranked(
+            &stored,
+            &request(
+                AS_OF,
+                vec![Condition::Absent {
+                    metric: RETURN_ON_ASSETS.into(),
+                    reason: Some(reason),
+                }],
+                None,
+            ),
+        )
+    };
+    assert_eq!(passing(&under(ReasonName::NoPrice)), [&*cik_of("Alder")]);
+    assert!(passing(&under(ReasonName::Declined)).is_empty());
+}
+
+#[test]
+fn the_seven_reasons_are_named_as_the_contract_names_them() {
+    let names: Vec<&str> = [
+        ReasonName::InputNotApplicable,
+        ReasonName::InputUnknown,
+        ReasonName::NoPeriod,
+        ReasonName::NoPrice,
+        ReasonName::BasisUnproven,
+        ReasonName::Declined,
+        ReasonName::CurrencyUnproven,
+    ]
+    .iter()
+    .map(|reason| reason.name())
+    .collect();
+    assert_eq!(
+        names,
+        [
+            "input_not_applicable",
+            "input_unknown",
+            "no_period",
+            "no_price",
+            "basis_unproven",
+            "declined",
+            "currency_unproven"
+        ]
+    );
+    let declined = Reason::declined("zero_revenue".into());
+    assert_eq!(ReasonName::of(declined.names()), ReasonName::Declined);
+    let missing = Reason::no_period(instant(YEAR_END), "closing_instant".into());
+    assert!(matches!(missing.names(), Names::NoPeriod { .. }));
+    assert_eq!(ReasonName::of(missing.names()), ReasonName::NoPeriod);
+}
+
+#[test]
+fn the_altman_cut_off_is_offered_as_a_bound_on_either_side() {
+    let cut_off = Bound::altman_zone_of_ignorance_lower_bound(true).figure;
+    let scores = ["1.8", &*cut_off, "1.82"];
+    let stored = Stored {
+        filers: (1..=scores.len()).map(|at| filer(&cik(at))).collect(),
+        rows: scores
+            .iter()
+            .enumerate()
+            .map(|(at, score)| {
+                row(
+                    &cik(at + 1),
+                    duration(YEAR.0, YEAR.1),
+                    vec![value("altman_z_score", score)],
+                )
+            })
+            .collect(),
+    };
+    let screened = |lower: Option<Bound>, upper: Option<Bound>| {
+        let answer = ranked(
+            &stored,
+            &request(
+                AS_OF,
+                vec![Condition::Within {
+                    metric: "altman_z_score".into(),
+                    lower,
+                    upper,
+                }],
+                None,
+            ),
+        );
+        passing(&answer)
+            .iter()
+            .map(|cik| Box::from(*cik))
+            .collect::<Vec<Box<str>>>()
+    };
+    let bound = Bound::altman_zone_of_ignorance_lower_bound;
+    assert_eq!(screened(Some(bound(true)), None), [cik(2), cik(3)]);
+    assert_eq!(screened(Some(bound(false)), None), [cik(3)]);
+    assert_eq!(screened(None, Some(bound(true))), [cik(1), cik(2)]);
+    assert_eq!(screened(None, Some(bound(false))), [cik(1)]);
+}
+
+// Premises and prices.
+
+#[test]
+fn a_filer_under_other_premises_is_not_read_and_settings_compare_in_any_order() {
+    let mut stored = worked();
+    let reordered: Vec<Setting> = premises().settings().iter().rev().cloned().collect();
+    stored.filers[0].premises =
+        Premises::under(premises().method_version(), reordered).expect("each name once");
+    stored.filers[1].premises = Premises::under(
+        NonZeroU32::new(5).expect("five is positive"),
+        premises().settings().to_vec(),
+    )
+    .expect("each name once");
+    let answer = ranked(&stored, &worked_request());
+    let read: Vec<&str> = answer.made.written.iter().map(|(cik, _)| &**cik).collect();
+    assert!(read.contains(&&*cik_of("Alder")));
+    assert!(!read.contains(&&*cik_of("Birch")));
+    assert!(
+        scored(&answer)
+            .iter()
+            .all(|scored| scored.company.cik != cik_of("Birch"))
+    );
+    assert!(
+        answer
+            .apart
+            .iter()
+            .all(|apart| apart.cik != cik_of("Birch"))
+    );
+}
+
+#[test]
+fn a_price_criterion_reads_only_filers_priced_at_the_valuation_date_named() {
+    let dates = [
+        Some("2026-12-01"),
+        Some("2026-12-01"),
+        Some("2026-11-02"),
+        None,
+    ];
+    let stored = Stored {
+        filers: dates
+            .iter()
+            .enumerate()
+            .map(|(at, date)| Filer {
+                valuation_date: date.map(Box::from),
+                ..filer(&cik(at + 1))
+            })
+            .collect(),
+        rows: (1..=dates.len())
+            .map(|at| {
+                row(
+                    &cik(at),
+                    duration(YEAR.0, YEAR.1),
+                    vec![value("price_to_sales", "2")],
+                )
+            })
+            .collect(),
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            Some(Ranking {
+                criteria: vec![criterion("price_to_sales", Better::Lower, "1")],
+                valuation_date: Some("2026-12-01".into()),
+            }),
+        ),
+    );
+    let ranked: Vec<&str> = scored(&answer)
+        .iter()
+        .map(|scored| &*scored.company.cik)
+        .collect();
+    assert_eq!(ranked, [&*cik(1), &*cik(2)]);
+    assert_eq!(
+        apart(&answer, &cik(3)).reasons,
+        [struck(
+            "price_to_sales",
+            Struck::OtherValuationDate {
+                valuation_date: Some("2026-11-02".into())
+            }
+        )]
+    );
+    assert_eq!(
+        apart(&answer, &cik(4)).reasons,
+        [struck(
+            "price_to_sales",
+            Struck::OtherValuationDate {
+                valuation_date: None
+            }
+        )]
+    );
+}
+
+#[test]
+fn every_reason_a_company_is_listed_apart_for_is_named_with_what_it_struck() {
+    let stored = Stored {
+        filers: vec![filer(&cik(1)), filer(&cik(2)), filer(&cik(3))],
+        rows: vec![
+            row(
+                &cik(1),
+                duration("2023-01-01", "2023-12-31"),
+                vec![absent(RETURN_ON_ASSETS, &["declined"])],
+            ),
+            row(
+                &cik(1),
+                instant("2023-12-31"),
+                vec![value(DEBT_TO_EQUITY, "-0.5")],
+            ),
+            row(
+                &cik(2),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.1")],
+            ),
+            row(
+                &cik(2),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.5")],
+            ),
+            row(
+                &cik(3),
+                duration(YEAR.0, YEAR.1),
+                vec![value(RETURN_ON_ASSETS, "0.2")],
+            ),
+            row(
+                &cik(3),
+                instant(YEAR_END),
+                vec![value(DEBT_TO_EQUITY, "0.6")],
+            ),
+        ],
+    };
+    let answer = ranked(
+        &stored,
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(vec![
+                criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+                criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+            ]),
+        ),
+    );
+    assert_eq!(
+        apart(&answer, &cik(1)).reasons,
+        [
+            Why::OutOfDate {
+                year_end: "2023-12-31".into()
+            },
+            struck(
+                RETURN_ON_ASSETS,
+                Struck::Absent {
+                    reasons: vec!["declined".into()]
+                }
+            ),
+            struck(
+                DEBT_TO_EQUITY,
+                Struck::OutsideRange {
+                    range: Range::AtZeroOrAbove
+                }
+            ),
+        ]
+    );
+}
