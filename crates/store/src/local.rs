@@ -201,6 +201,25 @@ impl LocalStore {
         self.connection.busy_timeout(wait).expect("the wait is set");
     }
 
+    /// How SQLite plans to answer `query`: each line of `EXPLAIN QUERY PLAN`
+    /// for the statement `query` runs, under the statement's own bindings, as
+    /// its id, the id of the line it stands under, and what it says.
+    #[cfg(test)]
+    pub(crate) fn plan(&self, query: &Query) -> Result<Vec<(i64, i64, String)>, Unread> {
+        let statement = Statement::of(query)?;
+        let mut explained = self
+            .connection
+            .prepare(&format!("EXPLAIN QUERY PLAN {}", statement.text))
+            .map_err(unread)?;
+        explained
+            .query_map(params_from_iter(&statement.values), |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(3)?))
+            })
+            .map_err(unread)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(unread)
+    }
+
     /// `write`, calling `midway` once every change is made and before any is
     /// committed.
     pub(crate) fn write_then(
@@ -646,7 +665,7 @@ impl Statement {
             }
             None => None,
         };
-        let metrics = statement.list(&query.metrics);
+        let metrics = (!query.metrics.is_empty()).then(|| statement.list(&query.metrics));
 
         let text = &mut statement.text;
         text.push_str(
@@ -657,10 +676,11 @@ impl Statement {
             Some(_) => "ordered.order_key IS NOT NULL, ",
             None => "0, ",
         });
-        text.push_str(
-            "cell.metric, cell.figure, cell.reasons \
-             FROM period JOIN filer ON filer.cik = period.cik ",
-        );
+        text.push_str(match metrics {
+            Some(_) => "cell.metric, cell.figure, cell.reasons ",
+            None => "NULL, NULL, NULL ",
+        });
+        text.push_str("FROM period JOIN filer ON filer.cik = period.cik ");
         if let Some((metric, _)) = &order {
             let _ = write!(
                 text,
@@ -668,10 +688,14 @@ impl Statement {
                  ON ordered.period = period.id AND ordered.metric = {metric} "
             );
         }
-        let _ = write!(
-            text,
-            "LEFT JOIN cell ON cell.period = period.id AND cell.metric IN ({metrics}) "
-        );
+        // With no metric to read, joining `cell` on an empty list reads it
+        // whole for every period.
+        if let Some(metrics) = &metrics {
+            let _ = write!(
+                text,
+                "LEFT JOIN cell ON cell.period = period.id AND cell.metric IN ({metrics}) "
+            );
+        }
         if !wheres.is_empty() {
             let _ = write!(text, "WHERE {} ", wheres.join(" AND "));
         }

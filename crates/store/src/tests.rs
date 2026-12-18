@@ -18,7 +18,10 @@ use vfi_contracts::fetch_analyze::{self, CloseCurrency, Crossing, Splits, Unstat
 
 use crate::encoding::{self, v1_text};
 use crate::local::SCHEMA;
-use crate::{Held, Kept, LocalStore, Reads, Refusal, Unopened, Unread, Unwritten, Writes};
+use crate::{
+    Bound, Condition, Direction, Filers, Held, Kept, LocalStore, Order, Periods, Query, Reads,
+    Refusal, Under, Unopened, Unread, Unwritten, Writes,
+};
 
 const WRITTEN: &str = "2024-04-01T09:30:00Z";
 const LATER: &str = "2024-05-01T09:30:00Z";
@@ -816,4 +819,178 @@ fn a_write_while_another_connection_holds_the_write_lock_is_busy_and_changes_not
         .expect("the other connection lets the lock go");
     write(&mut store, &second, LATER);
     assert_eq!(read(&store, "9999999901"), kept(&second, LATER));
+}
+
+/// Every shape of query the store's tests ask, without metrics and with them.
+fn shapes() -> Vec<(String, Query)> {
+    let date = |date: &str| Some(date.into());
+    let bound = |figure: &str, inclusive| {
+        Some(Bound {
+            figure: figure.into(),
+            inclusive,
+        })
+    };
+    let within = |lower, upper| Condition::Within {
+        metric: "net_margin".into(),
+        lower,
+        upper,
+    };
+    let absent = |reason: Option<&str>| Condition::Absent {
+        metric: "earnings_yield".into(),
+        reason: reason.map(Into::into),
+    };
+    let not_held = Condition::NotHeld {
+        metric: "current_ratio".into(),
+    };
+    let order = |direction| {
+        Some(Order {
+            metric: "net_margin".into(),
+            direction,
+        })
+    };
+    let periods = [
+        Periods::Any,
+        Periods::Instants { at: None },
+        Periods::Instants {
+            at: date("2023-12-31"),
+        },
+        Periods::Durations {
+            start: None,
+            end: None,
+        },
+        Periods::Durations {
+            start: date("2023-01-01"),
+            end: None,
+        },
+        Periods::Durations {
+            start: None,
+            end: date("2023-12-31"),
+        },
+        Periods::Durations {
+            start: date("2023-01-01"),
+            end: date("2023-12-31"),
+        },
+        Periods::Ending {
+            on: "2023-12-31".into(),
+        },
+    ];
+    let unders = [
+        Under::Any,
+        Under::MethodVersion(NonZeroU32::MIN),
+        Under::Premises(v1().premises().clone()),
+    ];
+    let filers = [
+        Filers::Any,
+        Filers::Ciks(vec!["9999999901".into(), OTHER_FILER.into()]),
+    ];
+    let conditions = [
+        vec![],
+        vec![within(None, None)],
+        vec![within(bound("0.5", false), None)],
+        vec![within(None, bound("0.5", true))],
+        vec![within(bound("-1", true), bound("1", false))],
+        vec![absent(None)],
+        vec![absent(Some("no_price.not_asked"))],
+        vec![not_held.clone()],
+        vec![within(None, bound("0.5", false)), absent(Some("no_price"))],
+        vec![not_held, within(bound("0", true), None), absent(None)],
+    ];
+    let orders = [None, order(Direction::Up), order(Direction::Down)];
+
+    let mut shapes = Vec::new();
+    for metrics in [vec![], vec!["net_margin".into(), "earnings_yield".into()]] {
+        let base = Query {
+            metrics,
+            ..Query::default()
+        };
+        for periods in &periods {
+            for order in &orders {
+                shapes.push(Query {
+                    periods: periods.clone(),
+                    order: order.clone(),
+                    ..base.clone()
+                });
+            }
+        }
+        for premises in &unders {
+            for filers in &filers {
+                shapes.push(Query {
+                    premises: premises.clone(),
+                    filers: filers.clone(),
+                    ..base.clone()
+                });
+            }
+        }
+        for conditions in &conditions {
+            for order in &orders {
+                shapes.push(Query {
+                    conditions: conditions.clone(),
+                    order: order.clone(),
+                    ..base.clone()
+                });
+            }
+        }
+    }
+    shapes
+        .into_iter()
+        .map(|query| (format!("{query:?}"), query))
+        .collect()
+}
+
+/// A plan that reads a range of cells once for each period grows with the
+/// square of the store. SQLite chooses its plan from the statement and the
+/// schema alone, since no store holds statistics, so the plan holds each
+/// shape whatever the store holds and however fast the machine. Where a line
+/// reads the cell table, under any name the statement gives it:
+///
+/// - under a subquery SQLite runs once, a list it keeps for the whole
+///   statement, it searches by a key or an index;
+/// - anywhere else it runs once for each period, so it reads one cell by its
+///   whole primary key.
+#[test]
+fn no_query_reads_cells_by_range_for_each_period() {
+    let scratch = Scratch::new("no_query_reads_cells_by_range");
+    let (mut store, _) = scratch.store();
+    write(&mut store, &v1(), WRITTEN);
+    let mut ranged = Vec::new();
+    for (shape, query) in shapes() {
+        let plan = store
+            .plan(&query)
+            .unwrap_or_else(|why| panic!("{shape} is planned: {why}"));
+        assert!(
+            plan.iter().any(|(_, _, line)| line.contains("period")),
+            "{shape} has no plan that reads periods: {plan:?}"
+        );
+        let once = |mut parent: i64| {
+            while let Some((_, above, line)) = plan.iter().find(|(id, ..)| *id == parent) {
+                if line.starts_with("LIST SUBQUERY") {
+                    return true;
+                }
+                parent = *above;
+            }
+            false
+        };
+        for (_, parent, line) in &plan {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let reads_cells = words
+                .get(1)
+                .is_some_and(|table| ["cell", "held", "ordered"].contains(table));
+            if !reads_cells {
+                continue;
+            }
+            let held = if once(*parent) {
+                words[0] == "SEARCH"
+            } else {
+                words[0] == "SEARCH" && line.contains("USING PRIMARY KEY (period=? AND metric=?)")
+            };
+            if !held {
+                ranged.push(format!("{shape}: {line}"));
+            }
+        }
+    }
+    assert!(
+        ranged.is_empty(),
+        "shapes that read a range of cells for each period:\n{}",
+        ranged.join("\n")
+    );
 }

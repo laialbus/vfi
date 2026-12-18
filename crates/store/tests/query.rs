@@ -1174,3 +1174,50 @@ fn no_read_transaction_stays_open_between_calls() {
     assert_eq!(busy, 0, "a reader held the log after its query returned");
     assert_eq!(ask(&reader, &every).rows().len(), 2);
 }
+
+#[test]
+fn a_query_that_asks_no_metric_answers_the_same_rows_with_no_cells() {
+    let scratch = Scratch::new("asks_no_metric");
+    let store = with_absences(&scratch);
+    for (conditions, order) in [
+        (vec![], None),
+        (
+            vec![within("debt_to_equity", Some(("-1", true)), None)],
+            None,
+        ),
+        (
+            vec![Condition::NotHeld {
+                metric: "debt_to_equity".into(),
+            }],
+            None,
+        ),
+        (
+            vec![within("debt_to_equity", None, Some(("1", false)))],
+            Some(Direction::Down),
+        ),
+        (vec![], Some(Direction::Up)),
+    ] {
+        let asking = |metrics: &[&str]| Query {
+            metrics: names(metrics),
+            conditions: conditions.clone(),
+            order: order.map(|direction| Order {
+                metric: "debt_to_equity".into(),
+                direction,
+            }),
+            ..Query::default()
+        };
+        let with = ask(&store, &asking(&["debt_to_equity", "net_margin"]));
+        let without = ask(&store, &asking(&[]));
+        assert!(!with.rows().is_empty() || !with.apart().is_empty());
+        assert_eq!(keys(without.rows()), keys(with.rows()), "{conditions:?}");
+        assert_eq!(keys(without.apart()), keys(with.apart()), "{conditions:?}");
+        assert!(
+            without
+                .rows()
+                .iter()
+                .chain(without.apart())
+                .all(|row| row.cells().is_empty()),
+            "{conditions:?}"
+        );
+    }
+}
