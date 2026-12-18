@@ -2,10 +2,12 @@
 //! and at each duration period return on common equity times retention per
 //! share at that duration, or the reasons either has none.
 
+mod support;
+
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy,
+    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row,
 };
 
 const CIK: &str = "0000320193";
@@ -36,16 +38,7 @@ fn year() -> Period {
 }
 
 fn value(amount: &str) -> Resolution {
-    Resolution::Value {
-        amount: amount.into(),
-        set_by: SetBy::Asserted {
-            rule: Rule {
-                registry: "1".into(),
-                id: "asserted".into(),
-            },
-            filing: "0000320193-25-000079".into(),
-        },
-    }
+    support::read(amount)
 }
 
 fn unknown() -> Resolution {
@@ -60,7 +53,7 @@ fn unknown() -> Resolution {
 /// A row at `period` with each of `given` as stated, and every other concept
 /// a value no metric under test reads as one of these.
 fn row(period: Period, given: &[(Concept, Resolution)]) -> Row {
-    Row::at(
+    support::row_at(
         period,
         std::array::from_fn(|at| {
             given
@@ -345,7 +338,7 @@ fn every_earlier_metric_is_computed_as_before_beside_it() {
 #[test]
 fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
     let premises = handed(vec![row(year(), &[])]).premises().clone();
-    assert_eq!(premises.method_version().get(), 3);
+    assert_eq!(premises.method_version().get(), 4);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

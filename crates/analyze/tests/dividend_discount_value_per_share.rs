@@ -524,7 +524,7 @@ fn the_value_is_stated_at_every_duration_and_at_no_instant() {
 #[test]
 fn adding_the_value_adds_no_setting_and_keeps_the_version() {
     let premises = handed(preset_row(), &Settings::preset()).premises().clone();
-    assert_eq!(premises.method_version().get(), 3);
+    assert_eq!(premises.method_version().get(), 4);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

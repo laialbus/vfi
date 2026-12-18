@@ -7,10 +7,16 @@
 //! all-holder measure and reads no `preferred_dividends`. A `dividends_paid` a
 //! silence reading set to zero is a value of zero, and the payout is then
 //! zero. A net loss is a value that gives a negative figure.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
@@ -25,7 +31,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
         unit: Unit::FractionOfOne,
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsPaid, Concept::NetIncome],
-        conditions: &[ZERO_NET_INCOME],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_NET_INCOME],
     },
     readings: &[None, None],
     derived: dividend_payout_on_earnings,
@@ -33,6 +39,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
 
 fn dividend_payout_on_earnings(computing: &Computing) -> Result<Number, Reasons> {
     let [dividends_paid, net_income] = read(computing, &DIVIDEND_PAYOUT_ON_EARNINGS)?;
+    in_one_currency(&[&read_at(computing, &DIVIDEND_PAYOUT_ON_EARNINGS)])?;
     dividends_paid
         .divided(&net_income)
         .ok_or_else(|| declined(ZERO_NET_INCOME))
@@ -55,7 +62,11 @@ mod tests {
         assert_eq!(entry.inputs, [Concept::DividendsPaid, Concept::NetIncome]);
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
-            ["zero_net_income", INPUT_NOT_A_DECIMAL]
+            [
+                "not_in_one_currency",
+                "zero_net_income",
+                INPUT_NOT_A_DECIMAL
+            ]
         );
     }
 }

@@ -2,12 +2,18 @@
 //! each balance at the instant a year closes at. The ratio is formed in
 //! `altman.rs`, which cites its source, and is stated over a year as
 //! `docs/adr/altman-z-score.md` fixes it.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::altman::{NEGATIVE_TOTAL_ASSETS, over_a_year, retained_earnings_to_total_assets};
 use super::liabilities_to_assets::ZERO_TOTAL_ASSETS;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
@@ -22,6 +28,7 @@ pub(super) const ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS: Derivation = Derivati
         stated_at: Shape::Duration,
         inputs: &[Concept::RetainedEarnings, Concept::TotalAssets],
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             ZERO_TOTAL_ASSETS,
             NEGATIVE_TOTAL_ASSETS,
             START_NOT_A_DATE,
@@ -37,6 +44,10 @@ pub(super) const ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS: Derivation = Derivati
 fn altman_retained_earnings_to_total_assets(computing: &Computing) -> Result<Number, Reasons> {
     let [retained_earnings, total_assets] =
         over_a_year(computing, &ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS)?;
+    in_one_currency(&[&read_at(
+        computing,
+        &ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS,
+    )])?;
     retained_earnings_to_total_assets(&retained_earnings, &total_assets)
 }
 
@@ -72,6 +83,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "zero_total_assets",
                 "negative_total_assets",
                 "start_not_a_date",

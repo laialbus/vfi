@@ -787,7 +787,7 @@ fn the_metrics_that_read_the_scores_terms_stand_beside_it() {
 #[test]
 fn adding_the_score_adds_no_setting_and_keeps_the_version() {
     let premises = handed(worked(), Some(closing_at("60"))).premises().clone();
-    assert_eq!(premises.method_version().get(), 3);
+    assert_eq!(premises.method_version().get(), 4);
     let recorded: Vec<(&str, &str)> = premises
         .settings()
         .iter()

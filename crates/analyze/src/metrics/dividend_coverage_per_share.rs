@@ -9,10 +9,16 @@
 //! `dividends_declared_per_share` a silence reading set to zero is a value of
 //! zero, a period in which nothing was declared, and nothing is a multiple of
 //! it, so the coverage is then declined. A loss gives a negative figure.
+//!
+//! Its one group, every amount it reads, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 
@@ -34,7 +40,7 @@ pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
             Concept::EarningsPerShareDiluted,
             Concept::DividendsDeclaredPerShare,
         ],
-        conditions: &[ZERO_DIVIDENDS_DECLARED_PER_SHARE],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_DIVIDENDS_DECLARED_PER_SHARE],
     },
     readings: &[None, None],
     derived: dividend_coverage_per_share,
@@ -43,6 +49,7 @@ pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
 fn dividend_coverage_per_share(computing: &Computing) -> Result<Number, Reasons> {
     let [earnings_per_share_diluted, dividends_declared_per_share] =
         read(computing, &DIVIDEND_COVERAGE_PER_SHARE)?;
+    in_one_currency(&[&read_at(computing, &DIVIDEND_COVERAGE_PER_SHARE)])?;
     earnings_per_share_diluted
         .divided(&dividends_declared_per_share)
         .ok_or_else(|| declined(ZERO_DIVIDENDS_DECLARED_PER_SHARE))
@@ -71,7 +78,11 @@ mod tests {
         );
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
-            ["zero_dividends_declared_per_share", INPUT_NOT_A_DECIMAL]
+            [
+                "not_in_one_currency",
+                "zero_dividends_declared_per_share",
+                INPUT_NOT_A_DECIMAL
+            ]
         );
     }
 }
