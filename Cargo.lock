@@ -432,6 +432,7 @@ dependencies = [
  "vfi-fetch",
  "vfi-normalize",
  "vfi-store",
+ "vfi-valuation",
 ]
 
 [[package]]

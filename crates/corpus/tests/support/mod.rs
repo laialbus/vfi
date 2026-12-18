@@ -1,16 +1,18 @@
-//! What the corpus tests share: a driven clock, an EDGAR with no wire that
-//! answers out of a table, the invented filer of the record's five runs, a
-//! copy of the registry per test, and a store in a temporary directory.
+//! What the corpus tests share: a driven clock, an EDGAR and a Tiingo with no
+//! wire that answer out of one table, the invented filer of the record's five
+//! runs, a copy of the registry per test, and a store in a temporary directory.
 //!
-//! Every filer, ticker, filing, fact, close and date here is invented, after
-//! the record's own: "*The filer, its CIK, ticker, dates, runs and counts are
-//! invented.*" No figure is one a source published, and no transport reaches a
-//! network.
+//! Every filer, ticker, filing, fact, close, ticker list row, key and date here
+//! is invented, after the record's own: "*The filer, its CIK, ticker, dates,
+//! runs and counts are invented.*" No figure is one a source published, and no
+//! transport reaches a network.
 
 #![allow(dead_code)]
 
+pub mod key;
+
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,17 +20,19 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::Settings;
 use vfi_contracts::analyze_store::{HandOver, Outcome, Prices};
-use vfi_contracts::canonical_concepts::{History, Period};
-use vfi_contracts::fetch_analyze::{Answer, CloseCurrency, Crossing, Splits};
-use vfi_corpus::{Ended, Pass, Run, Unpassed};
+use vfi_contracts::canonical_concepts::Period;
+use vfi_corpus::{Ended, Pass, Run, Shortlist, Shortlisted, Unpassed, Unshortlisted};
 use vfi_fetch::funnel::Calendar;
-use vfi_fetch::ledger::{
-    FilerKey, FilerLedger, InMemory, Reason, Record, Ruleset, Step, Verdict, When,
+use vfi_fetch::ledger::{FilerKey, FilerLedger, InMemory, Record, Step, Verdict};
+use vfi_fetch::price::spent::{Entry, Journal, SpentRecord};
+use vfi_fetch::{
+    Cik, Cleared, Clock, Declaration, Egress, Pace, Response, TIINGO_HOST, TIINGO_REQUESTS_PER_DAY,
+    Ticker, Transport,
 };
-use vfi_fetch::{Cik, Cleared, Clock, Declaration, Egress, Pace, Response, Transport};
 use vfi_store::{LocalStore, Reads, Unwritten, Writes};
+use vfi_valuation::{PriceRequest, Quotes, Spent, Tickers};
 
 /// Example Holdings, the record's invented filer.
 pub const EXHD: u64 = 9_999_999_901;
@@ -87,12 +91,13 @@ impl Calendar for Time {
     }
 }
 
-/// Every URL EDGAR was asked for, in order.
+/// Every URL EDGAR or Tiingo was asked for, in order.
 pub type Sent = Rc<RefCell<Vec<String>>>;
 
-/// EDGAR with no wire: each URL answers with what the table holds for it, the
-/// answers in turn and the last from then on. A URL the table does not hold
-/// fails the test.
+/// EDGAR, and Tiingo where a shortlist asks it, with no wire: each URL answers
+/// with what the table holds for it, or for it without its query, the answers
+/// in turn and the last from then on. A URL the table does not hold fails the
+/// test.
 #[derive(Clone, Default)]
 pub struct Edgar {
     table: BTreeMap<String, Vec<(u16, Vec<u8>)>>,
@@ -141,12 +146,23 @@ impl Edgar {
     fn egress(&self, time: &Time) -> Egress<Answering> {
         let who =
             Declaration::new("VFI test suite nobody@example.invalid").expect("this names somebody");
-        let answering = Answering {
+        Egress::new(self.wire(), who, Pace::new(time.clone()))
+    }
+
+    /// A transport answering out of the table as it stands, keeping each URL
+    /// it is sent on the one list.
+    pub fn wire(&self) -> Answering {
+        Answering {
             table: self.table.clone(),
             sent: Rc::clone(&self.sent),
             asked: BTreeMap::new(),
-        };
-        Egress::new(answering, who, Pace::new(time.clone()))
+        }
+    }
+
+    /// A transport that keeps each URL it is sent on the one list and reaches
+    /// nothing.
+    pub fn cut(&self) -> Cut {
+        Cut(Rc::clone(&self.sent))
     }
 }
 
@@ -163,6 +179,7 @@ impl Transport for Answering {
         let answers = self
             .table
             .get(&url)
+            .or_else(|| self.table.get(without_query(&url)))
             .unwrap_or_else(|| panic!("{url}: this case says nothing about that request"));
         let before = self.asked.entry(url).or_default();
         let (status, body) = &answers[(*before).min(answers.len() - 1)];
@@ -172,6 +189,134 @@ impl Transport for Answering {
             body: body.clone(),
         })
     }
+}
+
+/// A transport whose every request fails to reach anything.
+pub struct Cut(Sent);
+
+impl Transport for Cut {
+    fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
+        self.0.borrow_mut().push(request.url().to_owned());
+        Err(io::Error::other("the stand-in transport has no wire"))
+    }
+}
+
+/// `url` up to its query, if it has one.
+pub fn without_query(url: &str) -> &str {
+    url.split_once('?').map_or(url, |(before, _)| before)
+}
+
+/// Every URL sent, each without its query.
+pub fn asked(edgar: &Edgar) -> Vec<String> {
+    edgar
+        .sent()
+        .iter()
+        .map(|url| without_query(url).to_owned())
+        .collect()
+}
+
+/// Where Tiingo's ticker list is asked for.
+pub const LIST: &str = "https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip";
+
+/// Where Tiingo's closes for `ticker` are asked for, without the query that
+/// names the range.
+pub fn prices_url(ticker: &str) -> String {
+    format!("https://api.tiingo.com/tiingo/daily/{ticker}/prices")
+}
+
+/// The list's header, which fetch reads it under.
+const LIST_HEADER: &str = "ticker,exchange,assetType,priceCurrency,startDate,endDate";
+
+/// An invented ticker list stating US dollars for every invented ticker, as
+/// the zip archive it is served in.
+pub fn dollars() -> Vec<u8> {
+    let mut text = format!("{LIST_HEADER}\n");
+    for cik in [EXHD, SECOND, THIRD, FOURTH] {
+        text.push_str(&format!(
+            "{},EXCH,Stock,USD,2000-01-03,2035-12-31\n",
+            ticker(cik)
+        ));
+    }
+    archive(text.as_bytes())
+}
+
+/// An invented Tiingo answer: a close of 40 on each of `dates`, and no split.
+pub fn closes(dates: &[&str]) -> String {
+    let mut dates = dates.to_vec();
+    dates.sort_unstable();
+    dates.dedup();
+    let rows: Vec<String> = dates
+        .iter()
+        .map(|date| {
+            format!(
+                r#"{{"date":"{date}T00:00:00.000Z","close":40,"high":40,"low":40,"open":40,"volume":1000,"adjClose":40,"adjHigh":40,"adjLow":40,"adjOpen":40,"adjVolume":1000,"divCash":0.0,"splitFactor":1.0}}"#
+            )
+        })
+        .collect();
+    format!("[{}]", rows.join(","))
+}
+
+/// A zip archive of one stored file holding `content`, laid out as PKWARE's
+/// APPNOTE.TXT lays one out.
+fn archive(content: &[u8]) -> Vec<u8> {
+    let name = b"tickers.csv";
+    let name_length = u16::try_from(name.len()).expect("a short name");
+    let size = u32::try_from(content.len()).expect("an invented list is small");
+    let crc = crc32(content);
+
+    let mut zip = Vec::new();
+    zip.extend(0x0403_4b50_u32.to_le_bytes());
+    for half in [20_u16, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    for word in [crc, size, size] {
+        zip.extend(word.to_le_bytes());
+    }
+    zip.extend(name_length.to_le_bytes());
+    zip.extend(0_u16.to_le_bytes());
+    zip.extend(name);
+    zip.extend(content);
+
+    let central = u32::try_from(zip.len()).expect("an invented archive is small");
+    zip.extend(0x0201_4b50_u32.to_le_bytes());
+    for half in [20_u16, 20, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    for word in [crc, size, size] {
+        zip.extend(word.to_le_bytes());
+    }
+    for half in [name_length, 0, 0, 0, 0] {
+        zip.extend(half.to_le_bytes());
+    }
+    zip.extend(0_u32.to_le_bytes());
+    zip.extend(0_u32.to_le_bytes());
+    zip.extend(name);
+    let directory = u32::try_from(zip.len()).expect("an invented archive is small") - central;
+
+    zip.extend(0x0605_4b50_u32.to_le_bytes());
+    for half in [0_u16, 0, 1, 1] {
+        zip.extend(half.to_le_bytes());
+    }
+    zip.extend(directory.to_le_bytes());
+    zip.extend(central.to_le_bytes());
+    zip.extend(0_u16.to_le_bytes());
+    zip
+}
+
+/// The CRC-32 a zip archive states, bit by bit.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                0xEDB8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
 }
 
 /// An invented ticker map, one row per filer.
@@ -588,38 +733,163 @@ impl World {
         self.store.read(&digits(cik)).expect("the store reads")
     }
 
-    /// The stand-in for the shortlist run between two passes: `cik`'s kept
-    /// history analyzed beside an invented crossing valued at
-    /// `valuation_date`, written through `Writes` under run `number`, and its
-    /// `stored` verdict recorded under that run, as a shortlist would.
-    pub fn priced(&mut self, cik: u64, number: u64, valuation_date: &str, settings: &Settings) {
+    /// The table answers Tiingo's list with [`dollars`], and Tiingo's closes
+    /// for `cik` with a close of 40 at `valuation_date` and at every period
+    /// end of its kept history before it.
+    pub fn quoted(&mut self, cik: u64, valuation_date: &str) {
         let kept = self.kept(cik).expect("the filer is held");
-        let history = kept.handover().history().clone();
-        let crossing = crossing(cik, valuation_date, &history);
-        let handover =
-            analyze(history, Some(crossing), settings).expect("the crossing is the filer's");
-        let written = format!("shortlist {number} at {valuation_date}T12:00:00Z");
-        self.store
-            .write(&handover, &written)
-            .expect("the store takes the write");
-
-        let last = self.verdicts(cik).pop().expect("a pass judged the filer");
-        let reason = Reason::new("written", "periods", handover.results().len())
-            .and("valuation date", valuation_date);
-        self.ledger
-            .record(Record::new(
-                last.filer().clone(),
-                Step::Stored,
-                Verdict::Admitted(reason),
-                last.source().clone(),
-                When::new(
-                    Calendar::now(&self.time),
-                    Pass::new(number),
-                    Ruleset::version(1),
-                ),
-            ))
-            .expect("a ledger in memory records");
+        let mut dates: Vec<&str> = kept
+            .handover()
+            .history()
+            .periods()
+            .iter()
+            .map(|row| match row.period() {
+                Period::Duration { end, .. } => &**end,
+                Period::Instant { at } => &**at,
+            })
+            .filter(|end| *end < valuation_date)
+            .collect();
+        dates.push(valuation_date);
+        self.edgar.answer(LIST, 200, dollars());
+        self.edgar
+            .answer(&prices_url(ticker(cik)), 200, closes(&dates));
     }
+
+    /// Where this world's spent record is kept.
+    pub fn spent(&self) -> PathBuf {
+        self.dir.join("tiingo.spent")
+    }
+
+    /// The spent record holds a day's allowance of requests, each in the hour
+    /// before now, for a ticker no case here prices.
+    pub fn spend_the_day(&self) {
+        let mut journal = Journal::at(self.spent(), TIINGO_HOST).expect("the record opens");
+        let now = Calendar::now(&self.time);
+        for nth in 0..TIINGO_REQUESTS_PER_DAY {
+            let before = u64::try_from(TIINGO_REQUESTS_PER_DAY - nth).expect("a small count");
+            journal
+                .record(Entry::new(
+                    now - Duration::from_secs(before),
+                    "EXHZ",
+                    TIINGO_HOST,
+                ))
+                .expect("the entry lands");
+        }
+    }
+
+    /// A price request for `valuation_date`: EDGAR's map and Tiingo's list
+    /// asked out of the table, Tiingo's closes through `quotes`, `chosen` as
+    /// the user's choices, and this world's spent record.
+    pub fn request<T: Transport>(
+        &self,
+        valuation_date: &str,
+        quotes: Quotes<T, Time>,
+        chosen: &[(u64, &str)],
+    ) -> PriceRequest<Answering, T, Time, Time, Answering> {
+        PriceRequest {
+            valuation_date: valuation_date.into(),
+            chosen: chosen
+                .iter()
+                .map(|(cik, ticker)| (Cik::new(*cik), Ticker::new(ticker)))
+                .collect(),
+            edgar: self.edgar.egress(&self.time),
+            quotes,
+            tickers: Tickers::new(self.edgar.wire(), self.time.clone()),
+            spent: Spent::at(self.spent(), self.time.clone()),
+        }
+    }
+
+    /// The same, with Tiingo's closes asked out of the table under the
+    /// invented key, and nothing chosen.
+    pub fn asking(
+        &self,
+        valuation_date: &str,
+    ) -> PriceRequest<Answering, Answering, Time, Time, Answering> {
+        self.request(
+            valuation_date,
+            key::quotes(self.edgar.wire(), self.time.clone()),
+            &[],
+        )
+    }
+
+    /// A shortlist of `ciks` under run `number`.
+    pub fn shortlist<T: Transport>(
+        &mut self,
+        ciks: &[u64],
+        number: u64,
+        prices: PriceRequest<Answering, T, Time, Time, Answering>,
+        settings: &Settings,
+        stopping: impl FnMut() -> bool,
+    ) -> Result<Shortlist, Unshortlisted> {
+        let ciks: BTreeSet<Cik> = ciks.iter().map(|cik| Cik::new(*cik)).collect();
+        vfi_corpus::value_shortlist(
+            &ciks,
+            &mut self.store,
+            &mut self.ledger,
+            settings,
+            prices,
+            Pass::new(number),
+            self.time.clone(),
+            stopping,
+        )
+    }
+
+    /// The same, into this world's store behind a `Writes` that answers a
+    /// write for a filer with what `fails` gives for its ten digits, where it
+    /// gives anything.
+    pub fn shortlist_failing(
+        &mut self,
+        ciks: &[u64],
+        number: u64,
+        prices: PriceRequest<Answering, Answering, Time, Time, Answering>,
+        fails: impl Fn(&str) -> Option<Unwritten>,
+    ) -> Result<Shortlist, Unshortlisted> {
+        let ciks: BTreeSet<Cik> = ciks.iter().map(|cik| Cik::new(*cik)).collect();
+        let mut failing = Failing {
+            store: &mut self.store,
+            fails: &fails,
+        };
+        vfi_corpus::value_shortlist(
+            &ciks,
+            &mut failing,
+            &mut self.ledger,
+            &Settings::preset(),
+            prices,
+            Pass::new(number),
+            self.time.clone(),
+            || false,
+        )
+    }
+
+    /// The shortlist run between two passes: `cik` alone, valued at
+    /// `valuation_date` under run `number` with Tiingo's answers from
+    /// [`quoted`](Self::quoted), and written priced.
+    pub fn priced(&mut self, cik: u64, number: u64, valuation_date: &str, settings: &Settings) {
+        self.quoted(cik, valuation_date);
+        let prices = self.asking(valuation_date);
+        let shortlist = self
+            .shortlist(&[cik], number, prices, settings, || false)
+            .expect("the shortlist runs");
+        assert!(
+            shortlist.halted.is_none()
+                && matches!(
+                    shortlist.filers[..],
+                    [(
+                        _,
+                        Shortlisted::Written {
+                            without_price: None
+                        }
+                    )]
+                ),
+            "{shortlist:?}"
+        );
+    }
+}
+
+/// What came of the one CIK a shortlist was handed.
+pub fn the_one(shortlist: Shortlist) -> Shortlisted {
+    let [(_, filer)] = <[_; 1]>::try_from(shortlist.filers).expect("one CIK was handed");
+    filer
 }
 
 pub fn new(number: u64) -> Run {
@@ -633,43 +903,6 @@ pub fn resuming(number: u64) -> Run {
     Run {
         pass: Pass::new(number),
         resumes: true,
-    }
-}
-
-/// An invented crossing for `cik` valued at `valuation_date`: a close of 40 at
-/// it and at every period end of `history` before it, in US dollars, with no
-/// split.
-pub fn crossing(cik: u64, valuation_date: &str, history: &History) -> Crossing {
-    let close = |date: &str| Answer::Price {
-        date_asked: date.into(),
-        trading_date: date.into(),
-        close: "40".into(),
-        retrieved_from: format!("https://api.tiingo.com/tiingo/daily/{}/prices", ticker(cik))
-            .into(),
-    };
-    let earlier = history
-        .periods()
-        .iter()
-        .map(|row| match row.period() {
-            Period::Duration { end, .. } => end.clone(),
-            Period::Instant { at } => at.clone(),
-        })
-        .filter(|end| &**end < valuation_date)
-        .map(|end| close(&end))
-        .collect();
-    Crossing {
-        cik: digits(cik).into(),
-        ticker: ticker(cik).into(),
-        at_valuation_date: close(valuation_date),
-        at_earlier_dates: earlier,
-        splits: Splits::Listed {
-            factors: Vec::new(),
-        },
-        close_currency: CloseCurrency::Stated {
-            code: "USD".into(),
-            retrieved_from: "https://apimedia.tiingo.com/docs/tiingo/daily/supported_tickers.zip"
-                .into(),
-        },
     }
 }
 

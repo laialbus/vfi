@@ -1,18 +1,21 @@
 //! The corpus pass: every filer EDGAR publishes, through the funnel, normalize
 //! and analyze, into store, with a verdict on the ledger for every write made
-//! or declined.
+//! or declined; and the priced shortlist, valued from what store holds.
 //!
 //! This is not a pipeline stage. It sits above the pipeline beside
 //! `vfi-valuation`, calls the stages in their order, and nothing depends on it.
 //! It is the one crate that writes to store. Why, and everything it does for a
 //! filer, is `docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md`.
 //!
-//! [`pass`] is the entry point. It is handed everything it reads and keeps
-//! nothing between calls. It is handed no price transport, key or spent record,
-//! so it cannot ask a price.
+//! [`pass`] and [`value_shortlist`] are the entry points. Each is handed
+//! everything it reads and keeps nothing between calls. A pass is handed no
+//! price transport, key or spent record, so it cannot ask a price. A shortlist
+//! asks prices only through the price request it is handed, which holds the
+//! key, and through `vfi-valuation`.
 
 mod ledger;
 mod resume;
+mod shortlist;
 mod stored;
 mod written;
 
@@ -33,6 +36,9 @@ use vfi_normalize::history::{self, Likeness};
 use vfi_normalize::registry::{Refusal, Registry};
 use vfi_store::{Unread, Unwritten, Writes};
 
+pub use shortlist::{
+    NoPrice, SHORTLIST_MOST, Shortlist, Shortlisted, Unshortlisted, Unstored, value_shortlist,
+};
 pub use vfi_fetch::ledger::Pass;
 
 use ledger::Handle;
@@ -59,7 +65,7 @@ pub enum Ended {
     Stopped { run: Run, by: Halt },
 }
 
-/// What stopped a pass.
+/// What stopped a pass or a shortlist.
 #[derive(Debug)]
 pub enum Halt {
     /// The stop check said stop.
@@ -174,7 +180,12 @@ where
     }
 
     let handle = Handle::new(ledger, run, &mut progress);
-    let stored = Stored::new(handle.clone(), run.pass, Rc::clone(&calendar), version);
+    let stored = Stored::new(
+        handle.clone(),
+        run.pass,
+        Rc::clone(&calendar),
+        Some(version),
+    );
     let sweep = Sweep::new(run.pass, Dated(calendar));
     let halted: RefCell<Option<Halted>> = RefCell::new(None);
     let mut check = || halted.borrow().is_some() || stopping();
@@ -235,6 +246,12 @@ enum Halted {
     AnotherFiler(AnotherFiler),
 }
 
+impl From<Unkept> for Halted {
+    fn from(why: Unkept) -> Self {
+        Halted::Unkept(why)
+    }
+}
+
 impl Halted {
     fn ended(self, run: Run) -> Result<Ended, Unpassed> {
         match self {
@@ -259,7 +276,7 @@ fn one<L: FilerLedger, S: Writes>(
 
     let history = match history::history(registry, facts) {
         Ok(history) => history,
-        Err(undated) => return stored.undated(&key, &undated),
+        Err(undated) => return Ok(stored.undated(&key, &undated)?),
     };
 
     let kept = store.read(&facts.cik).map_err(Halted::Unread)?;
@@ -282,19 +299,19 @@ fn one<L: FilerLedger, S: Writes>(
     if let (Some(kept), Some(Likeness::Equal)) = (&kept, likeness)
         && alike(handover.premises(), kept.handover().premises())
     {
-        return stored.unchanged(&key, kept.written());
+        return Ok(stored.unchanged(&key, kept.written())?);
     }
 
     let at = written::at(pass, stored.now());
     match store.write(&handover, &at) {
-        Ok(()) => stored.written(
+        Ok(()) => Ok(stored.written(
             &key,
             handover.results().len(),
             likeness,
             kept_crossing.map(|crossing| crossing.valuation_date()),
             matches!(handover.prices(), Prices::Asked { .. }),
-        ),
-        Err(Unwritten::Refused(refusal)) => stored.refused(&key, &refusal),
+        )?),
+        Err(Unwritten::Refused(refusal)) => Ok(stored.refused(&key, &refusal)?),
         Err(why) => Err(Halted::Unwritten(why)),
     }
 }
