@@ -5,6 +5,10 @@
 //! domain, preset and the preset's reason — is
 //! `docs/adr/what-analyze-takes-and-returns.md`'s. A method that has settings
 //! adds its file here and its fields to the one declaration below.
+//!
+//! Beside them stands a preset that is not a setting: [`default_composite`],
+//! the default ranking a caller hands `rank`. It is no field of `Settings`,
+//! so no result's premises name it.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -19,6 +23,9 @@ use dividend_streak::DividendStreakYears;
 use graham::AaaBondYield;
 use relative_dividend_yield::RelativeYieldYears;
 
+pub use default_composite::default_composite;
+
+mod default_composite;
 mod discounted_cash_flow;
 mod dividend_discount;
 mod dividend_growth_rate;
