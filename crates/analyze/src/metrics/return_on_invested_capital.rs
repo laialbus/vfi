@@ -18,6 +18,13 @@
 //!
 //! The formula is `docs/adr/capital-employed-invested-capital-and-nopat.md`'s,
 //! whose sources are cited beside the terms.
+//!
+//! Its two groups are
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version: income tax expense with pretax income, which form the
+//! rate, a pure number; and every other amount it reads, each balance at both
+//! instants. Short-term investments `NotApplicable` at an instant are read
+//! as nothing there and are in neither.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
@@ -26,7 +33,8 @@ use super::capital::{
     NON_POSITIVE_PRETAX_INCOME, NOTHING_WHERE_NOT_APPLICABLE, TAX_RATE_OUTSIDE_ZERO_TO_ONE,
     ZERO_INVESTED_CAPITAL, effective_tax_rate, invested_capital, net_operating_profit_after_tax,
 };
-use super::reading::reads_with_nothing;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::{read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -54,6 +62,7 @@ pub(super) const RETURN_ON_INVESTED_CAPITAL: Derivation = Derivation {
             Concept::ShortTermInvestments,
         ],
         conditions: &[
+            NOT_IN_ONE_CURRENCY,
             NON_POSITIVE_PRETAX_INCOME,
             TAX_RATE_OUTSIDE_ZERO_TO_ONE,
             ZERO_INVESTED_CAPITAL,
@@ -88,6 +97,12 @@ fn return_on_invested_capital(computing: &Computing) -> Result<Number, Reasons> 
         &RETURN_ON_INVESTED_CAPITAL,
         NOTHING_WHERE_NOT_APPLICABLE,
     )?;
+    let (rate, capital): (Vec<_>, Vec<_>) = read_at(computing, &RETURN_ON_INVESTED_CAPITAL)
+        .into_iter()
+        .partition(|(_, concept)| {
+            matches!(concept, Concept::IncomeTaxExpense | Concept::PretaxIncome)
+        });
+    in_one_currency(&[&rate, &capital])?;
     let rate = effective_tax_rate(&income_tax_expense.mean(), &pretax_income.mean())?;
     net_operating_profit_after_tax(&operating_income.mean(), &rate)
         .divided(
@@ -143,6 +158,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "non_positive_pretax_income",
                 "tax_rate_outside_zero_to_one",
                 "zero_invested_capital",

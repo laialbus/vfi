@@ -14,8 +14,8 @@ mod support;
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Prices, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy, Silence,
-    SourceTag,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
+    Silence, SourceTag,
 };
 use vfi_contracts::fetch_analyze::{
     self, Answer, CloseCurrency, Crossing, SplitFactor, Splits, Unstated,
@@ -137,6 +137,7 @@ fn amount(concept: Concept) -> &'static str {
         Concept::CurrentLiabilities => "20",
         Concept::ShareholdersEquity => "300",
         Concept::PreferredEquity => "10",
+        Concept::PreferredDividends | Concept::IncomeTaxExpense => "2",
         Concept::SharesOutstanding | Concept::DilutedSharesWeightedAverage => "10",
         _ => "7",
     }
@@ -499,7 +500,8 @@ fn a_split_and_another_currency_give_both_reasons_the_currency_first() {
 
 /// Each metric that averages net debt over the year's two instants, the
 /// discounted cash flow's margin of safety among them, with short-term debt
-/// in another currency at one instant and in the close's at the other.
+/// in another currency at one instant and in the close's at the other. The
+/// margin's value joins the two instants, so its own reason comes first.
 #[test]
 fn an_averaged_balance_in_another_currency_is_named_at_its_instant() {
     for instant in [year_end(2023), year_end(2024)] {
@@ -520,18 +522,21 @@ fn an_averaged_balance_in_another_currency_is_named_at_its_instant() {
             .collect();
         let prices = closing_in_usd();
         let hand_over = handed(rows.clone(), Some(prices.clone()));
-        for name in [
-            "enterprise_value_to_ebit",
-            "enterprise_value_to_ebitda",
-            "discounted_cash_flow_margin_of_safety",
+        let differs_at_instant = differs(&prices, row_at(&rows, &instant), Concept::ShortTermDebt);
+        for (name, reasons) in [
+            ("enterprise_value_to_ebit", vec![differs_at_instant.clone()]),
+            (
+                "enterprise_value_to_ebitda",
+                vec![differs_at_instant.clone()],
+            ),
+            (
+                "discounted_cash_flow_margin_of_safety",
+                vec![not_in_one_currency(), differs_at_instant.clone()],
+            ),
         ] {
             assert_eq!(
                 at(&hand_over, name, &year(2024)),
-                absent(vec![differs(
-                    &prices,
-                    row_at(&rows, &instant),
-                    Concept::ShortTermDebt
-                )]),
+                absent(reasons),
                 "{name} at {instant:?}"
             );
         }
@@ -978,11 +983,12 @@ fn a_history_wholly_in_another_currency_gives_the_figures_it_gives_in_the_first(
     );
 }
 
-/// Where a metric of [`ONE_PERIOD`] is stated, or reads an amount: at the
-/// year 2024, or at the instant it closes at.
+/// Where a metric of [`ONE_PERIOD`] or [`TWO_INSTANTS`] is stated, or reads
+/// an amount: at the year 2024, or at the instant it opens or closes at.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum At {
     Year,
+    Open,
     Close,
 }
 
@@ -990,6 +996,7 @@ impl At {
     fn period(self) -> Period {
         match self {
             At::Year => year(2024),
+            At::Open => year_end(2023),
             At::Close => year_end(2024),
         }
     }
@@ -1145,22 +1152,24 @@ const ONE_PERIOD: &[(&str, At, &[(Concept, At)])] = &[
 /// read in US dollars, except each amount `changed` names, which is what
 /// `state` gives its concept.
 fn one_year_changed(changed: &[(Concept, At)], state: impl Fn(Concept) -> Resolution) -> Vec<Row> {
-    [year_end(2023), year(2024), year_end(2024)]
+    one_year_stating(|concept, at| {
+        if changed.contains(&(concept, at)) {
+            state(concept)
+        } else {
+            read_in(USD, amount(concept))
+        }
+    })
+}
+
+/// The single year 2024 and its two instants, each concept at each what
+/// `state` gives it there.
+fn one_year_stating(state: impl Fn(Concept, At) -> Resolution) -> Vec<Row> {
+    [At::Open, At::Year, At::Close]
         .into_iter()
-        .map(|period| {
+        .map(|at| {
             support::row_at(
-                period.clone(),
-                std::array::from_fn(|at| {
-                    let concept = Concept::ALL[at];
-                    if changed
-                        .iter()
-                        .any(|(named, read)| *named == concept && read.period() == period)
-                    {
-                        state(concept)
-                    } else {
-                        read_in(USD, amount(concept))
-                    }
-                }),
+                at.period(),
+                std::array::from_fn(|of| state(Concept::ALL[of], at)),
             )
         })
         .collect()
@@ -1478,4 +1487,627 @@ fn the_price_metrics_that_share_a_term_give_what_they_gave() {
         Some(prices),
     );
     assert_eq!(free_cash_flow, declined("zero_free_cash_flow"));
+}
+
+/// Each metric the record's table numbers 15 to 21 and 24, stated at the year
+/// 2024, and its groups as the table gives them: each amount, and where it is
+/// read. A balance read at both instants is in its group at each. The diluted
+/// share count 24 reads is in no group, since it has no currency.
+const TWO_INSTANTS: &[(&str, &[&[(Concept, At)]])] = &[
+    (
+        "return_on_assets",
+        &[&[
+            (Concept::NetIncome, At::Year),
+            (Concept::TotalAssets, At::Open),
+            (Concept::TotalAssets, At::Close),
+        ]],
+    ),
+    (
+        "asset_turnover",
+        &[&[
+            (Concept::Revenue, At::Year),
+            (Concept::TotalAssets, At::Open),
+            (Concept::TotalAssets, At::Close),
+        ]],
+    ),
+    (
+        "return_on_equity",
+        &[&[
+            (Concept::NetIncome, At::Year),
+            (Concept::ShareholdersEquity, At::Open),
+            (Concept::ShareholdersEquity, At::Close),
+        ]],
+    ),
+    (
+        "return_on_common_equity",
+        &[&[
+            (Concept::NetIncome, At::Year),
+            (Concept::PreferredDividends, At::Year),
+            (Concept::ShareholdersEquity, At::Open),
+            (Concept::ShareholdersEquity, At::Close),
+            (Concept::PreferredEquity, At::Open),
+            (Concept::PreferredEquity, At::Close),
+        ]],
+    ),
+    (
+        "return_on_capital_employed",
+        &[&[
+            (Concept::OperatingIncome, At::Year),
+            (Concept::TotalAssets, At::Open),
+            (Concept::TotalAssets, At::Close),
+            (Concept::CurrentLiabilities, At::Open),
+            (Concept::CurrentLiabilities, At::Close),
+        ]],
+    ),
+    (
+        "return_on_invested_capital",
+        &[
+            &[
+                (Concept::IncomeTaxExpense, At::Year),
+                (Concept::PretaxIncome, At::Year),
+            ],
+            &[
+                (Concept::OperatingIncome, At::Year),
+                (Concept::ShareholdersEquity, At::Open),
+                (Concept::ShareholdersEquity, At::Close),
+                (Concept::ShortTermDebt, At::Open),
+                (Concept::ShortTermDebt, At::Close),
+                (Concept::LongTermDebt, At::Open),
+                (Concept::LongTermDebt, At::Close),
+                (Concept::CashAndEquivalents, At::Open),
+                (Concept::CashAndEquivalents, At::Close),
+                (Concept::ShortTermInvestments, At::Open),
+                (Concept::ShortTermInvestments, At::Close),
+            ],
+        ],
+    ),
+    (
+        "retention_per_share",
+        &[&[(DIVIDENDS, At::Year), (EARNINGS, At::Year)]],
+    ),
+    (
+        "discounted_cash_flow_value_per_share",
+        &[&[
+            (Concept::OperatingCashFlow, At::Year),
+            (Concept::CapitalExpenditure, At::Year),
+            (Concept::ShortTermDebt, At::Open),
+            (Concept::ShortTermDebt, At::Close),
+            (Concept::LongTermDebt, At::Open),
+            (Concept::LongTermDebt, At::Close),
+            (Concept::CashAndEquivalents, At::Open),
+            (Concept::CashAndEquivalents, At::Close),
+            (Concept::ShortTermInvestments, At::Open),
+            (Concept::ShortTermInvestments, At::Close),
+        ]],
+    ),
+];
+
+/// The groups [`TWO_INSTANTS`] gives `name`.
+fn groups_of(name: &str) -> &'static [&'static [(Concept, At)]] {
+    TWO_INSTANTS
+        .iter()
+        .find(|(named, _)| *named == name)
+        .map(|(_, groups)| *groups)
+        .expect("the metric is one of the eight")
+}
+
+/// Each instant alone, so that a balance left out of its group at either
+/// instant turns this red.
+#[test]
+fn each_amount_of_a_group_alone_in_another_code_at_each_instant_makes_its_metric_absent() {
+    for (name, groups) in TWO_INSTANTS {
+        for &(concept, read) in groups.iter().copied().flatten() {
+            let rows =
+                one_year_changed(&[(concept, read)], |concept| read_in(CAD, amount(concept)));
+            assert_eq!(
+                unpriced_at(rows, name, At::Year),
+                absent(vec![not_in_one_currency()]),
+                "{name}: {concept:?} at {read:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn each_whole_group_of_a_metric_over_two_instants_in_another_code_leaves_it_unchanged() {
+    for (name, groups) in TWO_INSTANTS {
+        let in_usd = unpriced_at(one_year_changed(&[], |_| unreachable!()), name, At::Year);
+        assert!(stands(&in_usd), "{name}: {in_usd:?}");
+        for group in *groups {
+            let rows = one_year_changed(group, |concept| read_in(CAD, amount(concept)));
+            assert_eq!(unpriced_at(rows, name, At::Year), in_usd, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_zero_in_a_group_over_two_instants_is_the_same_in_any_code() {
+    for (name, groups) in TWO_INSTANTS {
+        for &(concept, read) in groups.iter().copied().flatten() {
+            let zero_in = |code: &'static str| {
+                let rows = one_year_changed(&[(concept, read)], |_| read_in(code, "0"));
+                unpriced_at(rows, name, At::Year)
+            };
+            let in_usd = zero_in(USD);
+            assert_ne!(in_usd, absent(vec![not_in_one_currency()]), "{name}");
+            assert_eq!(zero_in(CAD), in_usd, "{name}: {concept:?} at {read:?}");
+        }
+    }
+}
+
+/// Short-term investments a REIT states `NotApplicable` are read as nothing
+/// at the instant, and are in no group: the rest of the group in either code
+/// gives the one figure.
+#[test]
+fn short_term_investments_read_as_nothing_are_in_no_group() {
+    let nothing = Resolution::NotApplicable {
+        excluded: Concept::ShortTermInvestments
+            .definition()
+            .applies_to
+            .excluding(Kind::Reit)
+            .expect("a REIT is excluded from short-term investments"),
+    };
+    for name in [
+        "return_on_invested_capital",
+        "discounted_cash_flow_value_per_share",
+    ] {
+        for nothing_at in [&[At::Open][..], &[At::Close], &[At::Open, At::Close]] {
+            let in_code = |code: &'static str| {
+                let rows = one_year_stating(|concept, at| {
+                    if concept == Concept::ShortTermInvestments && nothing_at.contains(&at) {
+                        nothing.clone()
+                    } else {
+                        read_in(code, amount(concept))
+                    }
+                });
+                unpriced_at(rows, name, At::Year)
+            };
+            let in_usd = in_code(USD);
+            assert!(stands(&in_usd), "{name} {nothing_at:?}: {in_usd:?}");
+            assert_eq!(in_code(CAD), in_usd, "{name} {nothing_at:?}");
+        }
+    }
+}
+
+/// A group in two codes beside amounts at which the metric's own condition
+/// holds gives the rule's reason alone, and the same amounts in one code give
+/// the condition. Return on invested capital is held once by each group.
+#[test]
+fn the_rule_is_asked_before_the_own_conditions_of_each_metric_over_two_instants() {
+    type Holding = &'static [(Concept, At, &'static str)];
+    let cases: [(&str, Holding, (Concept, At), &str); 9] = [
+        (
+            "return_on_assets",
+            &[
+                (Concept::TotalAssets, At::Open, "5"),
+                (Concept::TotalAssets, At::Close, "-5"),
+            ],
+            (Concept::NetIncome, At::Year),
+            "zero_average_total_assets",
+        ),
+        (
+            "asset_turnover",
+            &[
+                (Concept::TotalAssets, At::Open, "5"),
+                (Concept::TotalAssets, At::Close, "-5"),
+            ],
+            (Concept::Revenue, At::Year),
+            "zero_average_total_assets",
+        ),
+        (
+            "return_on_equity",
+            &[
+                (Concept::ShareholdersEquity, At::Open, "5"),
+                (Concept::ShareholdersEquity, At::Close, "-5"),
+            ],
+            (Concept::NetIncome, At::Year),
+            "zero_average_shareholders_equity",
+        ),
+        (
+            "return_on_common_equity",
+            &[
+                (Concept::ShareholdersEquity, At::Open, "10"),
+                (Concept::ShareholdersEquity, At::Close, "10"),
+            ],
+            (Concept::NetIncome, At::Year),
+            "zero_common_equity",
+        ),
+        (
+            "return_on_capital_employed",
+            &[
+                (Concept::TotalAssets, At::Open, "20"),
+                (Concept::TotalAssets, At::Close, "20"),
+            ],
+            (Concept::OperatingIncome, At::Year),
+            "zero_capital_employed",
+        ),
+        (
+            "return_on_invested_capital",
+            &[(Concept::PretaxIncome, At::Year, "-7")],
+            (Concept::IncomeTaxExpense, At::Year),
+            "non_positive_pretax_income",
+        ),
+        (
+            "return_on_invested_capital",
+            &[
+                (Concept::ShareholdersEquity, At::Open, "0"),
+                (Concept::ShareholdersEquity, At::Close, "0"),
+            ],
+            (Concept::OperatingIncome, At::Year),
+            "zero_invested_capital",
+        ),
+        (
+            "discounted_cash_flow_value_per_share",
+            &[(Concept::CapitalExpenditure, At::Year, "100")],
+            (Concept::OperatingCashFlow, At::Year),
+            "non_positive_free_cash_flow",
+        ),
+        (
+            "discounted_cash_flow_value_per_share",
+            &[(Concept::DilutedSharesWeightedAverage, At::Year, "0")],
+            (Concept::ShortTermDebt, At::Open),
+            "non_positive_diluted_shares",
+        ),
+    ];
+    for (name, holding, other, condition) in cases {
+        let in_codes = |code: &'static str| {
+            let rows = one_year_stating(|concept, at| {
+                if let Some((.., held)) = holding
+                    .iter()
+                    .find(|(named, read, _)| *named == concept && *read == at)
+                {
+                    read_in(USD, held)
+                } else if (concept, at) == other {
+                    read_in(code, amount(concept))
+                } else {
+                    read_in(USD, amount(concept))
+                }
+            });
+            unpriced_at(rows, name, At::Year)
+        };
+        assert_eq!(
+            in_codes(USD),
+            absent(vec![Reason::declined(condition.into())]),
+            "{name}"
+        );
+        assert_eq!(in_codes(CAD), absent(vec![not_in_one_currency()]), "{name}");
+    }
+}
+
+/// Where diluted earnings are zero, the dividend is the only amount the
+/// group asks about, so it is in one currency whatever its code. A dividend
+/// read from facts in two codes is held by no code, and fails it before the
+/// condition is asked.
+#[test]
+fn the_rule_is_asked_before_retentions_own_condition() {
+    let retention = |dividend: Resolution| {
+        let rows = one_year_stating(|concept, at| match (concept, at) {
+            (EARNINGS, At::Year) => read_in(USD, "0"),
+            (DIVIDENDS, At::Year) => dividend.clone(),
+            _ => read_in(USD, amount(concept)),
+        });
+        unpriced_at(rows, "retention_per_share", At::Year)
+    };
+    let declined = absent(vec![Reason::declined(
+        "zero_earnings_per_share_diluted".into(),
+    )]);
+    assert_eq!(retention(read_in(USD, amount(DIVIDENDS))), declined);
+    assert_eq!(retention(read_in(CAD, amount(DIVIDENDS))), declined);
+    assert_eq!(
+        retention(read_in_both(amount(DIVIDENDS))),
+        absent(vec![not_in_one_currency()])
+    );
+}
+
+/// A duration that is not a year gives the year test's reason, which comes
+/// before the rule, and makes no read.
+#[test]
+fn the_year_test_comes_before_the_rule_in_the_discounted_cash_flow_value() {
+    let half = Period::Duration {
+        start: "2024-01-01".into(),
+        end: "2024-06-30".into(),
+    };
+    let rows = vec![
+        row(year_end(2023), USD),
+        row_but(
+            half.clone(),
+            USD,
+            Concept::OperatingCashFlow,
+            read_in(CAD, amount(Concept::OperatingCashFlow)),
+        ),
+        row(
+            Period::Instant {
+                at: "2024-06-30".into(),
+            },
+            USD,
+        ),
+    ];
+    assert_eq!(
+        at(
+            &handed(rows, None),
+            "discounted_cash_flow_value_per_share",
+            &half
+        ),
+        absent(vec![Reason::declined("not_a_year".into())])
+    );
+}
+
+/// Sustainable growth carries the groups of the two metrics it is built on:
+/// each whole in its own code leaves the figure as it is, and where both fail
+/// the reason is given once for each.
+#[test]
+fn sustainable_growth_carries_the_rule_of_each_metric_it_is_built_on() {
+    const NAME: &str = "sustainable_growth_on_common_equity";
+    let [return_group] = groups_of("return_on_common_equity") else {
+        unreachable!("return on common equity has one group")
+    };
+    let [retention_group] = groups_of("retention_per_share") else {
+        unreachable!("retention per share has one group")
+    };
+    let in_codes = |return_code: &'static str, retention_code: &'static str| {
+        let rows = one_year_stating(|concept, at| {
+            let code = if return_group.contains(&(concept, at)) {
+                return_code
+            } else if retention_group.contains(&(concept, at)) {
+                retention_code
+            } else {
+                USD
+            };
+            read_in(code, amount(concept))
+        });
+        unpriced_at(rows, NAME, At::Year)
+    };
+    let in_usd = in_codes(USD, USD);
+    assert!(stands(&in_usd), "{in_usd:?}");
+    assert_eq!(in_codes(CAD, USD), in_usd);
+    assert_eq!(in_codes(USD, CAD), in_usd);
+    assert_eq!(in_codes(CAD, CAD), in_usd);
+
+    let in_cad = |changed: &[(Concept, At)]| {
+        unpriced_at(
+            one_year_changed(changed, |concept| read_in(CAD, amount(concept))),
+            NAME,
+            At::Year,
+        )
+    };
+    for &one in return_group.iter().chain(*retention_group) {
+        assert_eq!(
+            in_cad(&[one]),
+            absent(vec![not_in_one_currency()]),
+            "{one:?}"
+        );
+    }
+    assert_eq!(
+        in_cad(&[
+            (Concept::ShareholdersEquity, At::Open),
+            (EARNINGS, At::Year)
+        ]),
+        absent(vec![not_in_one_currency(), not_in_one_currency()])
+    );
+}
+
+/// The returns over two instants, sustainable growth and the discounted cash
+/// flow value, which Example Maple's change leaves blank at 2022 and 2023.
+const MAPLE_BLANK_AT_2022_AND_2023: [&str; 8] = [
+    "return_on_assets",
+    "asset_turnover",
+    "return_on_equity",
+    "return_on_common_equity",
+    "return_on_capital_employed",
+    "return_on_invested_capital",
+    "sustainable_growth_on_common_equity",
+    "discounted_cash_flow_value_per_share",
+];
+
+/// Example Maple: at 2022 its flows are in US dollars and both its balances
+/// in Canadian dollars, and at 2023 its balance at the opening instant is
+/// still in Canadian dollars. Retention per share reads one year's flows,
+/// which share a code at every year.
+#[test]
+fn example_maples_returns_and_value_are_absent_at_2022_and_2023_alone() {
+    let maple = handed(maple(), None);
+    for name in MAPLE_BLANK_AT_2022_AND_2023 {
+        for at_year in 2009..=2034 {
+            let outcome = at(&maple, name, &year(at_year));
+            if [2022, 2023].contains(&at_year) {
+                assert_eq!(
+                    outcome,
+                    absent(vec![not_in_one_currency()]),
+                    "{name} at {at_year}"
+                );
+            } else {
+                assert!(stands(&outcome), "{name} at {at_year}: {outcome:?}");
+            }
+        }
+    }
+    for at_year in 2009..=2034 {
+        let retention = at(&maple, "retention_per_share", &year(at_year));
+        assert!(stands(&retention), "{at_year}: {retention:?}");
+    }
+}
+
+/// Beside a close in US dollars, the margin carries the value's reason before
+/// the close's reasons for each balance at a Canadian dollar instant, and
+/// stands either side beside a close in the year's own currency.
+#[test]
+fn example_maples_discounted_cash_flow_margin_carries_the_values_reason_first() {
+    const MARGIN: &str = "discounted_cash_flow_margin_of_safety";
+    let rows = maple();
+    let beside_usd = maple_beside(USD);
+    let Prices::Asked { crossing: usd } = beside_usd.prices() else {
+        unreachable!("a crossing was handed")
+    };
+    for blank in [2022, 2023] {
+        let closes_reasons = [
+            Concept::ShortTermDebt,
+            Concept::LongTermDebt,
+            Concept::CashAndEquivalents,
+            Concept::ShortTermInvestments,
+        ]
+        .into_iter()
+        .flat_map(|balance| {
+            [blank - 1, blank]
+                .into_iter()
+                .filter(|instant| *instant <= 2022)
+                .map(move |instant| (balance, instant))
+        })
+        .map(|(balance, instant)| differs(usd, row_at(&rows, &year_end(instant)), balance));
+        assert_eq!(
+            at(&beside_usd, MARGIN, &year(blank)),
+            absent(
+                std::iter::once(not_in_one_currency())
+                    .chain(closes_reasons)
+                    .collect()
+            ),
+            "{blank}"
+        );
+    }
+    let after = at(&beside_usd, MARGIN, &year(2024));
+    assert!(stands(&after), "{after:?}");
+    let before = at(&maple_beside(CAD), MARGIN, &year(2021));
+    assert!(stands(&before), "{before:?}");
+}
+
+/// The four price metrics that reach a term one of these metrics forms give
+/// what they gave before the rule: the price rule's reasons, in its order, or
+/// their own conditions, and never the rule's. Every reason is stated here,
+/// none read back from the code.
+#[test]
+fn the_price_metrics_that_share_a_term_over_two_instants_give_what_they_gave() {
+    const SHARING: [&str; 4] = [
+        "price_to_common_book",
+        "price_to_free_cash_flow",
+        "enterprise_value_to_ebit",
+        "enterprise_value_to_ebitda",
+    ];
+    let prices = closing_in_usd();
+    let stated = |name: &str| {
+        if name == "price_to_common_book" {
+            At::Close
+        } else {
+            At::Year
+        }
+    };
+    let outcomes = |rows: &[Row], prices: Option<Crossing>| {
+        let hand_over = handed(rows.to_vec(), prices);
+        SHARING.map(|name| at(&hand_over, name, &stated(name).period()))
+    };
+    let changed = |changes: &[(Concept, At, &'static str, &'static str)]| {
+        one_year_stating(|concept, at| {
+            changes
+                .iter()
+                .find(|(named, read, ..)| *named == concept && *read == at)
+                .map_or_else(
+                    || read_in(USD, amount(concept)),
+                    |(.., code, amount)| read_in(code, amount),
+                )
+        })
+    };
+    let not_asked = absent(vec![
+        Reason::not_asked(&Prices::NotAsked {}).expect("no price was asked"),
+    ]);
+    let declined = |condition: &str| absent(vec![Reason::declined(condition.into())]);
+
+    let in_usd = outcomes(&changed(&[]), Some(prices.clone()));
+    for outcome in &in_usd {
+        assert!(stands(outcome), "{outcome:?}");
+    }
+    let [book, free_cash_flow, ebit, ebitda] = in_usd;
+
+    for (concept, read) in [
+        (Concept::ShareholdersEquity, At::Open),
+        (Concept::PreferredEquity, At::Open),
+        (Concept::NetIncome, At::Year),
+    ] {
+        let rows = changed(&[(concept, read, CAD, amount(concept))]);
+        assert_eq!(
+            outcomes(&rows, Some(prices.clone())),
+            [
+                book.clone(),
+                free_cash_flow.clone(),
+                ebit.clone(),
+                ebitda.clone()
+            ],
+            "{concept:?} at {read:?}"
+        );
+    }
+
+    let rows = changed(&[(Concept::ShareholdersEquity, At::Close, CAD, "300")]);
+    let close = row_at(&rows, &year_end(2024)).clone();
+    assert_eq!(
+        outcomes(&rows, Some(prices.clone())),
+        [
+            absent(vec![differs(&prices, &close, Concept::ShareholdersEquity)]),
+            free_cash_flow.clone(),
+            ebit.clone(),
+            ebitda.clone()
+        ]
+    );
+    assert_eq!(
+        outcomes(&rows, None),
+        [
+            not_asked.clone(),
+            not_asked.clone(),
+            not_asked.clone(),
+            not_asked.clone()
+        ]
+    );
+
+    for read in [At::Open, At::Close] {
+        let rows = changed(&[(Concept::ShortTermDebt, read, CAD, "7")]);
+        let instant = row_at(&rows, &read.period()).clone();
+        let differs_at_instant = absent(vec![differs(&prices, &instant, Concept::ShortTermDebt)]);
+        assert_eq!(
+            outcomes(&rows, Some(prices.clone())),
+            [
+                book.clone(),
+                free_cash_flow.clone(),
+                differs_at_instant.clone(),
+                differs_at_instant
+            ],
+            "{read:?}"
+        );
+        assert_eq!(
+            outcomes(&rows, None),
+            [
+                not_asked.clone(),
+                not_asked.clone(),
+                not_asked.clone(),
+                not_asked.clone()
+            ],
+            "{read:?}"
+        );
+    }
+
+    let rows = changed(&[(Concept::OperatingCashFlow, At::Year, CAD, "100")]);
+    let filed = row_at(&rows, &year(2024)).clone();
+    assert_eq!(
+        outcomes(&rows, Some(prices.clone())),
+        [
+            book,
+            absent(vec![differs(&prices, &filed, Concept::OperatingCashFlow)]),
+            ebit,
+            ebitda
+        ]
+    );
+
+    let [book, ..] = outcomes(
+        &changed(&[(Concept::ShareholdersEquity, At::Close, USD, "10")]),
+        Some(prices.clone()),
+    );
+    assert_eq!(book, declined("zero_common_equity"));
+    let [_, free_cash_flow, ..] = outcomes(
+        &changed(&[(Concept::CapitalExpenditure, At::Year, USD, "100")]),
+        Some(prices.clone()),
+    );
+    assert_eq!(free_cash_flow, declined("zero_free_cash_flow"));
+    let [.., ebit, ebitda] = outcomes(
+        &changed(&[
+            (Concept::OperatingIncome, At::Year, USD, "0"),
+            (Concept::DepreciationAndAmortization, At::Year, USD, "0"),
+        ]),
+        Some(prices),
+    );
+    assert_eq!(ebit, declined("zero_operating_income"));
+    assert_eq!(ebitda, declined("zero_ebitda"));
 }

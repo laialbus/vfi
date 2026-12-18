@@ -15,12 +15,17 @@
 //!
 //! The formula is `docs/adr/capital-employed-invested-capital-and-nopat.md`'s,
 //! whose source is cited beside the term.
+//!
+//! Its one group, every amount it reads, each balance at both instants, is
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::capital::{ZERO_CAPITAL_EMPLOYED, capital_employed};
-use super::reading::reads;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
+use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
@@ -39,7 +44,7 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
             Concept::TotalAssets,
             Concept::CurrentLiabilities,
         ],
-        conditions: &[ZERO_CAPITAL_EMPLOYED, START_NOT_A_DATE],
+        conditions: &[NOT_IN_ONE_CURRENCY, ZERO_CAPITAL_EMPLOYED, START_NOT_A_DATE],
     },
     readings: &[None, Some(Reading::Averaged), Some(Reading::Averaged)],
     derived: return_on_capital_employed,
@@ -48,6 +53,7 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
 fn return_on_capital_employed(computing: &Computing) -> Result<Number, Reasons> {
     let [operating_income, total_assets, current_liabilities] =
         reads(computing, &RETURN_ON_CAPITAL_EMPLOYED)?;
+    in_one_currency(&[&read_at(computing, &RETURN_ON_CAPITAL_EMPLOYED)])?;
     operating_income
         .mean()
         .divided(&capital_employed(&total_assets, &current_liabilities).mean())
@@ -86,6 +92,7 @@ mod tests {
         assert_eq!(
             entry.declined().collect::<Vec<_>>(),
             [
+                "not_in_one_currency",
                 "zero_capital_employed",
                 "start_not_a_date",
                 INPUT_NOT_A_DECIMAL
