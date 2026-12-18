@@ -14,6 +14,12 @@
 //! first condition its signals give, in formula order, and it never says that
 //! a signal was absent.
 //!
+//! Its groups are those of the six signals that join amounts, each as its
+//! signal forms it, as `docs/adr/figures-in-two-currencies-without-a-price.md`
+//! gives them under the method version. It asks for all of them at once,
+//! after its reads and before its eight conditions, and gives the reason
+//! once.
+//!
 //! Origin, named as `docs/adr/which-other-period-a-metric-reads.md` names it
 //! and not read from the workspace: Piotroski, J. D., "Value Investing: The
 //! Use of Historical Financial Statement Information to Separate Winners from
@@ -55,10 +61,17 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::piotroski::{
     ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
     ZERO_PRECEDING_CURRENT_LIABILITIES, ZERO_PRECEDING_OPENING_TOTAL_ASSETS,
-    ZERO_PRECEDING_REVENUE, eq_offer, f_accrual, f_cfo, f_delta_lever, f_delta_liquid,
-    f_delta_margin, f_delta_roa, f_delta_turn, f_roa, f_score,
-    over_a_year_and_the_year_before_read_once,
+    ZERO_PRECEDING_REVENUE, accrual_group, both_years_a_group, each_year_a_group, eq_offer,
+    f_accrual, f_cfo, f_delta_lever, f_delta_liquid, f_delta_margin, f_delta_roa, f_delta_turn,
+    f_roa, f_score, over_a_year_and_the_year_before_read_once,
 };
+use super::piotroski_f_accrual::PIOTROSKI_F_ACCRUAL;
+use super::piotroski_f_delta_lever::PIOTROSKI_F_DELTA_LEVER;
+use super::piotroski_f_delta_liquid::PIOTROSKI_F_DELTA_LIQUID;
+use super::piotroski_f_delta_margin::PIOTROSKI_F_DELTA_MARGIN;
+use super::piotroski_f_delta_roa::PIOTROSKI_F_DELTA_ROA;
+use super::piotroski_f_delta_turn::PIOTROSKI_F_DELTA_TURN;
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{
     Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS,
@@ -90,6 +103,7 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
             ZERO_OPENING_TOTAL_ASSETS,
             ZERO_PRECEDING_OPENING_TOTAL_ASSETS,
             ZERO_REVENUE,
@@ -142,6 +156,22 @@ fn piotroski_f_score(computing: &Computing) -> Result<Number, Reasons> {
         &PIOTROSKI_F_SCORE,
         Concept::OperatingCashFlow,
     )?;
+    let (roa, roa_before) = each_year_a_group(computing, &PIOTROSKI_F_DELTA_ROA)?;
+    let (margin, margin_before) = each_year_a_group(computing, &PIOTROSKI_F_DELTA_MARGIN)?;
+    let (turn, turn_before) = each_year_a_group(computing, &PIOTROSKI_F_DELTA_TURN)?;
+    let (liquid, liquid_before) = each_year_a_group(computing, &PIOTROSKI_F_DELTA_LIQUID)?;
+    in_one_currency(&[
+        &roa,
+        &roa_before,
+        &accrual_group(computing, &PIOTROSKI_F_ACCRUAL),
+        &margin,
+        &margin_before,
+        &turn,
+        &turn_before,
+        &both_years_a_group(computing, &PIOTROSKI_F_DELTA_LEVER)?,
+        &liquid,
+        &liquid_before,
+    ])?;
     let [opening_total_assets, preceding_opening_total_assets] =
         [&total_assets, &preceding_total_assets].map(|reads| reads.opening());
     f_score([
@@ -244,6 +274,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 "zero_opening_total_assets",
                 "zero_preceding_opening_total_assets",
                 "zero_revenue",

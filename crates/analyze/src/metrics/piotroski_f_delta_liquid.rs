@@ -3,13 +3,19 @@
 //! at the instant the year before it closes at, and zero otherwise. The signal
 //! is formed in `piotroski.rs`, which cites its source, and is stated over a
 //! year as `docs/adr/piotroski-signals-and-score.md` fixes it.
+//!
+//! Its two groups, each year's current ratio, are
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
+//! method version, and are asked after the year test.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_PRECEDING_CURRENT_LIABILITIES, f_delta_liquid, over_a_year_and_the_year_before,
+    ZERO_PRECEDING_CURRENT_LIABILITIES, each_year_a_group, f_delta_liquid,
+    over_a_year_and_the_year_before,
 };
+use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_CURRENT_LIABILITIES};
 use crate::arithmetic::Number;
@@ -29,6 +35,7 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
             END_NOT_A_DATE,
             NOT_A_YEAR,
             OVERLAPS_ANOTHER_YEAR,
+            NOT_IN_ONE_CURRENCY,
             ZERO_CURRENT_LIABILITIES,
             ZERO_PRECEDING_CURRENT_LIABILITIES,
         ],
@@ -42,6 +49,8 @@ fn piotroski_f_delta_liquid(computing: &Computing) -> Result<Number, Reasons> {
         [current_assets, current_liabilities],
         [preceding_current_assets, preceding_current_liabilities],
     ) = over_a_year_and_the_year_before(computing, &PIOTROSKI_F_DELTA_LIQUID)?;
+    let (this, before) = each_year_a_group(computing, &PIOTROSKI_F_DELTA_LIQUID)?;
+    in_one_currency(&[&this, &before])?;
     f_delta_liquid(
         &current_assets,
         &current_liabilities,
@@ -86,6 +95,7 @@ mod tests {
                 "end_not_a_date",
                 "not_a_year",
                 "overlaps_another_year",
+                "not_in_one_currency",
                 "zero_current_liabilities",
                 "zero_preceding_current_liabilities",
                 INPUT_NOT_A_DECIMAL

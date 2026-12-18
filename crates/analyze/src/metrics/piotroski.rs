@@ -14,6 +14,11 @@
 //! A negative figure at any term is a value that gives its comparison, never
 //! a condition, and nothing is substituted for any input.
 //!
+//! The groups of amounts each signal joins, which the one-currency rule asks
+//! of the signal and of the score, are
+//! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the method
+//! version, and are formed here too.
+//!
 //! Origin, named as `docs/adr/which-other-period-a-metric-reads.md` names it
 //! and not read from the workspace: Piotroski, J. D., "Value Investing: The
 //! Use of Historical Financial Statement Information to Separate Winners from
@@ -68,12 +73,12 @@
 use std::cmp::Ordering;
 
 use vfi_contracts::analyze_store::Reasons;
-use vfi_contracts::canonical_concepts::Concept;
+use vfi_contracts::canonical_concepts::{Concept, Row};
 
 use super::reading::year::year;
 use super::reading::{
-    Reads, read_averaged_with_the_year_before, read_with_the_year_before,
-    reads_once_with_the_year_before,
+    Reads, read_at, read_at_the_year_before, read_averaged_with_the_year_before,
+    read_with_the_year_before, reads_once_with_the_year_before,
 };
 use super::{
     Computing, Derivation, ZERO_AVERAGE_TOTAL_ASSETS, ZERO_CURRENT_LIABILITIES, ZERO_REVENUE,
@@ -150,6 +155,47 @@ pub(super) fn over_a_year_and_the_year_before_read_once<const N: usize, const M:
 ) -> Result<([Reads; N], [Reads; M]), Reasons> {
     let year = year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
     reads_once_with_the_year_before(&year, derivation, this_year_alone)
+}
+
+/// The amounts a signal that compares two ratios joins, as two groups: each
+/// of `derivation`'s inputs at each row it is read at, at the year
+/// `computing` is at, and the same at the year before; or the year test's one
+/// reason. Each ratio is a pure number, so comparing the two joins nothing
+/// across the years.
+pub(super) fn each_year_a_group<'a>(
+    computing: &Computing<'a>,
+    derivation: &Derivation,
+) -> Result<(Vec<(&'a Row, Concept)>, Vec<(&'a Row, Concept)>), Reasons> {
+    let year = year(computing).map_err(|reason| Reasons::of(reason, Vec::new()))?;
+    Ok((
+        read_at(computing, derivation),
+        read_at_the_year_before(&year, derivation),
+    ))
+}
+
+/// The amounts F_ΔLEVER joins, as one group: each of `derivation`'s inputs at
+/// each row it is read at, at the year `computing` is at and at the year
+/// before; or the year test's one reason. Total assets at the instant the
+/// year opens at stand in both years' averages and tie them.
+pub(super) fn both_years_a_group<'a>(
+    computing: &Computing<'a>,
+    derivation: &Derivation,
+) -> Result<Vec<(&'a Row, Concept)>, Reasons> {
+    let (this, before) = each_year_a_group(computing, derivation)?;
+    Ok(this.into_iter().chain(before).collect())
+}
+
+/// The amounts F_ACCRUAL joins, as one group: each of `derivation`'s inputs
+/// at the year `computing` is at but total assets, which scale both terms
+/// alike and so are in no group.
+pub(super) fn accrual_group<'a>(
+    computing: &Computing<'a>,
+    derivation: &Derivation,
+) -> Vec<(&'a Row, Concept)> {
+    read_at(computing, derivation)
+        .into_iter()
+        .filter(|(_, concept)| *concept != Concept::TotalAssets)
+        .collect()
 }
 
 /// F_ROA: one where ROA is above zero, and zero otherwise.
