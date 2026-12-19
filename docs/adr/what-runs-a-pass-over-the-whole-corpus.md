@@ -1,10 +1,12 @@
 # A development tool, `crates/corpus/src/bin/pass.rs`, runs a pass over the whole corpus when the owner types it: it asks who is asking at the terminal, keeps its store and journal outside the repository, stops on a typed line or after a second's worth of requests in a row that brought no document, and prints what the pass and the default ranking came to; it adds no edge and no dependency, and supersedes two sentences of the corpus record
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with four questions set apart for the owner (see
   "For the owner")
 - **Proposed:** 2026-12-18, by `M6-27`
-- **Decided:**
+- **Decided:** 2026-12-18, by the decider, and the four questions by the owner
+  (see "Decision review"; the fourth is answered otherwise than recommended
+  here)
 - **Touches:** the layout's development entry points, whose "There is one
   today" would no longer hold, and how the corpus pass meets its first caller.
   No edge, no dependency, no gate, contract, schema, anchor, setting, constant
@@ -722,7 +724,71 @@ This applies the secrets invariant and anchors 1 and 2, and edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach. The tool, its refusal stop, its
+  lock and its path checks are Routine. The two sentences of the corpus record
+  superseded in part are Structural: both are in the parts of that record the
+  decider accepted, and neither is an edge. No anchor, gate, edge, contract,
+  schema or protected path moves. The four questions under "For the owner"
+  were put to the owner in plain words, and the owner answered each:
+  - The declaration is typed when the tool starts, and is never an argument:
+    accepted.
+  - The store and the journal live in a folder named `vfi-data` beside the
+    repository, inside the folder that holds it: accepted.
+  - Counts and times only may go from a real run into the repository, never a
+    company, a figure, a place, the contact or a path: accepted.
+  - **The fourth is answered otherwise than this record recommends.** The
+    decider put the record's recommendation beside another, and the owner
+    took the other. The first use of the tool is a short try: start it, watch
+    the first minutes, press Enter. The pass over the whole corpus is run
+    once filers of the corpus are kept with rows, which waits on the record
+    M6-29 writes. M6 is done by that later pass and not by the short try.
+    The reason is in this record's own finding: a whole pass today asks EDGAR
+    for every admitted filer's facts and keeps rows for five filers at most.
+    The record's text under "For the owner" is left as proposed.
 - **Checked:**
-- **Verdict and why:**
+  - Forty-seven of the record's quotations, listed by hand, each found word
+    for word in the record or code it names.
+  - The finding: `periods::admitted` returns no period where the kind is
+    `None`, and `registry/filers/` holds five files, three `operating` and two
+    `bank`.
+  - Against the code: `Registry::kind_of` is public, `Reads::read` gives a
+    kept hand-over by CIK, `MAX_REQUESTS_PER_SECOND` is 10, `ANSWER_WITHIN` is
+    30 seconds and bounds reads and writes but not the connect,
+    `LocalStore::create` opens with `create_new`, and `record.rs` already
+    builds `Https` and `Egress` itself.
+  - Against the gates: `secrets` lets `env!("CARGO_MANIFEST_DIR")` through by
+    name and does not read `env::args` outside a key's place.
+  - The secrets invariant: the tool reads no keychain, file or environment
+    for the declaration. A line typed at the terminal is handed by whoever
+    runs the process, as an argument is.
+  - Anchor 1: the tool prints what the engine computed and stored. It is the
+    development command line GOALS.md allows, and M7's shell does not go
+    through it.
+  - The alternatives as argued. A new crate would add up to seven edges for
+    the reach a binary already has. A pass over part of the seed set would
+    remove every held filer it left out.
+  - Not run again: the throwaway runs over stand-in transports. Not checked:
+    the lock between two processes, which task 1's test is to hold.
+- **Verdict and why:** Accepted. It is the smallest thing that lets a person
+  run a pass: one file, in the home the layout already gives such a tool, with
+  no edge and no dependency. Every rule of the corpus record for stop, kill,
+  resume and removal stands as written. What it adds of its own is at the
+  caller and errs toward asking less: it stops after a second's worth of
+  requests that brought nothing, where the pass alone would send a request per
+  remaining filer and call itself complete. The contact and the data are kept
+  out of the repository by what the tool refuses, not by care. Its most
+  useful result is one nobody asked it for: a pass keeps rows for five filers.
 - **What would have changed it:**
+  - A need for an edge, a dependency or a change to `scripts/gates.sh`. The
+    tier would then be the owner's, and a new crate would be weighed again.
+  - A source in the repository stating how long EDGAR wants a refused client
+    to wait. The stop would then follow that source and not a count this
+    record reasons to.
+  - Real answers other than 200 arriving in runs of ten for ordinary reasons.
+    Only a real run shows it, and the count would then be set by a record.
+- **Left open, for the tasks and for later:**
+  - No connect timeout is set in `https.rs`, so the refusal stop can be slow
+    where connections are never accepted.
+  - Two tools on one store with two journals are not caught.
+  - Task 1 takes the owner's first three answers as given: the prompt, and
+    the `vfi-data` row in the layout.
