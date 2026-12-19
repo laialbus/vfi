@@ -422,11 +422,12 @@ fn io_at_the_last_filer_stops_the_pass_before_removal() {
     assert!(stored_in(&world, THIRD, 101).is_empty());
 }
 
-// Normalize found no period.
+// Normalize found no period: the filer's facts carry no element any rule reads.
 
 #[test]
 fn unheld_with_no_period_is_written_held_with_no_rows() {
     let mut world = unheld("unheld-no-period", &[THIRD]);
+    now_files_unread(&mut world.edgar, THIRD, &[K_2028, K_2029]);
 
     complete(world.pass(101, &Settings::preset()));
 
@@ -449,13 +450,7 @@ fn held_with_no_period_now_is_written_held_with_no_rows() {
             .results()
             .is_empty()
     );
-    std::fs::remove_file(
-        world
-            .registry
-            .join("filers")
-            .join(format!("{}.toml", digits(SECOND))),
-    )
-    .expect("the copy's file can be removed");
+    now_files_unread(&mut world.edgar, SECOND, &[K_2028, K_2029]);
 
     complete(world.pass(101, &Settings::preset()));
 
@@ -463,6 +458,36 @@ fn held_with_no_period_now_is_written_held_with_no_rows() {
     assert!(kept.handover().results().is_empty());
     assert_no_rows(&world, SECOND);
     assert!(is_admitted(&the_stored(&world, SECOND, 101)));
+}
+
+#[test]
+fn unheld_the_registry_holds_no_kind_for_is_written_with_rows() {
+    let mut world = unheld("unheld-no-kind", &[THIRD]);
+    assert!(
+        !world
+            .registry
+            .join("filers")
+            .join(format!("{}.toml", digits(THIRD)))
+            .exists(),
+        "the premise: the registry copy holds no file for the filer"
+    );
+
+    complete(world.pass(101, &Settings::preset()));
+
+    let kept = world.kept(THIRD).expect("held");
+    assert!(!kept.handover().results().is_empty());
+    let answer = world
+        .store
+        .query(&Query {
+            metrics: vec!["return_on_assets".into()],
+            filers: Filers::Ciks(vec![digits(THIRD).into()]),
+            ..Query::default()
+        })
+        .expect("the store answers");
+    assert!(!answer.rows().is_empty());
+    let stored = the_stored(&world, THIRD, 101);
+    assert!(is_admitted(&stored));
+    assert_eq!(evidence(&stored, "periods").as_deref(), Some("4"));
 }
 
 fn assert_no_rows(world: &World, cik: u64) {

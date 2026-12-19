@@ -1470,8 +1470,9 @@ mod tests {
             );
         }
 
-        /// Invented filer `cik` is one a pass holds with no rows: as the pass
-        /// record found such a filer, one the registry assigns no kind.
+        /// Invented filer `cik` is one a pass holds with no rows: its facts
+        /// carry no element any rule reads, so normalize finds no period for
+        /// it, and the registry copy assigns it no kind.
         fn hold_with_no_rows(&self, cik: u64) {
             let file = self
                 .registry()
@@ -1480,6 +1481,7 @@ mod tests {
             if file.exists() {
                 fs::remove_file(file).expect("the copy gives up a file");
             }
+            self.answer(&facts_url(cik), Answer::Status(200, facts_of(cik, UNREAD)));
         }
 
         fn data(&self, name: &str) -> PathBuf {
@@ -1770,6 +1772,9 @@ mod tests {
     ];
 
     type Fact = (&'static str, &'static str, &'static str, bool, &'static str);
+
+    /// A fact under an element no rule of the committed registry names.
+    const UNREAD: &[Fact] = &[("us-gaap", "AreaOfLand", "sqm", false, "900")];
 
     /// [`REPORTED`] and [`CURRENT`], with each tag `changed` names reported at
     /// its amount, or left out where it names none.
@@ -3174,6 +3179,7 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
     #[test]
     fn a_ranking_that_scored_none_says_so_and_counts_each_reason() {
         let case = Case::new("none", &filers(2, |_| Behaves::Admitted));
+        case.hold_with_no_rows(filer(2));
         let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
         assert!(
             started.out.contains(
@@ -3227,8 +3233,8 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
             started.out
         );
 
-        // What a pass gives the filer held with no rows today, as the pass
-        // record found it: held, with no rows, and listed apart with no year.
+        // What a pass gives a filer whose facts no rule reads: held, with no
+        // rows, and listed apart with no year.
         let store = LocalStore::open(&case.store()).expect("the store opens");
         let no_rows = format!("{:010}", held_with_no_rows());
         let kept = store.read(&no_rows).expect("reads").expect("held");

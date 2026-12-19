@@ -535,6 +535,45 @@ pub fn now_files(edgar: &mut Edgar, cik: u64, filings: &[Filing], revenue: &str)
     edgar.answer(&facts_url(cik), 200, company_facts(cik, &reported));
 }
 
+/// An element no rule of the committed registry names.
+pub const UNREAD: &str = "AreaOfLand";
+
+/// What each of `filings` reports at its year's end: [`UNREAD`] and nothing
+/// else.
+fn unread(filings: &[Filing]) -> Vec<(Reported, Filing)> {
+    filings
+        .iter()
+        .map(|filing| {
+            (
+                (
+                    "us-gaap",
+                    UNREAD,
+                    "sqm",
+                    None,
+                    filing.report.to_owned(),
+                    "900".to_owned(),
+                ),
+                *filing,
+            )
+        })
+        .collect()
+}
+
+/// EDGAR's answers about `cik` at every step, admitting it at each, as a filer
+/// whose annual reports are `filings` and whose facts carry no element any rule
+/// reads, so normalize finds no period for it.
+pub fn admitted_unread(edgar: Edgar, cik: u64, filings: &[Filing]) -> Edgar {
+    edgar
+        .to(&submissions_url(cik), 200, submissions(cik, filings))
+        .to(&facts_url(cik), 200, company_facts(cik, &unread(filings)))
+}
+
+/// The same, with the answers replaced.
+pub fn now_files_unread(edgar: &mut Edgar, cik: u64, filings: &[Filing]) {
+    edgar.answer(&submissions_url(cik), 200, submissions(cik, filings));
+    edgar.answer(&facts_url(cik), 200, company_facts(cik, &unread(filings)));
+}
+
 /// A facts document for `cik` holding no fact.
 pub fn no_fact(cik: u64) -> String {
     format!(r#"{{"cik":{cik},"entityName":"Invented filer {cik}","facts":{{}}}}"#)
@@ -571,8 +610,8 @@ pub fn committed() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry")
 }
 
-/// A copy of the committed registry under `dir`, assigning the invented
-/// filers but [`THIRD`] a kind, without which normalize finds no period.
+/// A copy of the committed registry under `dir`, assigning [`EXHD`] and
+/// [`SECOND`] a kind, and [`THIRD`] and [`FOURTH`] none.
 pub fn registry_in(dir: &Path) -> PathBuf {
     let root = dir.join("registry");
     copy(&committed(), &root);

@@ -8,6 +8,12 @@
 //! period is the filer's when at least one concept its kind admits resolves to
 //! a `Value` at it, through entries that answer the period asked for."
 //!
+//! **A filer whose kind is not established has periods.**
+//! `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md` reads "a concept
+//! its kind admits", for such a filer, "as every concept: no clause excludes
+//! anything where there is no kind to exclude." What follows holds for it as
+//! for any filer.
+//!
 //! **The candidates are the periods the facts carry,** compared as the
 //! characters the boundary published, so an instant and a duration are never
 //! one period. No quarter the filer never reported, no fourth quarter built
@@ -53,9 +59,8 @@ use crate::standing::{self, Stands, Undecided};
 /// `facts` is every fact fetch handed over for the filer. The order the set is
 /// handed over in carries no meaning.
 ///
-/// A filer with no kind established has none: no concept is one its kind
-/// admits, so nothing can make a period its, whatever [`applicability::ask`]
-/// lets such a filer proceed on elsewhere.
+/// A filer with no kind established has the periods at which any concept
+/// resolves: with no kind, [`applicability::ask`] excludes no concept.
 pub fn periods<'f>(
     registry: &Registry,
     filer: &str,
@@ -79,10 +84,6 @@ pub(crate) fn admitted<'f>(
     facts: &'f [Fact],
     undated: &mut BTreeSet<&'f str>,
 ) -> Vec<&'f Period> {
-    let Some(kind) = kind else {
-        return Vec::new();
-    };
-
     let mut candidates: Vec<&'f Period> = Vec::new();
     for fact in facts {
         if !candidates.contains(&&fact.period) {
@@ -103,19 +104,19 @@ pub(crate) fn admitted<'f>(
 fn resolves<'f>(
     registry: &Registry,
     filer: &str,
-    kind: Kind,
+    kind: Option<Kind>,
     concept: Concept,
     period: &Period,
     facts: &'f [Fact],
     undated: &mut BTreeSet<&'f str>,
 ) -> bool {
-    if applicability::ask(concept, Some(kind)) != applicability::Answer::Proceeds {
+    if applicability::ask(concept, kind) != applicability::Answer::Proceeds {
         return false;
     }
     let value = match standing::standing(
         registry,
         filer,
-        Some(kind),
+        kind,
         concept,
         period,
         facts,
