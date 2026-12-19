@@ -1,10 +1,11 @@
 # A filer with no file under `registry/filers/` gets the periods at which any concept resolves through the attempt, and no kind; kinds stay hand-written for the first pass, and a kind read from a filer's facts or from EDGAR's classification is left to a later record
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with three questions set apart for the owner (see
   "For the owner"), the first of which undoes half of an owner's ruling
 - **Proposed:** 2026-12-18, by `M6-29`
-- **Decided:**
+- **Decided:** 2026-12-18, by the decider, and the three questions by the
+  owner (see "Decision review")
 - **Touches:** which periods Rule 1 admits for a filer whose kind is not
   established, in `crates/normalize/src/periods.rs`. No contract, schema, gate,
   edge, registry field, setting, constant, method version or protected path
@@ -765,7 +766,76 @@ value", and edits no anchor.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach for all but the first question,
+  which is the owner's because it undoes the second half of a ruling of
+  theirs. No anchor, gate, edge, contract, schema, registry field or
+  protected path moves, and the vocabulary's bytes stay as they are. The
+  three questions under "For the owner" were put to the owner in plain words,
+  each with what it costs, and the owner answered each:
+  - A filer whose kind is not established has figures worked out for it, and
+    the second half of the ruling of #209 is undone: accepted. The owner was
+    told that revenue stays blank for such a filer, that a bank with no kind
+    is listed apart as not read rather than as not applicable, and that a
+    filer of another shape that reports both current subtotals can be scored
+    among operating companies.
+  - In the count of operating filers that state no total for liabilities,
+    "operating" may mean "reports current assets and current liabilities" for
+    a filer with no file, for the first run, with that meaning printed beside
+    the count: accepted.
+  - No fixture of an insurer, a REIT or an investment company is asked of
+    EDGAR now. One of each is recorded before any record lets a kind be read
+    from a filer's figures: accepted.
 - **Checked:**
-- **Verdict and why:**
+  - On a copy of the proposing commit, with the early return on no kind taken
+    out of `periods::admitted` and the kind handed on as given: each of the
+    six real filers has, with its kind withheld, exactly the periods it has
+    under its kind, in the counts the record gives (32, 43, 21, 83, 32), and
+    CIK 0001715819 has 60 where it has none today.
+  - Under that change the golden fixtures hold, 16 of 16, so no filer with a
+    kind moves. Four tests fail and no other in normalize or corpus: the two
+    that pin today's answer in normalize, and the two in
+    `crates/corpus/tests/no_row.rs` that lean on it. All four are in files
+    task 1 owns.
+  - `registry/concepts/` holds 79 entries, and the 12 with a kind scope are
+    `revenue`'s. `applicability::ask` proceeds on every concept where the
+    kind is `None`.
+  - The tag counts over the six company-facts documents. One differs: for
+    CIK 0001715819 the decider counts 21 filings across every namespace, 20
+    tagging the pair, where the record has 20 of 20. The rule those counts
+    illustrate is not proposed.
+  - The message of `90df9b9`, Rule 1's sentence, and the owner's ruling of
+    2026-09-29, each word for word.
+  - "Normalization is data, not code": the change names no tag, concept or
+    filer, and the mapping stays the registry's.
+  - Not run again: the histories with `registry/filers/` emptied, the
+    concept states that differ, and `analyze` and the default ranking over
+    the six. Those figures are the proposer's.
+- **Verdict and why:** Accepted. The ruling it undoes was made for a question
+  about fixture filers, and read against the corpus it leaves a pass with
+  five filers. Of the ways through, this is the one whose mistakes show.
+  Where it cannot read a figure it says so with a reason, and it reads no
+  revenue at all for a filer whose shape nobody established, which is where a
+  guessed kind would have put a figure that looks right. It moves no filer
+  that has a kind, which the fixtures hold. It makes a dozen accepted
+  sentences true that were true only of a filer that had no rows. What it
+  gives up is stated and countable: a bank with no kind reads as not read,
+  and a first pass will say how many filers of another shape are scored
+  among operating companies.
 - **What would have changed it:**
+  - Any golden fixture moving under the change. A filer with a kind would
+    then be read otherwise, and the record's "no method version and no
+    vocabulary bump" would not stand.
+  - A `Value` of revenue reaching a filer with no kind through an unscoped
+    entry. The first way's safety rests on every `revenue` entry carrying a
+    kind scope.
+  - A fixture of a bank, an insurer, a REIT or a fund that tags both current
+    subtotals. The record would then have to say what keeps it out of the
+    default ranking before a pass, not after one.
+- **Left open, for the tasks and for later:**
+  - M6-31 is queued to count "operating" by the registry's kind and to hold
+    that a filer with no kind is held with no rows. The owner's second answer
+    and task 1 change both. The planner orders the two and says which owns
+    the test.
+  - A first pass's counts of filers with no kind that are scored, and of
+    those listed apart with `current_ratio` `input_unknown`, are what a later
+    record on reading a kind from a filer's figures waits on.
