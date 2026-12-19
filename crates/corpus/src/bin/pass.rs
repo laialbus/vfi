@@ -23,15 +23,21 @@
 //! person makes beside it; the tool makes no folder. Pressing Enter stops the
 //! pass after the filer it is on, and so does a second's worth of requests in a
 //! row that brought no document. Either way nothing is removed, and the tool
-//! prints the command that carries the run on.
+//! prints the command that carries the run on, with this call's time, requests
+//! and verdicts.
+//!
+//! A pass that completes is followed by what it came to: this call's time,
+//! requests and verdicts, what the store holds, and the default ranking, read
+//! from the store, the journal and the registry. EDGAR is not asked again, and
+//! nothing of it is written anywhere but the terminal.
 //!
 //! Why each of these is so, and what it costs, is
 //! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -43,13 +49,18 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use vfi_analyze::Settings;
-use vfi_corpus::{Ended, Halt, Pass, Run, Unpassed, pass};
+use vfi_analyze::rank::{Answer, Company, Order, Request, Struck, Why};
+use vfi_analyze::settings::default_composite;
+use vfi_contracts::analyze_store::{Names, Outcome};
+use vfi_contracts::canonical_concepts::{self as concepts, Concept, Period};
+use vfi_corpus::{Ended, Halt, Pass, Run, Unpassed, pass, rank_stored};
 use vfi_fetch::funnel::{Calendar, SystemCalendar};
 use vfi_fetch::ledger::{FilerKey, FilerLedger, Journal, Record, Step, Unkept, Verdict};
 use vfi_fetch::{
-    Cleared, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response, Transport,
+    Cik, Cleared, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response, Transport,
 };
-use vfi_store::LocalStore;
+use vfi_normalize::registry::Registry;
+use vfi_store::{Held, Kept, LocalStore, Reads};
 
 /// What a person types before the arguments, for the command printed to
 /// carry a run on.
@@ -69,6 +80,18 @@ const DOCUMENT: u16 = 200;
 /// The record: a progress line "at most every half minute and at each step's
 /// end".
 const BETWEEN_LINES: Duration = Duration::from_secs(30);
+
+/// The rule names `vfi-corpus` gives an Admitted `stored` verdict, and the name
+/// under which it records the registry the pass read, as
+/// `crates/corpus/src/stored.rs` spells them. A test's pass pins each.
+const WRITTEN: &str = "written";
+const UNCHANGED: &str = "unchanged";
+const REGISTRY: &str = "registry";
+
+/// The metric the liabilities count reads, as analyze's catalogue names it.
+const LIABILITIES_TO_ASSETS: &str = "liabilities_to_assets";
+
+const SECONDS_PER_DAY: i64 = 86_400;
 
 fn main() -> ExitCode {
     let (mut out, mut err) = (io::stdout(), io::stderr());
@@ -109,7 +132,7 @@ fn run<T, R, C>(
 where
     T: Transport,
     R: Read + Send + 'static,
-    C: Calendar + 'static,
+    C: Calendar + Clone + 'static,
 {
     let Around {
         typed,
@@ -207,6 +230,7 @@ where
         ledger: journal,
         pass: run.pass,
         judged: RefCell::new(BTreeMap::new()),
+        recorded: BTreeMap::new(),
         at: None,
         started,
         last_line: started,
@@ -216,6 +240,7 @@ where
     };
     let stopping =
         || stop.load(Ordering::Relaxed) || tally.borrow().in_a_row >= MAX_REQUESTS_PER_SECOND;
+    let clock = calendar.clone();
 
     let ended = pass(
         &mut edgar,
@@ -230,14 +255,33 @@ where
     );
 
     let tally = tally.borrow();
+    let took = now().saturating_duration_since(started);
     match ended {
         Ok(Ended::Complete { run }) => {
             watched.line(true);
-            completed(watched.out, run);
-            ExitCode::SUCCESS
+            let _ = writeln!(watched.out, "pass {number} completed.");
+            let _ = writeln!(watched.out, "{}", ran(run, took, &tally));
+            let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
+            let today = day_of(clock.now());
+            match completed(
+                watched.out,
+                &store,
+                &watched.ledger,
+                &asked.registry,
+                run.pass,
+                &today,
+            ) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(why) => {
+                    let _ = writeln!(err, "pass {number}: {why}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Ok(Ended::Stopped { run, by }) => {
             let missed = tally.in_a_row >= MAX_REQUESTS_PER_SECOND;
+            let _ = writeln!(watched.out, "{}", ran(run, took, &tally));
+            let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let _ = writeln!(watched.out, "{}", stopped(&asked, run, &by, &tally));
             match (by, missed) {
                 (Halt::Asked, false) => ExitCode::SUCCESS,
@@ -251,9 +295,430 @@ where
     }
 }
 
-/// What a pass that completed prints.
-fn completed(out: &mut dyn Write, run: Run) {
-    let _ = writeln!(out, "pass {} completed.", run.pass.as_number());
+/// The run's number, this call's time, the requests this call sent and how
+/// many of them brought no document. The tool keeps nothing between calls, so
+/// a call that carried the run on knows its own time and no other.
+fn ran(run: Run, took: Duration, tally: &Tally) -> String {
+    let time = match run.resumes {
+        false => format!("this call took {}", lasted(took)),
+        true => format!(
+            "this call took {}, its own time alone: it carried the run on, and the run's \
+             earlier calls printed theirs when they stopped",
+            lasted(took)
+        ),
+    };
+    format!(
+        "pass {} · {time} · {} requests sent, {} of them brought no document",
+        run.pass.as_number(),
+        grouped(tally.sent),
+        grouped(tally.missed)
+    )
+}
+
+/// The verdicts this call recorded, counted by step, kind and rule name.
+fn verdicts(number: u64, recorded: &BTreeMap<Step, BTreeMap<FilerKey, (Kind, String)>>) -> String {
+    let mut counted: BTreeMap<(Step, Kind, &str), u64> = BTreeMap::new();
+    for (step, filers) in recorded {
+        for (kind, rule) in filers.values() {
+            *counted.entry((*step, *kind, rule)).or_default() += 1;
+        }
+    }
+    let mut table =
+        format!("pass {number} · the verdicts this call recorded, by step, kind and rule:\n");
+    if counted.is_empty() {
+        table.push_str("  none\n");
+    }
+    for ((step, kind, rule), count) in counted {
+        let _ = writeln!(
+            table,
+            "  {} · {} · {rule}: {}",
+            named(step),
+            kind.word(),
+            grouped(count)
+        );
+    }
+    table
+}
+
+/// What a pass that completed came to beyond this call's own counts: the
+/// store, and the default ranking as of `today` with the liabilities count.
+/// Each is read from `store`, `ledger` and the registry under `registry`.
+fn completed<S: Reads, L: FilerLedger>(
+    out: &mut dyn Write,
+    store: &S,
+    ledger: &L,
+    registry: &Path,
+    pass: Pass,
+    today: &str,
+) -> Result<(), String> {
+    let number = pass.as_number();
+    let holdings = holdings(store, ledger)?;
+
+    let with_rows = holdings.iter().filter(|holding| holding.rows).count();
+    let of_this_run = |rule: &str| {
+        holdings
+            .iter()
+            .filter(|holding| holding.admitted_in(pass) && holding.rule() == Some(rule))
+            .count()
+    };
+    let _ = writeln!(
+        out,
+        "pass {number} · the store: {} held, {} with rows and {} with none; this run wrote {} \
+         and left {} unchanged",
+        grouped(holdings.len()),
+        grouped(with_rows),
+        grouped(holdings.len() - with_rows),
+        grouped(of_this_run(WRITTEN)),
+        grouped(of_this_run(UNCHANGED)),
+    );
+
+    let Some(premised) = premised(&holdings, pass) else {
+        let _ = writeln!(
+            out,
+            "pass {number} · no filer held has a stored verdict this run admitted, so there are \
+             no premises to rank under, and nothing was ranked."
+        );
+        return Ok(());
+    };
+    let request = Request {
+        as_of: today.into(),
+        premises: premised.held.premises().clone(),
+        screen: Vec::new(),
+        ranking: Some(default_composite()),
+    };
+    let _ = writeln!(
+        out,
+        "pass {number} · the default ranking as of {today}, under the premises filer {} was \
+         written with, method version {}:",
+        premised.held.cik(),
+        request.premises.method_version()
+    );
+    let answer = match rank_stored(store, &request) {
+        Ok(answer) => answer,
+        Err(why) => {
+            let _ = writeln!(out, "  nothing was ranked: {why}");
+            return Ok(());
+        }
+    };
+    let _ = write!(out, "{}", ranked(&answer));
+
+    let registry = match Registry::read_from(registry) {
+        Ok(registry) => registry,
+        Err(refusal) => {
+            let _ = writeln!(
+                out,
+                "pass {number} · no liabilities count: the registry cannot be read: {refusal}"
+            );
+            return Ok(());
+        }
+    };
+    if premised.registry() != Some(registry.version().rendered().as_str()) {
+        let _ = writeln!(
+            out,
+            "pass {number} · no liabilities count: the registry is not the one the pass read"
+        );
+        return Ok(());
+    }
+
+    let read = read_at(&answer);
+    let (mut counted, mut operating_with_rows) = (0_usize, 0_usize);
+    for holding in &holdings {
+        if !Operating::counts(&registry, holding, pass) {
+            continue;
+        }
+        if holding.rows {
+            operating_with_rows += 1;
+        }
+        let Some(company) = read.get(holding.held.cik()) else {
+            continue;
+        };
+        let kept = store
+            .read(holding.held.cik())
+            .map_err(|why| format!("the store could not be read: {why}"))?;
+        if kept.is_some_and(|kept| no_total_for_liabilities(&kept, company.year_end())) {
+            counted += 1;
+        }
+    }
+    let no_kind = holdings
+        .iter()
+        .filter(|holding| registry.kind_of(holding.held.cik()).is_none())
+        .count();
+    let _ = writeln!(
+        out,
+        "pass {number} · no total for liabilities at the year read: {}, counted over {}\n  \
+         such filers held with rows: {}\n  held filers with no kind: {}",
+        grouped(counted),
+        Operating::OVER,
+        grouped(operating_with_rows),
+        grouped(no_kind),
+    );
+    Ok(())
+}
+
+/// Which held filers the liabilities count ranges over. The words printed
+/// beside the count are kept here with the answer, so the two change together.
+struct Operating;
+
+impl Operating {
+    const OVER: &str = "the filers the registry assigns `operating` and that the pass admitted, and not the corpus";
+
+    /// A filer the registry the pass read assigns `operating`, whose latest
+    /// `stored` verdict is an Admitted one of `pass`.
+    fn counts(registry: &Registry, holding: &Holding, pass: Pass) -> bool {
+        holding.admitted_in(pass)
+            && registry.kind_of(holding.held.cik()) == Some(concepts::Kind::Operating)
+    }
+}
+
+/// One filer store holds, as the report reads it.
+struct Holding {
+    held: Held,
+    /// Whether its kept hand-over holds results at any period.
+    rows: bool,
+    /// The latest `stored` verdict the journal holds for it, of any run.
+    latest: Option<Record>,
+}
+
+impl Holding {
+    fn admitted_in(&self, pass: Pass) -> bool {
+        self.latest.as_ref().is_some_and(|record| {
+            record.when().pass() == pass && matches!(record.verdict(), Verdict::Admitted(_))
+        })
+    }
+
+    fn rule(&self) -> Option<&str> {
+        self.latest
+            .as_ref()
+            .map(|record| record.verdict().reason().name())
+    }
+
+    /// The registry the latest `stored` verdict names, where it names one.
+    fn registry(&self) -> Option<&str> {
+        self.latest.as_ref().and_then(|record| {
+            record
+                .verdict()
+                .reason()
+                .judged_on()
+                .iter()
+                .find(|judged| judged.what() == REGISTRY)
+                .map(|judged| judged.value())
+        })
+    }
+}
+
+/// The filer whose premises the ranking is asked under: of `holdings` in CIK
+/// order, the first whose latest `stored` verdict is an Admitted one of
+/// `pass`. Its kept hand-over is under the run's premises, and nothing has
+/// rewritten it since.
+fn premised(holdings: &[Holding], pass: Pass) -> Option<&Holding> {
+    holdings.iter().find(|holding| holding.admitted_in(pass))
+}
+
+/// Every filer `store` holds, in CIK order, with whether it holds rows and its
+/// latest `stored` verdict in `ledger`.
+fn holdings<S: Reads, L: FilerLedger>(store: &S, ledger: &L) -> Result<Vec<Holding>, String> {
+    let unread = |why: vfi_store::Unread| format!("the store could not be read: {why}");
+    let mut holdings = Vec::new();
+    for held in store.held().map_err(unread)? {
+        let key = held
+            .cik()
+            .parse()
+            .map(|cik| FilerKey::Cik(Cik::new(cik)))
+            .map_err(|_| {
+                format!(
+                    "the store holds a filer named {}, which is no CIK",
+                    held.cik()
+                )
+            })?;
+        let rows = store
+            .read(held.cik())
+            .map_err(unread)?
+            .is_some_and(|kept| !kept.handover().results().is_empty());
+        let latest = ledger
+            .verdicts(&key)
+            .map_err(|why| why.to_string())?
+            .into_iter()
+            .rfind(|record| record.step() == Step::Stored);
+        holdings.push(Holding { held, rows, latest });
+    }
+    Ok(holdings)
+}
+
+/// Each company the answer read at a year, by CIK.
+fn read_at(answer: &Answer) -> BTreeMap<&str, &Company> {
+    let ordered: Vec<&Company> = match &answer.order {
+        Order::Passing(passing) => passing.iter().collect(),
+        Order::Scored(scored) => scored.iter().map(|scored| &scored.company).collect(),
+        Order::Only(only) => vec![&only.company],
+    };
+    ordered
+        .into_iter()
+        .chain(answer.apart.iter().filter_map(|apart| apart.read.as_ref()))
+        .chain(answer.screened_out.iter().map(|out| &out.company))
+        .map(|company| (&*company.cik, company))
+        .collect()
+}
+
+/// Whether the kept hand-over's outcome of `liabilities_to_assets` at the
+/// instant `year_end` is absent with total liabilities unknown among its
+/// reasons. A ranking's answer names the reason and not the input, so the
+/// hand-over is read.
+fn no_total_for_liabilities(kept: &Kept, year_end: &str) -> bool {
+    kept.handover()
+        .results()
+        .iter()
+        .filter(|results| matches!(results.period(), Period::Instant { at } if **at == *year_end))
+        .flat_map(|results| results.metrics())
+        .filter(|metric| *metric.name == *LIABILITIES_TO_ASSETS)
+        .any(|metric| match &metric.outcome {
+            Outcome::Absent { reasons } => reasons.each().any(|reason| {
+                matches!(
+                    reason.names(),
+                    Names::InputUnknown {
+                        concept: Concept::TotalLiabilities,
+                        ..
+                    }
+                )
+            }),
+            Outcome::Value { .. } => false,
+        })
+}
+
+/// The order an answer gives, and how many were listed apart by reason.
+fn ranked(answer: &Answer) -> String {
+    let mut text = String::new();
+    match &answer.order {
+        Order::Scored(scored) if scored.is_empty() => text.push_str("  none was scored\n"),
+        Order::Scored(scored) => {
+            let _ = writeln!(text, "  {} scored:", grouped(scored.len()));
+            for each in scored {
+                let figures: Vec<String> = each
+                    .criteria
+                    .iter()
+                    .map(|placed| {
+                        format!(
+                            "{} {} (share {})",
+                            placed.metric, placed.figure, placed.share
+                        )
+                    })
+                    .collect();
+                let _ = writeln!(
+                    text,
+                    "    place {} · {} · {} · score {} · {}",
+                    each.place,
+                    each.company.cik,
+                    year(&each.company),
+                    each.score,
+                    figures.join(", ")
+                );
+            }
+        }
+        Order::Only(only) => {
+            let figures: Vec<String> = only
+                .figures
+                .iter()
+                .map(|(metric, figure)| format!("{metric} {figure}"))
+                .collect();
+            let _ = writeln!(
+                text,
+                "  none was scored: one company only would be, and with no other no share is \
+                 defined\n    {} · {} · {}",
+                only.company.cik,
+                year(&only.company),
+                figures.join(", ")
+            );
+        }
+        Order::Passing(passing) => {
+            let _ = writeln!(text, "  {} passing:", grouped(passing.len()));
+            for company in passing {
+                let _ = writeln!(text, "    {} · {}", company.cik, year(company));
+            }
+        }
+    }
+
+    let mut counted: BTreeMap<(u8, String), usize> = BTreeMap::new();
+    for apart in &answer.apart {
+        let reasons: BTreeSet<(u8, String)> = apart.reasons.iter().flat_map(reasons).collect();
+        for reason in reasons {
+            *counted.entry(reason).or_default() += 1;
+        }
+    }
+    let _ = writeln!(
+        text,
+        "  {} listed apart, counted by reason:",
+        grouped(answer.apart.len())
+    );
+    for ((_, reason), count) in counted {
+        let _ = writeln!(text, "    {reason}: {}", grouped(count));
+    }
+    text
+}
+
+/// Each reason `why` names, ranked so that a missing year comes first.
+fn reasons(why: &Why) -> Vec<(u8, String)> {
+    match why {
+        Why::NoYear { .. } => vec![(0, "no year".to_owned())],
+        Why::OutOfDate { .. } => vec![(1, "out of date".to_owned())],
+        Why::Struck { metric, struck } => {
+            let named: Vec<String> = match struck {
+                Struck::Absent { reasons } => reasons
+                    .iter()
+                    .map(|reason| format!("absent, {reason}"))
+                    .collect(),
+                Struck::NotHeld => vec!["not held".to_owned()],
+                Struck::NoInstant { .. } => vec!["with no row at the year's end".to_owned()],
+                Struck::OutsideRange { .. } => vec!["outside its range".to_owned()],
+                Struck::NotAFigure { .. } => vec!["not a figure".to_owned()],
+                Struck::OtherValuationDate { .. } => {
+                    vec!["priced at another valuation date, or never".to_owned()]
+                }
+            };
+            named
+                .into_iter()
+                .map(|what| (2, format!("{metric} {what}")))
+                .collect()
+        }
+    }
+}
+
+/// A company's year as the ranking read it.
+fn year(company: &Company) -> String {
+    match &company.year {
+        Period::Duration { start, end } => format!("year {start} to {end}"),
+        Period::Instant { at } => format!("at {at}"),
+    }
+}
+
+/// The day `moment` falls on in UTC, as RFC 3339 §5.6's `full-date`.
+///
+/// `crates/corpus/src/written.rs` holds the same arithmetic privately, so
+/// this is a second copy of it in the crate.
+fn day_of(moment: SystemTime) -> String {
+    let seconds = match moment.duration_since(UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
+        Err(before) => {
+            let before = before.duration();
+            let whole = i64::try_from(before.as_secs()).unwrap_or(i64::MAX);
+            -whole - i64::from(before.subsec_nanos() > 0)
+        }
+    };
+    let (year, month, day) = civil(seconds.div_euclid(SECONDS_PER_DAY));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The proleptic Gregorian date `days` after 1970-01-01: `civil_from_days`
+/// from Howard Hinnant, "chrono-Compatible Low-Level Date Algorithms".
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
 }
 
 /// What a pass that stopped prints: the run, why, that nothing was removed,
@@ -608,6 +1073,8 @@ fn listen(mut typed: impl BufRead, stop: &AtomicBool) {
 #[derive(Default)]
 struct Tally {
     sent: u64,
+    /// The requests that brought no document.
+    missed: u64,
     /// The requests in a row that brought no document.
     in_a_row: u32,
     last: Option<Last>,
@@ -649,7 +1116,10 @@ impl<T: Transport> Transport for Counting<T> {
         let answered = answer.as_ref().ok().map(|response| response.status);
         tally.in_a_row = match answered {
             Some(DOCUMENT) => 0,
-            _ => tally.in_a_row.saturating_add(1),
+            _ => {
+                tally.missed += 1;
+                tally.in_a_row.saturating_add(1)
+            }
         };
         tally.last = Some(Last { url, answered });
         answer
@@ -657,7 +1127,7 @@ impl<T: Transport> Transport for Counting<T> {
 }
 
 /// What one verdict says of its filer.
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 enum Kind {
     GoesOn,
     LeftOut,
@@ -670,6 +1140,16 @@ impl Kind {
             Verdict::Admitted(_) => Kind::GoesOn,
             Verdict::Rejected(_) => Kind::LeftOut,
             Verdict::Unjudged(_) => Kind::NotJudged,
+        }
+    }
+
+    /// The ledger's own word for the verdict, which reads at the `stored`
+    /// step as well as at the funnel's.
+    fn word(self) -> &'static str {
+        match self {
+            Kind::GoesOn => "admitted",
+            Kind::LeftOut => "rejected",
+            Kind::NotJudged => "unjudged",
         }
     }
 }
@@ -685,6 +1165,9 @@ struct Watched<'a, L> {
     ledger: L,
     pass: Pass,
     judged: RefCell<BTreeMap<Step, BTreeMap<FilerKey, Kind>>>,
+    /// The verdicts this call recorded, the latest for each filer at each
+    /// step, with its rule name. Nothing read back is counted here.
+    recorded: BTreeMap<Step, BTreeMap<FilerKey, (Kind, String)>>,
     /// The latest step of the funnel this call recorded a verdict at.
     at: Option<Step>,
     started: Instant,
@@ -751,6 +1234,7 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
         let step = verdict.step();
         let filer = verdict.filer().key().clone();
         let kind = Kind::of(verdict.verdict());
+        let rule = verdict.verdict().reason().name().to_owned();
 
         // `stored` verdicts fall inside the facts step and after it, and are
         // not a step of the funnel's own.
@@ -762,6 +1246,10 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
         }
 
         self.ledger.record(verdict)?;
+        self.recorded
+            .entry(step)
+            .or_default()
+            .insert(filer.clone(), (kind, rule));
         self.judged
             .get_mut()
             .entry(step)
@@ -841,15 +1329,23 @@ mod tests {
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
     use std::{env, fs, process};
 
-    use vfi_corpus::{Halt, Pass, Run, Unpassed};
+    use vfi_analyze::rank::{Refusal, Request, Why};
+    use vfi_analyze::settings::default_composite;
+    use vfi_contracts::analyze_store::{self, HandOver, Names, Outcome};
+    use vfi_contracts::canonical_concepts::{Concept, Period};
+    use vfi_corpus::{Halt, Pass, Run, Unpassed, Unranked, rank_stored};
     use vfi_fetch::funnel::Calendar;
-    use vfi_fetch::ledger::Unkept;
-    use vfi_fetch::{Cleared, DECLARATION_HEADER, MAX_REQUESTS_PER_SECOND, Response, Transport};
-    use vfi_store::{LocalStore, Reads, Unread, Unwritten};
+    use vfi_fetch::ledger::{
+        FilerKey, FilerLedger, Journal, Reason, Record, Ruleset, Step, Unkept, Verdict, When,
+    };
+    use vfi_fetch::{
+        Cik, Cleared, DECLARATION_HEADER, MAX_REQUESTS_PER_SECOND, Response, Transport,
+    };
+    use vfi_store::{LocalStore, Reads, Unread, Unwritten, Writes};
 
     use super::{
-        Around, Asked, Asking, Premises, Tally, grouped, lasted, listen, locked, number_at,
-        read_arguments, run, stopped, unpassed,
+        Around, Asked, Asking, Premises, Tally, completed, day_of, grouped, holdings, lasted,
+        listen, locked, number_at, premised, read_arguments, run, stopped, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -962,6 +1458,28 @@ mod tests {
             };
             self.answer(&submissions_url(cik), metadata);
             self.answer(&facts_url(cik), Answer::Status(200, facts(cik)));
+        }
+
+        /// Invented filer `cik` is assigned `operating`, and its facts are
+        /// [`changed`]'s.
+        fn operating(&self, cik: u64, changes: &[(&str, Option<&'static str>)]) {
+            kind(&self.registry(), cik);
+            self.answer(
+                &facts_url(cik),
+                Answer::Status(200, facts_of(cik, &changed(changes))),
+            );
+        }
+
+        /// Invented filer `cik` is one a pass holds with no rows: as the pass
+        /// record found such a filer, one the registry assigns no kind.
+        fn hold_with_no_rows(&self, cik: u64) {
+            let file = self
+                .registry()
+                .join("filers")
+                .join(format!("{cik:010}.toml"));
+            if file.exists() {
+                fs::remove_file(file).expect("the copy gives up a file");
+            }
         }
 
         fn data(&self, name: &str) -> PathBuf {
@@ -1241,8 +1759,37 @@ mod tests {
     ];
 
     fn facts(cik: u64) -> String {
+        facts_of(cik, REPORTED)
+    }
+
+    /// The current assets and liabilities each invented year's facts report
+    /// where a test asks for them, as [`REPORTED`] reads.
+    const CURRENT: &[Fact] = &[
+        ("us-gaap", "AssetsCurrent", "USD", false, "900000"),
+        ("us-gaap", "LiabilitiesCurrent", "USD", false, "400000"),
+    ];
+
+    type Fact = (&'static str, &'static str, &'static str, bool, &'static str);
+
+    /// [`REPORTED`] and [`CURRENT`], with each tag `changed` names reported at
+    /// its amount, or left out where it names none.
+    fn changed(changed: &[(&str, Option<&'static str>)]) -> Vec<Fact> {
+        REPORTED
+            .iter()
+            .chain(CURRENT)
+            .filter_map(|&(taxonomy, tag, unit, over_the_year, value)| {
+                match changed.iter().find(|(named, _)| *named == tag) {
+                    Some((_, Some(amount))) => Some((taxonomy, tag, unit, over_the_year, *amount)),
+                    Some((_, None)) => None,
+                    None => Some((taxonomy, tag, unit, over_the_year, value)),
+                }
+            })
+            .collect()
+    }
+
+    fn facts_of(cik: u64, reported: &[Fact]) -> String {
         let mut nested: BTreeMap<&str, BTreeMap<&str, Vec<String>>> = BTreeMap::new();
-        for &(taxonomy, tag, _, over_the_year, value) in REPORTED {
+        for &(taxonomy, tag, _, over_the_year, value) in reported {
             for (accession, filed, year) in FILINGS {
                 let end = match taxonomy {
                     "dei" => filed.to_owned(),
@@ -1258,7 +1805,7 @@ mod tests {
             }
         }
         let unit_of = |tag: &str| {
-            REPORTED
+            reported
                 .iter()
                 .find(|reported| reported.1 == tag)
                 .map(|reported| reported.2)
@@ -2180,5 +2727,670 @@ mod tests {
                 .expect("a count");
             assert!(judged > 5, "{line}");
         }
+    }
+
+    /// The one invented filer a pass holds with no rows.
+    fn held_with_no_rows() -> u64 {
+        filer(9)
+    }
+
+    /// The ten digits of the `n`th invented filer.
+    fn ten(n: usize) -> String {
+        format!("{:010}", filer(n))
+    }
+
+    /// What a completed call printed from its "completed." line on.
+    fn report(out: &str) -> &str {
+        let at = out.find(" completed.\n").expect("the pass completed");
+        let line = out[..at].rfind('\n').map_or(0, |at| at + 1);
+        &out[line..]
+    }
+
+    /// The method version every invented filer here is written under.
+    fn method_version(case: &Case) -> String {
+        LocalStore::open(&case.store())
+            .expect("the store opens")
+            .held()
+            .expect("the store reads")[0]
+            .premises()
+            .method_version()
+            .to_string()
+    }
+
+    /// Two operating filers that are scored, one operating filer whose facts
+    /// leave out its total liabilities, one whose total assets are unknown, and
+    /// the filer held with no rows.
+    fn reported(test: &str) -> Case {
+        let mut filers = filers(4, |_| Behaves::Admitted);
+        filers.push((held_with_no_rows(), Behaves::Admitted));
+        let case = Case::new(test, &filers);
+        case.operating(filer(1), &[]);
+        case.operating(filer(2), &[("NetIncomeLoss", Some("200000"))]);
+        case.operating(filer(3), &[("Liabilities", None)]);
+        case.operating(filer(4), &[("Assets", None)]);
+        case.hold_with_no_rows(held_with_no_rows());
+        case
+    }
+
+    #[test]
+    fn a_completed_pass_prints_the_run_its_verdicts_the_store_and_the_default_ranking() {
+        let case = reported("whole");
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert_eq!(started.sent.len(), 21);
+
+        let expected = format!(
+            "pass {AT} completed.
+pass {AT} · this call took 0 s · 21 requests sent, 0 of them brought no document
+pass {AT} · the verdicts this call recorded, by step, kind and rule:
+  seed · admitted · the entry names the filer EDGAR keys it under: 5
+  gate · admitted · files its annual report as a domestic filer: 5
+  history · admitted · the filings EDGAR publishes for this filer were retrieved: 5
+  facts · admitted · the facts EDGAR publishes for this filer were retrieved: 5
+  stored · admitted · written: 5
+pass {AT} · the store: 5 held, 4 with rows and 1 with none; this run wrote 5 and left 0 unchanged
+pass {AT} · the default ranking as of 2030-03-04, under the premises filer {one} was written with, method version {version}:
+  2 scored:
+    place 1 · {two} · year 2029-01-01 to 2029-12-31 · score 0.75 · return_on_assets 0.1 (share 1), liabilities_to_assets 0.4 (share 0.5), current_ratio 2.25 (share 0.5)
+    place 2 · {one} · year 2029-01-01 to 2029-12-31 · score 0.25 · return_on_assets 0.06 (share 0), liabilities_to_assets 0.4 (share 0.5), current_ratio 2.25 (share 0.5)
+  3 listed apart, counted by reason:
+    no year: 1
+    liabilities_to_assets absent, input_unknown: 2
+    return_on_assets absent, input_unknown: 1
+pass {AT} · no total for liabilities at the year read: 1, counted over the filers the registry assigns `operating` and that the pass admitted, and not the corpus
+  such filers held with rows: 4
+  held filers with no kind: 1
+",
+            one = ten(1),
+            two = ten(2),
+            version = method_version(&case),
+        );
+        assert_eq!(report(&started.out), expected);
+    }
+
+    #[test]
+    fn nothing_is_sent_after_a_pass_completes() {
+        let case = Case::new("after", &filers(2, |_| Behaves::Admitted));
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(started.out.contains("the default ranking as of"));
+
+        let (one, two) = (filer(1), filer(2));
+        assert_eq!(
+            started.sent,
+            [
+                MAP.to_owned(),
+                submissions_url(one),
+                submissions_url(two),
+                submissions_url(one),
+                submissions_url(two),
+                facts_url(one),
+                submissions_url(one),
+                facts_url(two),
+                submissions_url(two),
+            ]
+        );
+        assert!(started.out.contains(&format!(
+            "· {} requests sent, 0 of them brought no document",
+            started.sent.len()
+        )));
+    }
+
+    #[test]
+    fn a_new_call_and_a_resumed_call_each_print_their_own_time_and_requests() {
+        let mut case = Case::new(
+            "time",
+            &filers(4, |at| match at {
+                3 => Behaves::Refused(404),
+                _ => Behaves::Admitted,
+            }),
+        );
+        case.tick = Duration::from_secs(20);
+        case.stop_once_sent(submissions_url(filer(2)));
+
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(started.out.contains(&format!(
+            "pass {AT} · this call took 1 min 0 s · 3 requests sent, 0 of them brought no \
+             document\n"
+        )));
+
+        let resumed = case.start(case.full(&["--resume", &AT.to_string()]), &typed(), AT + 60);
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        let took = lasted(Duration::from_secs(20 * resumed.sent.len() as u64));
+        assert!(
+            resumed.out.contains(&format!(
+                "pass {AT} completed.\npass {AT} · this call took {took}, its own time alone: it \
+                 carried the run on, and the run's earlier calls printed theirs when they \
+                 stopped · {} requests sent, 1 of them brought no document\n",
+                resumed.sent.len()
+            )),
+            "{}",
+            resumed.out
+        );
+    }
+
+    #[test]
+    fn the_verdicts_are_counted_by_step_kind_and_rule() {
+        let case = Case::new(
+            "table",
+            &filers(5, |at| match at {
+                2 | 4 => Behaves::Foreign,
+                3 => Behaves::Refused(404),
+                _ => Behaves::Admitted,
+            }),
+        );
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.contains(&format!(
+                "pass {AT} · the verdicts this call recorded, by step, kind and rule:
+  seed · admitted · the entry names the filer EDGAR keys it under: 5
+  gate · admitted · files its annual report as a domestic filer: 2
+  gate · rejected · files its annual report as a foreign private issuer: 2
+  gate · unjudged · the metadata did not arrive: 1
+  history · admitted · the filings EDGAR publishes for this filer were retrieved: 2
+  facts · admitted · the facts EDGAR publishes for this filer were retrieved: 2
+  stored · admitted · written: 2
+pass {AT} · the store: 2 held"
+            )),
+            "{}",
+            started.out
+        );
+    }
+
+    /// Neither the store nor the ranking is in what a stopped call printed.
+    fn neither_store_nor_ranking(out: &str) {
+        for part in [
+            "the store:",
+            "the default ranking",
+            "no total for liabilities",
+            "nothing was ranked",
+        ] {
+            assert!(!out.contains(part), "{part:?} in {out}");
+        }
+    }
+
+    #[test]
+    fn a_call_stopped_by_a_typed_line_prints_its_own_verdicts_and_no_store_or_ranking() {
+        let case = Case::new("stopped-typed", &filers(4, |_| Behaves::Admitted));
+        case.stop_once_sent(submissions_url(filer(2)));
+
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(
+            started.out.contains(&format!(
+                "pass {AT} · this call took 0 s · 3 requests sent, 0 of them brought no document
+pass {AT} · the verdicts this call recorded, by step, kind and rule:
+  seed · admitted · the entry names the filer EDGAR keys it under: 4
+  gate · admitted · files its annual report as a domestic filer: 2
+pass {AT} stopped: a line was typed"
+            )),
+            "{}",
+            started.out
+        );
+        neither_store_nor_ranking(&started.out);
+    }
+
+    #[test]
+    fn a_call_stopped_by_the_count_of_misses_prints_its_own_verdicts_and_no_store_or_ranking() {
+        let (_case, started) = after_a_pass_that_wrote("stopped-misses", Behaves::Refused(403));
+        let number = AT + 60;
+        assert!(
+            started.out.contains(&format!(
+                "pass {number} · this call took 0 s · {sent} requests sent, {LIMIT} of them \
+                 brought no document
+pass {number} · the verdicts this call recorded, by step, kind and rule:
+  seed · admitted · the entry names the filer EDGAR keys it under: {seeded}
+  gate · unjudged · the metadata did not arrive: {LIMIT}
+pass {number} stopped: {LIMIT} requests in a row brought no document.",
+                sent = LIMIT + 1,
+                seeded = LIMIT + 2,
+            )),
+            "{}",
+            started.out
+        );
+        neither_store_nor_ranking(&started.out);
+    }
+
+    #[test]
+    fn the_store_is_counted_held_with_and_without_rows_written_and_left_unchanged() {
+        let case = Case::new("store", &filers(2, |_| Behaves::Admitted));
+        case.operating(filer(1), &[]);
+        case.operating(filer(2), &[]);
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+
+        case.answer(
+            MAP,
+            Answer::Status(
+                200,
+                map(&[
+                    (filer(1), Behaves::Admitted),
+                    (filer(2), Behaves::Admitted),
+                    (held_with_no_rows(), Behaves::Admitted),
+                ]),
+            ),
+        );
+        case.behaves(held_with_no_rows(), Behaves::Admitted);
+        case.hold_with_no_rows(held_with_no_rows());
+        case.operating(filer(2), &[("NetIncomeLoss", Some("200000"))]);
+
+        let second = case.start(case.full(&["--new"]), &typed(), AT + 60);
+        assert_eq!(second.code, ExitCode::SUCCESS, "{}", second.said());
+        assert!(
+            second.out.contains(&format!(
+                "pass {} · the store: 3 held, 2 with rows and 1 with none; this run wrote 2 and \
+                 left 1 unchanged\n",
+                AT + 60
+            )),
+            "{}",
+            second.out
+        );
+        assert!(second.out.contains("  stored · admitted · unchanged: 1\n"));
+        assert!(second.out.contains("  stored · admitted · written: 2\n"));
+    }
+
+    /// Rewrites the filer `cik` store holds under its premises with the
+    /// method version `more` above its own.
+    fn rewritten_under_other_premises(store: &mut LocalStore, cik: &str, more: u32) {
+        let kept = store.read(cik).expect("reads").expect("held");
+        let handover = kept.handover();
+        let premises = analyze_store::Premises::under(
+            handover
+                .premises()
+                .method_version()
+                .checked_add(more)
+                .expect("a small version"),
+            handover.premises().settings().to_vec(),
+        )
+        .expect("each name once");
+        let handover = HandOver::of(
+            handover.history().clone(),
+            handover.prices().clone(),
+            premises,
+            handover.results().to_vec(),
+        )
+        .expect("one filer, each period once");
+        store.write(&handover, kept.written()).expect("written");
+    }
+
+    /// Records by hand a `stored` verdict for the `n`th invented filer under
+    /// run `number`, as the pass's own rules would name it.
+    fn stored_by_hand(journal: &mut Journal, n: usize, number: u64, verdict: Verdict) {
+        let key = FilerKey::Cik(Cik::new(filer(n)));
+        let last = journal
+            .verdicts(&key)
+            .expect("reads")
+            .pop()
+            .expect("the filer has a record");
+        let record = Record::new(
+            last.filer().clone(),
+            Step::Stored,
+            verdict,
+            last.source().clone(),
+            When::new(
+                UNIX_EPOCH + Duration::from_secs(number),
+                Pass::new(number),
+                Ruleset::version(1),
+            ),
+        );
+        journal.record(record).expect("recorded");
+    }
+
+    #[test]
+    fn the_premises_are_the_first_held_filers_whose_latest_stored_verdict_this_run_admitted() {
+        let case = Case::new("premises", &filers(3, |_| Behaves::Admitted));
+        for at in 1..=3 {
+            case.operating(filer(at), &[]);
+        }
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+
+        let mut store = LocalStore::open(&case.store()).expect("the store opens");
+        rewritten_under_other_premises(&mut store, &ten(1), 1);
+        rewritten_under_other_premises(&mut store, &ten(2), 2);
+
+        // The first filer's latest `stored` verdict stays the earlier run's;
+        // the second's is this run's and not Admitted.
+        let this_run = AT + 60;
+        let mut journal = Journal::at(case.journal()).expect("the journal opens");
+        stored_by_hand(
+            &mut journal,
+            2,
+            this_run,
+            Verdict::Unjudged(Reason::new("kept", "unjudged at", "metadata")),
+        );
+        stored_by_hand(
+            &mut journal,
+            3,
+            this_run,
+            Verdict::Admitted(Reason::new("unchanged", "rows written", "invented")),
+        );
+
+        let held = holdings(&store, &journal).expect("reads");
+        let chosen = premised(&held, Pass::new(this_run)).expect("one is admitted");
+        assert_eq!(chosen.held.cik(), ten(3));
+        assert_ne!(chosen.held.premises(), held[0].held.premises());
+        assert_ne!(chosen.held.premises(), held[1].held.premises());
+
+        let mut out = Vec::new();
+        completed(
+            &mut out,
+            &store,
+            &journal,
+            &case.registry(),
+            Pass::new(this_run),
+            "2030-03-04",
+        )
+        .expect("the report reads");
+        let out = String::from_utf8(out).expect("text");
+        assert!(
+            out.contains(&format!(
+                "the default ranking as of 2030-03-04, under the premises filer {} was written \
+                 with, method version {}:\n  none was scored: one company only would be, and \
+                 with no other no share is defined\n    {} · year",
+                ten(3),
+                chosen.held.premises().method_version(),
+                ten(3)
+            )),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_run_that_admitted_no_filer_at_stored_says_so_and_ranks_nothing() {
+        let case = Case::new("unranked", &filers(1, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+
+        case.behaves(filer(1), Behaves::Refused(404));
+        let second = case.start(case.full(&["--new"]), &typed(), AT + 60);
+        assert_eq!(second.code, ExitCode::SUCCESS, "{}", second.said());
+        assert!(
+            second.out.ends_with(&format!(
+                "pass {number} · the store: 1 held, 1 with rows and 0 with none; this run wrote 0 \
+                 and left 0 unchanged\npass {number} · no filer held has a stored \
+                 verdict this run admitted, so there are no premises to rank under, and nothing \
+                 was ranked.\n",
+                number = AT + 60
+            )),
+            "{}",
+            second.out
+        );
+    }
+
+    #[test]
+    fn the_as_of_date_is_the_day_the_pass_completed_in_utc() {
+        for (seconds, day) in [
+            (0, "1970-01-01"),
+            (1_835_442_855, "2028-02-29"),
+            (1_893_455_999, "2029-12-31"),
+            (1_893_456_000, "2030-01-01"),
+            (AT, "2030-03-04"),
+        ] {
+            assert_eq!(day_of(UNIX_EPOCH + Duration::from_secs(seconds)), day);
+        }
+        assert_eq!(day_of(UNIX_EPOCH - Duration::from_millis(1)), "1969-12-31");
+
+        let case = Case::new("as-of", &filers(1, |_| Behaves::Admitted));
+        let started = case.start(
+            case.full(&["--new", "--new-store"]),
+            &typed(),
+            1_893_455_999,
+        );
+        assert!(
+            started
+                .out
+                .contains("the default ranking as of 2029-12-31, under"),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn the_only_company_that_would_be_scored_is_told_apart_from_none() {
+        let case = Case::new(
+            "only",
+            &[
+                (filer(1), Behaves::Admitted),
+                (held_with_no_rows(), Behaves::Admitted),
+            ],
+        );
+        case.operating(filer(1), &[]);
+        case.hold_with_no_rows(held_with_no_rows());
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(
+            started.out.contains(&format!(
+                "  none was scored: one company only would be, and with no other no share is \
+                 defined\n    {} · year 2029-01-01 to 2029-12-31 · return_on_assets 0.06, \
+                 liabilities_to_assets 0.4, current_ratio 2.25\n  1 listed apart, counted by \
+                 reason:\n    no year: 1\n",
+                ten(1)
+            )),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn a_ranking_that_scored_none_says_so_and_counts_each_reason() {
+        let case = Case::new("none", &filers(2, |_| Behaves::Admitted));
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(
+            started.out.contains(
+                "  none was scored\n  2 listed apart, counted by reason:\n    no year: 1\n    \
+                 current_ratio absent, input_unknown: 1\n"
+            ),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn a_ranking_refused_is_told_in_the_librarys_words() {
+        let case = Case::new(
+            "refused-ranking",
+            &[(held_with_no_rows(), Behaves::Admitted)],
+        );
+        case.hold_with_no_rows(held_with_no_rows());
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+
+        let refused = Unranked::Refused(Refusal::Unheld {
+            metrics: vec![
+                "current_ratio".into(),
+                "liabilities_to_assets".into(),
+                "return_on_assets".into(),
+            ],
+        });
+        assert!(
+            started.out.ends_with(&format!(
+                "method version {version}:\n  nothing was ranked: {refused}\n",
+                version = method_version(&case)
+            )),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn the_liabilities_count_reads_the_kept_hand_over_and_not_the_rankings_reason() {
+        let case = reported("liabilities");
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.contains(&format!(
+                "pass {AT} · no total for liabilities at the year read: 1, counted over the \
+                 filers the registry assigns `operating` and that the pass admitted, and not the \
+                 corpus\n  such filers held with rows: 4\n  held filers with no kind: 1\n"
+            )),
+            "{}",
+            started.out
+        );
+
+        // What a pass gives the filer held with no rows today, as the pass
+        // record found it: held, with no rows, and listed apart with no year.
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let no_rows = format!("{:010}", held_with_no_rows());
+        let kept = store.read(&no_rows).expect("reads").expect("held");
+        assert!(kept.handover().results().is_empty());
+        let request = Request {
+            as_of: "2030-03-04".into(),
+            premises: kept.handover().premises().clone(),
+            screen: Vec::new(),
+            ranking: Some(default_composite()),
+        };
+        let answer = rank_stored(&store, &request).expect("ranked");
+        let apart = |cik: &str| {
+            answer
+                .apart
+                .iter()
+                .find(|apart| *apart.cik == *cik)
+                .expect("listed apart")
+        };
+        let held = apart(&no_rows);
+        assert_eq!(held.read, None);
+        assert_eq!(
+            held.reasons,
+            [Why::NoYear {
+                passed_over: Vec::new()
+            }]
+        );
+
+        // Both are listed apart for the same reason, and only the first
+        // states no total for liabilities.
+        for n in [3, 4] {
+            assert!(
+                apart(&ten(n)).reasons.iter().any(|why| matches!(
+                    why,
+                    Why::Struck { metric, struck: vfi_analyze::rank::Struck::Absent { reasons } }
+                        if **metric == *"liabilities_to_assets"
+                            && reasons.iter().map(|reason| &**reason).eq(["input_unknown"])
+                )),
+                "{n}: {:?}",
+                apart(&ten(n))
+            );
+        }
+    }
+
+    /// The names of the outcome of `liabilities_to_assets` the `n`th invented
+    /// filer's kept hand-over holds at `at`.
+    fn liabilities_named(store: &LocalStore, n: usize, at: &str) -> Vec<Names> {
+        let kept = store.read(&ten(n)).expect("reads").expect("held");
+        let results = kept
+            .handover()
+            .results()
+            .iter()
+            .find(|results| *results.period() == Period::Instant { at: at.into() })
+            .expect("results at the year's end");
+        let metric = results
+            .metrics()
+            .iter()
+            .find(|metric| *metric.name == *"liabilities_to_assets")
+            .expect("computed");
+        match &metric.outcome {
+            Outcome::Absent { reasons } => reasons
+                .each()
+                .map(|reason| reason.names().clone())
+                .collect(),
+            Outcome::Value { .. } => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_filer_with_both_totals_unknown_names_its_liabilities_first_and_is_counted() {
+        let case = Case::new("both-unknown", &filers(2, |_| Behaves::Admitted));
+        case.operating(filer(1), &[]);
+        case.operating(filer(2), &[("Liabilities", None), ("Assets", None)]);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let at = Period::Instant {
+            at: "2029-12-31".into(),
+        };
+        assert_eq!(
+            liabilities_named(&store, 2, "2029-12-31"),
+            [
+                Names::InputUnknown {
+                    concept: Concept::TotalLiabilities,
+                    period: at.clone(),
+                },
+                Names::InputUnknown {
+                    concept: Concept::TotalAssets,
+                    period: at,
+                },
+            ]
+        );
+        assert!(
+            started
+                .out
+                .contains("no total for liabilities at the year read: 1, counted over"),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn no_liabilities_count_is_taken_over_a_registry_other_than_the_one_the_pass_read() {
+        let case = reported("registry-changed");
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+
+        kind(&case.registry(), held_with_no_rows());
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let journal = Journal::at(case.journal()).expect("the journal opens");
+        let mut out = Vec::new();
+        completed(
+            &mut out,
+            &store,
+            &journal,
+            &case.registry(),
+            Pass::new(AT),
+            "2030-03-04",
+        )
+        .expect("the report reads");
+        let out = String::from_utf8(out).expect("text");
+        assert!(
+            out.ends_with(&format!(
+                "pass {AT} · no liabilities count: the registry is not the one the pass read\n"
+            )),
+            "{out}"
+        );
+    }
+
+    /// Every file under `dir`, by its path below it.
+    fn every_file(dir: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(dir).expect("the directory reads") {
+            let path = entry.expect("an entry reads").path();
+            if path.is_dir() {
+                found.extend(every_file(&path));
+            } else {
+                found.push(text(&path));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_completed_pass_and_its_report_make_nothing_but_the_journal_and_the_store() {
+        let case = reported("nothing-else");
+        let before = every_file(&case.dir);
+
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(started.out.contains("no total for liabilities"));
+
+        let mut made: Vec<String> = every_file(&case.dir)
+            .into_iter()
+            .filter(|path| !before.contains(path))
+            .collect();
+        made.retain(|path| {
+            ![case.store(), case.data("store-wal"), case.data("store-shm")]
+                .iter()
+                .any(|kept| text(kept) == *path)
+        });
+        assert_eq!(made, [text(&case.journal())]);
     }
 }
