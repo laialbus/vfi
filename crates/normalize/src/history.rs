@@ -12,8 +12,8 @@
 //! nothing about a tag.
 //!
 //! **The kind is the registry's.** The one [`Registry::kind_of`] holds for the
-//! filer, and a filer it holds none for is run with none — which Rule 1 admits
-//! no period for.
+//! filer, and a filer it holds none for is run with none, at the periods any
+//! concept resolves at.
 //!
 //! **A value crosses as the way [`SetBy`] already names.** A rule's value is
 //! `read`, carrying each element it read with the currency code its fact's unit

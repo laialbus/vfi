@@ -16,13 +16,14 @@ use support::*;
 
 const REVENUE: &str = "1000000";
 
-/// Three filers, each admitted at every step. The third has no kind in the
-/// registry, so it is written with no rows.
+/// Three filers, each admitted at every step. The third's facts carry no
+/// element any rule reads, so it is written with no rows.
 fn three(test: &str) -> World {
     let mut edgar = Edgar::default().to(MAP, 200, map(&[EXHD, SECOND, THIRD]));
-    for cik in [EXHD, SECOND, THIRD] {
+    for cik in [EXHD, SECOND] {
         edgar = admitted(edgar, cik, &[K_2028, K_2029], REVENUE);
     }
+    edgar = admitted_unread(edgar, THIRD, &[K_2028, K_2029]);
     World::new(test, edgar)
 }
 

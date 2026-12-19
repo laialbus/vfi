@@ -2,12 +2,15 @@
 //!
 //! The fixture cases re-derive what `docs/adr/period-alignment.md` counts on
 //! the merged fetch fixture, and pin it: 32 of the 50 periods the filer's facts
-//! carry, and the 18 strays by name. The hand-written cases each pin one clause
-//! of Rule 1 over facts written for the case, read against the committed
-//! registry under the filer the merged fixture records, whose kind is
-//! `operating`.
+//! carry, and the 18 strays by name; and with the filer's file withheld, the
+//! same 32. The hand-written cases each pin one clause of Rule 1 over facts
+//! written for the case, read against the committed registry under the filer
+//! the merged fixture records, whose kind is `operating`, or under one it holds
+//! no kind for.
 
 mod fixture;
+
+use std::fs;
 
 use vfi_contracts::canonical_concepts::{Concept, Kind};
 use vfi_contracts::fetch_normalize::{Fact, Period};
@@ -16,7 +19,7 @@ use vfi_normalize::registry::{Answers, Registry};
 use vfi_normalize::settling::SetBy;
 use vfi_normalize::standing::{Stands, stands};
 
-use fixture::{FILER, committed, duration, instant, read, reported};
+use fixture::{FILER, committed, duration, instant, planted, read, reported};
 
 const KIND: Option<Kind> = Some(Kind::Operating);
 
@@ -27,6 +30,9 @@ const QUARTER: (&str, &str) = ("2030-04-01", "2030-06-30");
 const EARLIER: &str = "0000000001-30-000001";
 const LATER: &str = "0000000001-31-000001";
 const ELSEWHERE: &str = "0000000001-32-000001";
+
+/// No file in the registry names this filer, so it holds no kind for it.
+const UNASSIGNED: &str = "0000000001";
 
 /// An element no rule of the committed registry names.
 const UNMAPPED: &str = "AreaOfLand";
@@ -64,10 +70,20 @@ fn values<'r, 'f>(
     period: &Period,
     facts: &'f [Fact],
 ) -> Vec<(Concept, SetBy<'r, 'f>)> {
+    values_of(registry, FILER, KIND, period, facts)
+}
+
+fn values_of<'r, 'f>(
+    registry: &'r Registry,
+    filer: &str,
+    kind: Option<Kind>,
+    period: &Period,
+    facts: &'f [Fact],
+) -> Vec<(Concept, SetBy<'r, 'f>)> {
     Concept::ALL
         .iter()
         .filter_map(
-            |concept| match stands(registry, FILER, KIND, *concept, period, facts) {
+            |concept| match stands(registry, filer, kind, *concept, period, facts) {
                 Some(Stands::Value(value)) => Some((*concept, value.set_by().clone())),
                 _ => None,
             },
@@ -165,11 +181,48 @@ fn a_period_is_not_dropped_for_being_implausible() {
 }
 
 #[test]
-fn a_filer_with_no_kind_has_no_periods() {
-    let registry = read(&committed());
+fn a_filer_whose_file_is_withheld_has_its_32_periods_and_revenue_unknown_at_each_duration() {
     let facts = reported();
+    let kept = read(&committed());
+    let root = planted("a_filer_whose_file_is_withheld_has_its_32_periods");
+    fs::remove_file(root.join("filers").join(format!("{FILER}.toml")))
+        .expect("the copy holds the filer's file");
+    let withheld = read(&root);
+    assert_eq!(
+        withheld.kind_of(FILER),
+        None,
+        "the premise: the copy holds no kind for the filer"
+    );
 
-    assert!(periods(&registry, FILER, None, &facts).is_empty());
+    let under_its_kind = periods(&kept, FILER, KIND, &facts);
+    assert_eq!(under_its_kind.len(), 32, "the premise: the record's 32");
+    let with_none = periods(&withheld, FILER, None, &facts);
+    assert_eq!(with_none, under_its_kind);
+    for period in &with_none {
+        assert!(
+            !matches!(
+                stands(&withheld, FILER, None, Concept::Revenue, period, &facts),
+                Some(Stands::Value(_))
+            ),
+            "revenue at {period:?}"
+        );
+    }
+
+    let durations: Vec<&Period> = with_none
+        .iter()
+        .copied()
+        .filter(|period| matches!(period, Period::Duration { .. }))
+        .collect();
+    assert_eq!(durations.len(), 19);
+    for period in durations {
+        assert!(
+            matches!(
+                stands(&withheld, FILER, None, Concept::Revenue, period, &facts),
+                Some(Stands::Unknown(_))
+            ),
+            "revenue at {period:?}"
+        );
+    }
 }
 
 #[test]
@@ -261,6 +314,56 @@ fn a_period_only_the_cover_page_entry_reaches_is_not_the_filers() {
         "the premise: nothing else but a silence reading stands there: {stood:?}"
     );
     assert!(periods(&registry, FILER, KIND, &facts).is_empty());
+}
+
+#[test]
+fn with_no_kind_a_period_only_a_silence_reading_supplies_is_not_the_filers() {
+    let registry = read(&committed());
+    assert_eq!(registry.kind_of(UNASSIGNED), None, "the premise");
+    let at = instant(AT);
+    let facts = vec![unmapped(&at, EARLIER)];
+
+    let stood = values_of(&registry, UNASSIGNED, None, &at, &facts);
+    assert!(
+        !stood.is_empty()
+            && stood
+                .iter()
+                .all(|(_, set_by)| matches!(set_by, SetBy::Silence { .. })),
+        "the premise: a silence zero stands at the instant, and nothing else does: {stood:?}"
+    );
+    assert!(periods(&registry, UNASSIGNED, None, &facts).is_empty());
+}
+
+#[test]
+fn with_no_kind_a_period_only_the_cover_page_entry_reaches_is_not_the_filers() {
+    let registry = read(&committed());
+    assert_eq!(registry.kind_of(UNASSIGNED), None, "the premise");
+    let at = instant(AT);
+    let mut cover = fact(
+        "dei",
+        "EntityCommonStockSharesOutstanding",
+        "shares",
+        &at,
+        EARLIER,
+    );
+    cover.report_period_end = AT.into();
+    let facts = vec![cover];
+
+    let stood = values_of(&registry, UNASSIGNED, None, &at, &facts);
+    assert!(
+        stood.iter().any(|(concept, set_by)| *concept == Concept::SharesOutstanding
+            && matches!(set_by, SetBy::Rule { rule, .. } if rule.answers() == Answers::FilingReportedIn)),
+        "the premise: the cover-page entry sets shares outstanding at the instant: {stood:?}"
+    );
+    assert!(
+        stood.iter().all(|(concept, set_by)| match set_by {
+            SetBy::Rule { rule, .. } => rule.answers() == Answers::FilingReportedIn,
+            SetBy::Assertion { .. } => false,
+            SetBy::Silence { .. } => *concept != Concept::SharesOutstanding,
+        }),
+        "the premise: nothing else but a silence reading stands there: {stood:?}"
+    );
+    assert!(periods(&registry, UNASSIGNED, None, &facts).is_empty());
 }
 
 /// Resolved in the earlier filing; answered and unresolved in the later one,

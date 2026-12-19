@@ -4,9 +4,11 @@
 //! through the crate's surface against the committed registry, and pin what
 //! `docs/adr/what-normalize-emits.md` and
 //! `docs/adr/silence-zero-only-at-the-concepts-own-shape.md` claim of them.
-//! The hand-written cases pin what no merged fixture reaches: a filer with no
-//! kind, facts that admit no period, an assertion, a tie, and a `filed` that
-//! does not read as a date.
+//! One more runs a merged bank fixture under a copy of the registry without its
+//! file, and pins what `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md`
+//! claims of it. The hand-written cases pin what no merged fixture reaches: a
+//! filer with no kind, facts that admit no period, an assertion, a tie, and a
+//! `filed` that does not read as a date.
 
 mod fixture;
 
@@ -378,17 +380,106 @@ fn same_day() -> (&'static str, &'static str, &'static str) {
 }
 
 #[test]
-fn a_filer_the_registry_holds_no_kind_for_is_run_with_none_and_has_no_period() {
+fn a_filer_the_registry_holds_no_kind_for_is_run_with_none_and_its_assets_alone_make_one_period() {
     let registry = read(&committed());
     let facts = vec![fact("Assets", "900", earlier())];
     assert_eq!(registry.kind_of(UNASSIGNED), None);
 
     let unassigned = run(&registry, &filer(UNASSIGNED, facts.clone()));
     assert_eq!(unassigned.filer(), UNASSIGNED);
-    assert!(unassigned.periods().is_empty());
+    assert_eq!(unassigned.periods().len(), 1);
+    assert_eq!(unassigned.periods()[0].period(), &at(AT));
 
     let operating = run(&registry, &filer(FILER, facts));
     assert_eq!(operating.periods().len(), 1);
+}
+
+/// The bank the shape fixture records, under a copy of the registry holding no
+/// file for it.
+#[test]
+fn a_bank_whose_file_is_withheld_has_its_32_periods_and_no_concept_not_applicable() {
+    const BANK: &str = "0002033615";
+    let recorded = recorded_in("a-filer-whose-shape-has-no-gross-profit");
+    assert_eq!(&*recorded.cik, BANK);
+    let kept = read(&committed());
+    assert_eq!(kept.kind_of(BANK), Some(Kind::Bank), "the premise");
+    let root = planted("a_bank_whose_file_is_withheld");
+    std::fs::remove_file(root.join("filers").join(format!("{BANK}.toml")))
+        .expect("the copy holds the bank's file");
+    let withheld = read(&root);
+    assert_eq!(withheld.kind_of(BANK), None, "the premise");
+
+    let under_its_kind = run(&kept, &recorded);
+    let with_none = run(&withheld, &recorded);
+    let periods = |history: &History| -> Vec<Period> {
+        history
+            .periods()
+            .iter()
+            .map(|row| row.period().clone())
+            .collect()
+    };
+    assert_eq!(under_its_kind.periods().len(), 32, "the premise");
+    assert_eq!(periods(&with_none), periods(&under_its_kind));
+
+    let (mut durations, mut instants) = (0, 0);
+    for row in with_none.periods() {
+        for (concept, resolution) in row.concepts() {
+            assert!(
+                !matches!(resolution, Resolution::NotApplicable { .. }),
+                "{concept:?} at {:?}",
+                row.period()
+            );
+        }
+        assert!(
+            !matches!(row.of(Concept::Revenue), Resolution::Value { .. }),
+            "revenue at {:?}",
+            row.period()
+        );
+        for concept in [
+            Concept::CurrentAssets,
+            Concept::CurrentLiabilities,
+            Concept::GrossProfit,
+            Concept::Inventory,
+            Concept::OperatingIncome,
+        ] {
+            assert!(
+                matches!(row.of(concept), Resolution::Unknown { .. }),
+                "{concept:?} at {:?}: {:?}",
+                row.period(),
+                row.of(concept)
+            );
+        }
+        match row.period() {
+            Period::Duration { .. } => {
+                durations += 1;
+                assert!(
+                    matches!(row.of(Concept::Revenue), Resolution::Unknown { .. }),
+                    "revenue at {:?}: {:?}",
+                    row.period(),
+                    row.of(Concept::Revenue)
+                );
+            }
+            Period::Instant { .. } => {
+                instants += 1;
+                assert!(
+                    matches!(
+                        row.of(Concept::ShortTermInvestments),
+                        Resolution::Value {
+                            amount,
+                            set_by: SetBy::Silence {
+                                reading: Silence::Zero,
+                                ..
+                            },
+                        } if &**amount == "0"
+                    ),
+                    "short-term investments at {:?}: {:?}",
+                    row.period(),
+                    row.of(Concept::ShortTermInvestments)
+                );
+            }
+        }
+    }
+    assert_eq!((durations, instants), (18, 14));
 }
 
 #[test]
