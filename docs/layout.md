@@ -181,8 +181,10 @@ interfaces, under the same gates. One that reached around them would be a second
 implementation of the stage, and the day the two disagreed the tool would be
 believed.
 
-There is one today: `crates/fetch/src/bin/record.rs`, which records a golden
-fixture from the live source through the fetch stage's own chokepoint.
+There are two today: `crates/fetch/src/bin/record.rs`, which records a golden
+fixture from the live source through the fetch stage's own chokepoint; and
+`crates/corpus/src/bin/pass.rs`, which runs a pass over the whole corpus when a
+person types it, stops it, and carries it on.
 
 ## The shell
 
@@ -254,6 +256,7 @@ wrapper.
 | `prompts/` | One file per role: `lead.md`, `decider.md`. Read by `run.sh`. |
 | `vfi-work/` | Run scratch, created by `run.sh` and never committed: `worker-<n>/` clones, `logs/`, and the per-worker lock. |
 | `com.vfi.agent.<role>.plist` | Reviewed LaunchAgent definitions, staged here before a human installs them to `~/Library/LaunchAgents/`. |
+| `vfi-data/` | The store and the journal of the pass tool, `crates/corpus/src/bin/pass.rs`. Made by a person, and never committed: outside the repo so that nothing from a real filer is committed by accident, as `docs/adr/what-runs-a-pass-over-the-whole-corpus.md` decides. |
 
 An agent that needs a change out here writes the draft to `docs/proposals/` and
 stops. It does not install it, and it does not work around the fact that it
