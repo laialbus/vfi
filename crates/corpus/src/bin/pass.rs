@@ -49,7 +49,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use vfi_analyze::Settings;
-use vfi_analyze::rank::{Answer, Company, Order, Request, Struck, Why};
+use vfi_analyze::rank::{Answer, Company, Order, ReasonName, Request, Struck, Why};
 use vfi_analyze::settings::default_composite;
 use vfi_contracts::analyze_store::{Names, Outcome};
 use vfi_contracts::canonical_concepts::{self as concepts, Concept, Period};
@@ -88,8 +88,10 @@ const WRITTEN: &str = "written";
 const UNCHANGED: &str = "unchanged";
 const REGISTRY: &str = "registry";
 
-/// The metric the liabilities count reads, as analyze's catalogue names it.
+/// The metric the liabilities count reads, and the one that puts a filer with
+/// no kind in its range, as analyze's catalogue names each.
 const LIABILITIES_TO_ASSETS: &str = "liabilities_to_assets";
+const CURRENT_RATIO: &str = "current_ratio";
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
@@ -421,53 +423,112 @@ fn completed<S: Reads, L: FilerLedger>(
     }
 
     let read = read_at(&answer);
-    let (mut counted, mut operating_with_rows) = (0_usize, 0_usize);
+    let (mut counted, mut in_range_with_rows) = (0_usize, 0_usize);
     for holding in &holdings {
-        if !Operating::counts(&registry, holding, pass) {
+        let at_year = match read.get(holding.held.cik()) {
+            Some(company) => store
+                .read(holding.held.cik())
+                .map_err(|why| format!("the store could not be read: {why}"))?
+                .map(|kept| (kept, company.year_end())),
+            None => None,
+        };
+        let at_year = at_year.as_ref().map(|(kept, year_end)| (kept, *year_end));
+        if !Operating::counts(&registry, holding, pass, at_year) {
             continue;
         }
         if holding.rows {
-            operating_with_rows += 1;
+            in_range_with_rows += 1;
         }
-        let Some(company) = read.get(holding.held.cik()) else {
-            continue;
-        };
-        let kept = store
-            .read(holding.held.cik())
-            .map_err(|why| format!("the store could not be read: {why}"))?;
-        if kept.is_some_and(|kept| no_total_for_liabilities(&kept, company.year_end())) {
+        if at_year.is_some_and(|(kept, year_end)| no_total_for_liabilities(kept, year_end)) {
             counted += 1;
         }
     }
-    let no_kind = holdings
+
+    let no_kind: Vec<&Holding> = holdings
         .iter()
         .filter(|holding| registry.kind_of(holding.held.cik()).is_none())
-        .count();
+        .collect();
+    let no_kind_with_rows: BTreeSet<&str> = no_kind
+        .iter()
+        .filter(|holding| holding.rows)
+        .map(|holding| holding.held.cik())
+        .collect();
+    let scored: BTreeSet<&str> = match &answer.order {
+        Order::Scored(scored) => scored.iter().map(|each| &*each.company.cik).collect(),
+        Order::Passing(_) | Order::Only(_) => BTreeSet::new(),
+    };
+    let current_ratio_unknown: BTreeSet<&str> = answer
+        .apart
+        .iter()
+        .filter(|apart| apart.reasons.iter().any(current_ratio_input_unknown))
+        .map(|apart| &*apart.cik)
+        .collect();
     let _ = writeln!(
         out,
         "pass {number} · no total for liabilities at the year read: {}, counted over {}\n  \
-         such filers held with rows: {}\n  held filers with no kind: {}",
+         such filers held with rows: {}\n  held filers with no kind: {}\n    of them, holding \
+         rows: {}\n    of those, scored by the default ranking: {}\n    of those, listed apart \
+         with current_ratio absent, input_unknown: {}",
         grouped(counted),
         Operating::OVER,
-        grouped(operating_with_rows),
-        grouped(no_kind),
+        grouped(in_range_with_rows),
+        grouped(no_kind.len()),
+        grouped(no_kind_with_rows.len()),
+        grouped(no_kind_with_rows.intersection(&scored).count()),
+        grouped(
+            no_kind_with_rows
+                .intersection(&current_ratio_unknown)
+                .count()
+        ),
     );
     Ok(())
 }
 
-/// Which held filers the liabilities count ranges over. The words printed
-/// beside the count are kept here with the answer, so the two change together.
+/// Which held filers the liabilities count ranges over, as
+/// `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md` sets it. The
+/// words printed beside the count are kept here with the answer, so the two
+/// change together.
 struct Operating;
 
 impl Operating {
-    const OVER: &str = "the filers the registry assigns `operating` and that the pass admitted, and not the corpus";
+    const OVER: &str = "the filers the pass admitted that the registry assigns `operating`, and \
+                        those it admitted that have no kind and whose current_ratio has a figure \
+                        at the year read. For a filer with no kind, \"operating\" here means \
+                        \"reports current assets and current liabilities\", and is not a kind; \
+                        one whose current liabilities are zero has no figure for its \
+                        current_ratio and falls outside";
 
-    /// A filer the registry the pass read assigns `operating`, whose latest
-    /// `stored` verdict is an Admitted one of `pass`.
-    fn counts(registry: &Registry, holding: &Holding, pass: Pass) -> bool {
+    /// A filer whose latest `stored` verdict is an Admitted one of `pass`,
+    /// and which the registry the pass read either assigns `operating`, or
+    /// assigns no kind where its kept hand-over holds a figure for
+    /// `current_ratio` at the instant the year read ends at. `at_year` is
+    /// that hand-over and that instant, where the ranking read the filer.
+    fn counts(
+        registry: &Registry,
+        holding: &Holding,
+        pass: Pass,
+        at_year: Option<(&Kept, &str)>,
+    ) -> bool {
         holding.admitted_in(pass)
-            && registry.kind_of(holding.held.cik()) == Some(concepts::Kind::Operating)
+            && match registry.kind_of(holding.held.cik()) {
+                Some(kind) => kind == concepts::Kind::Operating,
+                None => at_year.is_some_and(|(kept, year_end)| {
+                    outcomes_at(kept, CURRENT_RATIO, year_end)
+                        .any(|outcome| matches!(outcome, Outcome::Value { .. }))
+                }),
+            }
     }
+}
+
+/// Whether `why` strikes `current_ratio` as absent with `input_unknown` among
+/// the absence's reasons.
+fn current_ratio_input_unknown(why: &Why) -> bool {
+    matches!(
+        why,
+        Why::Struck { metric, struck: Struck::Absent { reasons } }
+            if **metric == *CURRENT_RATIO
+                && reasons.iter().any(|reason| **reason == *ReasonName::InputUnknown.name())
+    )
 }
 
 /// One filer store holds, as the report reads it.
@@ -564,24 +625,36 @@ fn read_at(answer: &Answer) -> BTreeMap<&str, &Company> {
 /// reasons. A ranking's answer names the reason and not the input, so the
 /// hand-over is read.
 fn no_total_for_liabilities(kept: &Kept, year_end: &str) -> bool {
+    outcomes_at(kept, LIABILITIES_TO_ASSETS, year_end).any(|outcome| match outcome {
+        Outcome::Absent { reasons } => reasons.each().any(|reason| {
+            matches!(
+                reason.names(),
+                Names::InputUnknown {
+                    concept: Concept::TotalLiabilities,
+                    ..
+                }
+            )
+        }),
+        Outcome::Value { .. } => false,
+    })
+}
+
+/// Each outcome of `metric` the kept hand-over holds at the instant
+/// `year_end`.
+fn outcomes_at<'a>(
+    kept: &'a Kept,
+    metric: &'a str,
+    year_end: &'a str,
+) -> impl Iterator<Item = &'a Outcome> {
     kept.handover()
         .results()
         .iter()
-        .filter(|results| matches!(results.period(), Period::Instant { at } if **at == *year_end))
+        .filter(
+            move |results| matches!(results.period(), Period::Instant { at } if **at == *year_end),
+        )
         .flat_map(|results| results.metrics())
-        .filter(|metric| *metric.name == *LIABILITIES_TO_ASSETS)
-        .any(|metric| match &metric.outcome {
-            Outcome::Absent { reasons } => reasons.each().any(|reason| {
-                matches!(
-                    reason.names(),
-                    Names::InputUnknown {
-                        concept: Concept::TotalLiabilities,
-                        ..
-                    }
-                )
-            }),
-            Outcome::Value { .. } => false,
-        })
+        .filter(move |each| *each.name == *metric)
+        .map(|each| &each.outcome)
 }
 
 /// The order an answer gives, and how many were listed apart by reason.
@@ -1344,8 +1417,8 @@ mod tests {
     use vfi_store::{LocalStore, Reads, Unread, Unwritten, Writes};
 
     use super::{
-        Around, Asked, Asking, Premises, Tally, completed, day_of, grouped, holdings, lasted,
-        listen, locked, number_at, premised, read_arguments, run, stopped, unpassed,
+        Around, Asked, Asking, Operating, Premises, Tally, completed, day_of, grouped, holdings,
+        lasted, listen, locked, number_at, premised, read_arguments, run, stopped, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -1464,6 +1537,12 @@ mod tests {
         /// [`changed`]'s.
         fn operating(&self, cik: u64, changes: &[(&str, Option<&'static str>)]) {
             kind(&self.registry(), cik);
+            self.reports(cik, changes);
+        }
+
+        /// Invented filer `cik`'s facts are [`changed`]'s, whatever kind the
+        /// registry copy assigns it.
+        fn reports(&self, cik: u64, changes: &[(&str, Option<&'static str>)]) {
             self.answer(
                 &facts_url(cik),
                 Answer::Status(200, facts_of(cik, &changed(changes))),
@@ -1670,11 +1749,17 @@ mod tests {
         }
     }
 
-    /// The registry copy at `root` assigns invented filer `cik` a kind.
+    /// The registry copy at `root` assigns invented filer `cik` `operating`.
     fn kind(root: &Path, cik: u64) {
+        assigned(root, cik, "operating");
+    }
+
+    /// The registry copy at `root` assigns invented filer `cik` the kind
+    /// `named`.
+    fn assigned(root: &Path, cik: u64, named: &str) {
         fs::write(
             root.join("filers").join(format!("{cik:010}.toml")),
-            format!("# An invented filer.\n\ncik = \"{cik:010}\"\nkind = \"operating\"\n"),
+            format!("# An invented filer.\n\ncik = \"{cik:010}\"\nkind = \"{named}\"\n"),
         )
         .expect("the copy takes a file");
     }
@@ -2802,9 +2887,12 @@ pass {AT} · the default ranking as of 2030-03-04, under the premises filer {one
     no year: 1
     liabilities_to_assets absent, input_unknown: 2
     return_on_assets absent, input_unknown: 1
-pass {AT} · no total for liabilities at the year read: 1, counted over the filers the registry assigns `operating` and that the pass admitted, and not the corpus
+pass {AT} · no total for liabilities at the year read: 1, counted over the filers the pass admitted that the registry assigns `operating`, and those it admitted that have no kind and whose current_ratio has a figure at the year read. For a filer with no kind, \"operating\" here means \"reports current assets and current liabilities\", and is not a kind; one whose current liabilities are zero has no figure for its current_ratio and falls outside
   such filers held with rows: 4
   held filers with no kind: 1
+    of them, holding rows: 0
+    of those, scored by the default ranking: 0
+    of those, listed apart with current_ratio absent, input_unknown: 0
 ",
             one = ten(1),
             two = ten(2),
@@ -3226,8 +3314,12 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
         assert!(
             started.out.contains(&format!(
                 "pass {AT} · no total for liabilities at the year read: 1, counted over the \
-                 filers the registry assigns `operating` and that the pass admitted, and not the \
-                 corpus\n  such filers held with rows: 4\n  held filers with no kind: 1\n"
+                 filers the pass admitted that the registry assigns `operating`, and those it \
+                 admitted that have no kind and whose current_ratio has a figure at the year \
+                 read. For a filer with no kind, \"operating\" here means \"reports current \
+                 assets and current liabilities\", and is not a kind; one whose current \
+                 liabilities are zero has no figure for its current_ratio and falls outside\n  \
+                 such filers held with rows: 4\n  held filers with no kind: 1\n"
             )),
             "{}",
             started.out
@@ -3281,6 +3373,12 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
     /// The names of the outcome of `liabilities_to_assets` the `n`th invented
     /// filer's kept hand-over holds at `at`.
     fn liabilities_named(store: &LocalStore, n: usize, at: &str) -> Vec<Names> {
+        named(store, n, "liabilities_to_assets", at)
+    }
+
+    /// The names of the outcome of `metric` the `n`th invented filer's kept
+    /// hand-over holds at `at`, and none where it is a figure.
+    fn named(store: &LocalStore, n: usize, metric: &str, at: &str) -> Vec<Names> {
         let kept = store.read(&ten(n)).expect("reads").expect("held");
         let results = kept
             .handover()
@@ -3291,7 +3389,7 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
         let metric = results
             .metrics()
             .iter()
-            .find(|metric| *metric.name == *"liabilities_to_assets")
+            .find(|each| *each.name == *metric)
             .expect("computed");
         match &metric.outcome {
             Outcome::Absent { reasons } => reasons
@@ -3362,6 +3460,269 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
             )),
             "{out}"
         );
+    }
+
+    /// The year read for every invented filer here ends at this instant.
+    const YEAR_END: &str = "2029-12-31";
+
+    /// A pass over an invented operating filer whose facts carry every total,
+    /// and a second invented filer whose facts are [`changed`]'s by
+    /// `changes`, assigned `kind` by the registry copy or none.
+    fn beside_an_operating_filer(
+        test: &str,
+        kind: Option<&str>,
+        changes: &[(&str, Option<&'static str>)],
+    ) -> (Case, Started) {
+        let case = Case::new(test, &filers(2, |_| Behaves::Admitted));
+        case.operating(filer(1), &[]);
+        if let Some(kind) = kind {
+            assigned(&case.registry(), filer(2), kind);
+        }
+        case.reports(filer(2), changes);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        (case, started)
+    }
+
+    /// The liabilities count, how many filers of its range hold rows, and how
+    /// many held filers have no kind, as printed.
+    fn liabilities_count(counted: usize, with_rows: usize, no_kind: usize) -> String {
+        format!(
+            "pass {AT} · no total for liabilities at the year read: {counted}, counted over {}\n  \
+             such filers held with rows: {with_rows}\n  held filers with no kind: {no_kind}\n",
+            Operating::OVER
+        )
+    }
+
+    /// `n`'s total liabilities are unknown at the year's end, so that only
+    /// the range decides whether it is counted.
+    fn total_liabilities_unknown(case: &Case, n: usize) {
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        assert_eq!(
+            liabilities_named(&store, n, YEAR_END),
+            [Names::InputUnknown {
+                concept: Concept::TotalLiabilities,
+                period: Period::Instant {
+                    at: YEAR_END.into()
+                },
+            }]
+        );
+    }
+
+    #[test]
+    fn a_filer_with_no_kind_reporting_current_subtotals_and_no_total_liabilities_is_counted() {
+        let (case, started) =
+            beside_an_operating_filer("no-kind-current", None, &[("Liabilities", None)]);
+        assert!(
+            started.out.contains(&liabilities_count(1, 2, 1)),
+            "{}",
+            started.out
+        );
+
+        total_liabilities_unknown(&case, 2);
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        assert_eq!(named(&store, 2, "current_ratio", YEAR_END), []);
+    }
+
+    #[test]
+    fn a_filer_with_no_kind_reporting_no_current_subtotal_is_outside_the_range() {
+        let (case, started) = beside_an_operating_filer(
+            "no-kind-no-current",
+            None,
+            &[
+                ("Liabilities", None),
+                ("AssetsCurrent", None),
+                ("LiabilitiesCurrent", None),
+            ],
+        );
+        assert!(
+            started.out.contains(&liabilities_count(0, 1, 1)),
+            "{}",
+            started.out
+        );
+        total_liabilities_unknown(&case, 2);
+    }
+
+    #[test]
+    fn a_filer_the_registry_assigns_bank_is_outside_the_range() {
+        let (case, started) =
+            beside_an_operating_filer("bank", Some("bank"), &[("Liabilities", None)]);
+        assert!(
+            started.out.contains(&liabilities_count(0, 1, 0)),
+            "{}",
+            started.out
+        );
+        total_liabilities_unknown(&case, 2);
+    }
+
+    #[test]
+    fn a_filer_with_no_kind_whose_current_liabilities_are_zero_is_outside_the_range() {
+        let (case, started) = beside_an_operating_filer(
+            "no-kind-zero",
+            None,
+            &[("Liabilities", None), ("LiabilitiesCurrent", Some("0"))],
+        );
+        assert!(
+            started.out.contains(&liabilities_count(0, 1, 1)),
+            "{}",
+            started.out
+        );
+        total_liabilities_unknown(&case, 2);
+
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let current = named(&store, 2, "current_ratio", YEAR_END);
+        assert!(
+            matches!(current[..], [Names::Declined { .. }]),
+            "{current:?}"
+        );
+        assert!(
+            started
+                .out
+                .contains("    current_ratio absent, declined: 1\n"),
+            "{}",
+            started.out
+        );
+        assert!(
+            started.out.contains(&no_kind_counts(1, 1, 0, 0)),
+            "{}",
+            started.out
+        );
+    }
+
+    /// The counts printed under the held filers with no kind.
+    fn no_kind_counts(held: usize, with_rows: usize, scored: usize, apart: usize) -> String {
+        format!(
+            "  held filers with no kind: {held}\n    of them, holding rows: {with_rows}\n    of \
+             those, scored by the default ranking: {scored}\n    of those, listed apart with \
+             current_ratio absent, input_unknown: {apart}\n"
+        )
+    }
+
+    /// An invented operating filer; one with no kind whose facts carry both
+    /// current subtotals; one with no kind whose facts carry neither; and the
+    /// filer held with no rows.
+    fn with_no_kind(test: &str) -> Case {
+        let mut filers = filers(3, |_| Behaves::Admitted);
+        filers.push((held_with_no_rows(), Behaves::Admitted));
+        let case = Case::new(test, &filers);
+        case.operating(filer(1), &[]);
+        case.reports(filer(2), &[]);
+        case.hold_with_no_rows(held_with_no_rows());
+        case
+    }
+
+    #[test]
+    fn the_held_filers_with_no_kind_are_counted_holding_rows_scored_and_listed_apart() {
+        let case = with_no_kind("no-kind-counts");
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.contains(&no_kind_counts(3, 2, 1, 1)),
+            "{}",
+            started.out
+        );
+
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let request = Request {
+            as_of: "2030-03-04".into(),
+            premises: store.held().expect("reads")[0].premises().clone(),
+            screen: Vec::new(),
+            ranking: Some(default_composite()),
+        };
+        let answer = rank_stored(&store, &request).expect("ranked");
+        let vfi_analyze::rank::Order::Scored(scored) = &answer.order else {
+            panic!("{:?}", answer.order);
+        };
+        let scored: Vec<&str> = scored.iter().map(|each| &*each.company.cik).collect();
+        assert_eq!(scored, [ten(1), ten(2)]);
+        let apart: Vec<(&str, &[Why])> = answer
+            .apart
+            .iter()
+            .map(|apart| (&*apart.cik, &apart.reasons[..]))
+            .collect();
+        assert_eq!(
+            apart,
+            [
+                (
+                    &*ten(3),
+                    &[Why::Struck {
+                        metric: "current_ratio".into(),
+                        struck: vfi_analyze::rank::Struck::Absent {
+                            reasons: vec!["input_unknown".into()]
+                        },
+                    }][..]
+                ),
+                (
+                    &*format!("{:010}", held_with_no_rows()),
+                    &[Why::NoYear {
+                        passed_over: Vec::new()
+                    }][..]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_filer_with_no_kind_that_is_the_one_company_only_is_not_counted_scored() {
+        let case = Case::new("no-kind-only", &filers(2, |_| Behaves::Admitted));
+        case.operating(filer(1), &[("Liabilities", None)]);
+        case.reports(filer(2), &[]);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.contains(&format!(
+                "  none was scored: one company only would be, and with no other no share is \
+                 defined\n    {} · ",
+                ten(2)
+            )),
+            "{}",
+            started.out
+        );
+        assert!(
+            started.out.contains(&no_kind_counts(1, 1, 0, 0)),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn no_count_of_filers_with_no_kind_is_printed_over_a_registry_other_than_the_one_the_pass_read()
+    {
+        let case = with_no_kind("no-kind-registry-changed");
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(started.out.contains(&no_kind_counts(3, 2, 1, 1)));
+
+        assigned(&case.registry(), filer(3), "bank");
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let journal = Journal::at(case.journal()).expect("the journal opens");
+        let mut out = Vec::new();
+        completed(
+            &mut out,
+            &store,
+            &journal,
+            &case.registry(),
+            Pass::new(AT),
+            "2030-03-04",
+        )
+        .expect("the report reads");
+        let out = String::from_utf8(out).expect("text");
+        assert!(
+            out.ends_with(&format!(
+                "pass {AT} · no liabilities count: the registry is not the one the pass read\n"
+            )),
+            "{out}"
+        );
+        for part in [
+            "no total for liabilities",
+            "such filers held with rows",
+            "held filers with no kind",
+            "holding rows",
+            "scored by the default ranking",
+            "listed apart with current_ratio",
+        ] {
+            assert!(!out.contains(part), "{part:?} in {out}");
+        }
     }
 
     /// Every file under `dir`, by its path below it.
