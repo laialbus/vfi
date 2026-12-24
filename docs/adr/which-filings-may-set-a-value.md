@@ -1,11 +1,12 @@
 # Only a filer's annual, quarterly and transition reports and their amendments answer a period; a fact carried under any other form sets no value, and Rule 3 stands as accepted over what is left
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with four questions set apart for the owner (see
   "For the owner"), and one protected path, `scripts/gates.sh`, that a person
   reviews when the implementing task opens it
 - **Proposed:** 2026-12-24, by `M6-35`
-- **Decided:** —
+- **Decided:** 2026-12-24, by the decider, and the four questions by the
+  owner (see "Decision review")
 - **Touches:** which facts make a filing answer a period (Rule 2 of the
   accepted `period-alignment.md`), and what `registry/` may hold. No contract
   version, no storage schema, no anchor, no setting, no method version and no
@@ -858,7 +859,84 @@ which is why `/A` stays in one constant and the list in one file.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach. It supersedes Rule 2 of a
+  Structural record and sentences of three others, each named, and moves no
+  anchor, contract version, schema or method version. Task 1 opens one
+  protected path, `scripts/gates.sh`, and the owner reviews that pull request
+  when it comes; accepting this record does not stand for that review. The
+  four questions under "For the owner" were put to the owner in plain words,
+  each with a recommendation and what it costs, and the owner accepted the
+  recommendation on each:
+  - A figure that appears only in a filing on a form the list lacks is shown
+    as absent rather than used: accepted.
+  - The owner looks up the form the company facts document gives for the
+    three filings whose index they opened: accepted. The decider asked for
+    the three and not the 36. The answer had not come when this was written,
+    and a decider's entry records it when it does. Nothing waits on it, as
+    the record says.
+  - One new pass into a new store, started after this record's tasks and
+    those of `what-a-pass-keeps-of-what-it-retrieves.md` have merged:
+    accepted.
+  - No recording of a real filer that shows the case is asked of EDGAR now:
+    accepted.
 - **Checked:**
-- **Verdict and why:**
+  - On a copy of main at `d18b08d`, with every fact on a form outside the
+    list dropped where `history` takes a filer's facts in: the golden
+    fixtures of normalize hold, 16 of 16, and the tests of normalize and of
+    corpus pass, 136 and 122. That placement is the decider's, for the check
+    alone, and is not what task 2 builds. Tests that call Rule 2 directly do
+    not pass through it; by a search of normalize's sources, the forms their
+    invented facts name are 10-Q, 10-K and 10-Q/A.
+  - Every `form` in the seven committed company facts documents is one of
+    five: 10-K 6,364, 10-K/A 373, 10-KT 350, 10-Q 19,311, 10-Q/A 1,412. So
+    the fixtures cannot show the rule turning a fact away, as the record
+    says.
+  - Word for word against the files they are quoted from: Rule 2's sentence,
+    the two of Rule 3, the contract record's sentence, the comment in
+    `contracts/fetch-normalize/v2.toml`, and the three of the registry
+    record.
+  - `form` is a field of every `Fact` in the contracts crate. `AMENDS` is one
+    constant in `crates/normalize/src/standing.rs`.
+    `crates/normalize/src/registry/tree.rs` leaves alone a file under
+    `registry/` that is in neither half.
+  - The counts under "What the owner's pass showed" are those of
+    `sessions/2026-12-24-decider-2.md`.
+  - The record names no filer of the run: every CIK and accession in it is a
+    committed fixture's, or invented and said to be.
+  - Not run again: the six real filers with and without the list as the
+    proposer compared them, the three invented cases, and the gates outside
+    CI.
+- **Verdict and why:** Accepted. The pass stored a loss as a profit for at
+  least 35 scored filers, and Rule 3 chose each as written, so the fault is in
+  which filings Rule 2 lets answer. Of the ways weighed, this is the one that
+  reads no figure. It turns a fact away by the form the document stamps on
+  it, from a list with a source per form, and leaves Rule 3 whole over what
+  remains. Its mistakes show: a figure only an unlisted filing states reads
+  as absent, and every pass counts what the list turned away, by form. It
+  moves no recorded filer. What it does not promise is said: it cures the 36
+  only where the facts document gives their filings an unlisted form, and a
+  later 10-Q or 10-K/A with a wrong figure still wins.
 - **What would have changed it:**
+  - A golden fixture or a test moving under the rule. A filer the project
+    has recorded would then be read otherwise, and "no fixture `expected`
+    moves" would not stand.
+  - The company facts document giving a proxy statement's facts the form of
+    the annual report. The rule would then cure none of those, and the record
+    would need a way that does not read `form`. The owner's second answer is
+    the first evidence either way.
+  - A recorded filer whose only statement of a figure the default ranking
+    reads is on an unlisted form. What the rule costs in absent figures would
+    then be something a fixture shows, not something a pass counts later.
+- **Left open, for the tasks and for later:**
+  - The owner's second answer, when it comes.
+  - Once documents are kept, the form behind all 36 and behind the 1,256 can
+    be read from the kept company facts documents with no request. That
+    count replaces a look by hand.
+  - 10-QT is not listed, for want of a source. Task 3's count shows whether
+    any filer files under it.
+  - Task 3 here and tasks 2 and 3 of the kept-documents record own
+    `crates/corpus/src/bin/pass.rs`, and task 2 of each owns
+    `docs/adr/README.md`. The planner orders them.
+  - The 487 scored filers with no `pretax_income`, and every concept other
+    than `net_income`, were not counted. The comparison of the two stores
+    after the next pass covers them.
