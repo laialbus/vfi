@@ -2,24 +2,28 @@
 //! it, and the lock that keeps one run to it.
 //!
 //! Each of these touches only `.kept` and `.part` files under the host folders,
-//! the folders directly inside the kept folder, and the lock file beside them.
-//! A link is never followed: a host folder or a file that is a link is passed
-//! over, so nothing here reaches outside the folder it is handed.
+//! and the lock file beside them. A host folder is one directly inside the kept
+//! folder whose name is a host [`crate::hosts`] gives to EDGAR; any other folder
+//! there is passed over whole. A link is never followed: a host folder or a file
+//! that is a link is passed over, so nothing here reaches outside the folder it
+//! is handed.
 
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::Path;
 
 use super::file::{self, KEPT, PART};
 use super::{Kind, Tally};
+use crate::hosts::{self, Upstream};
 use crate::ledger::Pass;
 
 /// The lock file's name, inside the kept folder.
 const LOCK: &str = "lock";
 
-/// What the kept folder at `folder` holds, of each kind: its `.kept` files, the
-/// bytes they were received as, and their bytes on disk. A `.part` file is not
-/// counted.
+/// What the host folders of the kept folder at `folder` hold, of each kind:
+/// their `.kept` files, the bytes they were received as, and their bytes on
+/// disk. A `.part` file is not counted.
 pub fn held(folder: &Path) -> io::Result<Tally> {
     let mut tally = Tally::default();
     each_file(folder, &mut |path, name| {
@@ -36,9 +40,9 @@ pub fn held(folder: &Path) -> io::Result<Tally> {
     Ok(tally)
 }
 
-/// Remove from the kept folder at `folder` every kept file whose line names a
-/// run other than `run`, and every `.part` file, and give how many were
-/// removed.
+/// Remove from the host folders of the kept folder at `folder` every kept file
+/// whose line names a run other than `run`, and every `.part` file, and give how
+/// many were removed.
 ///
 /// For a run that completed: what is left is what it retrieved. A kept file
 /// whose line does not read names no run, so it goes too. Called on a run that
@@ -91,11 +95,15 @@ fn each_file(
 ) -> io::Result<()> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
+        if entry.file_type()?.is_dir() && is_host(&entry.file_name()) {
             each_below(&entry.path(), visit)?;
         }
     }
     Ok(())
+}
+
+fn is_host(name: &OsStr) -> bool {
+    name.to_str().and_then(hosts::source_of) == Some(Upstream::Edgar)
 }
 
 fn each_below(dir: &Path, visit: &mut dyn FnMut(&Path, &str) -> io::Result<()>) -> io::Result<()> {
