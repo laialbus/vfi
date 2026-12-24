@@ -276,6 +276,7 @@ where
         None => Through::Kept(Rereading::egress(
             &placed.kept,
             UNIX_EPOCH + Duration::from_secs(number),
+            now,
         )),
     };
     let asks = matches!(through, Through::Edgar(_));
@@ -409,9 +410,9 @@ where
 
 /// What `pass` asks through: EDGAR, keeping every document it answers, or the
 /// kept folder in its place.
-enum Through<T: Transport> {
+enum Through<'a, T: Transport> {
     Edgar(Egress<Counting<T>>),
-    Kept(Egress<Rereading>),
+    Kept(Egress<Rereading<'a>>),
 }
 
 /// The run's number, this call's time, the requests this call sent and how
@@ -2034,8 +2035,11 @@ mod tests {
         /// The run whose document is kept for `url`, read back through
         /// `Rereading`, or none where no document reads.
         fn kept_by(&self, url: &str) -> Option<u64> {
-            let mut reading =
-                Rereading::egress(self.kept(), UNIX_EPOCH + Duration::from_secs(AT + DAY));
+            let mut reading = Rereading::egress(
+                self.kept(),
+                UNIX_EPOCH + Duration::from_secs(AT + DAY),
+                Instant::now,
+            );
             reading.fetch(url).ok()?;
             reading.transport().runs().next().map(|run| run.as_number())
         }

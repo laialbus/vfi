@@ -12,7 +12,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use vfi_contracts::fetch_normalize;
 use vfi_fetch::funnel::{self, Calendar, Sweep};
@@ -183,7 +183,7 @@ fn keeping(answers: Answers, folder: &Path, run: u64) -> Egress<Keeping<Answers>
 }
 
 /// Why a request read through `edgar` found no document, as `Rereading` said.
-fn why_not(edgar: &mut Egress<Rereading>, url: &str) -> String {
+fn why_not(edgar: &mut Egress<Rereading<'_>>, url: &str) -> String {
     match edgar.fetch(url) {
         Err(Error::Unreachable { why, .. }) => why.to_string(),
         Ok(answer) => panic!("{url}: answered {} from the folder", answer.status),
@@ -191,7 +191,7 @@ fn why_not(edgar: &mut Egress<Rereading>, url: &str) -> String {
     }
 }
 
-fn body_of(edgar: &mut Egress<Rereading>, url: &str) -> Vec<u8> {
+fn body_of(edgar: &mut Egress<Rereading<'_>>, url: &str) -> Vec<u8> {
     let answer = edgar.fetch(url).expect("the kept document reads");
     assert_eq!(answer.status, 200);
     answer.body
@@ -268,7 +268,7 @@ fn the_kept_body_is_the_answer_byte_for_byte_and_holds_no_declaration() {
     edgar.fetch(&facts_url(ADMITTED)).expect("answered");
     edgar.fetch(&submissions_url(ADMITTED)).expect("answered");
 
-    let mut kept = Rereading::egress(folder.path(), retrieved());
+    let mut kept = Rereading::egress(folder.path(), retrieved(), Instant::now);
     assert_eq!(body_of(&mut kept, &facts_url(ADMITTED)), body);
     assert_eq!(body_of(&mut kept, &submissions_url(ADMITTED)), b"");
 
@@ -304,7 +304,10 @@ fn a_second_answer_replaces_the_first_whole() {
     assert_eq!(wrote.files(Kind::Submissions), 1);
     assert_eq!(wrote.received(Kind::Submissions), 15);
     assert_eq!(
-        body_of(&mut Rereading::egress(folder.path(), retrieved()), &url),
+        body_of(
+            &mut Rereading::egress(folder.path(), retrieved(), Instant::now),
+            &url
+        ),
         b"a second answer"
     );
     assert_eq!(held(folder.path()).expect("the folder reads"), *wrote);
@@ -329,7 +332,7 @@ fn a_part_left_by_a_kill_is_ignored() {
         .join("data.sec.gov/submissions/CIK0009000002.json.kept.part");
     fs::write(&alone, b"half of another").expect("written");
 
-    let mut reading = Rereading::egress(folder.path(), retrieved());
+    let mut reading = Rereading::egress(folder.path(), retrieved(), Instant::now);
     assert_eq!(
         body_of(&mut reading, &submissions_url(ADMITTED)),
         b"the whole document"
@@ -374,7 +377,7 @@ fn what_does_not_hold_reads_as_not_kept_with_its_reason() {
     fs::write(&flipped, bytes).expect("written");
 
     let before = folder.files();
-    let mut reading = Rereading::egress(folder.path(), retrieved());
+    let mut reading = Rereading::egress(folder.path(), retrieved(), Instant::now);
     assert_eq!(
         body_of(&mut reading, &submissions_url(9_000_011)),
         body.as_bytes()
@@ -390,7 +393,11 @@ fn what_does_not_hold_reads_as_not_kept_with_its_reason() {
     assert_eq!(reading.transport().not_kept(), 4);
     assert_eq!(reading.transport().read().files(Kind::Submissions), 1);
 
-    let mut earlier = Rereading::egress(folder.path(), retrieved() - Duration::from_secs(1));
+    let mut earlier = Rereading::egress(
+        folder.path(),
+        retrieved() - Duration::from_secs(1),
+        Instant::now,
+    );
     assert_eq!(
         why_not(&mut earlier, &submissions_url(9_000_011)),
         "the kept document was retrieved after this run began"
@@ -463,6 +470,121 @@ fn completion_removal_leaves_exactly_the_files_of_the_run_named() {
         .map(PathBuf::from)
     );
     drop(held_lock);
+}
+
+/// A folder a person keeps in a kept folder named by mistake is not the
+/// module's: not one on another source's host, and not one named as EDGAR's
+/// host below it.
+#[test]
+fn a_folder_that_is_no_host_of_edgar_is_neither_counted_nor_removed_from() {
+    let folder = Folder::new("not-a-host");
+    let answers = || {
+        Answers::default()
+            .to(TICKER_MAP, 200, "{}")
+            .to(&submissions_url(ADMITTED), 200, "a")
+            .to(&facts_url(ADMITTED), 200, "c")
+    };
+    let mut first = keeping(answers(), folder.path(), 1);
+    first.fetch(TICKER_MAP).expect("answered");
+    first.fetch(&submissions_url(ADMITTED)).expect("answered");
+    let of_run_one = fs::read(folder.kept("CIK0009000001.json.kept")).expect("there");
+    let mut second = keeping(answers(), folder.path(), 2);
+    second.fetch(&facts_url(ADMITTED)).expect("answered");
+
+    let plant = |dir: &str| {
+        let dir = folder.path().join(dir);
+        fs::create_dir_all(&dir).expect("made");
+        fs::write(dir.join("another-run.json.kept"), &of_run_one).expect("written");
+        fs::write(dir.join("no-line.kept"), b"a person's own file").expect("written");
+        fs::write(dir.join("half.part"), b"a person's own half").expect("written");
+    };
+    let others = [
+        "papers",
+        "papers/data.sec.gov",
+        "api.tiingo.com",
+        "api.tiingo.com/below",
+        "data.sec.gov.example.com",
+    ];
+    for other in others {
+        plant(other);
+    }
+    let planted = || -> BTreeMap<PathBuf, Vec<u8>> {
+        folder
+            .files()
+            .into_iter()
+            .filter(|(path, _)| {
+                !path.starts_with("data.sec.gov") && !path.starts_with("www.sec.gov")
+            })
+            .collect()
+    };
+    let before = planted();
+    assert_eq!(before.len(), others.len() * 3);
+
+    let holds = held(folder.path()).expect("the folder reads");
+    for (kind, files) in [
+        (Kind::List, 1),
+        (Kind::Submissions, 1),
+        (Kind::Page, 0),
+        (Kind::CompanyFacts, 1),
+        (Kind::Other, 0),
+    ] {
+        assert_eq!(holds.files(kind), files, "{kind:?}");
+    }
+    assert_eq!(holds.unreadable(), 0);
+
+    plant("data.sec.gov/submissions");
+    let holds = held(folder.path()).expect("the folder reads");
+    assert_eq!(holds.unreadable(), 1, "the one under the host folder");
+
+    let removed = remove_other_runs(folder.path(), Pass::new(2)).expect("removed");
+
+    assert_eq!(removed, 5, "two of run 1 and the three planted on the host");
+    assert_eq!(planted(), before);
+    assert_eq!(
+        held(folder.path()).expect("the folder reads"),
+        *second.transport().wrote()
+    );
+}
+
+/// The clock moves on one tick each time it is read, and a request reads it as
+/// it starts and as it ends, so each costs one tick, found or not.
+#[test]
+fn the_time_spent_reading_is_by_the_clock_handed_in_and_reads_while_the_egress_is_held() {
+    const TICK: Duration = Duration::from_millis(250);
+
+    let folder = Folder::new("reading-time");
+    let mut asking = keeping(
+        Answers::default()
+            .to(TICKER_MAP, 200, "{}")
+            .to(&submissions_url(ADMITTED), 200, "a"),
+        folder.path(),
+        1,
+    );
+    asking.fetch(TICKER_MAP).expect("answered");
+    asking.fetch(&submissions_url(ADMITTED)).expect("answered");
+
+    let start = Instant::now();
+    let reads = Cell::new(0);
+    let ticking = || {
+        reads.set(reads.get() + 1);
+        start + TICK * reads.get()
+    };
+    let mut reading = Rereading::egress(folder.path(), retrieved(), ticking);
+    let time = reading.transport().reading_time();
+    assert_eq!(time.so_far(), Duration::ZERO);
+
+    let held_mutably = &mut reading;
+    assert_eq!(body_of(held_mutably, TICKER_MAP), b"{}");
+    assert_eq!(time.so_far(), TICK);
+    assert_eq!(body_of(held_mutably, &submissions_url(ADMITTED)), b"a");
+    assert_eq!(time.so_far(), TICK * 2);
+    why_not(held_mutably, &facts_url(ADMITTED));
+    assert_eq!(time.so_far(), TICK * 3);
+    assert_eq!(body_of(held_mutably, TICKER_MAP), b"{}");
+
+    assert_eq!(reads.get(), 8);
+    assert_eq!(time.so_far(), TICK * 4);
+    assert_eq!(reading.transport().reading(), time.so_far());
 }
 
 #[test]
@@ -669,7 +791,7 @@ fn the_funnel_over_rereading_gives_what_it_gave_over_the_documents_answered_dire
     }
 
     let before = folder.files();
-    let mut reading = Rereading::egress(folder.path(), retrieved());
+    let mut reading = Rereading::egress(folder.path(), retrieved(), Instant::now);
     let reread = sweep(&mut reading);
 
     assert_eq!(reread.considered, direct.considered);

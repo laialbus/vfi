@@ -10,9 +10,10 @@
 //! kept is this module's alone: no caller reads a kept file or spells its path.
 //!
 //! What a caller is told instead is counted here: what [`Keeping`] wrote and
-//! could not write, what [`Rereading`] read and when it was retrieved, and what
-//! the folder holds, by [`held`]. [`remove_other_runs`] clears what a completed
-//! run did not retrieve, and [`lock`] keeps one run to a folder.
+//! could not write, what [`Rereading`] read, when it was retrieved and how long
+//! reading took, and what the folder holds, by [`held`]. [`remove_other_runs`]
+//! clears what a completed run did not retrieve, and [`lock`] keeps one run to a
+//! folder.
 //!
 //! This sits outside `egress/` on purpose. It opens no connection: what
 //! [`Keeping`] sends is what the transport it wraps sends, and [`Rereading`]
@@ -21,10 +22,12 @@
 mod file;
 mod folder;
 
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -292,7 +295,7 @@ impl<T: Transport> Transport for Keeping<T> {
 /// retrieved no later than the moment the run began. Anything else is an
 /// [`io::Error`] saying which, which [`Egress`] reports as not reached. It
 /// writes and removes nothing in the folder.
-pub struct Rereading {
+pub struct Rereading<'a> {
     folder: PathBuf,
     not_after: SystemTime,
     read: Tally,
@@ -300,17 +303,22 @@ pub struct Rereading {
     latest: Option<SystemTime>,
     runs: BTreeSet<Pass>,
     not_kept: u64,
-    reading: Duration,
+    now: Box<dyn Fn() -> Instant + 'a>,
+    reading: ReadingTime,
 }
 
-impl Rereading {
+impl<'a> Rereading<'a> {
     /// EDGAR's chokepoint around the kept folder at `folder`, reading nothing
-    /// retrieved after `not_after`.
+    /// retrieved after `not_after` and timing its reading by `now`.
     ///
     /// Its pace is over a clock that does not wait, and its declaration is
     /// invented, since no request leaves. Both are private here, so no caller
     /// can build this chokepoint around a transport that sends.
-    pub fn egress(folder: impl Into<PathBuf>, not_after: SystemTime) -> Egress<Rereading> {
+    pub fn egress(
+        folder: impl Into<PathBuf>,
+        not_after: SystemTime,
+        now: impl Fn() -> Instant + 'a,
+    ) -> Egress<Self> {
         let rereading = Rereading {
             folder: folder.into(),
             not_after,
@@ -319,7 +327,8 @@ impl Rereading {
             latest: None,
             runs: BTreeSet::new(),
             not_kept: 0,
-            reading: Duration::ZERO,
+            now: Box::new(now),
+            reading: ReadingTime::default(),
         };
         let nobody = Declaration::new(NOBODY).expect("the invented declaration is one");
         Egress::new(rereading, nobody, Pace::new(Unwaiting::new()))
@@ -351,9 +360,15 @@ impl Rereading {
         self.not_kept
     }
 
-    /// The time it spent reading the folder.
+    /// The time it has spent reading the folder, by the clock it was handed.
     pub fn reading(&self) -> Duration {
-        self.reading
+        self.reading.so_far()
+    }
+
+    /// A handle on [`Rereading::reading`], for a caller to take before it hands
+    /// the [`Egress`] over and read while another holds that mutably.
+    pub fn reading_time(&self) -> ReadingTime {
+        self.reading.clone()
     }
 
     fn answer(&mut self, url: &str) -> io::Result<Response> {
@@ -380,6 +395,22 @@ impl Rereading {
     }
 }
 
+/// The time a [`Rereading`] has spent reading the folder, as it stands whenever
+/// it is asked. A clone is another handle on the same time.
+#[derive(Clone, Debug, Default)]
+pub struct ReadingTime(Rc<Cell<Duration>>);
+
+impl ReadingTime {
+    /// The time spent so far.
+    pub fn so_far(&self) -> Duration {
+        self.0.get()
+    }
+
+    fn add(&self, spent: Duration) {
+        self.0.set(self.0.get() + spent);
+    }
+}
+
 fn unkept(why: Unread) -> io::Error {
     match why {
         Unread::Absent => io::Error::new(
@@ -398,11 +429,12 @@ fn unkept(why: Unread) -> io::Error {
     }
 }
 
-impl Transport for Rereading {
+impl Transport for Rereading<'_> {
     fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
-        let started = Instant::now();
+        let started = (self.now)();
         let answer = self.answer(request.url());
-        self.reading += started.elapsed();
+        self.reading
+            .add((self.now)().saturating_duration_since(started));
         if answer.is_err() {
             self.not_kept += 1;
         }
