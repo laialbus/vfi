@@ -3,11 +3,13 @@
 //! `docs/adr/tag-concept-registry.md` makes the mapping data — TOML under
 //! `registry/`, one file per concept and one per filer — and names it among the
 //! components ANCHORS.md says are "reached only through an explicit interface,"
-//! whose internal shape is private and may change freely. This module is that
+//! whose internal shape is private and may change freely. Beside those two halves
+//! `registry/filings.toml` lists the forms whose facts may answer a period, as
+//! `docs/adr/which-filings-may-set-a-value.md` has it. This module is that
 //! interface, and everything about files, directories, TOML and the way an
 //! override is written stops here. Adding a second consumer needs an ADR.
 //!
-//! The question is one question, per filer and per concept: which rules may
+//! The mapping is asked one question, per filer and per concept: which rules may
 //! reach this concept for this filer, and what is each called. [`Registry::answer`]
 //! reports which rules are eligible, never which one wins. Entries for a concept
 //! are a set whose order in the file means nothing, and choosing between two that
@@ -22,6 +24,11 @@
 //! either; reconciling amendments, restatements and periods is its own ruleset,
 //! and a preference invented here would be that ruleset written where nobody
 //! would look for it.
+//!
+//! The list is asked one question too, and it names no filer and no concept:
+//! whether a form is listed. [`Registry::lists`] answers membership and no
+//! order, so it says nothing of which of two listed filings stands. Neither
+//! question is ever asked about a tag.
 //!
 //! What it cannot answer is `NotApplicable`. The vocabulary makes that state
 //! constructible from a filer kind together with an applicability clause that
@@ -55,13 +62,17 @@ use vfi_contracts::fetch_normalize::Period;
 
 use tree::Tree;
 
-/// The registry as one loaded value: every rule it states, every override, and
-/// the version of the bytes all of it was read from.
+/// What a form that amends another has appended to that form.
+pub(crate) const AMENDS: &str = "/A";
+
+/// The registry as one loaded value: every rule it states, every override, every
+/// form it lists, and the version of the bytes all of it was read from.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Registry {
     version: Version,
     general: Vec<Vec<Rule>>,
     filers: Vec<Overrides>,
+    forms: Vec<Box<str>>,
 }
 
 /// Which state of the registry answered: the digest of its own bytes.
@@ -217,11 +228,13 @@ impl Registry {
 
         let general = general_half(&tree, &words, &mut problems);
         let filers = filer_half(&tree, &words, &mut problems);
+        let forms = listed_forms(&tree, &words, &mut problems);
 
         let registry = Registry {
             version,
             general,
             filers,
+            forms,
         };
         registry.acyclic(&words, &mut problems);
 
@@ -236,6 +249,13 @@ impl Registry {
     /// The version every answer from this registry carries.
     pub fn version(&self) -> Version {
         self.version
+    }
+
+    /// Whether facts carried under `form` may answer a period: the form is an
+    /// entry of the list, or an entry with `/A` appended.
+    pub fn lists(&self, form: &str) -> bool {
+        let named = form.strip_suffix(AMENDS).unwrap_or(form);
+        self.forms.iter().any(|held| **held == *named)
     }
 
     /// The kind this filer is assigned, and none where no file assigns it one.
@@ -698,6 +718,7 @@ fn covered(period: &Period) -> (&str, &str) {
 
 const CONCEPTS: &str = "concepts/";
 const FILERS: &str = "filers/";
+const FILINGS: &str = "filings.toml";
 
 fn general_half(tree: &Tree, words: &Vocabulary, problems: &mut Problems) -> Vec<Vec<Rule>> {
     let mut general: Vec<Vec<Rule>> = Concept::ALL.iter().map(|_| Vec::new()).collect();
@@ -804,6 +825,21 @@ fn filer_half(tree: &Tree, words: &Vocabulary, problems: &mut Problems) -> Vec<O
 
     filers.sort_by(|one, other| one.cik.cmp(&other.cik));
     filers
+}
+
+/// The forms the list names. A registry without the list is refused rather than
+/// read as one that admits every form, or none.
+fn listed_forms(tree: &Tree, words: &Vocabulary, problems: &mut Problems) -> Vec<Box<str>> {
+    match tree.file(FILINGS) {
+        Some(file) => read::filings_file(file, words, problems),
+        None => {
+            problems.about(
+                FILINGS,
+                "is not there, so nothing says which forms may answer a period",
+            );
+            Vec::new()
+        }
+    }
 }
 
 /// The first cycle these edges draw, named by the step that closes it.

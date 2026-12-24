@@ -23,7 +23,8 @@ use vfi_contracts::fetch_normalize::Period;
 
 use super::tree::File;
 use super::{
-    Answers, Assertion, Form, Operand, Overrides, Problems, Reading, Rule, Source, Vocabulary,
+    AMENDS, Answers, Assertion, Form, Operand, Overrides, Problems, Reading, Rule, Source,
+    Vocabulary,
 };
 
 /// One concept's file: the rules it states, and whether it declares the concept
@@ -273,6 +274,85 @@ pub(super) fn filer_file(
     }
 
     overrides
+}
+
+/// The list of answering forms: each entry one form, and the source that says
+/// its facts may answer. The source is held to being stated and read for nothing
+/// else.
+pub(super) fn filings_file(
+    file: &File,
+    words: &Vocabulary,
+    problems: &mut Problems,
+) -> Vec<Box<str>> {
+    let mut reader = Reader::new(&file.path, file.path.clone(), words, problems);
+    let mut forms = Vec::new();
+    let mut listing: Option<Listing> = None;
+
+    let Some(text) = file.text() else {
+        reader.say("is not text, and the registry is written in TOML");
+        return forms;
+    };
+
+    for line in text.lines() {
+        reader.line += 1;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+
+        if line == "[[entry]]" {
+            reader.take_listing(listing.replace(Listing::default()), &mut forms);
+            continue;
+        }
+
+        if line.starts_with('[') {
+            reader.fault("names a table this format does not have");
+            return forms;
+        }
+
+        let Some((key, value)) = field(line) else {
+            reader.fault("is neither a comment, a table, nor a field");
+            return forms;
+        };
+        let Some(entry) = &mut listing else {
+            reader.fault("writes a field with no table above it");
+            return forms;
+        };
+
+        let stated = match key {
+            "form" => &mut entry.form,
+            "source" => &mut entry.source,
+            _ => {
+                reader.fault(&format!(
+                    "writes the field {key}, which a listed form does not have"
+                ));
+                return forms;
+            }
+        };
+        if stated.is_some() {
+            reader.fault(&format!("states {key} twice in one entry"));
+            return forms;
+        }
+        let Some(held) = quoted(value).filter(|held| !held.is_empty()) else {
+            reader.fault(&format!(
+                "states a {key} that is not a string with something in it"
+            ));
+            return forms;
+        };
+        *stated = Some(held.into());
+    }
+
+    if listing.is_none() {
+        reader.say("lists no form, so no filing could answer a period");
+    }
+    reader.take_listing(listing, &mut forms);
+    forms
+}
+
+#[derive(Default)]
+struct Listing {
+    form: Option<Box<str>>,
+    source: Option<Box<str>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -778,6 +858,30 @@ impl<'a> Reader<'a> {
             entry.operands,
             self.words,
         ));
+    }
+
+    /// A listed form ends where the next one begins, or where the file does.
+    fn take_listing(&mut self, listing: Option<Listing>, into: &mut Vec<Box<str>>) {
+        let Some(listing) = listing else {
+            return;
+        };
+        let Some(form) = listing.form else {
+            self.say("has an entry with no form, so nothing says what it lists");
+            return;
+        };
+        if listing.source.is_none() {
+            self.say(&format!("lists {form} and states no source for it"));
+        }
+        if form.ends_with(AMENDS) {
+            self.say(&format!(
+                "lists {form}, and an amendment is admitted with the form it amends and never listed"
+            ));
+        }
+        if into.contains(&form) {
+            self.say(&format!("lists {form} twice"));
+            return;
+        }
+        into.push(form);
     }
 
     /// An include, an exclude and an assertion each end where the next table

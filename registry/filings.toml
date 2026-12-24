@@ -1,0 +1,17 @@
+# The forms whose facts may answer a period, each spelled as the company facts
+# document spells it. docs/adr/which-filings-may-set-a-value.md says what the
+# list is for; a form enters it with its source written beside it. An amendment
+# is not listed: its form is that of the filing it amends with /A appended, and
+# it is admitted with that one.
+
+[[entry]]
+form = "10-K"
+source = "docs/adr/fetch-normalize-contract.md: 'in the filer's own periodic filings — the XBRL exhibit of each 10-K and 10-Q'"
+
+[[entry]]
+form = "10-Q"
+source = "docs/adr/fetch-normalize-contract.md: 'in the filer's own periodic filings — the XBRL exhibit of each 10-K and 10-Q'"
+
+[[entry]]
+form = "10-KT"
+source = "docs/adr/which-filing-sets-the-value.md, the transition period 2023-05-01 to 2023-12-31 answered by 'the 10-KT filed 2024-03-12'; fixtures/fetch/a-filer-that-changed-its-fiscal-year carries facts on it"

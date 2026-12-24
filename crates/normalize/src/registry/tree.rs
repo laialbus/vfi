@@ -60,9 +60,10 @@ impl Tree {
     /// is one whose bytes moved the version and whose content moved nothing.
     ///
     /// A file under `registry/` that is in neither half is a different thing and
-    /// is left alone here, as it is by the gate over the data: it is not a
-    /// misplaced rule, it is not read, and the version names it because the
-    /// version names the tree.
+    /// is not reported here. The list of answering forms is one, and
+    /// [`Tree::file`] hands it over by its path. Any other is left alone, as it
+    /// is by the gate over the data: it is not a misplaced rule, it is not read,
+    /// and the version names it because the version names the tree.
     pub(super) fn inside<'t>(&'t self, directory: &str) -> (Vec<&'t File>, Vec<&'t str>) {
         let mut held = Vec::new();
         let mut misplaced = Vec::new();
@@ -79,6 +80,11 @@ impl Tree {
         }
 
         (held, misplaced)
+    }
+
+    /// The one file at `path`, where the tree holds it.
+    pub(super) fn file(&self, path: &str) -> Option<&File> {
+        self.files.iter().find(|file| file.path == path)
     }
 }
 

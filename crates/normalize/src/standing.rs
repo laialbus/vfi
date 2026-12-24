@@ -72,11 +72,8 @@ use vfi_contracts::fetch_normalize::{Fact, Period};
 use crate::answering::Admits;
 use crate::applicability;
 use crate::filings::{self, Attempted};
-use crate::registry::Registry;
+use crate::registry::{AMENDS, Registry};
 use crate::settling::{self, Settled, Value};
-
-/// What separates a form from the one it amends.
-const AMENDS: &str = "/A";
 
 /// What a concept comes to at a period over every filing answering it: one of
 /// the three states the vocabulary publishes.
