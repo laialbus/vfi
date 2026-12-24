@@ -60,6 +60,13 @@
 //! removed from the store or the folder, and the tool prints the command that
 //! carries the run on, with this call's time, requests and verdicts.
 //!
+//! On `--kept`, a call that stops or completes prints how many documents of
+//! each kind it kept and how many the folder then holds, with their bytes as
+//! received and on disk. A pass that completes, on either flag, prints where
+//! each step's time went: inside the transport, in the store's writes, and the
+//! rest. A step's time runs from the end line of the step before, so the first
+//! request of a step falls in the step before it.
+//!
 //! A pass that completes is followed by what it came to: this call's time,
 //! requests and verdicts, what the store holds, and the default ranking, read
 //! from the store, the journal and the registry. EDGAR is not asked again, and
@@ -69,7 +76,7 @@
 //! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, and for the kept
 //! folder `docs/adr/what-a-pass-keeps-of-what-it-retrieves.md`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::{self, Write as _};
@@ -86,7 +93,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use vfi_analyze::Settings;
 use vfi_analyze::rank::{Answer, Company, Order, ReasonName, Request, Struck, Why};
 use vfi_analyze::settings::default_composite;
-use vfi_contracts::analyze_store::{Names, Outcome};
+use vfi_contracts::analyze_store::{HandOver, Names, Outcome};
 use vfi_contracts::canonical_concepts::{self as concepts, Concept, Period};
 use vfi_corpus::{Ended, Halt, Pass, Run, Unpassed, pass, rank_stored};
 use vfi_fetch::funnel::{Calendar, SystemCalendar};
@@ -96,7 +103,7 @@ use vfi_fetch::{
     Cik, Cleared, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response, Transport,
 };
 use vfi_normalize::registry::Registry;
-use vfi_store::{Held, Kept, LocalStore, Reads};
+use vfi_store::{Held, Kept, LocalStore, Query, Reads, Unread, Unwritten, Writes};
 
 /// What a person types before the arguments, for the command printed to
 /// carry a run on.
@@ -161,7 +168,7 @@ struct Around<'a, R, C> {
     /// The run's number on `--new`, every date the pass records, and when each
     /// document kept was retrieved.
     calendar: C,
-    /// The progress line's clock.
+    /// The clock of the progress lines and of each step's times.
     now: &'a dyn Fn() -> Instant,
     /// Set when a line is typed once the declaration has been read.
     stop: Arc<AtomicBool>,
@@ -256,6 +263,7 @@ where
     };
 
     let tally = Rc::new(RefCell::new(Tally::default()));
+    let (wire, writes) = (Spent::default(), Spent::default());
     let mut through = match declaration {
         Some(declaration) => {
             let transport = match transport() {
@@ -266,7 +274,16 @@ where
             };
             Through::Edgar(Egress::new(
                 Counting {
-                    keeping: Keeping::new(transport, &placed.kept, run.pass, calendar.clone()),
+                    keeping: Keeping::new(
+                        Timed {
+                            inner: transport,
+                            now,
+                            spent: wire.clone(),
+                        },
+                        &placed.kept,
+                        run.pass,
+                        calendar.clone(),
+                    ),
                     tally: Rc::clone(&tally),
                 },
                 declaration,
@@ -280,6 +297,13 @@ where
         )),
     };
     let asks = matches!(through, Through::Edgar(_));
+    let in_transport: Box<dyn Fn() -> Duration> = match &through {
+        Through::Edgar(_) => Box::new(move || wire.so_far()),
+        Through::Kept(rereading) => {
+            let reading = rereading.transport().reading_time();
+            Box::new(move || reading.so_far())
+        }
+    };
 
     let _ = writeln!(
         out,
@@ -306,6 +330,14 @@ where
         started,
         last_line: started,
         now,
+        in_transport,
+        in_writes: writes.clone(),
+        marked: Mark {
+            at: started,
+            in_transport: Duration::ZERO,
+            in_writes: Duration::ZERO,
+        },
+        times: Vec::new(),
         asks,
         tally: Rc::clone(&tally),
         out,
@@ -321,11 +353,16 @@ where
     let clock = calendar.clone();
 
     let settings = Settings::preset();
+    let mut timed = Timed {
+        inner: &mut store,
+        now,
+        spent: writes,
+    };
     let ended = match &mut through {
         Through::Edgar(edgar) => pass(
             edgar,
             &mut watched,
-            &mut store,
+            &mut timed,
             &asked.registry,
             &settings,
             run,
@@ -336,7 +373,7 @@ where
         Through::Kept(rereading) => pass(
             rereading,
             &mut watched,
-            &mut store,
+            &mut timed,
             &asked.registry,
             &settings,
             run,
@@ -373,6 +410,8 @@ where
             watched.line(true);
             let _ = writeln!(watched.out, "pass {number} completed.");
             let _ = writeln!(watched.out, "{}", call(run));
+            failed |= !print_kept(watched.out, err, number, &through, &placed.kept);
+            let _ = write!(watched.out, "{}", step_times(number, asks, &watched.times));
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let today = day_of(clock.now());
             match completed(
@@ -392,8 +431,9 @@ where
             }
         }
         Ok(Ended::Stopped { run, by }) => {
-            let failed = tally.in_a_row >= MAX_REQUESTS_PER_SECOND || tally.unwritten.is_some();
+            let mut failed = tally.in_a_row >= MAX_REQUESTS_PER_SECOND || tally.unwritten.is_some();
             let _ = writeln!(watched.out, "{}", call(run));
+            failed |= !print_kept(watched.out, err, number, &through, &placed.kept);
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let _ = writeln!(watched.out, "{}", stopped(&asked, run, &by, &tally));
             match (by, failed) {
@@ -411,7 +451,7 @@ where
 /// What `pass` asks through: EDGAR, keeping every document it answers, or the
 /// kept folder in its place.
 enum Through<'a, T: Transport> {
-    Edgar(Egress<Counting<T>>),
+    Edgar(Egress<Counting<'a, T>>),
     Kept(Egress<Rereading<'a>>),
 }
 
@@ -492,6 +532,93 @@ fn document_kind(kind: kept::Kind) -> &'static str {
         kept::Kind::CompanyFacts => "company facts",
         kept::Kind::Other => "other",
     }
+}
+
+/// On a pass that keeps, prints what this call kept and what the folder now
+/// holds, and answers whether the folder could be counted. A run over kept
+/// documents keeps nothing, so nothing is printed.
+fn print_kept<T: Transport>(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    number: u64,
+    through: &Through<'_, T>,
+    folder: &Path,
+) -> bool {
+    let Through::Edgar(edgar) = through else {
+        return true;
+    };
+    let _ = write!(
+        out,
+        "pass {number} · kept by this call, a document retrieved twice counted once:\n{}",
+        of_each_kind(edgar.transport().keeping.wrote())
+    );
+    match kept::held(folder) {
+        Ok(held) => {
+            let _ = write!(
+                out,
+                "pass {number} · the kept folder now holds:\n{}  kept files that do not read, \
+                 counted in no kind: {}\n",
+                of_each_kind(&held),
+                grouped(held.unreadable())
+            );
+            true
+        }
+        Err(why) => {
+            let _ = writeln!(
+                err,
+                "pass {number}: what the kept folder holds could not be counted: {why}"
+            );
+            false
+        }
+    }
+}
+
+fn of_each_kind(tally: &kept::Tally) -> String {
+    let mut lines = String::new();
+    for kind in kept::Kind::ALL {
+        let _ = writeln!(
+            lines,
+            "  {}: {} files, {} bytes as received, {} bytes on disk",
+            document_kind(kind),
+            grouped(tally.files(kind)),
+            grouped(tally.received(kind)),
+            grouped(tally.on_disk(kind))
+        );
+    }
+    lines
+}
+
+/// Where each step's time went. The rest is taken from the figures as printed,
+/// so that the three printed sum to the step's time as printed.
+fn step_times(number: u64, asks: bool, times: &[StepTime]) -> String {
+    let inside = match asks {
+        true => "on the wire",
+        false => "reading the kept folder",
+    };
+    let mut text = format!(
+        "pass {number} · where each step's time went, from the end of the step before to its own; \
+         the rest is all else, the pace's waits, normalize and analyze among it:\n"
+    );
+    for time in times {
+        let took = time.took.as_millis();
+        let in_transport = time.in_transport.as_millis();
+        let in_writes = time.in_writes.as_millis();
+        let _ = writeln!(
+            text,
+            "  {} · {}: {} {inside}, {} in the store's writes, {} the rest",
+            named(time.step),
+            in_seconds(took),
+            in_seconds(in_transport),
+            in_seconds(in_writes),
+            in_seconds(took.saturating_sub(in_transport + in_writes))
+        );
+    }
+    text
+}
+
+/// `millis` milliseconds, in seconds to the millisecond.
+fn in_seconds(millis: u128) -> String {
+    format!("{}.{:03} s", grouped(millis / 1_000), millis % 1_000)
 }
 
 /// The verdicts this call recorded, counted by step, kind and rule name.
@@ -1473,12 +1600,12 @@ impl fmt::Display for Last {
 /// The transport `Egress` is handed on a pass that asks EDGAR: every request
 /// goes through `Keeping` to the one it wraps, and only the status, whether an
 /// answer came and whether a document could not be kept are read.
-struct Counting<T: Transport> {
-    keeping: Keeping<T>,
+struct Counting<'a, T: Transport> {
+    keeping: Keeping<Timed<'a, T>>,
     tally: Rc<RefCell<Tally>>,
 }
 
-impl<T: Transport> Transport for Counting<T> {
+impl<T: Transport> Transport for Counting<'_, T> {
     fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
         let url = request.url().to_owned();
         let answer = self.keeping.send(request);
@@ -1500,6 +1627,64 @@ impl<T: Transport> Transport for Counting<T> {
             tally.unwritten = Some(first.to_string());
         }
         answer
+    }
+}
+
+/// Time added up as it is spent. A clone is another handle on the same time.
+#[derive(Clone, Default)]
+struct Spent(Rc<Cell<Duration>>);
+
+impl Spent {
+    fn so_far(&self) -> Duration {
+        self.0.get()
+    }
+}
+
+/// What it wraps, timed: a transport's every request, or a store's writes and
+/// removals and none of its reads.
+struct Timed<'a, I> {
+    inner: I,
+    now: &'a dyn Fn() -> Instant,
+    spent: Spent,
+}
+
+impl<I> Timed<'_, I> {
+    fn time<A>(&mut self, does: impl FnOnce(&mut I) -> A) -> A {
+        let started = (self.now)();
+        let answer = does(&mut self.inner);
+        let took = (self.now)().saturating_duration_since(started);
+        self.spent.0.set(self.spent.so_far() + took);
+        answer
+    }
+}
+
+impl<T: Transport> Transport for Timed<'_, T> {
+    fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
+        self.time(|transport| transport.send(request))
+    }
+}
+
+impl<S: Reads> Reads for Timed<'_, &mut S> {
+    fn read(&self, cik: &str) -> Result<Option<Kept>, Unread> {
+        self.inner.read(cik)
+    }
+
+    fn held(&self) -> Result<Vec<Held>, Unread> {
+        self.inner.held()
+    }
+
+    fn query(&self, query: &Query) -> Result<vfi_store::Answer, Unread> {
+        self.inner.query(query)
+    }
+}
+
+impl<S: Writes> Writes for Timed<'_, &mut S> {
+    fn write(&mut self, handover: &HandOver, written: &str) -> Result<(), Unwritten> {
+        self.time(|store| store.write(handover, written))
+    }
+
+    fn remove(&mut self, cik: &str) -> Result<bool, Unwritten> {
+        self.time(|store| store.remove(cik))
     }
 }
 
@@ -1531,6 +1716,22 @@ impl Kind {
     }
 }
 
+/// The clock, and the time spent in each place so far, at one moment.
+struct Mark {
+    at: Instant,
+    in_transport: Duration,
+    in_writes: Duration,
+}
+
+/// One step's time, and what of it passed inside the transport and in the
+/// store's writes.
+struct StepTime {
+    step: Step,
+    took: Duration,
+    in_transport: Duration,
+    in_writes: Duration,
+}
+
 /// The ledger `pass` is handed: every record goes through to the journal, and
 /// each step's verdicts of this run are counted by kind, the latest for each
 /// filer.
@@ -1550,6 +1751,14 @@ struct Watched<'a, L> {
     started: Instant,
     last_line: Instant,
     now: &'a dyn Fn() -> Instant,
+    /// The time this call has spent inside the transport.
+    in_transport: Box<dyn Fn() -> Duration>,
+    /// The time this call has spent in the store's writes.
+    in_writes: Spent,
+    /// The end line of the step before, or the call's start.
+    marked: Mark,
+    /// The steps this call has ended, in order.
+    times: Vec<StepTime>,
     /// Whether the pass asks EDGAR, and so counts its requests.
     asks: bool,
     tally: Rc<RefCell<Tally>>,
@@ -1565,6 +1774,20 @@ impl<L> Watched<'_, L> {
         };
         let now = (self.now)();
         self.last_line = now;
+        if ended {
+            let mark = Mark {
+                at: now,
+                in_transport: (self.in_transport)(),
+                in_writes: self.in_writes.so_far(),
+            };
+            self.times.push(StepTime {
+                step,
+                took: mark.at.saturating_duration_since(self.marked.at),
+                in_transport: mark.in_transport.saturating_sub(self.marked.in_transport),
+                in_writes: mark.in_writes.saturating_sub(self.marked.in_writes),
+            });
+            self.marked = mark;
+        }
 
         let judged = self.judged.borrow();
         let count = |step: Step| {
@@ -1724,9 +1947,9 @@ mod tests {
     use vfi_store::{LocalStore, Reads, Unread, Unwritten, Writes};
 
     use super::{
-        Around, Asked, Asking, Documents, Operating, PROMPT, Premises, Tally, completed, day_of,
-        grouped, holdings, lasted, listen, locked, moment_of, number_at, premised, read_arguments,
-        run, stopped, unpassed,
+        Around, Asked, Asking, Documents, Operating, PROMPT, Premises, Spent, StepTime, Tally,
+        Timed, completed, day_of, grouped, holdings, lasted, listen, locked, moment_of, number_at,
+        premised, read_arguments, run, step_times, stopped, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -1785,7 +2008,12 @@ mod tests {
         answers: Rc<RefCell<BTreeMap<String, Answer>>>,
         seen: Rc<RefCell<Vec<Seen>>>,
         clock: Rc<Cell<Instant>>,
+        /// How far each request moves the clock on.
         tick: Duration,
+        /// How far each reading of the clock moves it on.
+        read_tick: Duration,
+        /// How far each reading of the calendar moves the clock on.
+        dated_tick: Duration,
         stop: Arc<AtomicBool>,
         stop_once: Rc<RefCell<Option<String>>>,
     }
@@ -1817,6 +2045,8 @@ mod tests {
                 seen: Rc::default(),
                 clock: Rc::new(Cell::new(Instant::now())),
                 tick: Duration::ZERO,
+                read_tick: Duration::ZERO,
+                dated_tick: Duration::ZERO,
                 stop: Arc::new(AtomicBool::new(false)),
                 stop_once: Rc::default(),
             };
@@ -1957,8 +2187,8 @@ mod tests {
             let before = self.seen.borrow().len();
             self.stop.store(stopped, Ordering::Relaxed);
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let clock = Rc::clone(&self.clock);
-            let now = move || clock.get();
+            let (clock, tick) = (Rc::clone(&self.clock), self.read_tick);
+            let now = move || clock.replace(clock.get() + tick);
 
             let code = run(
                 given,
@@ -1966,7 +2196,11 @@ mod tests {
                     typed: Cursor::new(typed.as_bytes().to_vec()),
                     out: &mut out,
                     err: &mut err,
-                    calendar: Fixed(UNIX_EPOCH + Duration::from_secs(at)),
+                    calendar: Fixed {
+                        at: UNIX_EPOCH + Duration::from_secs(at),
+                        clock: Rc::clone(&self.clock),
+                        tick: self.dated_tick,
+                    },
                     now: &now,
                     stop: Arc::clone(&self.stop),
                 },
@@ -2030,6 +2264,64 @@ mod tests {
         /// What the kept folder holds of each kind, by fetch's own count.
         fn held_kept(&self) -> kept::Tally {
             kept::held(&self.kept()).expect("the kept folder reads")
+        }
+
+        /// The lines that count the documents kept for `urls`, each named
+        /// once: the bytes received are those the case answers with, and the
+        /// bytes on disk those of the files.
+        fn counted(&self, urls: &[String]) -> String {
+            let kind = |url: &str| match url {
+                MAP => "the list",
+                url if url.contains("-submissions-") => "overflow pages",
+                url if url.contains("/submissions/") => "submissions documents",
+                url if url.contains("/companyfacts/") => "company facts",
+                _ => "other",
+            };
+            let mut lines = String::new();
+            for named in [
+                "the list",
+                "submissions documents",
+                "overflow pages",
+                "company facts",
+                "other",
+            ] {
+                let (mut files, mut received, mut on_disk) = (0_u64, 0, 0);
+                for url in urls.iter().filter(|url| kind(url) == named) {
+                    let answers = self.answers.borrow();
+                    let Some(Answer::Status(200, body)) = answers.get(url) else {
+                        panic!("{url} is answered with no document");
+                    };
+                    files += 1;
+                    received += body.len();
+                    on_disk += fs::metadata(self.kept_file(url)).expect("kept").len();
+                }
+                lines.push_str(&format!(
+                    "  {named}: {} files, {} bytes as received, {} bytes on disk\n",
+                    grouped(files),
+                    grouped(received),
+                    grouped(on_disk)
+                ));
+            }
+            lines
+        }
+
+        /// What a pass that keeps prints of the documents it kept, `by_call`,
+        /// and of those the folder holds, `held`, with `unread` files beside
+        /// them that do not read.
+        fn kept_lines(
+            &self,
+            number: u64,
+            by_call: &[String],
+            held: &[String],
+            unread: u64,
+        ) -> String {
+            format!(
+                "pass {number} · kept by this call, a document retrieved twice counted once:\n{}\
+                 pass {number} · the kept folder now holds:\n{}  kept files that do not read, \
+                 counted in no kind: {unread}\n",
+                self.counted(by_call),
+                self.counted(held)
+            )
         }
 
         /// The run whose document is kept for `url`, read back through
@@ -2110,13 +2402,19 @@ mod tests {
         }
     }
 
-    /// A calendar standing at one moment.
-    #[derive(Clone, Copy)]
-    struct Fixed(SystemTime);
+    /// A calendar standing at one moment, each reading of which moves the
+    /// driven clock on by `tick`.
+    #[derive(Clone)]
+    struct Fixed {
+        at: SystemTime,
+        clock: Rc<Cell<Instant>>,
+        tick: Duration,
+    }
 
     impl Calendar for Fixed {
         fn now(&self) -> SystemTime {
-            self.0
+            self.clock.set(self.clock.get() + self.tick);
+            self.at
         }
     }
 
@@ -3116,6 +3414,77 @@ mod tests {
         assert_eq!(lasted(Duration::from_secs(3_724)), "1 h 2 min 4 s");
     }
 
+    /// The heading of the steps' times.
+    fn times_heading(number: u64) -> String {
+        format!(
+            "pass {number} · where each step's time went, from the end of the step before to its \
+             own; the rest is all else, the pace's waits, normalize and analyze among it:\n"
+        )
+    }
+
+    /// The steps' times on a clock that stood still.
+    fn no_time(number: u64, inside: &str) -> String {
+        let mut lines = times_heading(number);
+        for step in ["seed", "gate", "history", "facts"] {
+            lines.push_str(&format!(
+                "  {step} · 0.000 s: 0.000 s {inside}, 0.000 s in the store's writes, 0.000 s \
+                 the rest\n"
+            ));
+        }
+        lines
+    }
+
+    /// Each step's times as printed, in milliseconds: the step's, then inside
+    /// the transport, in the store's writes, and the rest.
+    fn times(out: &str, number: u64, inside: &str) -> Vec<(String, [u64; 4])> {
+        let heading = times_heading(number);
+        let from = out.find(&heading).expect("the times are printed") + heading.len();
+        out[from..]
+            .lines()
+            .take_while(|line| line.starts_with("  "))
+            .map(|line| {
+                let (step, figures) = line.trim().split_once(" · ").expect("a step");
+                let (took, parts) = figures.split_once(": ").expect("its time");
+                let parts: Vec<&str> = parts.split(", ").collect();
+                let millis = |figure: &str, after: &str| -> u64 {
+                    figure
+                        .strip_suffix(after)
+                        .unwrap_or_else(|| panic!("{figure:?} is no figure {after:?}"))
+                        .replace(['.', ','], "")
+                        .parse()
+                        .expect("a figure to the millisecond")
+                };
+                assert_eq!(parts.len(), 3, "{line}");
+                (
+                    step.to_owned(),
+                    [
+                        millis(took, " s"),
+                        millis(parts[0], &format!(" s {inside}")),
+                        millis(parts[1], " s in the store's writes"),
+                        millis(parts[2], " s the rest"),
+                    ],
+                )
+            })
+            .collect()
+    }
+
+    /// The three times sum to the step's, and the steps' times run from one
+    /// end line to the next.
+    fn times_agree(out: &str, times: &[(String, [u64; 4])]) {
+        let ends: Vec<(String, u64)> = progress(out)
+            .into_iter()
+            .filter(|(_, ended, _)| *ended)
+            .map(|(step, _, seconds)| (step, seconds))
+            .collect();
+        assert_eq!(ends.len(), times.len(), "{out}");
+        let mut since = 0;
+        for ((step, [took, inside, writes, rest]), (ended, seconds)) in times.iter().zip(&ends) {
+            assert_eq!(took, &(inside + writes + rest), "{step}: {out}");
+            since += took;
+            assert_eq!((step, since / 1_000), (ended, *seconds), "{out}");
+        }
+    }
+
     /// Each progress line's step, whether it is the step's end, and its time
     /// since the call started, in seconds.
     fn progress(out: &str) -> Vec<(String, bool, u64)> {
@@ -3283,10 +3652,15 @@ mod tests {
         assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
         assert_eq!(started.sent.len(), 21);
 
+        let mut all = vec![MAP.to_owned()];
+        for cik in (1..=4).map(filer).chain([held_with_no_rows()]) {
+            all.push(submissions_url(cik));
+            all.push(facts_url(cik));
+        }
         let expected = format!(
             "pass {AT} completed.
 pass {AT} · this call took 0 s · 21 requests sent, 0 of them brought no document
-pass {AT} · the verdicts this call recorded, by step, kind and rule:
+{kept}{times}pass {AT} · the verdicts this call recorded, by step, kind and rule:
   seed · admitted · the entry names the filer EDGAR keys it under: 5
   gate · admitted · files its annual report as a domestic filer: 5
   history · admitted · the filings EDGAR publishes for this filer were retrieved: 5
@@ -3308,6 +3682,8 @@ pass {AT} · no total for liabilities at the year read: 1, counted over the file
     of those, scored by the default ranking: 0
     of those, listed apart with current_ratio absent, input_unknown: 0
 ",
+            kept = case.kept_lines(AT, &all, &all, 0),
+            times = no_time(AT, "on the wire"),
             one = ten(1),
             two = ten(2),
             version = method_version(&case),
@@ -3423,13 +3799,19 @@ pass {AT} · the store: 2 held"
         case.stop_once_sent(submissions_url(filer(2)));
 
         let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        let kept = [
+            MAP.to_owned(),
+            submissions_url(filer(1)),
+            submissions_url(filer(2)),
+        ];
         assert!(
             started.out.contains(&format!(
                 "pass {AT} · this call took 0 s · 3 requests sent, 0 of them brought no document
-pass {AT} · the verdicts this call recorded, by step, kind and rule:
+{kept}pass {AT} · the verdicts this call recorded, by step, kind and rule:
   seed · admitted · the entry names the filer EDGAR keys it under: 4
   gate · admitted · files its annual report as a domestic filer: 2
-pass {AT} stopped: a line was typed"
+pass {AT} stopped: a line was typed",
+                kept = case.kept_lines(AT, &kept, &kept, 0)
             )),
             "{}",
             started.out
@@ -3439,17 +3821,28 @@ pass {AT} stopped: a line was typed"
 
     #[test]
     fn a_call_stopped_by_the_count_of_misses_prints_its_own_verdicts_and_no_store_or_ranking() {
-        let (_case, started) = after_a_pass_that_wrote("stopped-misses", Behaves::Refused(403));
+        let (case, started) = after_a_pass_that_wrote("stopped-misses", Behaves::Refused(403));
         let number = AT + 60;
         assert!(
             started.out.contains(&format!(
                 "pass {number} · this call took 0 s · {sent} requests sent, {LIMIT} of them \
                  brought no document
+pass {number} · kept by this call, a document retrieved twice counted once:
+{by_call}pass {number} · the kept folder now holds:
+",
+                sent = LIMIT + 1,
+                by_call = case.counted(&[MAP.to_owned()]),
+            )),
+            "{}",
+            started.out
+        );
+        assert!(
+            started.out.contains(&format!(
+                "  kept files that do not read, counted in no kind: 0
 pass {number} · the verdicts this call recorded, by step, kind and rule:
   seed · admitted · the entry names the filer EDGAR keys it under: {seeded}
   gate · unjudged · the metadata did not arrive: {LIMIT}
 pass {number} stopped: {LIMIT} requests in a row brought no document.",
-                sent = LIMIT + 1,
                 seeded = LIMIT + 2,
             )),
             "{}",
@@ -4376,13 +4769,17 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
                  documents 6, overflow pages 0, company facts 2, other 0
   retrieved from 2030-03-04T00:00:00Z to 2030-03-04T00:00:00Z, by pass {AT}. Its results are as \
                  of those days
-pass {number} · the verdicts this call recorded"
+{times}pass {number} · the verdicts this call recorded",
+                times = no_time(number, "reading the kept folder")
             )),
             "{}",
             reread.out
         );
         assert!(reread.out.contains(" · nothing sent · "), "{}", reread.out);
         assert!(!reread.out.contains("refused in a row"), "{}", reread.out);
+        for part in ["kept by this call", "the kept folder now holds"] {
+            assert!(!reread.out.contains(part), "{part:?} in {}", reread.out);
+        }
     }
 
     #[test]
@@ -4753,5 +5150,281 @@ pass {number} · the verdicts this call recorded"
             moment_of(UNIX_EPOCH - Duration::from_millis(1)),
             "1969-12-31T23:59:59Z"
         );
+    }
+
+    #[test]
+    fn the_documents_kept_are_counted_with_their_bytes_by_the_call_and_in_the_folder() {
+        let case = Case::new("bytes", &filers(3, |_| Behaves::Admitted));
+        let paged = |cik: u64| {
+            let name = format!("CIK{cik:010}-submissions-001.json");
+            let page = r#"{"accessionNumber":[],"filingDate":[],"reportDate":[],"form":[],"primaryDocument":[]}"#;
+            let url = format!("https://data.sec.gov/submissions/{name}");
+            case.answer(&url, Answer::Status(200, page.to_owned()));
+            let first = submissions(cik, "10-K").replace(
+                r#""files":[]"#,
+                &format!(
+                    r#""files":[{{"name":"{name}","filingCount":0,"filingFrom":"2027-01-01","filingTo":"2027-12-31"}}]"#
+                ),
+            );
+            case.answer(&submissions_url(cik), Answer::Status(200, first));
+            url
+        };
+        let page = paged(filer(1));
+
+        let of = |filers: std::ops::RangeInclusive<usize>| {
+            let mut urls = vec![MAP.to_owned(), page.clone()];
+            for at in filers {
+                urls.push(submissions_url(filer(at)));
+                urls.push(facts_url(filer(at)));
+            }
+            urls
+        };
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+        assert!(first.sent.contains(&page), "{:?}", first.sent);
+        assert!(
+            first
+                .out
+                .contains(&case.kept_lines(AT, &of(1..=3), &of(1..=3), 0)),
+            "{}",
+            first.out
+        );
+
+        let number = AT + 60;
+        let unread = case.kept_file(&submissions_url(filer(8)));
+        fs::write(&unread, "an invented line that is no kept file's\n").expect("written");
+        case.stop_once_sent(submissions_url(filer(2)));
+        let stopped = case.start(case.full(&["--new"]), &typed(), number);
+        assert_eq!(stopped.code, ExitCode::SUCCESS, "{}", stopped.said());
+        let by_call = [
+            MAP.to_owned(),
+            submissions_url(filer(1)),
+            submissions_url(filer(2)),
+        ];
+        assert!(
+            stopped
+                .out
+                .contains(&case.kept_lines(number, &by_call, &of(1..=3), 1)),
+            "{}",
+            stopped.out
+        );
+        assert!(!stopped.out.contains("where each step's time went"));
+
+        case.behaves(filer(3), Behaves::Refused(404));
+        let resumed = case.start(
+            case.full(&["--resume", &number.to_string()]),
+            &typed(),
+            number + 60,
+        );
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        assert!(
+            resumed
+                .out
+                .contains(&case.kept_lines(number, &of(1..=2), &of(1..=2), 0)),
+            "{}",
+            resumed.out
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_counted_is_told_and_fails_the_call() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let case = Case::new("uncounted", &filers(2, |_| Behaves::Admitted));
+        let shut = case.kept().join("data.sec.gov").join("shut");
+        fs::create_dir_all(&shut).expect("made");
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).expect("shut");
+        case.stop_once_sent(submissions_url(filer(1)));
+
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).expect("opened");
+        assert_eq!(started.code, ExitCode::FAILURE, "{}", started.said());
+        assert!(
+            started.err.contains(&format!(
+                "pass {AT}: what the kept folder holds could not be counted: "
+            )),
+            "{}",
+            started.err
+        );
+        assert!(started.out.contains("kept by this call"));
+        assert!(!started.out.contains("the kept folder now holds"));
+        assert!(started.out.contains("To carry on later:"));
+    }
+
+    /// The seed step ends once the gate has judged the first filer, so each
+    /// step but the last takes in the first filer's requests at the next.
+    #[test]
+    fn a_pass_that_asks_prints_each_steps_time_on_the_wire_in_the_writes_and_the_rest() {
+        let mut case = Case::new("times", &filers(3, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+
+        // One filer is written again, one is unchanged, and one is removed.
+        case.reports(filer(1), &[]);
+        case.behaves(filer(3), Behaves::Foreign);
+        case.tick = Duration::from_millis(700);
+        case.read_tick = Duration::from_millis(1);
+        case.dated_tick = Duration::from_millis(50);
+        let number = AT + 60;
+        let second = case.start(case.full(&["--new"]), &typed(), number);
+        assert_eq!(second.code, ExitCode::SUCCESS, "{}", second.said());
+        assert_eq!(case.held(), [ten(1), ten(2)]);
+        assert!(second.out.contains("  stored · admitted · written: 1\n"));
+        assert!(second.out.contains("  stored · admitted · unchanged: 1\n"));
+
+        let times = times(&second.out, number, "on the wire");
+        times_agree(&second.out, &times);
+        // A request reads the clock at its start and its end, 1 ms apart, and
+        // takes 700 ms between; keeping its document takes 50 ms more, which
+        // is the rest's.
+        let parts: Vec<(&str, u64, u64)> = times
+            .iter()
+            .map(|(step, [_, inside, writes, _])| (step.as_str(), *inside, *writes))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("seed", 2 * 701, 0),
+                ("gate", 3 * 701, 0),
+                ("history", 3 * 701, 0),
+                ("facts", 2 * 701, 2),
+            ],
+            "{}",
+            second.out
+        );
+        assert_eq!(second.sent.len(), 10);
+        for (step, [_, _, _, rest]) in &times {
+            assert!(*rest >= 100, "{step}: {}", second.out);
+        }
+    }
+
+    #[test]
+    fn a_run_over_kept_documents_prints_each_steps_time_reading_in_the_writes_and_the_rest() {
+        let mut case = Case::new("reread-times", &filers(2, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+
+        kind(&case.registry(), filer(3));
+        case.read_tick = Duration::from_millis(400);
+        let number = AT + 60;
+        let reread = case.reread(case.from_kept(&["--new"]), number, false);
+        assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
+        assert!(reread.out.contains("  stored · admitted · written: 2\n"));
+
+        let times = times(&reread.out, number, "reading the kept folder");
+        times_agree(&reread.out, &times);
+        let parts: Vec<(&str, u64, u64)> = times
+            .iter()
+            .map(|(step, [_, inside, writes, _])| (step.as_str(), *inside, *writes))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("seed", 2 * 400, 0),
+                ("gate", 2 * 400, 0),
+                ("history", 3 * 400, 0),
+                ("facts", 2 * 400, 2 * 400),
+            ],
+            "{}",
+            reread.out
+        );
+    }
+
+    #[test]
+    fn the_three_times_printed_sum_to_the_steps_where_none_is_a_whole_millisecond() {
+        let line = step_times(
+            AT,
+            true,
+            &[StepTime {
+                step: Step::Facts,
+                took: Duration::from_micros(1_234_567_900),
+                in_transport: Duration::from_micros(1_000_000_900),
+                in_writes: Duration::from_micros(4_900),
+            }],
+        );
+        assert_eq!(
+            line,
+            format!(
+                "{}  facts · 1,234.567 s: 1,000.000 s on the wire, 0.004 s in the store's writes, \
+                 234.563 s the rest\n",
+                times_heading(AT)
+            )
+        );
+    }
+
+    /// A store every call on which moves the clock on by a second.
+    struct Slow {
+        clock: Rc<Cell<Instant>>,
+    }
+
+    impl Slow {
+        fn pass_a_second(&self) {
+            self.clock.set(self.clock.get() + Duration::from_secs(1));
+        }
+    }
+
+    impl Reads for Slow {
+        fn read(&self, _: &str) -> Result<Option<vfi_store::Kept>, Unread> {
+            self.pass_a_second();
+            Ok(None)
+        }
+
+        fn held(&self) -> Result<Vec<vfi_store::Held>, Unread> {
+            self.pass_a_second();
+            Ok(Vec::new())
+        }
+
+        fn query(&self, _: &vfi_store::Query) -> Result<vfi_store::Answer, Unread> {
+            self.pass_a_second();
+            Err(Unread::Io(io::Error::other("an invented failure")))
+        }
+    }
+
+    impl Writes for Slow {
+        fn write(&mut self, _: &HandOver, _: &str) -> Result<(), Unwritten> {
+            self.pass_a_second();
+            Err(Unwritten::Busy)
+        }
+
+        fn remove(&mut self, _: &str) -> Result<bool, Unwritten> {
+            self.pass_a_second();
+            Ok(true)
+        }
+    }
+
+    #[test]
+    fn a_stores_writes_and_removals_are_timed_and_its_reads_are_not() {
+        let case = Case::new("slow-store", &filers(1, |_| Behaves::Admitted));
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        let kept = LocalStore::open(&case.store())
+            .expect("the store opens")
+            .read(&ten(1))
+            .expect("reads")
+            .expect("held");
+
+        let clock = Rc::new(Cell::new(Instant::now()));
+        let mut slow = Slow {
+            clock: Rc::clone(&clock),
+        };
+        let now = || clock.get();
+        let spent = Spent::default();
+        let mut timed = Timed {
+            inner: &mut slow,
+            now: &now,
+            spent: spent.clone(),
+        };
+
+        assert!(timed.read(&ten(1)).expect("reads").is_none());
+        assert!(timed.held().expect("reads").is_empty());
+        assert_eq!(spent.so_far(), Duration::ZERO);
+        assert!(matches!(
+            timed.write(kept.handover(), "invented"),
+            Err(Unwritten::Busy)
+        ));
+        assert_eq!(spent.so_far(), Duration::from_secs(1));
+        assert!(timed.remove(&ten(1)).expect("removed"));
+        assert_eq!(spent.so_far(), Duration::from_secs(2));
     }
 }
