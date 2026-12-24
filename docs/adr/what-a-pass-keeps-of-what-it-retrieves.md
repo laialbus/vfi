@@ -1,10 +1,11 @@
 # A pass that asks EDGAR keeps every document it retrieves, compressed, one file each in a folder beside the store, through a transport of fetch's own; a later run reads them through a second one in place of EDGAR, sends nothing, and claims results only as of the day each was retrieved; it adds no edge, dependency, schema or contract, and supersedes sentences of the corpus and pass records
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with three questions set apart for the owner (see
   "For the owner")
 - **Proposed:** 2026-12-24, by `M6-36`
-- **Decided:** —
+- **Decided:** 2026-12-24, by the decider, and the three questions by the
+  owner (see "Decision review")
 - **Touches:** a new persistence, the kept folder, written only by fetch, and
   two new public types in fetch that reach it through the `Transport` trait.
   No edge, no dependency, no gate, contract, schema, anchor, setting, constant
@@ -747,7 +748,65 @@ invariants, and edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach: two new public types in fetch
+  that reach a new persistence, and sentences of two accepted records
+  superseded in part, each named. No anchor, edge, dependency, gate,
+  contract, schema or protected path moves. The three questions under "For
+  the owner" are the owner's as judgements about their disk and their run.
+  Each was put in plain words with what it costs, and the owner accepted the
+  recommendation on each:
+  - The documents are kept, compressed: accepted. The owner was told the
+    range, about 0.1 to 0.8 GB, and that it is an estimate.
+  - They live in `vfi-data/kept`, beside the store and the journal: accepted.
+  - The next pass waits until this is built: accepted.
 - **Checked:**
-- **Verdict and why:**
+  - The bytes as received, worked again by hand from the sizes the record
+    gives: 1,167,590,410 and 10,543,703,008.
+  - The compressed sizes, taken again over the committed documents with
+    Python's `zlib`, raw at level 6: company facts 21,971 to 123,429 bytes,
+    submissions documents up to 25,234 and 653 for the smallest that is not a
+    page, the list 218,266, and the two totals, 116,067,095 and 822,136,695.
+    Each is as the record has it. The decider did not run `miniz_oxide`
+    either.
+  - The document counts follow from `sessions/2026-12-24-decider-2.md`: 7,934
+    is the 7,935 seeded less the one whose metadata did not arrive, and 5,037
+    is the 5,035 admitted and the 2 whose document held no fact.
+  - Word for word against the two records: five of the six sentences of the
+    pass record this supersedes in part, and the two of the corpus record.
+    The sixth, quoted with an elision, was read and not matched by a search.
+  - `miniz_oxide` is already a dependency of fetch, and `Transport` is the
+    trait `Egress` sends through, in `crates/fetch/src/egress/mod.rs`.
+  - The record names no company, ticker, figure, rank, contact or path of the
+    run.
+  - Not checked: the estimates of time, and the gates outside CI.
+- **Verdict and why:** Accepted. A correction to a normalization rule costs
+  the owner a pass of 27,413 s and at least 23,127 requests today, because
+  nothing retrieved is kept, and one such correction is already owed. Kept
+  documents make the next pass the last one a rule change needs. The folder
+  sits behind fetch's own transport, so nothing after fetch learns it exists,
+  a run over kept documents has no wire to send on, and the declaration is
+  written nowhere. A pass that asks EDGAR still asks for every filer, so a
+  stale document cannot look current, and a run over kept documents claims
+  results only as of the day each was retrieved. What no gate sees is listed
+  under Enforcement, and none of it puts a wrong figure in the store unseen
+  except a file someone writes into the folder by hand.
 - **What would have changed it:**
+  - A new edge, a dependency new to fetch, or a change to the store's schema
+    or to a contract. The record would then cost more than the pass it saves.
+  - The declaration, or anything else the owner types, reaching a kept file.
+  - A pass that asks EDGAR skipping a filer because its document is kept.
+    That is the alternative the corpus record rejected, and it stays
+    rejected.
+  - A top of the range the owner's disk could not hold. The estimate rests
+    on six filers, and task 3 prints what replaces it.
+- **Left open, for the tasks and for later:**
+  - Tasks 2 and 3 share `crates/corpus/src/bin/pass.rs` with task 3 of
+    `which-filings-may-set-a-value.md`, and task 2 shares
+    `docs/adr/README.md` with that record's task 2. The planner orders them.
+  - The disk's free space is unchecked until a write fails. The first pass
+    that keeps prints the bytes, and nothing checks before it.
+  - A run over kept documents resumed with `--kept` is not caught. It shows
+    the prompt for who is asking, which a run over kept documents never does.
+  - The kept company facts documents give the form of every filing that set a
+    value, with no request. That is the count
+    `which-filings-may-set-a-value.md` waits on.
