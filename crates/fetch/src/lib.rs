@@ -58,6 +58,13 @@
 //! record through [`price::spent`], one entry per request, so a free tier's
 //! allowance holds across sessions. Each is a module of its own for the same
 //! reason the ledger is.
+//!
+//! What a pass retrieves from EDGAR is kept through [`kept`]: a transport
+//! around the one that sends writes each document to a folder the person
+//! names, and a second transport with no wire under it answers a later run
+//! from that folder in place of EDGAR. Neither opens a connection, and the
+//! folder's format is that module's alone, so the funnel reaches it only as a
+//! [`Transport`].
 
 mod company;
 mod edgar;
@@ -66,6 +73,7 @@ mod epoch;
 mod filing;
 pub mod funnel;
 mod hosts;
+pub mod kept;
 pub mod ledger;
 mod pace;
 mod policy;
