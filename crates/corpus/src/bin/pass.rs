@@ -1,30 +1,64 @@
-//! Run a pass over the whole corpus, stop it, and carry it on.
+//! Run a pass over the whole corpus, stop it, and carry it on; keep every
+//! document it retrieves from EDGAR, and run a later pass over the kept
+//! documents in place of EDGAR.
+//!
+//! Before the first pass that keeps, once, the person makes the kept folder
+//! beside the store and the journal:
 //!
 //! ```text
-//! cargo run --release -p vfi-corpus --bin pass -- --new --new-store --settings preset --registry registry --store ../vfi-data/store --journal ../vfi-data/journal
+//! mkdir ../vfi-data/kept
 //! ```
 //!
-//! and, to carry a stopped run on, the command it prints:
+//! A pass that asks EDGAR and keeps what it retrieves:
 //!
 //! ```text
-//! cargo run --release -p vfi-corpus --bin pass -- --resume <number> --settings preset --registry registry --store ../vfi-data/store --journal ../vfi-data/journal
+//! cargo run --release -p vfi-corpus --bin pass -- --new --settings preset --registry registry --store ../vfi-data/store --journal ../vfi-data/journal --kept ../vfi-data/kept
+//! ```
+//!
+//! After a rule is corrected, a pass over the kept documents, in place of
+//! EDGAR:
+//!
+//! ```text
+//! cargo run --release -p vfi-corpus --bin pass -- --new --settings preset --registry registry --store ../vfi-data/store --journal ../vfi-data/journal --from-kept ../vfi-data/kept
+//! ```
+//!
+//! `--new-store` beside `--new` makes the store where none is yet. To carry a
+//! stopped run on, the command it prints, which names the flag the run used:
+//!
+//! ```text
+//! cargo run --release -p vfi-corpus --bin pass -- --resume <number> --settings preset --registry registry --store ../vfi-data/store --journal ../vfi-data/journal --kept ../vfi-data/kept
 //! ```
 //!
 //! Only a person runs this. No test, gate, CI job or agent runs it against a
 //! source: the tests below hand it a transport that opens nothing.
 //!
-//! It asks who is asking at a prompt, once per start, and takes the line typed
-//! as the declaration EDGAR asks for (*invented:* `Example Person
+//! On `--kept` it asks who is asking at a prompt, once per start, and takes the
+//! line typed as the declaration EDGAR asks for (*invented:* `Example Person
 //! person@example.invalid`). The line is sent on every request and put nowhere
-//! else: not on screen, not in the journal, not in the store. No argument
-//! carries it.
+//! else: not on screen, not in the journal, not in the store, not in the kept
+//! folder. No argument carries it. Every answer of 200 from an EDGAR host is
+//! kept through fetch's `Keeping`: its body, compressed, one file per document
+//! in the kept folder, and no header of the request or the answer. A document
+//! that cannot be kept stops the pass at the next filer, naming it. When the
+//! pass completes, every kept document it did not retrieve is removed.
 //!
-//! The store and the journal are kept outside the repository, in a folder the
-//! person makes beside it; the tool makes no folder. Pressing Enter stops the
-//! pass after the filer it is on, and so does a second's worth of requests in a
-//! row that brought no document. Either way nothing is removed, and the tool
-//! prints the command that carries the run on, with this call's time, requests
-//! and verdicts.
+//! On `--from-kept` it sends nothing. It builds no transport that can send and
+//! shows no prompt: every document is read through fetch's `Rereading`, which
+//! reads nothing retrieved after the run's start, and it writes and removes
+//! nothing in the folder. A request with no document kept leaves its filer
+//! unjudged at that step, as the store holds it; such requests are counted, and
+//! do not stop the run. When it stops or completes it prints how many documents
+//! it read of each kind, the earliest and latest moments they were retrieved,
+//! and the runs that retrieved them: its results are as of those days.
+//!
+//! The store, the journal and the kept folder are kept outside the repository,
+//! in a folder the person makes beside it. The tool makes no folder but those
+//! inside the kept folder, refuses a kept folder that holds the store or the
+//! journal, and locks the kept folder for the call. Pressing Enter stops the
+//! pass after the filer it is on, and so, on `--kept`, does a second's worth of
+//! requests in a row that brought no document. Whatever stops it, nothing is
+//! removed from the store or the folder, and the tool prints the command that
+//! carries the run on, with this call's time, requests and verdicts.
 //!
 //! A pass that completes is followed by what it came to: this call's time,
 //! requests and verdicts, what the store holds, and the default ranking, read
@@ -32,7 +66,8 @@
 //! nothing of it is written anywhere but the terminal.
 //!
 //! Why each of these is so, and what it costs, is
-//! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`.
+//! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, and for the kept
+//! folder `docs/adr/what-a-pass-keeps-of-what-it-retrieves.md`.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,6 +90,7 @@ use vfi_contracts::analyze_store::{Names, Outcome};
 use vfi_contracts::canonical_concepts::{self as concepts, Concept, Period};
 use vfi_corpus::{Ended, Halt, Pass, Run, Unpassed, pass, rank_stored};
 use vfi_fetch::funnel::{Calendar, SystemCalendar};
+use vfi_fetch::kept::{self, Keeping, Rereading};
 use vfi_fetch::ledger::{FilerKey, FilerLedger, Journal, Record, Step, Unkept, Verdict};
 use vfi_fetch::{
     Cik, Cleared, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response, Transport,
@@ -67,7 +103,8 @@ use vfi_store::{Held, Kept, LocalStore, Reads};
 const COMMAND: &str = "cargo run --release -p vfi-corpus --bin pass --";
 
 const USAGE: &str = "usage: pass (--new | --resume <number>) [--new-store] --settings preset \
-                     --registry <path> --store <path> --journal <path>";
+                     --registry <path> --store <path> --journal <path> \
+                     (--kept <folder> | --from-kept <folder>)";
 
 /// The record's own words for the prompt.
 const PROMPT: &str = "The SEC asks every program to say who is asking. \
@@ -94,6 +131,8 @@ const LIABILITIES_TO_ASSETS: &str = "liabilities_to_assets";
 const CURRENT_RATIO: &str = "current_ratio";
 
 const SECONDS_PER_DAY: i64 = 86_400;
+const SECONDS_PER_HOUR: i64 = 3_600;
+const SECONDS_PER_MINUTE: i64 = 60;
 
 fn main() -> ExitCode {
     let (mut out, mut err) = (io::stdout(), io::stderr());
@@ -114,11 +153,13 @@ fn main() -> ExitCode {
 /// What the tool reads of the machine around it besides its arguments, handed
 /// in so that a test can hand its own.
 struct Around<'a, R, C> {
-    /// The terminal: the declaration's line, then the lines that stop a pass.
+    /// The terminal: on `--kept` the declaration's line, then the lines that
+    /// stop a pass.
     typed: R,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
-    /// The run's number on `--new`, and every date the pass records.
+    /// The run's number on `--new`, every date the pass records, and when each
+    /// document kept was retrieved.
     calendar: C,
     /// The progress line's clock.
     now: &'a dyn Fn() -> Instant,
@@ -159,9 +200,12 @@ where
     };
 
     let mut typed = BufReader::new(typed);
-    let declaration = match declared(&mut typed, err) {
-        Ok(declaration) => declaration,
-        Err(why) => return refused(err, &why),
+    let declaration = match asked.documents {
+        Documents::Keep(_) => match declared(&mut typed, err) {
+            Ok(declaration) => Some(declaration),
+            Err(why) => return refused(err, &why),
+        },
+        Documents::FromKept(_) => None,
     };
 
     let journal = match Journal::at(&placed.journal) {
@@ -178,6 +222,16 @@ where
         Ok(lock) => lock,
         Err(why) => return refused(err, &why),
     };
+    let _kept_lock = match kept::lock(&placed.kept) {
+        Ok(lock) => lock,
+        Err(why) => {
+            let why = format!(
+                "the kept folder at {} was not locked: {why}. Nothing was sent",
+                shown(asked.documents.folder())
+            );
+            return refused(err, &why);
+        }
+    };
     let opened = match asked.new_store {
         true => LocalStore::create(&placed.store),
         false => LocalStore::open(&placed.store),
@@ -189,11 +243,6 @@ where
             return refused(err, &why);
         }
     };
-    let transport = match transport() {
-        Ok(transport) => transport,
-        Err(why) => return refused(err, &format!("no transport to send through, because {why}")),
-    };
-
     let number = match asked.run {
         Asking::New => match number_at(calendar.now()) {
             Ok(number) => number,
@@ -207,21 +256,40 @@ where
     };
 
     let tally = Rc::new(RefCell::new(Tally::default()));
-    let mut edgar = Egress::new(
-        Counting {
-            transport,
-            tally: Rc::clone(&tally),
-        },
-        declaration,
-        Pace::system(),
-    );
+    let mut through = match declaration {
+        Some(declaration) => {
+            let transport = match transport() {
+                Ok(transport) => transport,
+                Err(why) => {
+                    return refused(err, &format!("no transport to send through, because {why}"));
+                }
+            };
+            Through::Edgar(Egress::new(
+                Counting {
+                    keeping: Keeping::new(transport, &placed.kept, run.pass, calendar.clone()),
+                    tally: Rc::clone(&tally),
+                },
+                declaration,
+                Pace::system(),
+            ))
+        }
+        None => Through::Kept(Rereading::egress(
+            &placed.kept,
+            UNIX_EPOCH + Duration::from_secs(number),
+        )),
+    };
+    let asks = matches!(through, Through::Edgar(_));
 
     let _ = writeln!(
         out,
-        "pass {number} · {}. Press Enter to stop it after the filer it is on.",
+        "pass {number} · {}{}. Press Enter to stop it after the filer it is on.",
         match run.resumes {
             true => "carrying the run on",
             false => "a new run",
+        },
+        match asks {
+            true => "",
+            false => " over the kept documents, sending nothing",
         }
     );
     let listening = Arc::clone(&stop);
@@ -237,32 +305,73 @@ where
         started,
         last_line: started,
         now,
+        asks,
         tally: Rc::clone(&tally),
         out,
     };
-    let stopping =
-        || stop.load(Ordering::Relaxed) || tally.borrow().in_a_row >= MAX_REQUESTS_PER_SECOND;
+    // Only a pass that asks EDGAR counts its requests, so a run over kept
+    // documents stops on a typed line alone.
+    let stopping = || {
+        let tally = tally.borrow();
+        stop.load(Ordering::Relaxed)
+            || tally.in_a_row >= MAX_REQUESTS_PER_SECOND
+            || tally.unwritten.is_some()
+    };
     let clock = calendar.clone();
 
-    let ended = pass(
-        &mut edgar,
-        &mut watched,
-        &mut store,
-        &asked.registry,
-        &Settings::preset(),
-        run,
-        calendar,
-        stopping,
-        |_, _| {},
-    );
+    let settings = Settings::preset();
+    let ended = match &mut through {
+        Through::Edgar(edgar) => pass(
+            edgar,
+            &mut watched,
+            &mut store,
+            &asked.registry,
+            &settings,
+            run,
+            calendar,
+            stopping,
+            |_, _| {},
+        ),
+        Through::Kept(rereading) => pass(
+            rereading,
+            &mut watched,
+            &mut store,
+            &asked.registry,
+            &settings,
+            run,
+            calendar,
+            stopping,
+            |_, _| {},
+        ),
+    };
 
     let tally = tally.borrow();
     let took = now().saturating_duration_since(started);
+    let call = |run: Run| match &through {
+        Through::Edgar(_) => ran(run, took, &tally),
+        Through::Kept(rereading) => read_kept(run, took, rereading.transport()),
+    };
     match ended {
         Ok(Ended::Complete { run }) => {
+            let mut failed = false;
+            if let Through::Edgar(edgar) = &through {
+                for unwritten in edgar.transport().keeping.unwritten() {
+                    let _ = writeln!(err, "pass {number}: {unwritten}");
+                    failed = true;
+                }
+                if let Err(why) = kept::remove_other_runs(&placed.kept, run.pass) {
+                    let _ = writeln!(
+                        err,
+                        "pass {number}: the kept documents this run did not retrieve were not \
+                         all removed from {}: {why}",
+                        shown(asked.documents.folder())
+                    );
+                    failed = true;
+                }
+            }
             watched.line(true);
             let _ = writeln!(watched.out, "pass {number} completed.");
-            let _ = writeln!(watched.out, "{}", ran(run, took, &tally));
+            let _ = writeln!(watched.out, "{}", call(run));
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let today = day_of(clock.now());
             match completed(
@@ -273,7 +382,8 @@ where
                 run.pass,
                 &today,
             ) {
-                Ok(()) => ExitCode::SUCCESS,
+                Ok(()) if !failed => ExitCode::SUCCESS,
+                Ok(()) => ExitCode::FAILURE,
                 Err(why) => {
                     let _ = writeln!(err, "pass {number}: {why}");
                     ExitCode::FAILURE
@@ -281,11 +391,11 @@ where
             }
         }
         Ok(Ended::Stopped { run, by }) => {
-            let missed = tally.in_a_row >= MAX_REQUESTS_PER_SECOND;
-            let _ = writeln!(watched.out, "{}", ran(run, took, &tally));
+            let failed = tally.in_a_row >= MAX_REQUESTS_PER_SECOND || tally.unwritten.is_some();
+            let _ = writeln!(watched.out, "{}", call(run));
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let _ = writeln!(watched.out, "{}", stopped(&asked, run, &by, &tally));
-            match (by, missed) {
+            match (by, failed) {
                 (Halt::Asked, false) => ExitCode::SUCCESS,
                 _ => ExitCode::FAILURE,
             }
@@ -297,24 +407,90 @@ where
     }
 }
 
+/// What `pass` asks through: EDGAR, keeping every document it answers, or the
+/// kept folder in its place.
+enum Through<T: Transport> {
+    Edgar(Egress<Counting<T>>),
+    Kept(Egress<Rereading>),
+}
+
 /// The run's number, this call's time, the requests this call sent and how
 /// many of them brought no document. The tool keeps nothing between calls, so
 /// a call that carried the run on knows its own time and no other.
 fn ran(run: Run, took: Duration, tally: &Tally) -> String {
-    let time = match run.resumes {
+    format!(
+        "pass {} · {} · {} requests sent, {} of them brought no document",
+        run.pass.as_number(),
+        call_took(run, took),
+        grouped(tally.sent),
+        grouped(tally.missed)
+    )
+}
+
+fn call_took(run: Run, took: Duration) -> String {
+    match run.resumes {
         false => format!("this call took {}", lasted(took)),
         true => format!(
             "this call took {}, its own time alone: it carried the run on, and the run's \
              earlier calls printed theirs when they stopped",
             lasted(took)
         ),
-    };
-    format!(
-        "pass {} · {time} · {} requests sent, {} of them brought no document",
-        run.pass.as_number(),
-        grouped(tally.sent),
-        grouped(tally.missed)
-    )
+    }
+}
+
+/// What a call over kept documents came to: its time, the requests answered
+/// from the folder and how many of them found no document kept, then the
+/// documents read of each kind, the earliest and latest moments they were
+/// retrieved, and the runs that retrieved them. A document read at two steps
+/// is counted at each.
+fn read_kept(run: Run, took: Duration, rereading: &Rereading) -> String {
+    let number = run.pass.as_number();
+    let read = rereading.read();
+    let documents: u64 = kept::Kind::ALL.iter().map(|kind| read.files(*kind)).sum();
+    let mut text = format!(
+        "pass {number} · {} · nothing was sent: {} requests were answered from the kept folder, \
+         {} of them found no document kept\n",
+        call_took(run, took),
+        grouped(documents + rereading.not_kept()),
+        grouped(rereading.not_kept())
+    );
+    let kinds: Vec<String> = kept::Kind::ALL
+        .iter()
+        .map(|kind| format!("{} {}", document_kind(*kind), grouped(read.files(*kind))))
+        .collect();
+    let _ = writeln!(
+        text,
+        "pass {number} · the kept documents this call read, each read counted: {}; {}",
+        grouped(documents),
+        kinds.join(", ")
+    );
+    match (rereading.earliest(), rereading.latest()) {
+        (Some(earliest), Some(latest)) => {
+            let runs: Vec<String> = rereading
+                .runs()
+                .map(|run| format!("pass {}", run.as_number()))
+                .collect();
+            let _ = write!(
+                text,
+                "  retrieved from {} to {}, by {}. Its results are as of those days",
+                moment_of(earliest),
+                moment_of(latest),
+                runs.join(", ")
+            );
+        }
+        _ => text.push_str("  none was read, so no moment of retrieval is known"),
+    }
+    text
+}
+
+fn document_kind(kind: kept::Kind) -> &'static str {
+    match kind {
+        kept::Kind::List => "the list",
+        kept::Kind::Submissions => "submissions documents",
+        kept::Kind::Page => "overflow pages",
+        kept::Kind::CompanyFacts => "company facts",
+        kept::Kind::Other => "other",
+    }
 }
 
 /// The verdicts this call recorded, counted by step, kind and rule name.
@@ -767,16 +943,33 @@ fn year(company: &Company) -> String {
 /// `crates/corpus/src/written.rs` holds the same arithmetic privately, so
 /// this is a second copy of it in the crate.
 fn day_of(moment: SystemTime) -> String {
-    let seconds = match moment.duration_since(UNIX_EPOCH) {
+    let (year, month, day) = civil(seconds_of(moment).div_euclid(SECONDS_PER_DAY));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// `moment` in UTC to the second, as RFC 3339 §5.6's `date-time`.
+fn moment_of(moment: SystemTime) -> String {
+    let seconds = seconds_of(moment);
+    let (year, month, day) = civil(seconds.div_euclid(SECONDS_PER_DAY));
+    let of_day = seconds.rem_euclid(SECONDS_PER_DAY);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        of_day / SECONDS_PER_HOUR,
+        of_day % SECONDS_PER_HOUR / SECONDS_PER_MINUTE,
+        of_day % SECONDS_PER_MINUTE
+    )
+}
+
+/// The whole seconds from the epoch to `moment`, rounded down.
+fn seconds_of(moment: SystemTime) -> i64 {
+    match moment.duration_since(UNIX_EPOCH) {
         Ok(after) => i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
         Err(before) => {
             let before = before.duration();
             let whole = i64::try_from(before.as_secs()).unwrap_or(i64::MAX);
             -whole - i64::from(before.subsec_nanos() > 0)
         }
-    };
-    let (year, month, day) = civil(seconds.div_euclid(SECONDS_PER_DAY));
-    format!("{year:04}-{month:02}-{day:02}")
+    }
 }
 
 /// The proleptic Gregorian date `days` after 1970-01-01: `civil_from_days`
@@ -798,14 +991,15 @@ fn civil(days: i64) -> (i64, i64, i64) {
 /// and the command that carries it on.
 fn stopped(asked: &Asked, run: Run, by: &Halt, tally: &Tally) -> String {
     let number = run.pass.as_number();
-    let why = match (by, &tally.last) {
-        (Halt::Asked, Some(last)) if tally.in_a_row >= MAX_REQUESTS_PER_SECOND => format!(
+    let why = match (by, &tally.unwritten, &tally.last) {
+        (Halt::Asked, Some(unwritten), _) => unwritten.clone(),
+        (Halt::Asked, None, Some(last)) if tally.in_a_row >= MAX_REQUESTS_PER_SECOND => format!(
             "{} requests in a row brought no document. The last: {last}",
             tally.in_a_row
         ),
-        (Halt::Asked, _) => "a line was typed, so it stopped between two filers".to_owned(),
-        (Halt::Unwritten(why), _) => why.to_string(),
-        (Halt::Unread(why), _) => why.to_string(),
+        (Halt::Asked, _, _) => "a line was typed, so it stopped between two filers".to_owned(),
+        (Halt::Unwritten(why), _, _) => why.to_string(),
+        (Halt::Unread(why), _, _) => why.to_string(),
     };
     format!(
         "pass {number} stopped: {why}. Nothing was removed. To carry on later:\n  {}",
@@ -832,10 +1026,12 @@ fn onward(asked: &Asked, number: u64) -> String {
 
 fn command(asked: &Asked, run: &str) -> String {
     format!(
-        "{COMMAND} {run} --settings preset --registry {} --store {} --journal {}",
+        "{COMMAND} {run} --settings preset --registry {} --store {} --journal {} {} {}",
         quoted(&asked.registry),
         quoted(&asked.store),
-        quoted(&asked.journal)
+        quoted(&asked.journal),
+        asked.documents.flag(),
+        quoted(asked.documents.folder())
     )
 }
 
@@ -868,6 +1064,31 @@ struct Asked {
     registry: PathBuf,
     settings: Premises,
     run: Asking,
+    documents: Documents,
+}
+
+/// Where a run's documents come from, with the kept folder it names.
+#[derive(Debug, Eq, PartialEq)]
+enum Documents {
+    /// From EDGAR, each kept in the folder as it arrives.
+    Keep(PathBuf),
+    /// From the folder, in place of EDGAR.
+    FromKept(PathBuf),
+}
+
+impl Documents {
+    fn folder(&self) -> &Path {
+        match self {
+            Documents::Keep(folder) | Documents::FromKept(folder) => folder,
+        }
+    }
+
+    fn flag(&self) -> &'static str {
+        match self {
+            Documents::Keep(_) => "--kept",
+            Documents::FromKept(_) => "--from-kept",
+        }
+    }
 }
 
 /// The settings a pass runs under. The preset is the one value accepted.
@@ -890,9 +1111,16 @@ fn read_arguments(given: impl IntoIterator<Item = String>) -> Result<Asked, Stri
     let mut given = given.into_iter();
     let (mut store, mut journal, mut registry) = (None, None, None);
     let (mut settings, mut new, mut resume, mut new_store) = (None, None, None, None);
+    let (mut keep, mut from_kept) = (None, None);
 
     while let Some(argument) = given.next() {
         match argument.as_str() {
+            "--kept" => once(&mut keep, "--kept", value(&mut given, "--kept")?)?,
+            "--from-kept" => once(
+                &mut from_kept,
+                "--from-kept",
+                value(&mut given, "--from-kept")?,
+            )?,
             "--store" => once(&mut store, "--store", value(&mut given, "--store")?)?,
             "--journal" => once(&mut journal, "--journal", value(&mut given, "--journal")?)?,
             "--registry" => once(
@@ -943,24 +1171,49 @@ fn read_arguments(given: impl IntoIterator<Item = String>) -> Result<Asked, Stri
         );
     }
 
+    let documents = match (keep, from_kept) {
+        (Some(_), Some(_)) => {
+            return Err(
+                "--kept and --from-kept were both given, and a run either keeps what it \
+                        retrieves from EDGAR or reads what was kept in its place"
+                    .into(),
+            );
+        }
+        (Some(folder), None) => Some(Documents::Keep(PathBuf::from(folder))),
+        (None, Some(folder)) => Some(Documents::FromKept(PathBuf::from(folder))),
+        (None, None) => None,
+    };
+
     let missing: Vec<&str> = [
         (settings.is_none(), "--settings preset"),
         (registry.is_none(), "--registry <path>"),
         (store.is_none(), "--store <path>"),
         (journal.is_none(), "--journal <path>"),
         (run.is_none(), "one of --new and --resume <number>"),
+        (
+            documents.is_none(),
+            "one of --kept <folder> and --from-kept <folder>",
+        ),
     ]
     .into_iter()
     .filter_map(|(absent, what)| absent.then_some(what))
     .collect();
-    match (store, journal, registry, settings, run) {
-        (Some(store), Some(journal), Some(registry), Some(settings), Some(run)) => Ok(Asked {
+    match (store, journal, registry, settings, run, documents) {
+        (
+            Some(store),
+            Some(journal),
+            Some(registry),
+            Some(settings),
+            Some(run),
+            Some(documents),
+        ) => Ok(Asked {
             store: PathBuf::from(store),
             new_store: new_store.is_some(),
             journal: PathBuf::from(journal),
             registry: PathBuf::from(registry),
             settings,
             run,
+            documents,
         }),
         _ => Err(format!(
             "missing, and none has a default: {}",
@@ -996,16 +1249,18 @@ fn repository() -> Result<PathBuf, String> {
     })
 }
 
-/// Where the store and the journal really are, once each is shown to be a
-/// place they may be.
+/// Where the store, the journal and the kept folder really are, once each is
+/// shown to be a place they may be.
 struct Placed {
     store: PathBuf,
     journal: PathBuf,
+    kept: PathBuf,
 }
 
 /// The checks that need nothing made or opened: each path's folder is there
-/// and outside `repository`, the two paths differ, a resume's journal is
-/// there, and a store is where the arguments say one is or is not.
+/// and outside `repository`, the two paths differ, the kept folder is there,
+/// outside `repository`, and holds neither, a resume's journal is there, and a
+/// store is where the arguments say one is or is not.
 fn placed(asked: &Asked, repository: &Path) -> Result<Placed, String> {
     let store = resolved("store", &asked.store)?;
     let journal = resolved("journal", &asked.journal)?;
@@ -1027,6 +1282,42 @@ fn placed(asked: &Asked, repository: &Path) -> Result<Placed, String> {
         return Err("the store and the journal were given one path, and each needs its own".into());
     }
 
+    let folder = asked.documents.folder();
+    let kept = fs::canonicalize(folder).map_err(|why| {
+        format!(
+            "the kept folder, {}, is not there ({why}). The person makes it; the tool makes no \
+             folder",
+            shown(folder)
+        )
+    })?;
+    if !kept.is_dir() {
+        return Err(format!(
+            "the kept folder at {} is not a folder",
+            shown(folder)
+        ));
+    }
+    if kept.starts_with(repository) {
+        return Err(format!(
+            "the kept folder at {} is inside the repository at {}. It is kept outside it, in a \
+             folder beside it",
+            shown(folder),
+            repository.display()
+        ));
+    }
+    for (what, real, given) in [
+        ("store", &store, &asked.store),
+        ("journal", &journal, &asked.journal),
+    ] {
+        if real.starts_with(&kept) {
+            return Err(format!(
+                "the {what} at {} lies inside the kept folder at {}, from which a completed \
+                 pass removes files. Each needs a place of its own",
+                shown(given),
+                shown(folder)
+            ));
+        }
+    }
+
     if let Asking::Resume(_) = asked.run
         && !journal.is_file()
     {
@@ -1045,7 +1336,11 @@ fn placed(asked: &Asked, repository: &Path) -> Result<Placed, String> {
             "no store is at {}. --new-store makes one",
             shown(&asked.store)
         )),
-        _ => Ok(Placed { store, journal }),
+        _ => Ok(Placed {
+            store,
+            journal,
+            kept,
+        }),
     }
 }
 
@@ -1151,6 +1446,8 @@ struct Tally {
     /// The requests in a row that brought no document.
     in_a_row: u32,
     last: Option<Last>,
+    /// The first document `Keeping` could not keep, as it tells it.
+    unwritten: Option<String>,
 }
 
 /// The last request sent, and the status it was answered with, if any.
@@ -1172,17 +1469,18 @@ impl fmt::Display for Last {
     }
 }
 
-/// The transport `Egress` is handed: every request goes through to the one it
-/// wraps, and only the status and whether an answer came are read.
-struct Counting<T> {
-    transport: T,
+/// The transport `Egress` is handed on a pass that asks EDGAR: every request
+/// goes through `Keeping` to the one it wraps, and only the status, whether an
+/// answer came and whether a document could not be kept are read.
+struct Counting<T: Transport> {
+    keeping: Keeping<T>,
     tally: Rc<RefCell<Tally>>,
 }
 
 impl<T: Transport> Transport for Counting<T> {
     fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
         let url = request.url().to_owned();
-        let answer = self.transport.send(request);
+        let answer = self.keeping.send(request);
 
         let mut tally = self.tally.borrow_mut();
         tally.sent += 1;
@@ -1195,6 +1493,11 @@ impl<T: Transport> Transport for Counting<T> {
             }
         };
         tally.last = Some(Last { url, answered });
+        if tally.unwritten.is_none()
+            && let Some(first) = self.keeping.unwritten().first()
+        {
+            tally.unwritten = Some(first.to_string());
+        }
         answer
     }
 }
@@ -1246,6 +1549,8 @@ struct Watched<'a, L> {
     started: Instant,
     last_line: Instant,
     now: &'a dyn Fn() -> Instant,
+    /// Whether the pass asks EDGAR, and so counts its requests.
+    asks: bool,
     tally: Rc<RefCell<Tally>>,
     out: &'a mut dyn Write,
 }
@@ -1279,15 +1584,16 @@ impl<L> Watched<'_, L> {
             _ => grouped(count(Step::History).1),
         };
         let tally = self.tally.borrow();
-        let in_a_row = match tally.in_a_row {
-            0 => "none refused in a row".to_owned(),
-            n => format!("{n} refused in a row"),
+        let sent = match (self.asks, tally.in_a_row) {
+            (false, _) => "nothing sent".to_owned(),
+            (true, 0) => format!("{} requests, none refused in a row", grouped(tally.sent)),
+            (true, n) => format!("{} requests, {n} refused in a row", grouped(tally.sent)),
         };
 
         let _ = writeln!(
             self.out,
-            "pass {} · {}{}: {} of {of} judged ({} go on, {} left out, {} not judged) · {} \
-             requests, {in_a_row} · {}",
+            "pass {} · {}{}: {} of {of} judged ({} go on, {} left out, {} not judged) · {sent} \
+             · {}",
             self.pass.as_number(),
             named(step),
             if ended { " ended" } else { "" },
@@ -1295,7 +1601,6 @@ impl<L> Watched<'_, L> {
             grouped(goes_on),
             grouped(left_out),
             grouped(not_judged),
-            grouped(tally.sent),
             lasted(now.saturating_duration_since(self.started)),
         );
         let _ = self.out.flush();
@@ -1386,9 +1691,9 @@ fn lasted(since: Duration) -> String {
 
 /// Every filer, ticker, filing, fact and declaration here is invented, as the
 /// corpus tests' own are, and no transport here reaches a network: each answers
-/// out of a table and opens nothing. Each test keeps its store, its journal and
-/// a copy of the registry in a directory of its own under the system's
-/// temporary directory, outside the repository.
+/// out of a table and opens nothing. Each test keeps its store, its journal, its
+/// kept folder and a copy of the registry in a directory of its own under the
+/// system's temporary directory, outside the repository.
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
@@ -1408,6 +1713,7 @@ mod tests {
     use vfi_contracts::canonical_concepts::{Concept, Period};
     use vfi_corpus::{Halt, Pass, Run, Unpassed, Unranked, rank_stored};
     use vfi_fetch::funnel::Calendar;
+    use vfi_fetch::kept::{self, Rereading};
     use vfi_fetch::ledger::{
         FilerKey, FilerLedger, Journal, Reason, Record, Ruleset, Step, Unkept, Verdict, When,
     };
@@ -1417,8 +1723,9 @@ mod tests {
     use vfi_store::{LocalStore, Reads, Unread, Unwritten, Writes};
 
     use super::{
-        Around, Asked, Asking, Operating, Premises, Tally, completed, day_of, grouped, holdings,
-        lasted, listen, locked, number_at, premised, read_arguments, run, stopped, unpassed,
+        Around, Asked, Asking, Documents, Operating, PROMPT, Premises, Tally, completed, day_of,
+        grouped, holdings, lasted, listen, locked, moment_of, number_at, premised, read_arguments,
+        run, stopped, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -1497,6 +1804,7 @@ mod tests {
                 .join(format!("{}-{test}", process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(dir.join("data")).expect("the test's own directory can be made");
+            fs::create_dir(dir.join("kept")).expect("the kept folder can be made");
             copy(&committed(), &dir.join("registry"));
             if let Some((first, _)) = filers.first() {
                 kind(&dir.join("registry"), *first);
@@ -1579,8 +1887,22 @@ mod tests {
             self.dir.join("registry")
         }
 
-        /// `head`, then every other argument, naming this case's paths.
+        fn kept(&self) -> PathBuf {
+            self.dir.join("kept")
+        }
+
+        /// `head`, then every other argument, naming this case's paths, its
+        /// kept folder named by `--kept`.
         fn full(&self, head: &[&str]) -> Vec<String> {
+            self.naming(head, "--kept")
+        }
+
+        /// [`Case::full`], its kept folder named by `--from-kept`.
+        fn from_kept(&self, head: &[&str]) -> Vec<String> {
+            self.naming(head, "--from-kept")
+        }
+
+        fn naming(&self, head: &[&str], documents: &str) -> Vec<String> {
             let mut given: Vec<String> = head.iter().map(|word| (*word).to_owned()).collect();
             for word in [
                 "--settings".into(),
@@ -1591,6 +1913,8 @@ mod tests {
                 text(&self.store()),
                 "--journal".into(),
                 text(&self.journal()),
+                documents.into(),
+                text(&self.kept()),
             ] {
                 given.push(word);
             }
@@ -1599,8 +1923,38 @@ mod tests {
 
         /// One start of the tool, `typed` at its terminal, at the moment `at`.
         fn start(&self, given: Vec<String>, typed: &str, at: u64) -> Started {
+            self.begin(given, typed, at, false, || {
+                Ok(Stand {
+                    answers: Rc::clone(&self.answers),
+                    seen: Rc::clone(&self.seen),
+                    clock: Rc::clone(&self.clock),
+                    tick: self.tick,
+                    stop: Arc::clone(&self.stop),
+                    stop_once: Rc::clone(&self.stop_once),
+                })
+            })
+        }
+
+        /// One start of the tool with nothing typed at its terminal, at the
+        /// moment `at`, handed a transport factory that fails the test if
+        /// called. `stopped` sets the stop flag before the start, as a line
+        /// typed at once would.
+        fn reread(&self, given: Vec<String>, at: u64, stopped: bool) -> Started {
+            self.begin(given, "", at, stopped, || -> io::Result<Stand> {
+                panic!("a run over kept documents asked for a transport")
+            })
+        }
+
+        fn begin(
+            &self,
+            given: Vec<String>,
+            typed: &str,
+            at: u64,
+            stopped: bool,
+            transport: impl FnOnce() -> io::Result<Stand>,
+        ) -> Started {
             let before = self.seen.borrow().len();
-            self.stop.store(false, Ordering::Relaxed);
+            self.stop.store(stopped, Ordering::Relaxed);
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let clock = Rc::clone(&self.clock);
             let now = move || clock.get();
@@ -1615,16 +1969,7 @@ mod tests {
                     now: &now,
                     stop: Arc::clone(&self.stop),
                 },
-                || {
-                    Ok(Stand {
-                        answers: Rc::clone(&self.answers),
-                        seen: Rc::clone(&self.seen),
-                        clock: Rc::clone(&self.clock),
-                        tick: self.tick,
-                        stop: Arc::clone(&self.stop),
-                        stop_once: Rc::clone(&self.stop_once),
-                    })
-                },
+                transport,
             );
 
             *self.stop_once.borrow_mut() = None;
@@ -1660,7 +2005,55 @@ mod tests {
         fn nothing_made(&self) -> bool {
             !self.store().exists() && !self.journal().exists()
         }
+
+        /// Nothing is in the kept folder.
+        fn nothing_kept(&self) -> bool {
+            fs::read_dir(self.kept())
+                .expect("the kept folder reads")
+                .next()
+                .is_none()
+        }
+
+        /// The file the record spells for `url` in the kept folder:
+        /// `<host>/<path>.kept`.
+        fn kept_file(&self, url: &str) -> PathBuf {
+            let mut path = self.kept();
+            for segment in url.strip_prefix("https://").expect("https").split('/') {
+                path.push(segment);
+            }
+            let mut name = path.into_os_string();
+            name.push(".kept");
+            PathBuf::from(name)
+        }
+
+        /// What the kept folder holds of each kind, by fetch's own count.
+        fn held_kept(&self) -> kept::Tally {
+            kept::held(&self.kept()).expect("the kept folder reads")
+        }
+
+        /// The run whose document is kept for `url`, read back through
+        /// `Rereading`, or none where no document reads.
+        fn kept_by(&self, url: &str) -> Option<u64> {
+            let mut reading =
+                Rereading::egress(self.kept(), UNIX_EPOCH + Duration::from_secs(AT + DAY));
+            reading.fetch(url).ok()?;
+            reading.transport().runs().next().map(|run| run.as_number())
+        }
+
+        /// Every file under the kept folder, by path, with its bytes.
+        fn snapshot(&self) -> BTreeMap<String, Vec<u8>> {
+            every_file(&self.kept())
+                .into_iter()
+                .map(|path| {
+                    let bytes = fs::read(&path).expect("a kept file reads");
+                    (path, bytes)
+                })
+                .collect()
+        }
     }
+
+    /// A day, in seconds.
+    const DAY: u64 = 86_400;
 
     struct Started {
         code: ExitCode,
@@ -2129,6 +2522,11 @@ mod tests {
                 searched.push((name, bytes));
             }
         }
+        let kept = case.snapshot();
+        assert!(kept.len() > 1, "the folder holds documents: {kept:?}");
+        for bytes in kept.into_values() {
+            searched.push(("the kept folder", bytes));
+        }
         for (what, bytes) in &searched {
             for part in [DECLARED, "person@example.invalid", "Example Person"] {
                 assert!(!contains(bytes, part.as_bytes()), "{part:?} is in {what}");
@@ -2331,6 +2729,16 @@ mod tests {
         made.sort();
         made.retain(|name| !matches!(name.as_str(), "store-wal" | "store-shm"));
         assert_eq!(made, ["journal", "store"]);
+
+        let mut urls = vec![MAP.to_owned()];
+        for at in 1..=2 {
+            urls.push(submissions_url(filer(at)));
+            urls.push(facts_url(filer(at)));
+        }
+        let mut kept: Vec<String> = urls.iter().map(|url| text(&case.kept_file(url))).collect();
+        kept.push(text(&case.kept().join("lock")));
+        kept.sort();
+        assert_eq!(every_file(&case.kept()), kept);
     }
 
     #[test]
@@ -2413,6 +2821,7 @@ mod tests {
                 registry: case.registry(),
                 settings: Premises::Preset,
                 run: Asking::Resume(AT),
+                documents: Documents::Keep(case.kept()),
             }
         );
     }
@@ -2651,6 +3060,7 @@ mod tests {
             registry: PathBuf::from("registry"),
             settings: Premises::Preset,
             run: Asking::New,
+            documents: Documents::Keep(PathBuf::from("../vfi-data/kept")),
         };
         let run = Run {
             pass: Pass::new(AT),
@@ -2659,7 +3069,7 @@ mod tests {
         let onward = format!(
             "Nothing was removed. To carry on later:\n  cargo run --release -p vfi-corpus --bin \
              pass -- --resume {AT} --settings preset --registry registry --store \
-             ../vfi-data/store --journal ../vfi-data/journal"
+             ../vfi-data/store --journal ../vfi-data/journal --kept ../vfi-data/kept"
         );
 
         let busy = stopped(
@@ -3758,6 +4168,586 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
                 .iter()
                 .any(|kept| text(kept) == *path)
         });
+        let (in_kept, made): (Vec<String>, Vec<String>) = made
+            .into_iter()
+            .partition(|path| Path::new(path).starts_with(case.kept()));
         assert_eq!(made, [text(&case.journal())]);
+
+        let lock = text(&case.kept().join("lock"));
+        assert!(in_kept.contains(&lock), "{in_kept:?}");
+        for path in &in_kept {
+            assert!(*path == lock || path.ends_with(".kept"), "{path}");
+        }
+        let asked: std::collections::BTreeSet<&String> = started.sent.iter().collect();
+        assert_eq!(in_kept.len(), 1 + asked.len(), "{in_kept:?}");
+    }
+
+    /// `given` with the value after `flag` set to `path`.
+    fn with(mut given: Vec<String>, flag: &str, path: &Path) -> Vec<String> {
+        let at = given.iter().position(|word| word == flag).expect("named");
+        given[at + 1] = text(path);
+        given
+    }
+
+    /// Nothing was sent, opened or made: neither the store nor the journal,
+    /// nothing in the kept folder, and no request.
+    fn nothing_at_all(case: &Case, started: &Started) {
+        assert!(started.sent.is_empty(), "{:?}", started.sent);
+        assert!(case.nothing_made());
+        assert!(case.nothing_kept());
+    }
+
+    #[test]
+    fn kept_and_from_kept_together_or_neither_are_refused_before_anything() {
+        let case = Case::new("kept-flags", &filers(1, |_| Behaves::Admitted));
+
+        let mut both = case.full(&["--new", "--new-store"]);
+        both.push("--from-kept".into());
+        both.push(text(&case.kept()));
+        let started = case.start(both, &typed(), AT);
+        assert_eq!(started.code, ExitCode::from(2));
+        assert!(
+            started
+                .err
+                .contains("--kept and --from-kept were both given"),
+            "{}",
+            started.err
+        );
+        assert!(!started.err.contains("person@example.invalid"));
+        nothing_at_all(&case, &started);
+
+        for neither in [
+            without(&case.full(&["--new", "--new-store"]), "--kept"),
+            without(&case.from_kept(&["--new", "--new-store"]), "--from-kept"),
+        ] {
+            let started = case.start(neither, &typed(), AT);
+            assert_eq!(started.code, ExitCode::from(2));
+            assert!(started.err.contains("missing"), "{}", started.err);
+            assert!(
+                started
+                    .err
+                    .contains("one of --kept <folder> and --from-kept <folder>"),
+                "{}",
+                started.err
+            );
+            assert!(started.err.contains(super::USAGE), "{}", started.err);
+            nothing_at_all(&case, &started);
+        }
+        assert!(super::USAGE.contains("(--kept <folder> | --from-kept <folder>)"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_folder_in_the_repository_or_reached_there_through_a_link_is_refused() {
+        let case = Case::new("kept-repository", &filers(1, |_| Behaves::Admitted));
+        let link = case.dir.join("link");
+        std::os::unix::fs::symlink(repository(), &link).expect("a link can be made");
+
+        for folder in [repository(), link] {
+            for given in [
+                case.full(&["--new", "--new-store"]),
+                case.from_kept(&["--new", "--new-store"]),
+            ] {
+                let flag = if given.contains(&"--kept".to_owned()) {
+                    "--kept"
+                } else {
+                    "--from-kept"
+                };
+                let started = case.reread(with(given, flag, &folder), AT, false);
+                assert_eq!(started.code, ExitCode::FAILURE);
+                assert!(
+                    started.err.contains("the kept folder at")
+                        && started.err.contains("is inside the repository"),
+                    "{}",
+                    started.err
+                );
+                assert!(!started.err.contains(PROMPT), "{flag}: no prompt");
+                nothing_at_all(&case, &started);
+                assert!(!repository().join("lock").exists());
+            }
+        }
+    }
+
+    #[test]
+    fn a_kept_folder_that_is_not_there_or_is_no_folder_is_refused_and_none_is_made() {
+        let case = Case::new("kept-absent", &filers(1, |_| Behaves::Admitted));
+        let absent = case.dir.join("absent");
+        let file = case.dir.join("a-file");
+        fs::write(&file, "an invented file that is not a folder").expect("written");
+
+        for (folder, why) in [(&absent, "is not there"), (&file, "is not a folder")] {
+            for flag in ["--kept", "--from-kept"] {
+                let given = match flag {
+                    "--kept" => case.full(&["--new", "--new-store"]),
+                    _ => case.from_kept(&["--new", "--new-store"]),
+                };
+                let started = case.reread(with(given, flag, folder), AT, false);
+                assert_eq!(started.code, ExitCode::FAILURE);
+                assert!(started.err.contains(why), "{flag}: {}", started.err);
+                nothing_at_all(&case, &started);
+                assert!(!absent.exists());
+                assert_eq!(
+                    fs::read_to_string(&file).expect("still there"),
+                    "an invented file that is not a folder"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_kept_folder_holding_the_store_or_the_journal_is_refused() {
+        let case = Case::new("kept-holding", &filers(1, |_| Behaves::Admitted));
+
+        for folder in [case.dir.join("data"), case.dir.clone()] {
+            for flag in ["--kept", "--from-kept"] {
+                let given = match flag {
+                    "--kept" => case.full(&["--new", "--new-store"]),
+                    _ => case.from_kept(&["--new", "--new-store"]),
+                };
+                let started = case.reread(with(given, flag, &folder), AT, false);
+                assert_eq!(started.code, ExitCode::FAILURE);
+                assert!(
+                    started.err.contains("lies inside the kept folder"),
+                    "{}",
+                    started.err
+                );
+                nothing_at_all(&case, &started);
+                assert!(!folder.join("lock").exists());
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_on_a_kept_folder_another_run_holds_is_refused_naming_it_and_sends_nothing() {
+        let case = Case::new("kept-held", &filers(1, |_| Behaves::Admitted));
+        drop(LocalStore::create(&case.store()).expect("a store can be made"));
+        fs::write(case.journal(), "").expect("a journal can be made");
+        let held = kept::lock(&case.kept()).expect("the first is taken");
+
+        for given in [
+            case.full(&["--resume", "7"]),
+            case.from_kept(&["--resume", "7"]),
+        ] {
+            let typed = match given.contains(&"--kept".to_owned()) {
+                true => typed(),
+                false => String::new(),
+            };
+            let started = case.begin(given, &typed, AT, false, || -> io::Result<Stand> {
+                panic!("a refused start asked for a transport")
+            });
+            assert_eq!(started.code, ExitCode::FAILURE);
+            assert!(started.err.contains(&text(&case.kept())), "{}", started.err);
+            assert!(started.err.contains("is locked"), "{}", started.err);
+            assert!(started.sent.is_empty());
+        }
+        assert_eq!(every_file(&case.kept()), [text(&case.kept().join("lock"))]);
+        drop(held);
+    }
+
+    #[test]
+    fn a_run_over_kept_documents_never_asks_for_a_transport_shows_no_prompt_and_leaves_the_folder()
+    {
+        let case = Case::new("reread", &filers(2, |_| Behaves::Admitted));
+        let kept = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(kept.code, ExitCode::SUCCESS, "{}", kept.said());
+        let sent = case.seen.borrow().len();
+        let before = case.snapshot();
+
+        let number = AT + 60;
+        let reread = case.reread(case.from_kept(&["--new"]), number, false);
+        assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
+        assert_eq!(case.seen.borrow().len(), sent, "nothing was sent");
+        assert!(!reread.said().contains(PROMPT), "{}", reread.err);
+        assert_eq!(case.snapshot(), before, "the folder is as it was");
+
+        assert!(reread.out.starts_with(&format!(
+            "pass {number} · a new run over the kept documents, sending nothing. Press Enter"
+        )));
+        assert!(
+            reread.out.contains(&format!(
+                "pass {number} completed.
+pass {number} · this call took 0 s · nothing was sent: 9 requests were answered from the kept \
+                 folder, 0 of them found no document kept
+pass {number} · the kept documents this call read, each read counted: 9; the list 1, submissions \
+                 documents 6, overflow pages 0, company facts 2, other 0
+  retrieved from 2030-03-04T00:00:00Z to 2030-03-04T00:00:00Z, by pass {AT}. Its results are as \
+                 of those days
+pass {number} · the verdicts this call recorded"
+            )),
+            "{}",
+            reread.out
+        );
+        assert!(reread.out.contains(" · nothing sent · "), "{}", reread.out);
+        assert!(!reread.out.contains("refused in a row"), "{}", reread.out);
+    }
+
+    #[test]
+    fn a_pass_that_keeps_then_a_run_over_its_documents_under_a_changed_registry_rewrites_the_filers_and_sends_nothing()
+     {
+        let case = Case::new("rewrites", &filers(2, |_| Behaves::Admitted));
+        case.operating(filer(1), &[]);
+        case.operating(filer(2), &[]);
+        let kept = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(kept.code, ExitCode::SUCCESS, "{}", kept.said());
+        assert!(kept.out.contains("  stored · admitted · written: 2\n"));
+        let sent = case.seen.borrow().len();
+
+        let unchanged = case.reread(case.from_kept(&["--new"]), AT + 60, false);
+        assert_eq!(unchanged.code, ExitCode::SUCCESS, "{}", unchanged.said());
+        assert!(
+            unchanged
+                .out
+                .contains("  stored · admitted · unchanged: 2\n"),
+            "{}",
+            unchanged.out
+        );
+
+        kind(&case.registry(), filer(3));
+        let number = AT + 120;
+        let rewritten = case.reread(case.from_kept(&["--new"]), number, false);
+        assert_eq!(rewritten.code, ExitCode::SUCCESS, "{}", rewritten.said());
+        assert_eq!(case.seen.borrow().len(), sent, "nothing was sent");
+        assert!(
+            rewritten.out.contains("  stored · admitted · written: 2\n"),
+            "{}",
+            rewritten.out
+        );
+        assert!(
+            rewritten.out.contains(&format!(
+                "pass {number} · the store: 2 held, 2 with rows and 0 with none; this run wrote 2 \
+                 and left 0 unchanged\n"
+            )),
+            "{}",
+            rewritten.out
+        );
+
+        let journal = Journal::at(case.journal()).expect("the journal opens");
+        for at in 1..=2 {
+            let stored = journal
+                .verdicts(&FilerKey::Cik(Cik::new(filer(at))))
+                .expect("reads")
+                .into_iter()
+                .rfind(|record| record.step() == Step::Stored)
+                .expect("a stored verdict");
+            assert_eq!(stored.when().pass(), Pass::new(number));
+            assert_eq!(stored.verdict().reason().name(), "written");
+        }
+    }
+
+    #[test]
+    fn a_held_filer_with_no_document_kept_stays_with_its_rows() {
+        let case = Case::new("no-document", &filers(2, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+
+        case.answer(&facts_url(filer(2)), Answer::Status(404, String::new()));
+        let second = case.start(case.full(&["--new"]), &typed(), AT + 60);
+        assert_eq!(second.code, ExitCode::SUCCESS, "{}", second.said());
+        assert_eq!(case.kept_by(&facts_url(filer(2))), None);
+        assert_eq!(case.kept_by(&facts_url(filer(1))), Some(AT + 60));
+
+        let number = AT + 120;
+        let reread = case.reread(case.from_kept(&["--new"]), number, false);
+        assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
+        assert!(
+            reread.out.contains(&format!(
+                "pass {number} · this call took 0 s · nothing was sent: 8 requests were answered \
+                 from the kept folder, 1 of them found no document kept\n"
+            )),
+            "{}",
+            reread.out
+        );
+        assert!(
+            reread.out.contains("  stored · unjudged · kept: 1\n"),
+            "{}",
+            reread.out
+        );
+        assert_eq!(case.held(), [ten(1), ten(2)]);
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let held = store.read(&ten(2)).expect("reads").expect("held");
+        assert!(!held.handover().results().is_empty(), "its rows stand");
+        assert!(
+            held.written().contains(&AT.to_string()),
+            "{}",
+            held.written()
+        );
+
+        let journal = fs::read(case.journal()).expect("the journal reads");
+        assert!(contains(&journal, b"no document is kept for this request"));
+    }
+
+    #[test]
+    fn a_stop_leaves_earlier_copies_and_completion_removes_what_the_run_did_not_retrieve() {
+        let case = Case::new("removal", &filers(3, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+        let all = |held: &kept::Tally| {
+            [
+                held.files(kept::Kind::List),
+                held.files(kept::Kind::Submissions),
+                held.files(kept::Kind::CompanyFacts),
+                held.unreadable(),
+            ]
+        };
+        assert_eq!(all(&case.held_kept()), [1, 3, 3, 0]);
+
+        let number = AT + 60;
+        case.behaves(filer(3), Behaves::Refused(404));
+        case.stop_once_sent(submissions_url(filer(2)));
+        let stopped = case.start(case.full(&["--new"]), &typed(), number);
+        assert!(
+            stopped.out.contains(&format!(
+                "pass {number} stopped: a line was typed, so it stopped between two filers. \
+                 Nothing was removed."
+            )),
+            "{}",
+            stopped.out
+        );
+        assert_eq!(all(&case.held_kept()), [1, 3, 3, 0]);
+        assert_eq!(case.kept_by(MAP), Some(number));
+        assert_eq!(case.kept_by(&submissions_url(filer(1))), Some(number));
+        assert_eq!(case.kept_by(&submissions_url(filer(3))), Some(AT));
+        for at in 1..=3 {
+            assert_eq!(case.kept_by(&facts_url(filer(at))), Some(AT), "{at}");
+        }
+
+        // What a kill leaves, a file whose line does not read, and a file that
+        // is neither kept nor being written.
+        let part = case
+            .kept_file(&submissions_url(filer(1)))
+            .with_extension("kept.part");
+        fs::write(&part, "an invented part of a document").expect("written");
+        let unread = case.kept_file(&submissions_url(filer(8)));
+        fs::write(&unread, "an invented line that is no kept file's\n").expect("written");
+        let other = case.kept().join("data.sec.gov").join("notes.txt");
+        fs::write(&other, "an invented note").expect("written");
+        assert_eq!(case.held_kept().unreadable(), 1);
+
+        let resumed = case.start(
+            case.full(&["--resume", &number.to_string()]),
+            &typed(),
+            number + 60,
+        );
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        assert!(resumed.out.contains(&format!("pass {number} completed.")));
+
+        assert_eq!(all(&case.held_kept()), [1, 2, 2, 0]);
+        assert_eq!(case.kept_by(MAP), Some(number));
+        for at in 1..=2 {
+            assert_eq!(case.kept_by(&submissions_url(filer(at))), Some(number));
+            assert_eq!(case.kept_by(&facts_url(filer(at))), Some(number));
+        }
+        assert_eq!(case.kept_by(&submissions_url(filer(3))), None);
+        assert_eq!(case.kept_by(&facts_url(filer(3))), None);
+        assert!(!case.kept_file(&submissions_url(filer(3))).exists());
+        assert!(!part.exists());
+        assert!(!unread.exists());
+        assert_eq!(
+            fs::read_to_string(&other).expect("left alone"),
+            "an invented note"
+        );
+        assert!(case.kept().join("lock").exists());
+        assert_eq!(case.held(), [ten(1), ten(2), ten(3)], "its rows stand");
+    }
+
+    #[test]
+    fn a_document_that_cannot_be_kept_stops_the_pass_at_the_next_filer_naming_it() {
+        let case = Case::new("unkept", &filers(3, |_| Behaves::Admitted));
+        let host = case.kept().join("data.sec.gov");
+        fs::create_dir(&host).expect("made");
+        let blocking = host.join("api");
+        fs::write(&blocking, "an invented file where a folder would be made").expect("written");
+
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::FAILURE, "{}", started.said());
+        assert!(
+            started.out.contains(&format!(
+                "pass {AT} stopped: the document {} could not be kept (",
+                facts_url(filer(1))
+            )),
+            "{}",
+            started.out
+        );
+        assert!(
+            started
+                .out
+                .contains("). Nothing was removed. To carry on later:\n"),
+            "{}",
+            started.out
+        );
+        let asked = read_back(&started.out);
+        assert_eq!(asked.run, Asking::Resume(AT));
+        assert_eq!(asked.documents, Documents::Keep(case.kept()));
+        assert_eq!(
+            started.sent[started.sent.len() - 2..],
+            [facts_url(filer(1)), submissions_url(filer(1))]
+        );
+        assert_eq!(case.held(), [ten(1)]);
+        assert_eq!(case.held_kept().files(kept::Kind::Submissions), 3);
+        assert_eq!(case.held_kept().files(kept::Kind::CompanyFacts), 0);
+
+        fs::remove_file(&blocking).expect("removed");
+        let resumed = case.start(case.full(&["--resume", &AT.to_string()]), &typed(), AT + 60);
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        assert!(!resumed.sent.contains(&facts_url(filer(1))));
+        assert_eq!(case.kept_by(&facts_url(filer(1))), None);
+        for at in 2..=3 {
+            assert_eq!(case.kept_by(&facts_url(filer(at))), Some(AT), "{at}");
+        }
+        assert_eq!(case.held(), [ten(1), ten(2), ten(3)]);
+    }
+
+    /// With no next filer to stop at, the pass completes: the document is
+    /// named, the older copy goes with the removal, and the call fails.
+    #[test]
+    fn a_document_not_kept_at_the_last_filer_is_named_and_the_completed_call_fails() {
+        let case = Case::new("unkept-last", &filers(1, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+        assert_eq!(case.kept_by(&facts_url(filer(1))), Some(AT));
+
+        // A folder where the document's file would be written first.
+        let part = case
+            .kept_file(&facts_url(filer(1)))
+            .with_extension("kept.part");
+        fs::create_dir(&part).expect("made");
+
+        let number = AT + 60;
+        let second = case.start(case.full(&["--new"]), &typed(), number);
+        assert_eq!(second.code, ExitCode::FAILURE, "{}", second.said());
+        assert!(second.out.contains(&format!("pass {number} completed.")));
+        assert!(
+            second.err.contains(&format!(
+                "pass {number}: the document {} could not be kept (",
+                facts_url(filer(1))
+            )),
+            "{}",
+            second.err
+        );
+        assert_eq!(case.kept_by(&submissions_url(filer(1))), Some(number));
+        assert_eq!(case.held_kept().files(kept::Kind::CompanyFacts), 0);
+    }
+
+    #[test]
+    fn a_run_over_kept_documents_that_stops_prints_what_it_read_and_carries_on_with_from_kept() {
+        let case = Case::new("reread-stop", &filers(2, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+        case.stop_once_sent(submissions_url(filer(1)));
+        let second = case.start(case.full(&["--new"]), &typed(), AT + 60);
+        assert!(second.out.contains("stopped:"), "{}", second.out);
+        let sent = case.seen.borrow().len();
+
+        let number = AT + 120;
+        let stopped = case.reread(case.from_kept(&["--new"]), number, true);
+        assert_eq!(stopped.code, ExitCode::SUCCESS, "{}", stopped.said());
+        assert!(
+            stopped.out.contains(&format!(
+                "pass {number} · the kept documents this call read, each read counted: "
+            )),
+            "{}",
+            stopped.out
+        );
+        assert!(
+            stopped.out.contains(&format!(
+                "pass {number} stopped: a line was typed, so it stopped between two filers. \
+                 Nothing was removed. To carry on later:"
+            )),
+            "{}",
+            stopped.out
+        );
+        let asked = read_back(&stopped.out);
+        assert_eq!(asked.run, Asking::Resume(number));
+        assert_eq!(asked.documents, Documents::FromKept(case.kept()));
+
+        let resumed = case.reread(
+            case.from_kept(&["--resume", &number.to_string()]),
+            AT + 600,
+            false,
+        );
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        assert!(resumed.out.contains(&format!("pass {number} completed.")));
+        assert!(
+            resumed.out.contains(&format!(
+                "  retrieved from {} to {}, by pass {AT}, pass {}. Its results are as of those \
+                 days\n",
+                moment_of(UNIX_EPOCH + Duration::from_secs(AT)),
+                moment_of(UNIX_EPOCH + Duration::from_secs(AT + 60)),
+                AT + 60
+            )),
+            "{}",
+            resumed.out
+        );
+        assert_eq!(case.seen.borrow().len(), sent, "nothing was sent");
+    }
+
+    #[test]
+    fn a_run_over_kept_documents_reads_nothing_retrieved_after_its_start() {
+        let case = Case::new("not-after", &filers(1, |_| Behaves::Admitted));
+        let kept = case.start(case.full(&["--new", "--new-store"]), &typed(), AT + 600);
+        assert_eq!(kept.code, ExitCode::SUCCESS, "{}", kept.said());
+
+        let early = case.reread(case.from_kept(&["--new"]), AT + 599, false);
+        assert_eq!(early.code, ExitCode::FAILURE);
+        assert!(
+            early.err.contains(&format!(
+                "pass {} ended without completing: the pass has no filers to judge",
+                AT + 599
+            )),
+            "{}",
+            early.err
+        );
+
+        let on_time = case.reread(case.from_kept(&["--new"]), AT + 600, false);
+        assert_eq!(on_time.code, ExitCode::SUCCESS, "{}", on_time.said());
+    }
+
+    #[test]
+    fn a_run_over_kept_documents_does_not_stop_for_requests_in_a_row_that_found_no_document() {
+        let case = Case::new("in-a-row", &filers(LIMIT + 2, |_| Behaves::Admitted));
+        let kept = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(kept.code, ExitCode::SUCCESS, "{}", kept.said());
+        for at in 1..=LIMIT {
+            fs::remove_file(case.kept_file(&submissions_url(filer(at)))).expect("removed");
+        }
+
+        let number = AT + 60;
+        let reread = case.reread(case.from_kept(&["--new"]), number, false);
+        assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
+        assert!(reread.out.contains(&format!("pass {number} completed.")));
+        assert!(
+            reread
+                .out
+                .contains(&format!("{LIMIT} of them found no document kept\n")),
+            "{}",
+            reread.out
+        );
+        assert!(
+            reread.out.contains(&format!(
+                "  gate · unjudged · the metadata did not arrive: {LIMIT}\n"
+            )),
+            "{}",
+            reread.out
+        );
+        assert_eq!(case.held().len(), LIMIT + 2, "nothing was removed");
+    }
+
+    #[test]
+    fn a_moment_of_retrieval_is_printed_in_utc_to_the_second() {
+        for (seconds, written) in [
+            (0, "1970-01-01T00:00:00Z"),
+            (AT, "2030-03-04T00:00:00Z"),
+            (AT + 3_661, "2030-03-04T01:01:01Z"),
+            (1_893_455_999, "2029-12-31T23:59:59Z"),
+        ] {
+            assert_eq!(
+                moment_of(UNIX_EPOCH + Duration::from_secs(seconds)),
+                written
+            );
+        }
+        assert_eq!(
+            moment_of(UNIX_EPOCH - Duration::from_millis(1)),
+            "1969-12-31T23:59:59Z"
+        );
     }
 }

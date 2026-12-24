@@ -256,7 +256,7 @@ wrapper.
 | `prompts/` | One file per role: `lead.md`, `decider.md`. Read by `run.sh`. |
 | `vfi-work/` | Run scratch, created by `run.sh` and never committed: `worker-<n>/` clones, `logs/`, and the per-worker lock. |
 | `com.vfi.agent.<role>.plist` | Reviewed LaunchAgent definitions, staged here before a human installs them to `~/Library/LaunchAgents/`. |
-| `vfi-data/` | The store and the journal of the pass tool, `crates/corpus/src/bin/pass.rs`. Made by a person, and never committed: outside the repo so that nothing from a real filer is committed by accident, as `docs/adr/what-runs-a-pass-over-the-whole-corpus.md` decides. |
+| `vfi-data/` | The store, the journal and the kept documents of the pass tool, `crates/corpus/src/bin/pass.rs`: `kept/` holds one compressed file for each document a pass retrieved from EDGAR, which a later run reads in place of EDGAR. Made by a person, `kept/` included, and never committed: outside the repo so that nothing from a real filer is committed by accident, as `docs/adr/what-runs-a-pass-over-the-whole-corpus.md` and `docs/adr/what-a-pass-keeps-of-what-it-retrieves.md` decide. |
 
 An agent that needs a change out here writes the draft to `docs/proposals/` and
 stops. It does not install it, and it does not work around the fact that it
