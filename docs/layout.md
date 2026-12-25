@@ -28,7 +28,7 @@ Nothing else.
 | `crates/` | The engine. One directory per crate — see naming below. |
 | `crates/store/schema/` | The storage format, private to `vfi-store`: `v<N>.sql`, every table and index of a store at schema version N, which creating a store runs byte for byte; and `v<N>.handover`, an invented hand-over in the encoding a store keeps one in, which its tests decode and encode again byte for byte. Protected. Why is `docs/adr/what-store-keeps-and-its-interface.md`. |
 | `contracts/` | The typed, versioned contracts between stages (anchor 3), as data. Protected. One directory per contract and nothing else — see below. |
-| `registry/` | The mapping from filing tags to canonical concepts, as data. `registry/concepts/` holds the general mapping, one file per published concept; `registry/filers/` holds the per-company half, one file per filer — its overrides, its assertions, and the kind it is assigned. Not protected, deliberately — see below. |
+| `registry/` | The mapping from filing tags to canonical concepts, as data. `registry/concepts/` holds the general mapping, one file per published concept; `registry/filers/` holds the per-company half, one file per filer — its overrides, its assertions, and the kind it is assigned. `registry/filings.toml` lists the forms whose facts may answer a period, each with its source; why is `docs/adr/which-filings-may-set-a-value.md`. Not protected, deliberately — see below. |
 | `shell/` | The Python presentation shell, including its `pyproject.toml`. |
 | `scripts/` | Every operational script. See below. |
 | `scripts/tests/` | What those scripts must do, as data: one directory per script under test, named for it, holding one file per case. The harness that runs a corpus is code and lives with the gate that reads it, exactly as the fixture harness lives with the crate it exercises. Nothing here is a script, so nothing here is an exception to the rule below. A guard subsumed by a wider rule may stay uncovered when the property it protected is still pinned by a case and the guard says so in place. |
@@ -149,6 +149,10 @@ concept for any filer, and `registry/filers/<cik>.toml` says what one filer
 changes about that — a rule added, a general rule excluded, a value asserted,
 and the kind the filer is assigned. Nothing is read from a filer file that is
 not about that filer.
+
+Beside the two halves it holds one more file, `registry/filings.toml`: the list
+of answering forms, which `docs/adr/which-filings-may-set-a-value.md` fixes. Each
+entry is a form whose facts may answer a period and the source that says so.
 
 Data at the root, with the code that reads it in the crate that uses it, exactly
 as `fixtures/`, `benchmarks/` and `scripts/tests/` sit. The reader is one

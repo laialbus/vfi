@@ -2039,10 +2039,19 @@ gate_contracts() {
 # admits is the interface's question, and a subset of an acyclic graph is acyclic
 # either way.
 #
+# Beside the two halves sits registry/filings.toml, the list of forms whose facts
+# may answer a period, which docs/adr/which-filings-may-set-a-value.md fixes. A
+# registry without it is refused, and so is one whose list names no form. Each
+# entry is a form and its source and nothing else, no form is named twice, and
+# none ends in /A: an amendment is admitted with the form it amends, and that
+# rule is the engine's constant and never an entry here.
+#
 # What nothing here checks, said plainly. That an assertion's citation is true,
 # or its value right: a required source puts something visible in front of the one
 # number that enters normalize with no tag behind it, and nothing stands behind
-# that. That a filer's asserted kind is its real accounting shape.
+# that. That a filer's asserted kind is its real accounting shape. That a listed
+# form's source says what it is cited for, or that the list names every form a
+# filer's own reports are filed under.
 #
 # registry/filers/ holds no file yet, and an absent directory is a registry with
 # no override in it rather than a fault. Asserting a company's accounting shape,
@@ -2208,6 +2217,17 @@ read_registry() {
 			files="$files
 $filers"
 		fi
+	fi
+
+	# The list of answering forms, one file at one path. Absent or empty, it is
+	# named here for the reason an empty filer file is: awk never visits it.
+	if [ ! -f registry/filings.toml ]; then
+		echo "  registry/filings.toml: is not there, so nothing says which forms may answer a period"
+	elif [ ! -s registry/filings.toml ]; then
+		echo "  registry/filings.toml: holds nothing, so it lists no form"
+	else
+		files="$files
+registry/filings.toml"
 	fi
 
 	awk -v concept_list="$concepts" -v kind_list="$kinds" -v balance_list="$balances" '
@@ -2384,6 +2404,11 @@ $filers"
 				half = ""
 				return
 			}
+			if (was == "filings") {
+				finish_filings_file()
+				half = ""
+				return
+			}
 			half = ""
 			if (was != "concept" || concept == "") {
 				return
@@ -2453,6 +2478,12 @@ $filers"
 			if (FILENAME ~ /^registry\/filers\//) {
 				half = "filer"
 				begin_filer_file()
+				return
+			}
+			if (FILENAME == "registry/filings.toml") {
+				half = "filings"
+				listing = 0
+				nlistings = 0
 				return
 			}
 			half = "concept"
@@ -2979,6 +3010,38 @@ $filers"
 			as_end[nassertions] = period_end
 		}
 
+		function finish_filings_file() {
+			if (broken) {
+				return
+			}
+			finish_listing()
+			if (nlistings == 0) {
+				say(subject ": lists no form, so no filing could answer a period")
+			}
+		}
+
+		# A listed form ends where the next one begins, or where the file does.
+		function finish_listing() {
+			if (!listing) {
+				return
+			}
+			listing = 0
+			if (listed_form == "") {
+				say(subject ": has an entry with no form, so nothing says what it lists")
+				return
+			}
+			if (!has_listed_source) {
+				say(subject ": lists " listed_form " and states no source for it")
+			}
+			if (listed_form ~ /\/A$/) {
+				say(subject ": lists " listed_form ", and an amendment is admitted with the form it amends and never listed")
+			}
+			if (listed_form in listed) {
+				say(subject ": lists " listed_form " twice")
+			}
+			listed[listed_form] = 1
+		}
+
 		# The edges the difference form draws, walked for a cycle. A concept
 		# resolved from a concept resolved from itself has no first step, so the
 		# set of these edges has to stay acyclic. The graph is a parameter
@@ -3237,6 +3300,52 @@ $filers"
 			}
 
 			fault("writes the field " key ", which an assertion does not have")
+		}
+
+		# The list of answering forms: one table, and the two fields it carries.
+		half == "filings" {
+			line = trim($0)
+			if (line == "" || line ~ /^#/) {
+				next
+			}
+
+			if (line == "[[entry]]") {
+				finish_listing()
+				listing = 1
+				nlistings++
+				listed_form = ""
+				has_listed_source = 0
+				next
+			}
+
+			if (line ~ /^\[/) {
+				fault("names a table this format does not have")
+				next
+			}
+
+			if (line !~ /^[a-z_]+ = /) {
+				fault("is neither a comment, a table, nor a field")
+				next
+			}
+
+			key = line
+			sub(/ = .*$/, "", key)
+			value = line
+			sub(/^[a-z_]+ = /, "", value)
+
+			if (!listing) {
+				fault("writes a field with no table above it")
+			} else if (key != "form" && key != "source") {
+				fault("writes the field " key ", which a listed form does not have")
+			} else if ((key == "form") ? (listed_form != "") : has_listed_source) {
+				fault("states " key " twice in one entry")
+			} else if (value !~ /^"[^"]+"$/) {
+				fault("states a " key " that is not a string with something in it")
+			} else if (key == "form") {
+				listed_form = substr(value, 2, length(value) - 2)
+			} else {
+				has_listed_source = 1
+			}
 		}
 
 		END {
@@ -4269,9 +4378,9 @@ check_contract_cases() {
 # in on the one concept the fixture vocabulary measures as a balance, one concept
 # accounted for by declaring itself out of reach, and one filer carrying every
 # override there is: a rule included, a rule excluded, and two assertions for one
-# concept whose periods do not overlap. The copy carrying it must stay green,
-# because a gate that refused every registry it saw would catch each violation
-# below just as well.
+# concept whose periods do not overlap. Beside them it lists two answering forms,
+# each with its source. The copy carrying it must stay green, because a gate that
+# refused every registry it saw would catch each violation below just as well.
 #
 # The digest in the record is not read here. Which version is published is this
 # gate's business; whether its bytes still match is the contracts gate.
@@ -4387,6 +4496,18 @@ period = { start = "2023-01-01", end = "2023-12-31" }
 value = "12500000"
 source = { accession = "0000000042-24-000001", line = "96" }
 EOF
+
+	cat >"$root/registry/filings.toml" <<'EOF'
+# The answering forms of this fixture.
+
+[[entry]]
+form = "FORM X"
+source = "invented for this fixture"
+
+[[entry]]
+form = "FORM Y"
+source = "invented for this fixture"
+EOF
 }
 
 # One case apiece for every refusal, each the fixture above differing in one way,
@@ -4450,16 +4571,32 @@ registry_cases() {
 	assertion-of-an-unpublished-concept caught
 	include-closing-a-cycle             caught
 	include-reversing-an-excluded-edge  clean
+
+	# The list of answering forms.
+	filings-not-there                   caught
+	filings-holding-nothing             caught
+	filings-listing-no-form             caught
+	filings-does-not-parse              caught
+	filings-of-another-table            caught
+	filings-field-with-no-table         caught
+	filings-undeclared-field            caught
+	filings-two-forms-in-one-entry      caught
+	filings-entry-without-a-form        caught
+	filings-form-twice                  caught
+	filings-form-that-is-an-amendment   caught
+	filings-form-without-a-source       caught
+	filings-form-with-an-empty-source   caught
 	EOF
 }
 
 plant_registry_case() {
-	local dir filers held
+	local dir filers held listed
 
 	registry_fixture "$1" || return 1
 	dir="$1/registry/concepts"
 	filers="$1/registry/filers"
 	held="$filers/0000000042.toml"
+	listed="$1/registry/filings.toml"
 
 	case "$2" in
 	mapped) ;;
@@ -4883,6 +5020,33 @@ operands = [
 ]
 EOF
 		;;
+	filings-not-there) rm "$listed" ;;
+	filings-holding-nothing) printf '' >"$listed" ;;
+	filings-listing-no-form) printf '# nothing is listed here\n' >"$listed" ;;
+	filings-does-not-parse) printf 'a line that is not a field\n' >>"$listed" ;;
+	filings-of-another-table) printf '\n[unreachable]\n' >>"$listed" ;;
+	filings-field-with-no-table) printf 'form = "FORM Z"\n' >"$listed" ;;
+	filings-undeclared-field) printf 'prefer = "yes"\n' >>"$listed" ;;
+	filings-two-forms-in-one-entry) printf 'form = "FORM Z"\n' >>"$listed" ;;
+	filings-entry-without-a-form) printf '\n[[entry]]\nsource = "invented for this case"\n' >>"$listed" ;;
+	filings-form-twice)
+		cat >>"$listed" <<'EOF'
+
+[[entry]]
+form = "FORM X"
+source = "invented for this case"
+EOF
+		;;
+	filings-form-that-is-an-amendment)
+		cat >>"$listed" <<'EOF'
+
+[[entry]]
+form = "FORM Z/A"
+source = "invented for this case"
+EOF
+		;;
+	filings-form-without-a-source) printf '\n[[entry]]\nform = "FORM Z"\n' >>"$listed" ;;
+	filings-form-with-an-empty-source) printf '\n[[entry]]\nform = "FORM Z"\nsource = ""\n' >>"$listed" ;;
 	*)
 		echo "$prog: no registry case named $2" >&2
 		return 1

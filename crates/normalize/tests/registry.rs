@@ -648,3 +648,108 @@ fn a_registry_that_is_not_there_is_not_an_empty_one() {
 
     assert!(Registry::read_from(&missing).is_err());
 }
+
+/// The list is membership over the form as the facts document spells it, and an
+/// amendment is listed with the form it amends.
+#[test]
+fn a_form_is_listed_where_an_entry_or_its_amendment_names_it() {
+    let registry = read(&committed());
+
+    for form in ["10-K", "10-Q", "10-KT", "10-K/A", "10-Q/A", "10-KT/A"] {
+        assert!(registry.lists(form), "{form}");
+    }
+    for form in [
+        "DEF 14A", "PRER14A", "10-QT", "10-QT/A", "10-K/A/A", "10-k", "10", "/A", "",
+    ] {
+        assert!(!registry.lists(form), "{form}");
+    }
+}
+
+/// The answer is the file's and not this crate's: a form the file names is
+/// listed, and one it does not name is not.
+#[test]
+fn the_forms_listed_are_the_ones_the_file_names() {
+    let root = planted("another-list-of-forms");
+    write(
+        &root,
+        "filings.toml",
+        "[[entry]]\nform = \"FORM X\"\nsource = \"invented for this case\"\n",
+    );
+    let registry = read(&root);
+
+    assert!(registry.lists("FORM X"));
+    assert!(registry.lists("FORM X/A"));
+    assert!(!registry.lists("10-K"));
+}
+
+/// Without the list, or with a defect in it, nothing says which filings may
+/// answer, and a registry read anyway would admit every form or drop one.
+#[test]
+fn a_registry_whose_list_of_forms_cannot_be_trusted_does_not_load() {
+    const LISTED: &str = "[[entry]]\nform = \"10-K\"\nsource = \"invented for this case\"\n";
+
+    let held = refused("no-list-of-forms", |root| erase(root, "filings.toml"));
+    assert!(held.contains("filings.toml: is not there"), "{held}");
+
+    let cases = [
+        (
+            "a-list-that-does-not-parse",
+            format!("{LISTED}form: 10-Q\n"),
+            "filings.toml line 4: is neither a comment, a table, nor a field",
+        ),
+        (
+            "a-list-with-another-table",
+            format!("{LISTED}[unreachable]\n"),
+            "names a table this format does not have",
+        ),
+        (
+            "a-list-with-a-field-and-no-table",
+            format!("form = \"10-Q\"\n{LISTED}"),
+            "writes a field with no table above it",
+        ),
+        (
+            "a-list-with-an-undeclared-field",
+            format!("{LISTED}prefer = \"yes\"\n"),
+            "writes the field prefer, which a listed form does not have",
+        ),
+        (
+            "a-form-listed-twice",
+            format!("{LISTED}{LISTED}"),
+            "lists 10-K twice",
+        ),
+        (
+            "two-forms-in-one-entry",
+            format!("{LISTED}form = \"10-Q\"\n"),
+            "states form twice in one entry",
+        ),
+        (
+            "an-amendment-listed",
+            format!("{LISTED}{}", LISTED.replace("10-K", "10-Q/A")),
+            "lists 10-Q/A, and an amendment is admitted with the form it amends",
+        ),
+        (
+            "a-form-listed-with-no-source",
+            format!("{LISTED}[[entry]]\nform = \"10-Q\"\n"),
+            "lists 10-Q and states no source for it",
+        ),
+        (
+            "a-form-listed-with-an-empty-source",
+            format!("{LISTED}[[entry]]\nform = \"10-Q\"\nsource = \"\"\n"),
+            "states a source that is not a string with something in it",
+        ),
+        (
+            "a-source-listed-with-no-form",
+            format!("{LISTED}[[entry]]\nsource = \"invented for this case\"\n"),
+            "has an entry with no form",
+        ),
+        (
+            "a-list-of-no-form",
+            "# nothing is listed here\n".to_owned(),
+            "lists no form",
+        ),
+    ];
+    for (case, text, why) in cases {
+        let held = refused(case, |root| write(root, "filings.toml", &text));
+        assert!(held.contains(why), "{case}: {held}");
+    }
+}
