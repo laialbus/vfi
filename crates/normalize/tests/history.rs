@@ -7,8 +7,9 @@
 //! One more runs a merged bank fixture under a copy of the registry without its
 //! file, and pins what `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md`
 //! claims of it. The hand-written cases pin what no merged fixture reaches: a
-//! filer with no kind, facts that admit no period, an assertion, a tie, and a
-//! `filed` that does not read as a date.
+//! filer with no kind, facts that admit no period, an assertion, a tie, a
+//! `filed` that does not read as a date, and a fact on a form the registry does
+//! not list.
 
 mod fixture;
 
@@ -1387,5 +1388,311 @@ mod likened {
         assert!(!declining(&committed) && declining(&edited));
 
         both_ways(&committed, &edited, Likeness::OtherRegistry);
+    }
+}
+
+// Every filer, accession, date and figure from here down is invented. The three
+// cases are those `docs/adr/which-filings-may-set-a-value.md` tables under "What
+// stands under the proposal, over invented facts".
+
+const PRETAX: &str =
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+
+const YEARS: [&str; 3] = ["2023", "2024", "2025"];
+
+/// The suffixes the record gives the 10-K and the 10-K/A.
+const ANNUAL_REPORT: &str = "-26-000010";
+const AMENDMENT: &str = "-26-000030";
+
+const LOSSES: [&str; 3] = ["-700000", "-900000", "-1200000"];
+const SIGN_TURNED: [&str; 3] = ["700000", "900000", "1200000"];
+
+#[derive(Clone, Copy)]
+struct Invented<'a> {
+    accession: &'a str,
+    form: &'a str,
+    filed: &'a str,
+    report_period_end: &'a str,
+}
+
+impl Invented<'_> {
+    fn states(self, tag: &str, value: &str, period: fetch_normalize::Period) -> Fact {
+        Fact {
+            period,
+            report_period_end: self.report_period_end.into(),
+            ..fact(tag, value, (self.accession, self.form, self.filed))
+        }
+    }
+
+    /// `tag` at each of the three years, in their order.
+    fn over_the_years(self, tag: &str, values: [&str; 3]) -> Vec<Fact> {
+        YEARS
+            .iter()
+            .zip(values)
+            .map(|(year, value)| self.states(tag, value, calendar(year)))
+            .collect()
+    }
+}
+
+fn calendar(year: &str) -> fetch_normalize::Period {
+    duration(&format!("{year}-01-01"), &format!("{year}-12-31"))
+}
+
+/// The facts the record gives each case: a 10-K stating three years of net
+/// income, pretax income and tax, and a DEF 14A filed later stating net income
+/// for the same three.
+fn a_case(cik: &str, annual: [&str; 3], proxy: [&str; 3]) -> Vec<Fact> {
+    let annual_report = Invented {
+        accession: &format!("{cik}{ANNUAL_REPORT}"),
+        form: "10-K",
+        filed: "2026-03-02",
+        report_period_end: "2025-12-31",
+    };
+    let proxy_statement = Invented {
+        accession: &format!("{cik}-26-000020"),
+        form: "DEF 14A",
+        filed: "2026-04-20",
+        report_period_end: "2026-06-10",
+    };
+    [
+        annual_report.over_the_years("NetIncomeLoss", annual),
+        annual_report.over_the_years(PRETAX, ["-690000", "-880000", "-1180000"]),
+        annual_report.over_the_years("IncomeTaxExpenseBenefit", ["10000", "20000", "20000"]),
+        proxy_statement.over_the_years("NetIncomeLoss", proxy),
+    ]
+    .concat()
+}
+
+/// Holds `net_income` at each year to the figure and the filing suffix given,
+/// and pretax income and tax to the 10-K's.
+fn nets(cik: &str, facts: Vec<Fact>, expected: [(&str, &str); 3]) {
+    let history = run(&read(&committed()), &filer(cik, facts));
+    assert_eq!(history.periods().len(), YEARS.len());
+
+    let came_to = |concept: Concept| -> Vec<(String, String)> {
+        YEARS
+            .iter()
+            .map(|year| {
+                let period = between(&format!("{year}-01-01"), &format!("{year}-12-31"));
+                match row(&history, &period).of(concept) {
+                    Resolution::Value {
+                        amount,
+                        set_by: SetBy::Read { filing, .. },
+                    } => (amount.to_string(), filing.to_string()),
+                    other => panic!("{concept:?} over {year}: {other:?}"),
+                }
+            })
+            .collect()
+    };
+    let stated = |figures: [(&str, &str); 3]| -> Vec<(String, String)> {
+        figures
+            .iter()
+            .map(|(amount, suffix)| (amount.to_string(), format!("{cik}{suffix}")))
+            .collect()
+    };
+    let annual = |figures: [&'static str; 3]| stated(figures.map(|held| (held, ANNUAL_REPORT)));
+
+    assert_eq!(came_to(Concept::NetIncome), stated(expected));
+    assert_eq!(
+        came_to(Concept::PretaxIncome),
+        annual(["-690000", "-880000", "-1180000"])
+    );
+    assert_eq!(
+        came_to(Concept::IncomeTaxExpense),
+        annual(["10000", "20000", "20000"])
+    );
+}
+
+#[test]
+fn case_a_a_later_def_14a_with_the_sign_turned_sets_no_year() {
+    let cik = "9999999901";
+    nets(
+        cik,
+        a_case(cik, LOSSES, SIGN_TURNED),
+        [
+            ("-700000", ANNUAL_REPORT),
+            ("-900000", ANNUAL_REPORT),
+            ("-1200000", ANNUAL_REPORT),
+        ],
+    );
+}
+
+#[test]
+fn case_b_a_later_def_14a_a_thousand_times_out_sets_no_year() {
+    let cik = "9999999902";
+    nets(
+        cik,
+        a_case(
+            cik,
+            ["-700000", "-900000", "-850000"],
+            ["-700000", "-900000", "-850000000"],
+        ),
+        [
+            ("-700000", ANNUAL_REPORT),
+            ("-900000", ANNUAL_REPORT),
+            ("-850000", ANNUAL_REPORT),
+        ],
+    );
+}
+
+#[test]
+fn case_c_a_later_amendment_of_a_listed_form_sets_the_year_it_states() {
+    let cik = "9999999903";
+    let mut facts = a_case(cik, LOSSES, SIGN_TURNED);
+    facts.push(
+        Invented {
+            accession: &format!("{cik}{AMENDMENT}"),
+            form: "10-K/A",
+            filed: "2026-06-15",
+            report_period_end: "2025-12-31",
+        }
+        .states("NetIncomeLoss", "-1150000", calendar("2025")),
+    );
+    nets(
+        cik,
+        facts,
+        [
+            ("-700000", ANNUAL_REPORT),
+            ("-900000", ANNUAL_REPORT),
+            ("-1150000", AMENDMENT),
+        ],
+    );
+}
+
+/// Two forms the registry does not list.
+const UNLISTED: [&str; 2] = ["DEF 14A", "PRER14A"];
+
+/// The later filing, on `form`, whose own period of report ends on [`AT`].
+fn later_on(form: &str) -> Invented<'_> {
+    Invented {
+        accession: LATER,
+        form,
+        filed: LATER_FILED,
+        report_period_end: AT,
+    }
+}
+
+#[test]
+fn a_period_only_a_fact_on_an_unlisted_form_dates_is_not_the_filers() {
+    let registry = read(&committed());
+    for form in UNLISTED {
+        let only = later_on(form).states("NetIncomeLoss", "700", duration(YEAR_START, AT));
+        let beside = vec![fact("Assets", "900", earlier()), only.clone()];
+
+        for cik in [FILER, UNASSIGNED] {
+            let history = run(&registry, &filer(cik, beside.clone()));
+            let periods: Vec<&Period> = history.periods().iter().map(Row::period).collect();
+            assert_eq!(periods, [&at(AT)], "{form} {cik}");
+
+            let alone = run(&registry, &filer(cik, vec![only.clone()]));
+            assert!(alone.periods().is_empty(), "{form} {cik}");
+        }
+    }
+}
+
+/// The later filing's own period of report ends on the instant and it states a
+/// fact there, which admits the cover-page count where its form is listed.
+#[test]
+fn a_fact_on_an_unlisted_form_at_an_instant_does_not_admit_the_cover_page_entry() {
+    let registry = read(&committed());
+    let shares = |form: &str| {
+        let filing = later_on(form);
+        let count = Fact {
+            taxonomy: "dei".into(),
+            unit: "shares".into(),
+            ..filing.states(
+                "EntityCommonStockSharesOutstanding",
+                "4000",
+                instant("2031-07-15"),
+            )
+        };
+        let facts = vec![
+            fact("Assets", "900", earlier()),
+            filing.states("Assets", "900", instant(AT)),
+            count,
+        ];
+        let history = run(&registry, &filer(FILER, facts));
+        row(&history, &at(AT))
+            .of(Concept::SharesOutstanding)
+            .clone()
+    };
+
+    let Resolution::Value { amount, .. } = shares("10-K") else {
+        panic!("the premise: a listed filing admits the entry");
+    };
+    assert_eq!(&*amount, "4000");
+    for form in UNLISTED {
+        assert_eq!(accessions(&shares(form)), [EARLIER], "{form}");
+    }
+}
+
+#[test]
+fn an_unreadable_filed_on_an_unlisted_form_does_not_stop_the_filer() {
+    let registry = read(&committed());
+    let run_under = |form: &str| {
+        let undated = (LATER, form, "2031-13-01");
+        history(
+            &registry,
+            &filer(
+                FILER,
+                vec![
+                    fact("Assets", "900", earlier()),
+                    fact("Assets", "800", undated),
+                ],
+            ),
+        )
+    };
+
+    assert!(run_under("10-K").is_err(), "the premise");
+    for form in UNLISTED {
+        let history = run_under(form).unwrap_or_else(|why| panic!("{form}: {why}"));
+        let resolution = row(&history, &at(AT)).of(Concept::TotalAssets);
+        let Resolution::Value {
+            amount,
+            set_by: SetBy::Read { filing, .. },
+        } = resolution
+        else {
+            panic!("{form}: {resolution:?}");
+        };
+        assert_eq!((&**amount, &**filing), ("900", EARLIER), "{form}");
+    }
+}
+
+#[test]
+fn a_silence_zero_is_supplied_where_only_an_unlisted_filing_reached_the_concept() {
+    let registry = read(&committed());
+    let year = || duration(YEAR_START, AT);
+    let zero = |reading| Resolution::Value {
+        amount: "0".into(),
+        set_by: SetBy::Silence {
+            reading,
+            registry: registry.version().rendered().into(),
+        },
+    };
+
+    for form in UNLISTED {
+        let filing = later_on(form);
+        let history = run(
+            &registry,
+            &filer(
+                FILER,
+                vec![
+                    fact("Assets", "900", earlier()),
+                    stated_in("USD", "NetIncomeLoss", "700", year()),
+                    filing.states("ShortTermInvestments", "500", instant(AT)),
+                    filing.states("PaymentsOfDividends", "1000", year()),
+                ],
+            ),
+        );
+
+        assert_eq!(
+            row(&history, &at(AT)).of(Concept::ShortTermInvestments),
+            &zero(Silence::Zero),
+            "{form}"
+        );
+        let over = row(&history, &between(YEAR_START, AT));
+        for concept in [Concept::DividendsPaid, Concept::DividendsDeclaredPerShare] {
+            assert_eq!(over.of(concept), &zero(Silence::Conditional), "{form}");
+        }
     }
 }
