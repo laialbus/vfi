@@ -69,8 +69,11 @@
 //!
 //! A pass that completes is followed by what it came to: this call's time,
 //! requests and verdicts, what the store holds, and the default ranking, read
-//! from the store, the journal and the registry. EDGAR is not asked again, and
-//! nothing of it is written anywhere but the terminal.
+//! from the store, the journal and the registry. Last comes how many filings, and
+//! how many filers, the registry's list of forms turned away, by form, read from
+//! the kept company facts documents of the whole run. That reading is in no
+//! step's time. EDGAR is not asked again, and nothing of it is written anywhere
+//! but the terminal.
 //!
 //! Why each of these is so, and what it costs, is
 //! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, and for the kept
@@ -101,6 +104,7 @@ use vfi_fetch::kept::{self, Keeping, Rereading};
 use vfi_fetch::ledger::{FilerKey, FilerLedger, Journal, Record, Step, Unkept, Verdict};
 use vfi_fetch::{
     Cik, Cleared, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response, Transport,
+    company_facts,
 };
 use vfi_normalize::registry::Registry;
 use vfi_store::{Held, Kept, LocalStore, Query, Reads, Unread, Unwritten, Writes};
@@ -414,20 +418,34 @@ where
             let _ = write!(watched.out, "{}", step_times(number, asks, &watched.times));
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let today = day_of(clock.now());
-            match completed(
+            let reported = completed(
                 watched.out,
                 &store,
                 &watched.ledger,
                 &asked.registry,
                 run.pass,
                 &today,
-            ) {
-                Ok(()) if !failed => ExitCode::SUCCESS,
-                Ok(()) => ExitCode::FAILURE,
-                Err(why) => {
-                    let _ = writeln!(err, "pass {number}: {why}");
-                    ExitCode::FAILURE
-                }
+            );
+            let not_after = match asks {
+                true => clock.now(),
+                false => UNIX_EPOCH + Duration::from_secs(number),
+            };
+            let filers = watched.with_facts_read();
+            let counted = turned_away(
+                watched.out,
+                &mut Rereading::egress(&placed.kept, not_after, now),
+                &filers,
+                &watched.ledger,
+                &asked.registry,
+                run.pass,
+            );
+            for why in [reported, counted].into_iter().filter_map(Result::err) {
+                let _ = writeln!(err, "pass {number}: {why}");
+                failed = true;
+            }
+            match failed {
+                false => ExitCode::SUCCESS,
+                true => ExitCode::FAILURE,
             }
         }
         Ok(Ended::Stopped { run, by }) => {
@@ -788,6 +806,126 @@ fn completed<S: Reads, L: FilerLedger>(
     Ok(())
 }
 
+/// Prints, for each form the registry does not list, how many filings of it the
+/// kept company facts documents of `filers` carry and how many filers had one.
+///
+/// A filing is an accession, so one that two filers' documents carry is one
+/// filing and two filers. A document that no longer reads from the folder is
+/// told as left out of the count.
+fn turned_away<L: FilerLedger>(
+    out: &mut dyn Write,
+    kept: &mut Egress<Rereading>,
+    filers: &[Cik],
+    ledger: &L,
+    registry: &Path,
+    pass: Pass,
+) -> Result<(), String> {
+    let number = pass.as_number();
+    let mut none_taken = |why: &str| {
+        let _ = writeln!(
+            out,
+            "pass {number} · no count of the filings the list of forms turned away: {why}"
+        );
+        Ok(())
+    };
+    let registry = match Registry::read_from(registry) {
+        Ok(registry) => registry,
+        Err(refusal) => return none_taken(&format!("the registry cannot be read: {refusal}")),
+    };
+    match registry_read(ledger, filers, pass)? {
+        Some(read) if read == registry.version().rendered() => {}
+        Some(_) => return none_taken("the registry is not the one the pass read"),
+        None if filers.is_empty() => {}
+        None => return none_taken("no verdict of this run names the registry the pass read"),
+    }
+
+    let (mut documents, mut unread) = (0_usize, 0_usize);
+    let mut by_form: BTreeMap<Box<str>, (BTreeSet<Box<str>>, usize)> = BTreeMap::new();
+    for cik in filers {
+        let Ok(filer) = company_facts(kept, *cik) else {
+            unread += 1;
+            continue;
+        };
+        documents += 1;
+        let mut of_filer: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for fact in filer
+            .facts
+            .iter()
+            .filter(|fact| !registry.lists(&fact.form))
+        {
+            of_filer
+                .entry(&fact.form)
+                .or_default()
+                .insert(&fact.accession);
+        }
+        for (form, accessions) in of_filer {
+            let (filings, had_one) = by_form.entry(form.into()).or_default();
+            filings.extend(accessions.into_iter().map(Box::from));
+            *had_one += 1;
+        }
+    }
+
+    let _ = writeln!(
+        out,
+        "pass {number} · filings on a form the registry does not list, which answer nothing, by \
+         form, counted over {} company facts documents:",
+        grouped(documents)
+    );
+    if by_form.is_empty() {
+        let _ = writeln!(out, "  none: 0 filings, 0 filers had one");
+    }
+    for (form, (filings, had_one)) in &by_form {
+        let _ = writeln!(
+            out,
+            "  {form}: {} filings, {} filers had one",
+            grouped(filings.len()),
+            grouped(had_one)
+        );
+    }
+    if unread > 0 {
+        let _ = writeln!(
+            out,
+            "  not in the count: {} company facts documents the pass read that the kept folder \
+             did not give back",
+            grouped(unread)
+        );
+    }
+    Ok(())
+}
+
+/// The registry the run read, as the first of `filers` with an Admitted
+/// `stored` verdict of `pass` names it.
+fn registry_read<L: FilerLedger>(
+    ledger: &L,
+    filers: &[Cik],
+    pass: Pass,
+) -> Result<Option<String>, String> {
+    for cik in filers {
+        let verdicts = ledger
+            .verdicts(&FilerKey::Cik(*cik))
+            .map_err(|why| why.to_string())?;
+        let named = verdicts
+            .iter()
+            .filter(|record| record.step() == Step::Stored && record.when().pass() == pass)
+            .find_map(registry_named);
+        if let Some(named) = named {
+            return Ok(Some(named.to_owned()));
+        }
+    }
+    Ok(None)
+}
+
+/// The registry a `stored` verdict names, where it names one.
+fn registry_named(record: &Record) -> Option<&str> {
+    record
+        .verdict()
+        .reason()
+        .judged_on()
+        .iter()
+        .find(|judged| judged.what() == REGISTRY)
+        .map(|judged| judged.value())
+}
+
 /// Which held filers the liabilities count ranges over, as
 /// `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md` sets it. The
 /// words printed beside the count are kept here with the answer, so the two
@@ -859,15 +997,7 @@ impl Holding {
 
     /// The registry the latest `stored` verdict names, where it names one.
     fn registry(&self) -> Option<&str> {
-        self.latest.as_ref().and_then(|record| {
-            record
-                .verdict()
-                .reason()
-                .judged_on()
-                .iter()
-                .find(|judged| judged.what() == REGISTRY)
-                .map(|judged| judged.value())
-        })
+        self.latest.as_ref().and_then(registry_named)
     }
 }
 
@@ -1766,6 +1896,22 @@ struct Watched<'a, L> {
 }
 
 impl<L> Watched<'_, L> {
+    /// The filers whose company facts document this run read, the calls before
+    /// a resume included: those the facts step judged either way.
+    fn with_facts_read(&self) -> Vec<Cik> {
+        let judged = self.judged.borrow();
+        judged
+            .get(&Step::Facts)
+            .into_iter()
+            .flatten()
+            .filter(|(_, kind)| **kind != Kind::NotJudged)
+            .filter_map(|(filer, _)| match filer {
+                FilerKey::Cik(cik) => Some(*cik),
+                FilerKey::Unresolved(_) => None,
+            })
+            .collect()
+    }
+
     /// The progress line for the step this call is at. `ended` marks the
     /// line printed at that step's end.
     fn line(&mut self, ended: bool) {
@@ -1949,7 +2095,7 @@ mod tests {
     use super::{
         Around, Asked, Asking, Documents, Operating, PROMPT, Premises, Spent, StepTime, Tally,
         Timed, completed, day_of, grouped, holdings, lasted, listen, locked, moment_of, number_at,
-        premised, read_arguments, run, step_times, stopped, unpassed,
+        premised, read_arguments, run, step_times, stopped, turned_away, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -3681,7 +3827,8 @@ pass {AT} · no total for liabilities at the year read: 1, counted over the file
     of them, holding rows: 0
     of those, scored by the default ranking: 0
     of those, listed apart with current_ratio absent, input_unknown: 0
-",
+{none}",
+            none = turned_away_lines(AT, 5, &[]),
             kept = case.kept_lines(AT, &all, &all, 0),
             times = no_time(AT, "on the wire"),
             one = ten(1),
@@ -4010,8 +4157,9 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
                 "pass {number} · the store: 1 held, 1 with rows and 0 with none; this run wrote 0 \
                  and left 0 unchanged\npass {number} · no filer held has a stored \
                  verdict this run admitted, so there are no premises to rank under, and nothing \
-                 was ranked.\n",
-                number = AT + 60
+                 was ranked.\n{none}",
+                number = AT + 60,
+                none = turned_away_lines(AT + 60, 0, &[])
             )),
             "{}",
             second.out
@@ -4105,8 +4253,9 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
         });
         assert!(
             started.out.ends_with(&format!(
-                "method version {version}:\n  nothing was ranked: {refused}\n",
-                version = method_version(&case)
+                "method version {version}:\n  nothing was ranked: {refused}\n{none}",
+                version = method_version(&case),
+                none = turned_away_lines(AT, 1, &[])
             )),
             "{}",
             started.out
@@ -5329,6 +5478,223 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
             "{}",
             reread.out
         );
+    }
+
+    /// What a completed call prints of the filings the list of forms turned
+    /// away: each form with its filings and its filers.
+    fn turned_away_lines(number: u64, documents: usize, forms: &[(&str, usize, usize)]) -> String {
+        let mut lines = format!(
+            "pass {number} · filings on a form the registry does not list, which answer nothing, \
+             by form, counted over {documents} company facts documents:\n"
+        );
+        if forms.is_empty() {
+            lines.push_str("  none: 0 filings, 0 filers had one\n");
+        }
+        for (form, filings, filers) in forms {
+            lines.push_str(&format!(
+                "  {form}: {filings} filings, {filers} filers had one\n"
+            ));
+        }
+        lines
+    }
+
+    impl Case {
+        /// Invented filer `cik`'s facts are [`REPORTED`]'s and, beside them,
+        /// two facts on each of `filings`, an accession and its form.
+        fn also_files(&self, cik: u64, filings: &[(&str, &str)]) {
+            let facts: Vec<String> = filings
+                .iter()
+                .map(|(accession, form)| {
+                    format!(
+                        r#"{{"end":"2029-12-31","val":7,"accn":"{accession}","form":"{form}","filed":"2030-02-20"}}"#
+                    )
+                })
+                .collect();
+            let facts = facts.join(",");
+            let beside = format!(
+                r#""facts":{{"exh":{{"InventedOne":{{"units":{{"USD":[{facts}]}}}},"InventedTwo":{{"units":{{"USD":[{facts}]}}}}}},"#
+            );
+            let body = facts_of(cik, REPORTED).replacen(r#""facts":{"#, &beside, 1);
+            self.answer(&facts_url(cik), Answer::Status(200, body));
+        }
+    }
+
+    /// One filer with a filing on DEF 14A, one with a filing on DEF 14A and
+    /// another on PRER14A, and one with filings on listed forms alone.
+    fn with_filings_turned_away(test: &str) -> Case {
+        let case = Case::new(test, &filers(3, |_| Behaves::Admitted));
+        case.also_files(filer(1), &[("0009999991-30-000001", "DEF 14A")]);
+        case.also_files(
+            filer(2),
+            &[
+                ("0009999992-30-000001", "DEF 14A"),
+                ("0009999992-30-000002", "PRER14A"),
+            ],
+        );
+        case.also_files(
+            filer(3),
+            &[
+                ("0009999993-30-000001", "10-Q"),
+                ("0009999993-30-000002", "10-K/A"),
+            ],
+        );
+        case
+    }
+
+    const TURNED_AWAY: &[(&str, usize, usize)] = &[("DEF 14A", 2, 2), ("PRER14A", 1, 1)];
+
+    #[test]
+    fn a_pass_and_a_run_over_its_documents_count_the_same_filings_turned_away_by_form() {
+        let case = with_filings_turned_away("turned-away");
+        let kept = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(kept.code, ExitCode::SUCCESS, "{}", kept.said());
+        assert!(
+            kept.out.ends_with(&turned_away_lines(AT, 3, TURNED_AWAY)),
+            "{}",
+            kept.out
+        );
+        let sent = case.seen.borrow().len();
+        assert_eq!(kept.sent.len(), 13, "the count sent nothing");
+
+        let reread = case.reread(case.from_kept(&["--new"]), AT + 60, false);
+        assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
+        assert!(
+            reread
+                .out
+                .ends_with(&turned_away_lines(AT + 60, 3, TURNED_AWAY)),
+            "{}",
+            reread.out
+        );
+        assert_eq!(case.seen.borrow().len(), sent, "nothing was sent");
+    }
+
+    #[test]
+    fn a_pass_stopped_and_carried_on_counts_the_filings_its_earlier_call_read() {
+        let case = with_filings_turned_away("turned-away-resumed");
+        case.stop_once_sent(facts_url(filer(2)));
+        let stopped = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(
+            stopped.out.contains(&format!("pass {AT} stopped:")),
+            "{}",
+            stopped.out
+        );
+        assert!(
+            !stopped.out.contains("the registry does not list"),
+            "{}",
+            stopped.out
+        );
+
+        let resumed = case.start(case.full(&["--resume", &AT.to_string()]), &typed(), AT + 60);
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        for (at, asked) in [(1, false), (2, false), (3, true)] {
+            assert_eq!(resumed.sent.contains(&facts_url(filer(at))), asked, "{at}");
+        }
+        assert!(
+            resumed
+                .out
+                .ends_with(&turned_away_lines(AT, 3, TURNED_AWAY)),
+            "{}",
+            resumed.out
+        );
+    }
+
+    #[test]
+    fn a_filing_two_filers_documents_carry_is_one_filing_and_two_filers() {
+        let case = Case::new("turned-away-joint", &filers(2, |_| Behaves::Admitted));
+        for at in 1..=2 {
+            case.also_files(filer(at), &[("0009999991-30-000001", "DEF 14A")]);
+        }
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(
+            started
+                .out
+                .ends_with(&turned_away_lines(AT, 2, &[("DEF 14A", 1, 2)])),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn a_pass_whose_facts_are_all_on_listed_forms_prints_a_count_of_none() {
+        let case = Case::new("turned-away-none", &filers(2, |_| Behaves::Admitted));
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.ends_with(
+                "counted over 2 company facts documents:\n  none: 0 filings, 0 filers had one\n"
+            ),
+            "{}",
+            started.out
+        );
+    }
+
+    #[test]
+    fn a_company_facts_document_not_given_back_is_told_as_not_counted() {
+        let case = with_filings_turned_away("turned-away-unread");
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+        fs::remove_file(case.kept_file(&facts_url(filer(2)))).expect("removed");
+
+        assert_eq!(
+            counted_again(&case, 1..=3),
+            format!(
+                "{}  not in the count: 1 company facts documents the pass read that the kept \
+                 folder did not give back\n",
+                turned_away_lines(AT, 2, &[("DEF 14A", 1, 1)])
+            )
+        );
+    }
+
+    /// The count of pass [`AT`] over the filers `of`, taken after it from what
+    /// the case's folder, journal and registry copy now hold.
+    fn counted_again(case: &Case, of: std::ops::RangeInclusive<usize>) -> String {
+        let journal = Journal::at(case.journal()).expect("the journal opens");
+        let filers: Vec<Cik> = of.map(|at| Cik::new(filer(at))).collect();
+        let mut out = Vec::new();
+        turned_away(
+            &mut out,
+            &mut Rereading::egress(
+                case.kept(),
+                UNIX_EPOCH + Duration::from_secs(AT),
+                Instant::now,
+            ),
+            &filers,
+            &journal,
+            &case.registry(),
+            Pass::new(AT),
+        )
+        .expect("the journal reads");
+        String::from_utf8(out).expect("text")
+    }
+
+    #[test]
+    fn no_filings_turned_away_are_counted_over_a_registry_the_pass_did_not_read() {
+        let case = with_filings_turned_away("turned-away-registry");
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert_eq!(
+            counted_again(&case, 1..=3),
+            turned_away_lines(AT, 3, TURNED_AWAY)
+        );
+        let none = format!("pass {AT} · no count of the filings the list of forms turned away: ");
+
+        kind(&case.registry(), filer(9));
+        assert_eq!(
+            counted_again(&case, 1..=3),
+            format!("{none}the registry is not the one the pass read\n")
+        );
+        assert_eq!(
+            counted_again(&case, 9..=9),
+            format!("{none}no verdict of this run names the registry the pass read\n")
+        );
+
+        fs::remove_file(case.registry().join("filings.toml")).expect("removed");
+        let unread = counted_again(&case, 1..=3);
+        assert!(
+            unread.starts_with(&format!("{none}the registry cannot be read: ")),
+            "{unread}"
+        );
+        assert!(!unread.contains("DEF 14A"), "{unread}");
     }
 
     #[test]
