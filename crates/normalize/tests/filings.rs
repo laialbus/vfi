@@ -2,8 +2,9 @@
 //! inside each of them, over the facts one filer actually reported.
 //!
 //! Every case reads the merged fetch fixture, and the committed registry unless
-//! it says otherwise. The three shapes `docs/adr/period-alignment.md` argues
-//! Rule 2 from are all in that one filer: a quarter it published in full and
+//! it says otherwise. The last two move facts of it to a form the registry does
+//! not list, which no fixture holds: the form in them is invented. The three
+//! shapes `docs/adr/period-alignment.md` argues Rule 2 from are all in that one filer: a quarter it published in full and
 //! then quoted for two years in filings that carry two facts of it; a quarter it
 //! never filed a report of its own for, reported in full by a filing a year
 //! later; and the instant where the only entry that could reach
@@ -130,11 +131,12 @@ fn read_attempt(attempt: &Attempt) -> Vec<(String, String)> {
 /// count of facts is not something Rule 2 reads.
 #[test]
 fn a_filing_answers_a_period_by_carrying_one_fact_stated_for_it() {
+    let registry = read(&committed());
     let facts = reported();
     let period = duration(QUARTER.0, QUARTER.1);
 
     assert_eq!(
-        carrying(&filings::answering(&facts, &period), &period),
+        carrying(&filings::answering(&registry, &facts, &period), &period),
         vec![
             ("0001213900-25-013785", 40),
             ("0001213900-25-042964", 2),
@@ -156,11 +158,12 @@ fn a_filing_answers_a_period_by_carrying_one_fact_stated_for_it() {
 /// filing that mentions it would keep two facts of the thirty-eight.
 #[test]
 fn a_period_no_filing_reports_as_its_own_is_answered_by_the_filings_that_quote_it() {
+    let registry = read(&committed());
     let facts = reported();
     let period = duration(QUOTED.0, QUOTED.1);
 
     assert_eq!(
-        carrying(&filings::answering(&facts, &period), &period),
+        carrying(&filings::answering(&registry, &facts, &period), &period),
         vec![
             ("0001213900-24-040632", 2),
             ("0001213900-24-067900", 2),
@@ -185,7 +188,7 @@ fn the_attempt_runs_once_inside_each_answering_filing_over_that_filing_alone() {
     let facts = reported();
     let registry = read(&committed());
     let period = duration(QUARTER.0, QUARTER.1);
-    let answering = filings::answering(&facts, &period);
+    let answering = filings::answering(&registry, &facts, &period);
 
     let net_income = filings::attempted(
         &registry,
@@ -250,7 +253,7 @@ fn no_value_reads_a_fact_of_another_filing() {
         duration(QUOTED.0, QUOTED.1),
         instant(COUNTED),
     ] {
-        let answering = filings::answering(&facts, &period);
+        let answering = filings::answering(&registry, &facts, &period);
         for concept in Concept::ALL {
             for held in filings::attempted(&registry, FILER, KIND, *concept, &period, &answering) {
                 let Settled::Value(value) = held.settled() else {
@@ -288,7 +291,7 @@ fn the_share_count_is_absent_where_no_answering_filing_reports_the_instant_as_it
     let facts = reported();
     let registry = read(&committed());
     let period = instant(NO_COUNT);
-    let answering = filings::answering(&facts, &period);
+    let answering = filings::answering(&registry, &facts, &period);
 
     let attempted = filings::attempted(
         &registry,
@@ -364,7 +367,7 @@ fn the_count_the_refused_entry_would_have_supplied_is_not_the_filers_own() {
     assert_eq!(came_to(&admitted), by(&registry, "60500000", COVER_COUNT));
 
     let counted = instant(COUNTED);
-    let answering = filings::answering(&facts, &counted);
+    let answering = filings::answering(&registry, &facts, &counted);
     let attempted = filings::attempted(
         &registry,
         FILER,
@@ -424,7 +427,7 @@ fn the_cover_page_count_is_admitted_where_the_filings_period_of_report_ends_on_t
     let facts = reported();
     let registry = cover_count_alone("cover-count-admitted-at-its-report-date");
     let period = instant(COUNTED);
-    let answering = filings::answering(&facts, &period);
+    let answering = filings::answering(&registry, &facts, &period);
 
     let attempted = filings::attempted(
         &registry,
@@ -505,7 +508,7 @@ fn the_cover_page_count_is_refused_at_an_instant_no_filing_reports_and_at_every_
             ],
         ),
     ] {
-        let answering = filings::answering(&facts, &period);
+        let answering = filings::answering(&registry, &facts, &period);
         let attempted = filings::attempted(
             &registry,
             FILER,
@@ -542,7 +545,7 @@ fn a_filing_with_no_report_period_end_never_admits_the_cover_page_count() {
     let facts = reported();
     let registry = cover_count_alone("cover-count-without-a-report-date");
     let period = instant("2026-06-30");
-    let answering = filings::answering(&facts, &period);
+    let answering = filings::answering(&registry, &facts, &period);
 
     let attempted = filings::attempted(
         &registry,
@@ -614,7 +617,7 @@ fn the_period_end_count_still_wins_at_every_report_date() {
 
     for (date, reports, count) in expected {
         let period = instant(date);
-        let answering = filings::answering(&facts, &period);
+        let answering = filings::answering(&registry, &facts, &period);
         let attempted = filings::attempted(
             &registry,
             FILER,
@@ -647,7 +650,7 @@ fn a_period_no_fact_carries_is_answered_by_no_filing() {
     let registry = read(&committed());
     let period = duration("2020-01-01", "2020-12-31");
 
-    let answering = filings::answering(&facts, &period);
+    let answering = filings::answering(&registry, &facts, &period);
     assert!(answering.is_empty());
     assert!(
         filings::attempted(
@@ -660,4 +663,78 @@ fn a_period_no_fact_carries_is_answered_by_no_filing() {
         )
         .is_empty()
     );
+}
+
+/// `facts` with those `of` picks carried under `form`, an invention: every fact
+/// the fixture records is on a listed form.
+fn moved_to(form: &str, mut facts: Vec<Fact>, of: impl Fn(&Fact) -> bool) -> Vec<Fact> {
+    let mut moved = 0;
+    for fact in &mut facts {
+        if of(fact) {
+            fact.form = form.into();
+            moved += 1;
+        }
+    }
+    assert!(moved > 0, "no fact was moved, so the case changed nothing");
+    facts
+}
+
+/// A filing whose every fact is on an unlisted form answers nothing, and the
+/// same filing on an amendment of a listed form answers as it did.
+#[test]
+fn a_filing_on_an_unlisted_form_answers_no_period() {
+    let registry = read(&committed());
+    let period = duration(QUARTER.0, QUARTER.1);
+    let answered_by = |facts: &[Fact]| -> Vec<String> {
+        filings::answering(&registry, facts, &period)
+            .iter()
+            .map(|filing| filing.accession().to_owned())
+            .collect()
+    };
+    let every = answered_by(&reported());
+    assert_eq!(every.last().map(String::as_str), Some(NO_REPORT_DATE));
+
+    let latest = |fact: &Fact| &*fact.accession == NO_REPORT_DATE;
+    for unlisted in ["DEF 14A", "PRER14A"] {
+        let facts = moved_to(unlisted, reported(), latest);
+        assert_eq!(answered_by(&facts), every[..every.len() - 1], "{unlisted}");
+    }
+    let amended = moved_to("10-K/A", reported(), latest);
+    assert_eq!(answered_by(&amended), every);
+}
+
+/// The form is read per fact: an accession stamped with two forms answers with
+/// its facts on the listed one, and what only its other facts state is not
+/// among them.
+#[test]
+fn an_accession_under_two_forms_answers_with_its_facts_on_the_listed_one() {
+    let registry = read(&committed());
+    let period = duration(QUARTER.0, QUARTER.1);
+    let reports = "0001213900-26-018584";
+    let facts = moved_to("DEF 14A", reported(), |fact| {
+        &*fact.accession == reports && &*fact.tag == "Revenues"
+    });
+
+    let answering = filings::answering(&registry, &facts, &period);
+    let filing = answering
+        .iter()
+        .find(|filing| filing.accession() == reports)
+        .expect("its other facts are on a listed form");
+    let listed = facts
+        .iter()
+        .filter(|fact| &*fact.accession == reports && &*fact.tag != "Revenues")
+        .count();
+    assert_eq!(filing.facts().len(), listed);
+
+    for (concept, expected) in [
+        (Concept::NetIncome, by(&registry, "166993", NET_INCOME)),
+        (Concept::Revenue, "unknown".to_owned()),
+    ] {
+        let attempted = filings::attempted(&registry, FILER, KIND, concept, &period, &answering);
+        let held = attempted
+            .iter()
+            .find(|held| held.accession() == reports)
+            .expect("one attempt per answering filing");
+        assert_eq!(came_to(held.settled()), expected, "{concept:?}");
+    }
 }

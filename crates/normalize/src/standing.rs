@@ -54,7 +54,10 @@
 //! an `Unknown` displaces nothing, whatever left it unknown. An amendment is a
 //! filing, and wins for what it states because it states it later.
 //!
-//! **`form` is read once, to break a tie on `filed`.** Where two answering
+//! **Rule 3 reads `form` once, to break a tie on `filed`.** The ruleset reads it
+//! a second time, in Rule 2, which [`crate::filings`] holds: whether a fact's
+//! form is listed says whether it is part of any filing's answer, as
+//! `docs/adr/which-filings-may-set-a-value.md` has it. Where two answering
 //! filings share the greatest `filed`, "a filing whose form is another's with
 //! `/A` appended supersedes it", and "any tie that survives is `Unknown`,
 //! carrying both accessions" — whatever the two figures say, since a value
@@ -173,7 +176,7 @@ pub(crate) fn standing<'r, 'f>(
         return Some(Stands::NotApplicable(state));
     }
 
-    let answering = filings::answering(facts, period);
+    let answering = filings::answering(registry, facts, period);
     if answering.is_empty() {
         return None;
     }

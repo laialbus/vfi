@@ -117,7 +117,7 @@ fn per_filing(
     period: &Period,
     facts: &[Fact],
 ) -> Vec<(String, String)> {
-    let answering = filings::answering(facts, period);
+    let answering = filings::answering(registry, facts, period);
     filings::attempted(registry, FILER, KIND, concept, period, &answering)
         .iter()
         .map(|held| {
@@ -738,7 +738,7 @@ const QUOTING: &str = "0001213900-25-078735";
 
 fn pins(facts: &[Fact], period: &Period, table: &[(Concept, Stood)]) {
     let registry = read(&committed());
-    let answering: Vec<&str> = filings::answering(facts, period)
+    let answering: Vec<&str> = filings::answering(&registry, facts, period)
         .iter()
         .map(|filing| filing.accession())
         .collect();
@@ -774,9 +774,10 @@ fn pins(facts: &[Fact], period: &Period, table: &[(Concept, Stood)]) {
 
 #[test]
 fn the_restatement_half_year_stands_as_the_record_states_it() {
+    let registry = read(&committed());
     let facts = reported();
     let period = duration("2023-10-01", "2024-03-31");
-    let answering: Vec<&str> = filings::answering(&facts, &period)
+    let answering: Vec<&str> = filings::answering(&registry, &facts, &period)
         .iter()
         .map(|filing| filing.accession())
         .collect();
@@ -786,9 +787,10 @@ fn the_restatement_half_year_stands_as_the_record_states_it() {
 
 #[test]
 fn the_restatement_quarter_stands_as_the_record_states_it() {
+    let registry = read(&committed());
     let facts = reported();
     let period = duration("2024-01-01", "2024-03-31");
-    let answering: Vec<&str> = filings::answering(&facts, &period)
+    let answering: Vec<&str> = filings::answering(&registry, &facts, &period)
         .iter()
         .map(|filing| filing.accession())
         .collect();
@@ -815,7 +817,7 @@ fn preferred_equity_stands_as_the_read_zero_the_four_later_silences_do_not_displ
     let filer = "0001859199";
     let at = instant("2024-12-31");
 
-    let answering = filings::answering(&facts, &at);
+    let answering = filings::answering(&registry, &facts, &at);
     assert_eq!(answering.len(), 9);
     let stating: Vec<&str> = answering
         .iter()
