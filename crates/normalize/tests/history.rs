@@ -9,7 +9,11 @@
 //! claims of it. The hand-written cases pin what no merged fixture reaches: a
 //! filer with no kind, facts that admit no period, an assertion, a tie, a
 //! `filed` that does not read as a date, a fact on a form the registry does not
-//! list, and a transition report on a 10-QT.
+//! list, a transition report on a 10-QT, the order of the rows where a fact on
+//! an unlisted form is the first to carry a period, a filing whose facts state
+//! two dates of `filed`, one whose facts state two ends of its period of report,
+//! and a period one filing's own count admits where a later filing's cover-page
+//! count sets the value.
 
 mod fixture;
 
@@ -635,6 +639,29 @@ fn a_filed_that_does_not_read_as_a_date_is_a_failure_naming_the_filing() {
     )
     .expect_err("an undated filing is a stop");
     assert_eq!(admitted.accessions(), [Box::<str>::from(LATER)]);
+}
+
+/// Each date reads as one, so it is the disagreement that stops the run.
+#[test]
+fn a_filing_whose_facts_state_two_dates_of_filed_is_a_failure_naming_the_filing() {
+    let registry = read(&committed());
+    let stated_with = |other_filed: &str| {
+        history(
+            &registry,
+            &filer(
+                UNASSIGNED,
+                vec![
+                    fact("Assets", "900", earlier()),
+                    fact("Assets", "800", later()),
+                    fact("Liabilities", "300", (LATER, "10-Q", other_filed)),
+                ],
+            ),
+        )
+    };
+
+    assert!(stated_with(LATER_FILED).is_ok(), "the premise");
+    let stopped = stated_with("2031-08-02").expect_err("two dates of filed are a stop");
+    assert_eq!(stopped.accessions(), [Box::<str>::from(LATER)]);
 }
 
 /// The periods cross as the characters the facts carried them.
@@ -1591,6 +1618,34 @@ fn a_period_only_a_fact_on_an_unlisted_form_dates_is_not_the_filers() {
     }
 }
 
+/// This holds the order `history` returns today and makes no rule of it:
+/// `periods::periods` says the order carries no meaning, and no reader may lean
+/// on it.
+#[test]
+fn the_rows_come_in_the_order_any_fact_first_carries_their_periods_one_on_an_unlisted_form_too() {
+    let registry = read(&committed());
+    let listed = later_on("10-K");
+    for form in UNLISTED {
+        let unlisted = Invented {
+            accession: EARLIER,
+            ..later_on(form)
+        };
+        let history = run(
+            &registry,
+            &filer(
+                UNASSIGNED,
+                vec![
+                    unlisted.states("NetIncomeLoss", "600", duration(YEAR_START, AT)),
+                    listed.states("Assets", "900", instant(AT)),
+                    listed.states("NetIncomeLoss", "700", duration(YEAR_START, AT)),
+                ],
+            ),
+        );
+        let periods: Vec<&Period> = history.periods().iter().map(Row::period).collect();
+        assert_eq!(periods, [&between(YEAR_START, AT), &at(AT)], "{form}");
+    }
+}
+
 /// The later filing's own period of report ends on the instant and it states a
 /// fact there, which admits the cover-page count where its form is listed.
 #[test]
@@ -1625,6 +1680,103 @@ fn a_fact_on_an_unlisted_form_at_an_instant_does_not_admit_the_cover_page_entry(
     for form in UNLISTED {
         assert_eq!(accessions(&shares(form)), [EARLIER], "{form}");
     }
+}
+
+/// `filing`'s cover-page count of 4000 shares, dated after its period of report.
+fn cover_page_count(filing: Invented) -> Fact {
+    Fact {
+        taxonomy: "dei".into(),
+        unit: "shares".into(),
+        ..filing.states(
+            "EntityCommonStockSharesOutstanding",
+            "4000",
+            instant("2031-07-15"),
+        )
+    }
+}
+
+/// The one fact that disagrees is stated for another period than the instant,
+/// and stands after facts that agree.
+#[test]
+fn a_filing_whose_facts_state_two_ends_of_its_period_of_report_admits_no_cover_page_count() {
+    let registry = read(&committed());
+    let shares = |other_end: &str| {
+        let filing = later_on("10-K");
+        let other = Invented {
+            report_period_end: other_end,
+            ..filing
+        };
+        let facts = vec![
+            filing.states("Assets", "900", instant(AT)),
+            cover_page_count(filing),
+            other.states("NetIncomeLoss", "700", duration(YEAR_START, AT)),
+        ];
+        let history = run(&registry, &filer(UNASSIGNED, facts));
+        row(&history, &at(AT))
+            .of(Concept::SharesOutstanding)
+            .clone()
+    };
+
+    let Resolution::Value { amount, .. } = shares(AT) else {
+        panic!("the premise: a filing stating one end admits the entry");
+    };
+    assert_eq!(&*amount, "4000");
+
+    let resolution = shares("2030-09-30");
+    assert_eq!(accessions(&resolution), [LATER]);
+    let named = |id: &str| {
+        settling::named(
+            registry.version(),
+            &format!("shares_outstanding|*|tag|element:{id}"),
+        )
+    };
+    let no_fact = "no fact answering the period asked for";
+    assert_eq!(
+        declined(attempts(&resolution)[0]),
+        [
+            (&*named("dei:EntityCommonStockSharesOutstanding"), no_fact),
+            (&*named("us-gaap:CommonStockSharesOutstanding"), no_fact),
+        ]
+    );
+}
+
+/// The later filing answers the instant with an element no rule reads, so the
+/// earlier filing's count is all that admits it.
+#[test]
+fn a_period_an_earlier_filings_own_count_admits_stands_though_a_later_cover_page_count_sets_it() {
+    let registry = read(&committed());
+    let own_count = Fact {
+        unit: "shares".into(),
+        ..fact("CommonStockSharesOutstanding", "3900", earlier())
+    };
+    let filing = later_on("10-K");
+    let covered = vec![
+        filing.states("ElementNoRuleReads", "900", instant(AT)),
+        cover_page_count(filing),
+    ];
+    let without = run(&registry, &filer(UNASSIGNED, covered.clone()));
+    assert!(without.periods().is_empty(), "the premise");
+
+    let history = run(
+        &registry,
+        &filer(UNASSIGNED, [vec![own_count], covered].concat()),
+    );
+    let periods: Vec<&Period> = history.periods().iter().map(Row::period).collect();
+    assert_eq!(periods, [&at(AT)]);
+
+    let resolution = row(&history, &at(AT)).of(Concept::SharesOutstanding);
+    let Resolution::Value {
+        amount,
+        set_by: SetBy::Read { filing, .. },
+    } = resolution
+    else {
+        panic!("{resolution:?}");
+    };
+    assert_eq!((&**amount, &**filing), ("4000", LATER));
+    assert_eq!(
+        read_tags(resolution),
+        [tag("dei", "EntityCommonStockSharesOutstanding", None)]
+    );
 }
 
 #[test]
