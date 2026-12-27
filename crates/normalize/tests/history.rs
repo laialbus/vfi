@@ -8,8 +8,8 @@
 //! file, and pins what `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md`
 //! claims of it. The hand-written cases pin what no merged fixture reaches: a
 //! filer with no kind, facts that admit no period, an assertion, a tie, a
-//! `filed` that does not read as a date, and a fact on a form the registry does
-//! not list.
+//! `filed` that does not read as a date, a fact on a form the registry does not
+//! list, and a transition report on a 10-QT.
 
 mod fixture;
 
@@ -21,6 +21,7 @@ use vfi_contracts::fetch_normalize::{self, Fact, Filer};
 use vfi_normalize::history::history;
 use vfi_normalize::registry::{Outcome, Registry};
 use vfi_normalize::settling;
+use vfi_normalize::standing::{Stands, Undecided, stands};
 
 use fixture::{CASE, FILER, committed, duration, instant, overriding, planted, read, recorded_in};
 
@@ -1695,4 +1696,245 @@ fn a_silence_zero_is_supplied_where_only_an_unlisted_filing_reached_the_concept(
             assert_eq!(over.of(concept), &zero(Silence::Conditional), "{form}");
         }
     }
+}
+
+// The six cases of `docs/adr/whether-10-qt-may-answer-a-period.md`, over its
+// invented filer, each held to the column "under the proposal". The record gives
+// no figure for the year before's net income or for the current balances, so
+// those are this file's.
+
+const CHANGED_YEAR_END: &str = "9999999904";
+
+const LAST_ANNUAL: &str = "-25-000010";
+const TRANSITION: &str = "-26-000020";
+const TRANSITION_AMENDED: &str = "-26-000030";
+const NEXT_ANNUAL: &str = "-27-000040";
+const ANNUAL_AMENDED: &str = "-26-000050";
+
+const YEAR_BEFORE_END: &str = "2024-08-31";
+const LAST_YEAR_END: &str = "2025-08-31";
+const TRANSITION_END: &str = "2025-12-31";
+
+const LAST_YEAR: (&str, &str) = ("2024-09-01", LAST_YEAR_END);
+const TRANSITION_PERIOD: (&str, &str) = ("2025-09-01", TRANSITION_END);
+const SAME_MONTHS_BEFORE: (&str, &str) = ("2024-09-01", "2024-12-31");
+
+/// What a filing suffixed `suffix` states: net income over each span, and at
+/// each instant assets and, where given, liabilities. It states the current
+/// balances wherever it states assets.
+fn filing_of(
+    (suffix, form, filed, report_period_end): (&str, &str, &str, &str),
+    incomes: &[((&str, &str), &str)],
+    balances: &[(&str, &str, Option<&str>)],
+) -> Vec<Fact> {
+    let accession = format!("{CHANGED_YEAR_END}{suffix}");
+    let filing = Invented {
+        accession: &accession,
+        form,
+        filed,
+        report_period_end,
+    };
+    let mut facts = Vec::new();
+    for ((start, end), value) in incomes {
+        facts.push(filing.states("NetIncomeLoss", value, duration(start, end)));
+    }
+    for (date, assets, liabilities) in balances {
+        facts.push(filing.states("Assets", assets, instant(date)));
+        facts.push(filing.states("AssetsCurrent", "1500000", instant(date)));
+        facts.push(filing.states("LiabilitiesCurrent", "800000", instant(date)));
+        if let Some(liabilities) = liabilities {
+            facts.push(filing.states("Liabilities", liabilities, instant(date)));
+        }
+    }
+    facts
+}
+
+fn last_annual() -> Vec<Fact> {
+    filing_of(
+        (LAST_ANNUAL, "10-K", "2025-11-14", LAST_YEAR_END),
+        &[
+            (LAST_YEAR, "1000000"),
+            (("2023-09-01", YEAR_BEFORE_END), "900000"),
+        ],
+        &[
+            (LAST_YEAR_END, "5000000", Some("2000000")),
+            (YEAR_BEFORE_END, "4000000", None),
+        ],
+    )
+}
+
+/// The 10-QT, stating `liabilities` at the last year's end and, beside the
+/// transition period and the same months a year before, net income over `also`.
+fn transition_report(liabilities: &str, also: &[((&str, &str), &str)]) -> Vec<Fact> {
+    let mut incomes = vec![
+        (TRANSITION_PERIOD, "300000"),
+        (SAME_MONTHS_BEFORE, "250000"),
+    ];
+    incomes.extend_from_slice(also);
+    filing_of(
+        (TRANSITION, "10-QT", "2026-02-13", TRANSITION_END),
+        &incomes,
+        &[
+            (TRANSITION_END, "5200000", Some("2100000")),
+            (LAST_YEAR_END, "5000000", Some(liabilities)),
+        ],
+    )
+}
+
+fn history_of(filings: &[Vec<Fact>]) -> History {
+    let registry = read(&committed());
+    assert_eq!(registry.kind_of(CHANGED_YEAR_END), None);
+    run(&registry, &filer(CHANGED_YEAR_END, filings.concat()))
+}
+
+/// Holds `concept` at `period` to the figure and the filing suffix given.
+fn sets(history: &History, concept: Concept, period: &Period, amount: &str, suffix: &str) {
+    match row(history, period).of(concept) {
+        Resolution::Value {
+            amount: held,
+            set_by: SetBy::Read { filing, .. },
+        } => assert_eq!(
+            (&**held, &**filing),
+            (amount, &*format!("{CHANGED_YEAR_END}{suffix}")),
+            "{concept:?} {period:?}"
+        ),
+        other => panic!("{concept:?} {period:?}: {other:?}"),
+    }
+}
+
+fn earns(history: &History, (start, end): (&str, &str), amount: &str, suffix: &str) {
+    sets(
+        history,
+        Concept::NetIncome,
+        &between(start, end),
+        amount,
+        suffix,
+    );
+}
+
+#[test]
+fn transition_case_a_a_10_qt_alone_answers_the_transition_period() {
+    let history = history_of(&[last_annual(), transition_report("2000000", &[])]);
+
+    earns(&history, TRANSITION_PERIOD, "300000", TRANSITION);
+    earns(&history, SAME_MONTHS_BEFORE, "250000", TRANSITION);
+    earns(&history, LAST_YEAR, "1000000", LAST_ANNUAL);
+    let assets = Concept::TotalAssets;
+    sets(&history, assets, &at(TRANSITION_END), "5200000", TRANSITION);
+    sets(&history, assets, &at(LAST_YEAR_END), "5000000", TRANSITION);
+}
+
+#[test]
+fn transition_case_b_a_10_qt_restating_the_last_year_replaces_the_10_ks_figures() {
+    let restated = transition_report("2500000", &[(LAST_YEAR, "950000")]);
+    let history = history_of(&[last_annual(), restated]);
+
+    earns(&history, LAST_YEAR, "950000", TRANSITION);
+    sets(
+        &history,
+        Concept::TotalLiabilities,
+        &at(LAST_YEAR_END),
+        "2500000",
+        TRANSITION,
+    );
+}
+
+#[test]
+fn transition_case_c_the_next_10_k_sets_what_it_states_and_the_10_qt_the_rest() {
+    let next_annual = filing_of(
+        (NEXT_ANNUAL, "10-K", "2027-02-26", "2026-12-31"),
+        &[
+            (("2026-01-01", "2026-12-31"), "1200000"),
+            (TRANSITION_PERIOD, "310000"),
+        ],
+        &[("2026-12-31", "6000000", None)],
+    );
+    let history = history_of(&[
+        last_annual(),
+        transition_report("2000000", &[]),
+        next_annual,
+    ]);
+
+    earns(&history, TRANSITION_PERIOD, "310000", NEXT_ANNUAL);
+    sets(
+        &history,
+        Concept::TotalAssets,
+        &at(TRANSITION_END),
+        "5200000",
+        TRANSITION,
+    );
+}
+
+#[test]
+fn transition_case_d_a_10_qt_a_sets_what_it_states_and_the_10_qt_the_rest() {
+    let amendment = filing_of(
+        (TRANSITION_AMENDED, "10-QT/A", "2026-03-20", TRANSITION_END),
+        &[(TRANSITION_PERIOD, "305000")],
+        &[],
+    );
+    let history = history_of(&[last_annual(), transition_report("2000000", &[]), amendment]);
+
+    earns(&history, TRANSITION_PERIOD, "305000", TRANSITION_AMENDED);
+    sets(
+        &history,
+        Concept::TotalAssets,
+        &at(TRANSITION_END),
+        "5200000",
+        TRANSITION,
+    );
+}
+
+#[test]
+fn transition_case_e_a_second_year_the_10_qt_dates_stands_beside_the_first() {
+    let second_year = ("2025-01-01", TRANSITION_END);
+    let history = history_of(&[
+        last_annual(),
+        transition_report("2000000", &[(second_year, "1050000")]),
+    ]);
+
+    earns(&history, LAST_YEAR, "1000000", LAST_ANNUAL);
+    earns(&history, second_year, "1050000", TRANSITION);
+}
+
+/// Every concept stated at the last year's end is stated by both filings and
+/// ties, so by Rule 1 the instant is no period of the history, and the tie is
+/// read from Rule 3's own answer.
+#[test]
+fn transition_case_f_a_10_qt_and_a_10_k_a_of_one_day_tie_and_set_nothing() {
+    let amendment = filing_of(
+        (ANNUAL_AMENDED, "10-K/A", "2026-02-13", LAST_YEAR_END),
+        &[],
+        &[(LAST_YEAR_END, "5000000", Some("2100000"))],
+    );
+    let filings = [last_annual(), transition_report("2500000", &[]), amendment];
+
+    let registry = read(&committed());
+    let facts = filings.concat();
+    let both = [TRANSITION, ANNUAL_AMENDED].map(|suffix| format!("{CHANGED_YEAR_END}{suffix}"));
+    for concept in [Concept::TotalAssets, Concept::TotalLiabilities] {
+        let stood = stands(
+            &registry,
+            CHANGED_YEAR_END,
+            None,
+            concept,
+            &instant(LAST_YEAR_END),
+            &facts,
+        );
+        let Some(Stands::Unknown(unsettled)) = stood else {
+            panic!("{concept:?}: {stood:?}");
+        };
+        let Some(Undecided::Tie(tied)) = unsettled.undecided() else {
+            panic!("{concept:?}: {unsettled:?}");
+        };
+        assert_eq!(tied, &both, "{concept:?}");
+    }
+
+    let history = history_of(&filings);
+    assert!(
+        history
+            .periods()
+            .iter()
+            .all(|row| row.period() != &at(LAST_YEAR_END))
+    );
+    earns(&history, LAST_YEAR, "1000000", LAST_ANNUAL);
 }

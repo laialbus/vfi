@@ -15,3 +15,7 @@ source = "docs/adr/fetch-normalize-contract.md: 'in the filer's own periodic fil
 [[entry]]
 form = "10-KT"
 source = "docs/adr/which-filing-sets-the-value.md, the transition period 2023-05-01 to 2023-12-31 answered by 'the 10-KT filed 2024-03-12'; fixtures/fetch/a-filer-that-changed-its-fiscal-year carries facts on it"
+
+[[entry]]
+form = "10-QT"
+source = "17 CFR 249.308a(b): 'Form 10–Q also shall be used for transition and quarterly reports filed pursuant to §240.13a–10 or §240.15d–10 of this chapter'; 17 CFR 240.13a-10(c): 'a report may be filed for the transition period on Form 10–Q'; 76 FR 73507 names 10-QT beside 10-KT as a submission form type that 'can now be filed with XBRL documents'; read as docs/adr/whether-10-qt-may-answer-a-period.md says"
