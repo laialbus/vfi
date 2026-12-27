@@ -1,11 +1,12 @@
 # Where the filing that sets a filer's net income also states the figure the registry ranks second, that second figure is kept beside the first, and every figure computed from it carries a note that the two differ; no value, state, score or place moves
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with four questions set apart for the owner (see
   "For the owner"), and three protected paths that a person reviews when the
   implementing tasks open them
 - **Proposed:** 2026-12-27, by `M7-03`
-- **Decided:**
+- **Decided:** 2026-12-28, by the decider, and the four questions by the lead
+  on the owner's word of 2026-12-27 (see "Decision review")
 - **Touches:** the next versions of `contracts/canonical-concepts/` (v4) and
   `contracts/analyze-store/` (v6), the storage schema (v2), and one new field
   on a registry entry with the gate over it. No anchor, setting, concept
@@ -508,3 +509,56 @@ None is queued here. Each is claimable only after the one before it merges.
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Structural, and within reach. It adds a version to two
+  contracts and to the schema, each by addition, and changes no anchor, no
+  concept's meaning, and no value, state, score or place. Three implementing
+  tasks open protected paths, `scripts/gates.sh`, `contracts/` and
+  `crates/store/schema/`, and the owner reviews each pull request when it
+  comes; accepting this record does not stand for those reviews.
+- **The four questions under "For the owner"** were answered by the lead. The
+  owner's word of 2026-12-27 is "could you assess the proposals for me and
+  make the decisions?", recorded in `sessions/2026-12-27-decider-2.md`, and
+  the owner was told each answer in plain words:
+  - The list itself carries the mark: yes. A reader choosing from the list is
+    the one the figure can mislead.
+  - A marked company keeps its place: yes. Setting it apart would remove
+    companies whose two figures are both right, and the tool cannot tell
+    which those are.
+  - One run over the kept documents, into a new store, once this is built:
+    yes, planned for, together with any other change waiting then. Starting
+    it stays the owner's, on their word at the time.
+  - No real filer that shows the case is recorded: not now. It would put a
+    filer's name in a public repository for a case invented facts can show.
+- **Checked:**
+  - Word for word against the files they are quoted from: the two sentences
+    of `candidate-choice.md`, the two of `which-filing-sets-the-value.md`,
+    and anchor 5's "a smuggled assumption".
+  - `registry/concepts/net_income.toml` holds two entries, one `exact` and
+    one `stand_in`, as the record has it.
+  - The repository holds 17 golden `expected` files.
+  - The record's questions 2 and 4, from the second pass's store, by a script
+    outside the repository that wrote nothing in it. Question 4: every
+    scored filer's `net_income` is set by one of the registry's two entries.
+    The 37 that 302 and 2,819 leave out are years of 52 or 53 weeks, which
+    the decider's first script measured as 13 months and passed over; they
+    are not a third rule. Question 2: of the 302 read from
+    `IncomeLossFromContinuingOperations`, the figure equals `pretax_income`
+    of the same period in 40 and `operating_income` in 8. Equal to pretax
+    income is what a filer charged no tax shows, so the 40 are not by
+    themselves a defect.
+  - The "at most 196" holds as the record gives it: "equal" in the decider's
+    entry is the two compared as numbers, with no tolerance.
+  - Question 1 in part: of the 18 scored filers whose `return_on_assets` is
+    above 1, 13 hold liabilities above assets and 5 below.
+- **Not checked:**
+  - How many of the 40 and the 8 are among the 21 and the 8 the record asks
+    about, and whether tax is nil in the 40. The planner has the count taken
+    before task 1 is queued, as the record recommends.
+  - The record's sections on alternatives, consequences and enforcement
+    beyond their headings, and its count over the fixtures.
+  - Any of the 21 filings, read by eye.
+- **For the planner:** the implementing tasks are queued in the record's
+  order. Tasks 1 and 2 each own a protected path and are worked from a
+  session whose root is the task's own checkout, as the ruling in
+  `sessions/2026-12-25-decider-1.md` has it. Task 6 waits on ADR-001.
