@@ -62,10 +62,20 @@
 //!
 //! On `--kept`, a call that stops or completes prints how many documents of
 //! each kind it kept and how many the folder then holds, with their bytes as
-//! received and on disk. A pass that completes, on either flag, prints where
-//! each step's time went: inside the transport, in the store's writes, and the
-//! rest. A step's time runs from the end line of the step before, so the first
-//! request of a step falls in the step before it.
+//! received and on disk.
+//!
+//! A call that stops or completes, on either flag, prints where the time of
+//! each step it reached went: on the wire, or reading the kept folder; the
+//! pace's waits; keeping documents; reading documents into facts or verdicts;
+//! normalize; the store's reads; likeness and analyze; the store's writes; the
+//! ledger; and all else. They sum to the step's time. A step's time runs from
+//! the end line of the step before, so the first request of a step falls in the
+//! step before it. On a stop, the step it stopped in is marked unfinished. A
+//! call that carries a run on prints its own times alone.
+//!
+//! `pass` is not asked for these times: the tool reads its clock at each call
+//! `pass` makes on what it is handed, and names the work between two calls by
+//! their order. A change to that order can put time under the wrong name.
 //!
 //! A pass that completes is followed by what it came to: this call's time,
 //! requests and verdicts, what the store holds, and the default ranking, read
@@ -76,10 +86,12 @@
 //! but the terminal.
 //!
 //! Why each of these is so, and what it costs, is
-//! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, and for the kept
-//! folder `docs/adr/what-a-pass-keeps-of-what-it-retrieves.md`.
+//! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, for the kept
+//! folder `docs/adr/what-a-pass-keeps-of-what-it-retrieves.md`, and for the
+//! times `docs/adr/what-a-run-times-at-the-facts-step.md`.
 
-use std::cell::{Cell, RefCell};
+use std::array;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::{self, Write as _};
@@ -89,7 +101,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -103,8 +115,8 @@ use vfi_fetch::funnel::{Calendar, SystemCalendar};
 use vfi_fetch::kept::{self, Keeping, Rereading};
 use vfi_fetch::ledger::{FilerKey, FilerLedger, Journal, Record, Step, Unkept, Verdict};
 use vfi_fetch::{
-    Cik, Cleared, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response, Transport,
-    company_facts,
+    Cik, Cleared, Clock, Declaration, Egress, Https, MAX_REQUESTS_PER_SECOND, Pace, Response,
+    SystemClock, Transport, company_facts,
 };
 use vfi_normalize::registry::Registry;
 use vfi_store::{Held, Kept, LocalStore, Query, Reads, Unread, Unwritten, Writes};
@@ -155,6 +167,7 @@ fn main() -> ExitCode {
             err: &mut err,
             calendar: SystemCalendar,
             now: &Instant::now,
+            pace: SystemClock,
             stop: Arc::new(AtomicBool::new(false)),
         },
         Https::new,
@@ -163,7 +176,7 @@ fn main() -> ExitCode {
 
 /// What the tool reads of the machine around it besides its arguments, handed
 /// in so that a test can hand its own.
-struct Around<'a, R, C> {
+struct Around<'a, R, C, P> {
     /// The terminal: on `--kept` the declaration's line, then the lines that
     /// stop a pass.
     typed: R,
@@ -174,19 +187,22 @@ struct Around<'a, R, C> {
     calendar: C,
     /// The clock of the progress lines and of each step's times.
     now: &'a dyn Fn() -> Instant,
+    /// The clock EDGAR's pace waits by.
+    pace: P,
     /// Set when a line is typed once the declaration has been read.
     stop: Arc<AtomicBool>,
 }
 
-fn run<T, R, C>(
+fn run<T, R, C, P>(
     given: impl IntoIterator<Item = String>,
-    around: Around<'_, R, C>,
+    around: Around<'_, R, C, P>,
     transport: impl FnOnce() -> io::Result<T>,
 ) -> ExitCode
 where
     T: Transport,
     R: Read + Send + 'static,
     C: Calendar + Clone + 'static,
+    P: Clock + 'static,
 {
     let Around {
         typed,
@@ -194,6 +210,7 @@ where
         err,
         calendar,
         now,
+        pace,
         stop,
     } = around;
 
@@ -267,7 +284,7 @@ where
     };
 
     let tally = Rc::new(RefCell::new(Tally::default()));
-    let (wire, writes) = (Spent::default(), Spent::default());
+    let spending = Rc::new(Spending::new(now));
     let mut through = match declaration {
         Some(declaration) => {
             let transport = match transport() {
@@ -276,38 +293,20 @@ where
                     return refused(err, &format!("no transport to send through, because {why}"));
                 }
             };
-            Through::Edgar(Egress::new(
-                Counting {
-                    keeping: Keeping::new(
-                        Timed {
-                            inner: transport,
-                            now,
-                            spent: wire.clone(),
-                        },
-                        &placed.kept,
-                        run.pass,
-                        calendar.clone(),
-                    ),
-                    tally: Rc::clone(&tally),
-                },
+            Through::Edgar(asking(
+                transport,
                 declaration,
-                Pace::system(),
+                pace,
+                &spending,
+                &tally,
+                &placed.kept,
+                run.pass,
+                calendar.clone(),
             ))
         }
-        None => Through::Kept(Rereading::egress(
-            &placed.kept,
-            UNIX_EPOCH + Duration::from_secs(number),
-            now,
-        )),
+        None => Through::Kept(rereading(&placed.kept, number, &spending)),
     };
     let asks = matches!(through, Through::Edgar(_));
-    let in_transport: Box<dyn Fn() -> Duration> = match &through {
-        Through::Edgar(_) => Box::new(move || wire.so_far()),
-        Through::Kept(rereading) => {
-            let reading = rereading.transport().reading_time();
-            Box::new(move || reading.so_far())
-        }
-    };
 
     let _ = writeln!(
         out,
@@ -325,27 +324,15 @@ where
     thread::spawn(move || listen(typed, &listening));
 
     let started = now();
-    let mut watched = Watched {
-        ledger: journal,
-        pass: run.pass,
-        judged: RefCell::new(BTreeMap::new()),
-        recorded: BTreeMap::new(),
-        at: None,
+    let mut watched = Watched::new(
+        journal,
+        run,
         started,
-        last_line: started,
-        now,
-        in_transport,
-        in_writes: writes.clone(),
-        marked: Mark {
-            at: started,
-            in_transport: Duration::ZERO,
-            in_writes: Duration::ZERO,
-        },
-        times: Vec::new(),
+        Rc::clone(&spending),
         asks,
-        tally: Rc::clone(&tally),
+        Rc::clone(&tally),
         out,
-    };
+    );
     // Only a pass that asks EDGAR counts its requests, so a run over kept
     // documents stops on a typed line alone.
     let stopping = || {
@@ -356,36 +343,29 @@ where
     };
     let clock = calendar.clone();
 
-    let settings = Settings::preset();
-    let mut timed = Timed {
-        inner: &mut store,
-        now,
-        spent: writes,
-    };
     let ended = match &mut through {
-        Through::Edgar(edgar) => pass(
+        Through::Edgar(edgar) => passed(
             edgar,
             &mut watched,
-            &mut timed,
+            &mut store,
             &asked.registry,
-            &settings,
-            run,
             calendar,
             stopping,
             |_, _| {},
         ),
-        Through::Kept(rereading) => pass(
+        Through::Kept(rereading) => passed(
             rereading,
             &mut watched,
-            &mut timed,
+            &mut store,
             &asked.registry,
-            &settings,
-            run,
             calendar,
             stopping,
             |_, _| {},
         ),
     };
+    if let Ok(Ended::Stopped { .. }) = &ended {
+        watched.stopped();
+    }
 
     let tally = tally.borrow();
     let took = now().saturating_duration_since(started);
@@ -397,7 +377,7 @@ where
         Ok(Ended::Complete { run }) => {
             let mut failed = false;
             if let Through::Edgar(edgar) = &through {
-                for unwritten in edgar.transport().keeping.unwritten() {
+                for unwritten in edgar.transport().keeping.inner.unwritten() {
                     let _ = writeln!(err, "pass {number}: {unwritten}");
                     failed = true;
                 }
@@ -452,6 +432,7 @@ where
             let mut failed = tally.in_a_row >= MAX_REQUESTS_PER_SECOND || tally.unwritten.is_some();
             let _ = writeln!(watched.out, "{}", call(run));
             failed |= !print_kept(watched.out, err, number, &through, &placed.kept);
+            let _ = write!(watched.out, "{}", step_times(number, asks, &watched.times));
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let _ = writeln!(watched.out, "{}", stopped(&asked, run, &by, &tally));
             match (by, failed) {
@@ -471,6 +452,101 @@ where
 enum Through<'a, T: Transport> {
     Edgar(Egress<Counting<'a, T>>),
     Kept(Egress<Rereading<'a>>),
+}
+
+/// EDGAR's chokepoint around `transport`, keeping every document it answers in
+/// `folder`, with the time each part of a request takes told to `spending`.
+#[allow(clippy::too_many_arguments)]
+fn asking<'a, T: Transport>(
+    transport: T,
+    declaration: Declaration,
+    pace: impl Clock + 'static,
+    spending: &Rc<Spending<'a>>,
+    tally: &Rc<RefCell<Tally>>,
+    folder: &Path,
+    pass: Pass,
+    calendar: impl Calendar + 'static,
+) -> Egress<Counting<'a, T>> {
+    let wire = Timed {
+        inner: transport,
+        now: spending.now,
+        spent: spending.wire.clone(),
+    };
+    Egress::new(
+        Counting {
+            keeping: Timed {
+                inner: Keeping::new(wire, folder, pass, calendar),
+                now: spending.now,
+                spent: spending.sends.clone(),
+            },
+            spending: Rc::clone(spending),
+            tally: Rc::clone(tally),
+        },
+        declaration,
+        Pace::new(Waited {
+            within: pace,
+            nanos: Arc::clone(&spending.waited),
+        }),
+    )
+}
+
+/// The kept folder in EDGAR's place for run `number`, with the time spent
+/// reading it told to `spending`.
+fn rereading<'a>(folder: &Path, number: u64, spending: &Rc<Spending<'a>>) -> Egress<Rereading<'a>> {
+    let asked = Rc::clone(spending);
+    let rereading = Rereading::egress(
+        folder,
+        UNIX_EPOCH + Duration::from_secs(number),
+        // `Rereading` reads the clock as it is asked for each document, which
+        // is the one sign of a request a run over kept documents gives.
+        move || {
+            let at = (asked.now)();
+            asked.requested(at);
+            at
+        },
+    );
+    let reading = rereading.transport().reading_time();
+    let _ = spending.reading.set(Box::new(move || reading.so_far()));
+    rereading
+}
+
+/// [`pass`], with every call it makes on the ledger, the store and the stop
+/// check telling `watched`'s [`Spending`] where one part of its work ends and
+/// the next begins.
+fn passed<T: Transport, L: FilerLedger, S: Writes>(
+    edgar: &mut Egress<T>,
+    watched: &mut Watched<'_, L>,
+    store: &mut S,
+    registry: &Path,
+    calendar: impl Calendar + 'static,
+    mut stopping: impl FnMut() -> bool,
+    progress: impl FnMut(Step, u64),
+) -> Result<Ended, Unpassed> {
+    let run = watched.run;
+    let spending = Rc::clone(&watched.spending);
+    let mut store = Parting {
+        store: Timed {
+            inner: store,
+            now: spending.now,
+            spent: spending.writes.clone(),
+        },
+        spending: Rc::clone(&spending),
+    };
+    pass(
+        edgar,
+        watched,
+        &mut store,
+        registry,
+        &Settings::preset(),
+        run,
+        calendar,
+        || {
+            let stops = stopping();
+            spending.checked(stops);
+            stops
+        },
+        progress,
+    )
 }
 
 /// The run's number, this call's time, the requests this call sent and how
@@ -568,7 +644,7 @@ fn print_kept<T: Transport>(
     let _ = write!(
         out,
         "pass {number} · kept by this call, a document retrieved twice counted once:\n{}",
-        of_each_kind(edgar.transport().keeping.wrote())
+        of_each_kind(edgar.transport().keeping.inner.wrote())
     );
     match kept::held(folder) {
         Ok(held) => {
@@ -606,29 +682,31 @@ fn of_each_kind(tally: &kept::Tally) -> String {
     lines
 }
 
-/// Where each step's time went. The rest is taken from the figures as printed,
-/// so that the three printed sum to the step's time as printed.
+/// Where each step's time went. All else is taken from the figures as printed,
+/// so that the parts printed sum to the step's time as printed.
 fn step_times(number: u64, asks: bool, times: &[StepTime]) -> String {
-    let inside = match asks {
-        true => "on the wire",
-        false => "reading the kept folder",
-    };
     let mut text = format!(
-        "pass {number} · where each step's time went, from the end of the step before to its own; \
-         the rest is all else, the pace's waits, normalize and analyze among it:\n"
+        "pass {number} · where each step's time went, from the end of the step before to its own:\n"
     );
     for time in times {
         let took = time.took.as_millis();
-        let in_transport = time.in_transport.as_millis();
-        let in_writes = time.in_writes.as_millis();
         let _ = writeln!(
             text,
-            "  {} · {}: {} {inside}, {} in the store's writes, {} the rest",
-            named(time.step),
-            in_seconds(took),
-            in_seconds(in_transport),
-            in_seconds(in_writes),
-            in_seconds(took.saturating_sub(in_transport + in_writes))
+            "  {}{} · {}:",
+            time.step.map_or("before the first verdict", named),
+            if time.ended { "" } else { " · unfinished" },
+            in_seconds(took)
+        );
+        let mut told = 0;
+        for part in Part::ALL {
+            let spent = time.spent[part as usize].as_millis();
+            told += spent;
+            let _ = writeln!(text, "    {}: {}", part.label(asks), in_seconds(spent));
+        }
+        let _ = writeln!(
+            text,
+            "    all else: {}",
+            in_seconds(took.saturating_sub(told))
         );
     }
     text
@@ -1731,13 +1809,15 @@ impl fmt::Display for Last {
 /// goes through `Keeping` to the one it wraps, and only the status, whether an
 /// answer came and whether a document could not be kept are read.
 struct Counting<'a, T: Transport> {
-    keeping: Keeping<Timed<'a, T>>,
+    keeping: Timed<'a, Keeping<Timed<'a, T>>>,
+    spending: Rc<Spending<'a>>,
     tally: Rc<RefCell<Tally>>,
 }
 
 impl<T: Transport> Transport for Counting<'_, T> {
     fn send(&mut self, request: Cleared<'_>) -> io::Result<Response> {
         let url = request.url().to_owned();
+        self.spending.requested((self.spending.now)());
         let answer = self.keeping.send(request);
 
         let mut tally = self.tally.borrow_mut();
@@ -1752,7 +1832,7 @@ impl<T: Transport> Transport for Counting<'_, T> {
         };
         tally.last = Some(Last { url, answered });
         if tally.unwritten.is_none()
-            && let Some(first) = self.keeping.unwritten().first()
+            && let Some(first) = self.keeping.inner.unwritten().first()
         {
             tally.unwritten = Some(first.to_string());
         }
@@ -1767,6 +1847,263 @@ struct Spent(Rc<Cell<Duration>>);
 impl Spent {
     fn so_far(&self) -> Duration {
         self.0.get()
+    }
+
+    fn add(&self, took: Duration) {
+        self.0.set(self.0.get() + took);
+    }
+}
+
+/// The clock EDGAR's pace is built over. Both questions go to the clock within
+/// as they are asked, and the time each wait took by it is added up. The pace
+/// holds the tool to EDGAR's spacing by this clock, so it never comes back from
+/// a wait before the clock within does.
+struct Waited<P> {
+    within: P,
+    /// Shared with [`Spending`]. A [`Clock`] is `Sync`, so this is no
+    /// [`Spent`].
+    nanos: Arc<AtomicU64>,
+}
+
+impl<P: Clock> Clock for Waited<P> {
+    fn now(&self) -> Instant {
+        self.within.now()
+    }
+
+    fn wait_until(&self, moment: Instant) {
+        let asked = self.within.now();
+        self.within.wait_until(moment);
+        let took = self.within.now().saturating_duration_since(asked);
+        let nanos = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
+        self.nanos.fetch_add(nanos, Ordering::Relaxed);
+    }
+}
+
+/// The parts of a step's time the tool tells apart. What is in none of them is
+/// printed as all else.
+#[derive(Clone, Copy)]
+enum Part {
+    /// On the wire, or reading the kept folder.
+    Transport,
+    Waits,
+    Keeping,
+    Documents,
+    Normalize,
+    StoreReads,
+    Analyze,
+    StoreWrites,
+    Ledger,
+}
+
+const PARTS: usize = 9;
+
+impl Part {
+    /// Every part, in the order above, which is the order printed.
+    const ALL: [Part; PARTS] = [
+        Part::Transport,
+        Part::Waits,
+        Part::Keeping,
+        Part::Documents,
+        Part::Normalize,
+        Part::StoreReads,
+        Part::Analyze,
+        Part::StoreWrites,
+        Part::Ledger,
+    ];
+
+    fn label(self, asks: bool) -> &'static str {
+        match self {
+            Part::Transport if asks => "on the wire",
+            Part::Transport => "reading the kept folder",
+            Part::Waits => "the pace's waits",
+            Part::Keeping => "keeping documents",
+            Part::Documents => "reading documents into facts or verdicts",
+            Part::Normalize => "normalize",
+            Part::StoreReads => "the store's reads",
+            Part::Analyze => "likeness and analyze",
+            Part::StoreWrites => "the store's writes",
+            Part::Ledger => "the ledger",
+        }
+    }
+}
+
+/// Work of `pass`'s own, between two calls it makes on what it is handed.
+#[derive(Clone, Copy)]
+enum Work {
+    Documents,
+    Normalize,
+    Analyze,
+}
+
+/// The work under way: when it began, and how long requests had taken by then.
+#[derive(Clone, Copy)]
+struct Begun {
+    work: Work,
+    at: Instant,
+    requests: Duration,
+}
+
+/// Where a call's time has gone so far, by the clock it is handed.
+///
+/// Time inside a call `pass` makes is added up around that call. Time between
+/// two calls is the work [`Spending::begin`] was told of, less the requests
+/// made during it.
+struct Spending<'a> {
+    now: &'a dyn Fn() -> Instant,
+    wire: Spent,
+    /// Inside `Keeping`'s send, the wire included.
+    sends: Spent,
+    /// Nanoseconds inside the pace's waits.
+    waited: Arc<AtomicU64>,
+    /// The time spent reading the kept folder, on a run over it.
+    reading: OnceCell<Box<dyn Fn() -> Duration>>,
+    documents: Spent,
+    normalize: Spent,
+    reads: Spent,
+    analyze: Spent,
+    writes: Spent,
+    ledger: Spent,
+    begun: Cell<Option<Begun>>,
+}
+
+impl<'a> Spending<'a> {
+    fn new(now: &'a dyn Fn() -> Instant) -> Self {
+        Self {
+            now,
+            wire: Spent::default(),
+            sends: Spent::default(),
+            waited: Arc::default(),
+            reading: OnceCell::new(),
+            documents: Spent::default(),
+            normalize: Spent::default(),
+            reads: Spent::default(),
+            analyze: Spent::default(),
+            writes: Spent::default(),
+            ledger: Spent::default(),
+            begun: Cell::new(None),
+        }
+    }
+
+    fn so_far(&self, part: Part) -> Duration {
+        match part {
+            Part::Transport => match self.reading.get() {
+                Some(reading) => reading(),
+                None => self.wire.so_far(),
+            },
+            Part::Waits => Duration::from_nanos(self.waited.load(Ordering::Relaxed)),
+            Part::Keeping => self.sends.so_far().saturating_sub(self.wire.so_far()),
+            Part::Documents => self.documents.so_far(),
+            Part::Normalize => self.normalize.so_far(),
+            Part::StoreReads => self.reads.so_far(),
+            Part::Analyze => self.analyze.so_far(),
+            Part::StoreWrites => self.writes.so_far(),
+            Part::Ledger => self.ledger.so_far(),
+        }
+    }
+
+    fn requests(&self) -> Duration {
+        [Part::Transport, Part::Waits, Part::Keeping]
+            .map(|part| self.so_far(part))
+            .iter()
+            .sum()
+    }
+
+    /// `work` is under way from `at`, and whatever was under way ends there.
+    fn begin(&self, work: Work, at: Instant) {
+        self.end(at);
+        self.begun.set(Some(Begun {
+            work,
+            at,
+            requests: self.requests(),
+        }));
+    }
+
+    /// Whatever work was under way ends at `at`.
+    fn end(&self, at: Instant) {
+        let Some(begun) = self.begun.take() else {
+            return;
+        };
+        let requests = self.requests().saturating_sub(begun.requests);
+        let took = at.saturating_duration_since(begun.at);
+        let spent = match begun.work {
+            Work::Documents => &self.documents,
+            Work::Normalize => &self.normalize,
+            Work::Analyze => &self.analyze,
+        };
+        spent.add(took.saturating_sub(requests));
+    }
+
+    /// Times a call `pass` makes, which ends the work before it, and answers
+    /// when the call ended.
+    fn call<A>(&self, spent: &Spent, does: impl FnOnce() -> A) -> (A, Instant) {
+        let started = (self.now)();
+        self.end(started);
+        let answer = does();
+        let ended = (self.now)();
+        spent.add(ended.saturating_duration_since(started));
+        (answer, ended)
+    }
+
+    /// The stop check was asked, and a filer's documents come next unless it
+    /// stops the pass.
+    fn checked(&self, stops: bool) {
+        match stops {
+            true => self.end((self.now)()),
+            false => self.documents_from((self.now)()),
+        }
+    }
+
+    /// A request is about to be answered. The seed step asks for the list ahead
+    /// of its first stop check, and on a resume that follows `pass`'s check of
+    /// one stored filer, which ends here.
+    fn requested(&self, at: Instant) {
+        self.documents_from(at);
+    }
+
+    fn documents_from(&self, at: Instant) {
+        let under_way = self.begun.get().map(|begun| begun.work);
+        if !matches!(under_way, Some(Work::Documents)) {
+            self.begin(Work::Documents, at);
+        }
+    }
+}
+
+/// The store `pass` is handed: its reads are timed here and its writes by the
+/// [`Timed`] within, and each call ends the work before it.
+struct Parting<'a, S> {
+    store: Timed<'a, S>,
+    spending: Rc<Spending<'a>>,
+}
+
+impl<S: Reads> Reads for Parting<'_, &mut S> {
+    fn read(&self, cik: &str) -> Result<Option<Kept>, Unread> {
+        let spending = &self.spending;
+        let (kept, ended) = spending.call(&spending.reads, || self.store.read(cik));
+        if kept.is_ok() {
+            spending.begin(Work::Analyze, ended);
+        }
+        kept
+    }
+
+    fn held(&self) -> Result<Vec<Held>, Unread> {
+        let spending = &self.spending;
+        spending.call(&spending.reads, || self.store.held()).0
+    }
+
+    fn query(&self, query: &Query) -> Result<vfi_store::Answer, Unread> {
+        self.store.query(query)
+    }
+}
+
+impl<S: Writes> Writes for Parting<'_, &mut S> {
+    fn write(&mut self, handover: &HandOver, written: &str) -> Result<(), Unwritten> {
+        self.spending.end((self.spending.now)());
+        self.store.write(handover, written)
+    }
+
+    fn remove(&mut self, cik: &str) -> Result<bool, Unwritten> {
+        self.spending.end((self.spending.now)());
+        self.store.remove(cik)
     }
 }
 
@@ -1783,7 +2120,7 @@ impl<I> Timed<'_, I> {
         let started = (self.now)();
         let answer = does(&mut self.inner);
         let took = (self.now)().saturating_duration_since(started);
-        self.spent.0.set(self.spent.so_far() + took);
+        self.spent.add(took);
         answer
     }
 }
@@ -1846,20 +2183,21 @@ impl Kind {
     }
 }
 
-/// The clock, and the time spent in each place so far, at one moment.
+/// The clock, and the time spent in each part so far, at one moment.
 struct Mark {
     at: Instant,
-    in_transport: Duration,
-    in_writes: Duration,
+    spent: [Duration; PARTS],
 }
 
-/// One step's time, and what of it passed inside the transport and in the
-/// store's writes.
+/// One step's time, and what of it passed in each part.
 struct StepTime {
-    step: Step,
+    /// None where a call that carried a run on stopped before it recorded a
+    /// verdict, so nothing says which step it was at.
+    step: Option<Step>,
+    /// Whether the step ended, or the call stopped in it.
+    ended: bool,
     took: Duration,
-    in_transport: Duration,
-    in_writes: Duration,
+    spent: [Duration; PARTS],
 }
 
 /// The ledger `pass` is handed: every record goes through to the journal, and
@@ -1871,7 +2209,7 @@ struct StepTime {
 /// a step before the step starts.
 struct Watched<'a, L> {
     ledger: L,
-    pass: Pass,
+    run: Run,
     judged: RefCell<BTreeMap<Step, BTreeMap<FilerKey, Kind>>>,
     /// The verdicts this call recorded, the latest for each filer at each
     /// step, with its rule name. Nothing read back is counted here.
@@ -1880,14 +2218,10 @@ struct Watched<'a, L> {
     at: Option<Step>,
     started: Instant,
     last_line: Instant,
-    now: &'a dyn Fn() -> Instant,
-    /// The time this call has spent inside the transport.
-    in_transport: Box<dyn Fn() -> Duration>,
-    /// The time this call has spent in the store's writes.
-    in_writes: Spent,
+    spending: Rc<Spending<'a>>,
     /// The end line of the step before, or the call's start.
     marked: Mark,
-    /// The steps this call has ended, in order.
+    /// The steps this call has ended, in order, and the one it stopped in.
     times: Vec<StepTime>,
     /// Whether the pass asks EDGAR, and so counts its requests.
     asks: bool,
@@ -1895,7 +2229,60 @@ struct Watched<'a, L> {
     out: &'a mut dyn Write,
 }
 
-impl<L> Watched<'_, L> {
+impl<'a, L> Watched<'a, L> {
+    fn new(
+        ledger: L,
+        run: Run,
+        started: Instant,
+        spending: Rc<Spending<'a>>,
+        asks: bool,
+        tally: Rc<RefCell<Tally>>,
+        out: &'a mut dyn Write,
+    ) -> Self {
+        spending.begin(Work::Documents, started);
+        Self {
+            ledger,
+            run,
+            judged: RefCell::new(BTreeMap::new()),
+            recorded: BTreeMap::new(),
+            at: None,
+            started,
+            last_line: started,
+            spending,
+            marked: Mark {
+                at: started,
+                spent: [Duration::ZERO; PARTS],
+            },
+            times: Vec::new(),
+            asks,
+            tally,
+            out,
+        }
+    }
+
+    /// The time since the last mark is `step`'s, up to `at`.
+    fn mark(&mut self, step: Option<Step>, ended: bool, at: Instant) {
+        self.spending.end(at);
+        let mark = Mark {
+            at,
+            spent: Part::ALL.map(|part| self.spending.so_far(part)),
+        };
+        self.times.push(StepTime {
+            step,
+            ended,
+            took: mark.at.saturating_duration_since(self.marked.at),
+            spent: array::from_fn(|part| mark.spent[part].saturating_sub(self.marked.spent[part])),
+        });
+        self.marked = mark;
+    }
+
+    /// The call stopped, in the step it last recorded a verdict at. A new run
+    /// with none stopped in the seed step.
+    fn stopped(&mut self) {
+        let step = self.at.or((!self.run.resumes).then_some(Step::Seed));
+        self.mark(step, false, (self.spending.now)());
+    }
+
     /// The filers whose company facts document this run read, the calls before
     /// a resume included: those the facts step judged either way.
     fn with_facts_read(&self) -> Vec<Cik> {
@@ -1918,21 +2305,10 @@ impl<L> Watched<'_, L> {
         let Some(step) = self.at else {
             return;
         };
-        let now = (self.now)();
+        let now = (self.spending.now)();
         self.last_line = now;
         if ended {
-            let mark = Mark {
-                at: now,
-                in_transport: (self.in_transport)(),
-                in_writes: self.in_writes.so_far(),
-            };
-            self.times.push(StepTime {
-                step,
-                took: mark.at.saturating_duration_since(self.marked.at),
-                in_transport: mark.in_transport.saturating_sub(self.marked.in_transport),
-                in_writes: mark.in_writes.saturating_sub(self.marked.in_writes),
-            });
-            self.marked = mark;
+            self.mark(Some(step), true, now);
         }
 
         let judged = self.judged.borrow();
@@ -1964,7 +2340,7 @@ impl<L> Watched<'_, L> {
             self.out,
             "pass {} · {}{}: {} of {of} judged ({} go on, {} left out, {} not judged) · {sent} \
              · {}",
-            self.pass.as_number(),
+            self.run.pass.as_number(),
             named(step),
             if ended { " ended" } else { "" },
             grouped(all),
@@ -1983,6 +2359,8 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
         let filer = verdict.filer().key().clone();
         let kind = Kind::of(verdict.verdict());
         let rule = verdict.verdict().reason().name().to_owned();
+        let spending = Rc::clone(&self.spending);
+        spending.end((spending.now)());
 
         // `stored` verdicts fall inside the facts step and after it, and are
         // not a step of the funnel's own.
@@ -1993,7 +2371,9 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
             self.at = Some(step);
         }
 
-        self.ledger.record(verdict)?;
+        spending
+            .call(&spending.ledger, || self.ledger.record(verdict))
+            .0?;
         self.recorded
             .entry(step)
             .or_default()
@@ -2004,18 +2384,25 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
             .or_default()
             .insert(filer, kind);
 
-        if (self.now)().saturating_duration_since(self.last_line) >= BETWEEN_LINES {
+        if (spending.now)().saturating_duration_since(self.last_line) >= BETWEEN_LINES {
             self.line(false);
+        }
+        // `pass` hands a filer's facts to normalize only once their verdict is
+        // on record, and only where it admits the filer.
+        if step == Step::Facts && kind == Kind::GoesOn {
+            spending.begin(Work::Normalize, (spending.now)());
         }
         Ok(())
     }
 
     fn verdicts(&self, filer: &FilerKey) -> Result<Vec<Record>, Unkept> {
-        let verdicts = self.ledger.verdicts(filer)?;
+        let spending = &self.spending;
+        let (verdicts, _) = spending.call(&spending.ledger, || self.ledger.verdicts(filer));
+        let verdicts = verdicts?;
         let mut judged = self.judged.borrow_mut();
         for record in verdicts
             .iter()
-            .filter(|record| record.when().pass() == self.pass)
+            .filter(|record| record.when().pass() == self.run.pass)
         {
             judged
                 .entry(record.step())
@@ -2072,8 +2459,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::rc::Rc;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
     use std::{env, fs, process};
 
@@ -2088,14 +2475,16 @@ mod tests {
         FilerKey, FilerLedger, Journal, Reason, Record, Ruleset, Step, Unkept, Verdict, When,
     };
     use vfi_fetch::{
-        Cik, Cleared, DECLARATION_HEADER, MAX_REQUESTS_PER_SECOND, Response, Transport,
+        Cik, Cleared, Clock, DECLARATION_HEADER, Declaration, MAX_REQUESTS_PER_SECOND,
+        MINIMUM_SPACING, Response, Transport,
     };
     use vfi_store::{LocalStore, Reads, Unread, Unwritten, Writes};
 
     use super::{
-        Around, Asked, Asking, Documents, Operating, PROMPT, Premises, Spent, StepTime, Tally,
-        Timed, completed, day_of, grouped, holdings, lasted, listen, locked, moment_of, number_at,
-        premised, read_arguments, run, step_times, stopped, turned_away, unpassed,
+        Around, Asked, Asking, Documents, Operating, PROMPT, Part, Premises, Spending, Spent,
+        StepTime, Tally, Timed, Waited, Watched, Work, asking, completed, day_of, grouped,
+        holdings, lasted, listen, locked, moment_of, number_at, passed, premised, read_arguments,
+        run, step_times, stopped, turned_away, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -2144,7 +2533,75 @@ mod tests {
 
     struct Seen {
         url: String,
+        /// When it was sent, by the driven clock.
+        at: Instant,
         declared: Option<String>,
+    }
+
+    /// A clock that moves only as it is told to: the moment it stands at, and
+    /// how far the next reading of it moves it on.
+    #[derive(Clone)]
+    struct Driven(Arc<Mutex<(Instant, Duration)>>);
+
+    impl Driven {
+        fn new() -> Self {
+            Self(Arc::new(Mutex::new((Instant::now(), Duration::ZERO))))
+        }
+
+        fn at(&self) -> Instant {
+            self.0.lock().expect("no case panics under this lock").0
+        }
+
+        fn on(&self, by: Duration) {
+            self.0.lock().expect("no case panics under this lock").0 += by;
+        }
+
+        /// `by` passes once the clock has next been read.
+        fn on_once_read(&self, by: Duration) {
+            self.0.lock().expect("no case panics under this lock").1 = by;
+        }
+
+        /// The moment it stands at, `tick` passing after it.
+        fn read(&self, tick: Duration) -> Instant {
+            let mut held = self.0.lock().expect("no case panics under this lock");
+            let at = held.0;
+            let after = std::mem::take(&mut held.1);
+            held.0 += tick + after;
+            at
+        }
+    }
+
+    /// What waiting for a turn does to the driven clock.
+    #[derive(Clone, Copy)]
+    enum Waits {
+        /// Nothing, so a pace over it holds no request back.
+        Never,
+        /// Moves it to the moment waited for, where that is ahead.
+        Until,
+        /// The same, and then on by this much.
+        Over(Duration),
+    }
+
+    /// The driven clock, as a pace is handed one.
+    #[derive(Clone)]
+    struct Turns {
+        clock: Driven,
+        waits: Waits,
+    }
+
+    impl Clock for Turns {
+        fn now(&self) -> Instant {
+            self.clock.at()
+        }
+
+        fn wait_until(&self, moment: Instant) {
+            let until = moment.saturating_duration_since(self.clock.at());
+            match self.waits {
+                Waits::Never => {}
+                Waits::Until => self.clock.on(until),
+                Waits::Over(by) => self.clock.on(until + by),
+            }
+        }
     }
 
     /// A pass's world: answers, what was sent, a driven clock, the stop flag,
@@ -2153,13 +2610,15 @@ mod tests {
         dir: PathBuf,
         answers: Rc<RefCell<BTreeMap<String, Answer>>>,
         seen: Rc<RefCell<Vec<Seen>>>,
-        clock: Rc<Cell<Instant>>,
+        clock: Driven,
         /// How far each request moves the clock on.
         tick: Duration,
         /// How far each reading of the clock moves it on.
         read_tick: Duration,
         /// How far each reading of the calendar moves the clock on.
         dated_tick: Duration,
+        /// What the pace's waits do to the clock.
+        waits: Waits,
         stop: Arc<AtomicBool>,
         stop_once: Rc<RefCell<Option<String>>>,
     }
@@ -2189,10 +2648,11 @@ mod tests {
                 dir,
                 answers: Rc::default(),
                 seen: Rc::default(),
-                clock: Rc::new(Cell::new(Instant::now())),
+                clock: Driven::new(),
                 tick: Duration::ZERO,
                 read_tick: Duration::ZERO,
                 dated_tick: Duration::ZERO,
+                waits: Waits::Never,
                 stop: Arc::new(AtomicBool::new(false)),
                 stop_once: Rc::default(),
             };
@@ -2300,16 +2760,18 @@ mod tests {
 
         /// One start of the tool, `typed` at its terminal, at the moment `at`.
         fn start(&self, given: Vec<String>, typed: &str, at: u64) -> Started {
-            self.begin(given, typed, at, false, || {
-                Ok(Stand {
-                    answers: Rc::clone(&self.answers),
-                    seen: Rc::clone(&self.seen),
-                    clock: Rc::clone(&self.clock),
-                    tick: self.tick,
-                    stop: Arc::clone(&self.stop),
-                    stop_once: Rc::clone(&self.stop_once),
-                })
-            })
+            self.begin(given, typed, at, false, || Ok(self.stand()))
+        }
+
+        fn stand(&self) -> Stand {
+            Stand {
+                answers: Rc::clone(&self.answers),
+                seen: Rc::clone(&self.seen),
+                clock: self.clock.clone(),
+                tick: self.tick,
+                stop: Arc::clone(&self.stop),
+                stop_once: Rc::clone(&self.stop_once),
+            }
         }
 
         /// One start of the tool with nothing typed at its terminal, at the
@@ -2333,8 +2795,7 @@ mod tests {
             let before = self.seen.borrow().len();
             self.stop.store(stopped, Ordering::Relaxed);
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let (clock, tick) = (Rc::clone(&self.clock), self.read_tick);
-            let now = move || clock.replace(clock.get() + tick);
+            let now = || self.clock.read(self.read_tick);
 
             let code = run(
                 given,
@@ -2344,10 +2805,14 @@ mod tests {
                     err: &mut err,
                     calendar: Fixed {
                         at: UNIX_EPOCH + Duration::from_secs(at),
-                        clock: Rc::clone(&self.clock),
+                        clock: self.clock.clone(),
                         tick: self.dated_tick,
                     },
                     now: &now,
+                    pace: Turns {
+                        clock: self.clock.clone(),
+                        waits: self.waits,
+                    },
                     stop: Arc::clone(&self.stop),
                 },
                 transport,
@@ -2514,7 +2979,7 @@ mod tests {
     struct Stand {
         answers: Rc<RefCell<BTreeMap<String, Answer>>>,
         seen: Rc<RefCell<Vec<Seen>>>,
-        clock: Rc<Cell<Instant>>,
+        clock: Driven,
         tick: Duration,
         stop: Arc<AtomicBool>,
         stop_once: Rc<RefCell<Option<String>>>,
@@ -2530,9 +2995,10 @@ mod tests {
                 .map(|(_, value)| (*value).to_owned());
             self.seen.borrow_mut().push(Seen {
                 url: url.clone(),
+                at: self.clock.at(),
                 declared,
             });
-            self.clock.set(self.clock.get() + self.tick);
+            self.clock.on(self.tick);
             if self.stop_once.borrow().as_deref() == Some(url.as_str()) {
                 self.stop.store(true, Ordering::Relaxed);
             }
@@ -2553,13 +3019,13 @@ mod tests {
     #[derive(Clone)]
     struct Fixed {
         at: SystemTime,
-        clock: Rc<Cell<Instant>>,
+        clock: Driven,
         tick: Duration,
     }
 
     impl Calendar for Fixed {
         fn now(&self) -> SystemTime {
-            self.clock.set(self.clock.get() + self.tick);
+            self.clock.on(self.tick);
             self.at
         }
     }
@@ -3564,59 +4030,117 @@ mod tests {
     fn times_heading(number: u64) -> String {
         format!(
             "pass {number} · where each step's time went, from the end of the step before to its \
-             own; the rest is all else, the pace's waits, normalize and analyze among it:\n"
+             own:\n"
         )
     }
 
-    /// The steps' times on a clock that stood still.
-    fn no_time(number: u64, inside: &str) -> String {
+    /// The parts of a step's time as they are printed, in order, after the
+    /// time inside the transport.
+    const AFTER_THE_TRANSPORT: [&str; 9] = [
+        "the pace's waits",
+        "keeping documents",
+        "reading documents into facts or verdicts",
+        "normalize",
+        "the store's reads",
+        "likeness and analyze",
+        "the store's writes",
+        "the ledger",
+        "all else",
+    ];
+
+    /// The times of `steps`, each as printed, on a clock that stood still.
+    fn no_time_at(number: u64, inside: &str, steps: &[&str]) -> String {
         let mut lines = times_heading(number);
-        for step in ["seed", "gate", "history", "facts"] {
-            lines.push_str(&format!(
-                "  {step} · 0.000 s: 0.000 s {inside}, 0.000 s in the store's writes, 0.000 s \
-                 the rest\n"
-            ));
+        for step in steps {
+            lines.push_str(&format!("  {step} · 0.000 s:\n"));
+            for part in [inside].iter().chain(&AFTER_THE_TRANSPORT) {
+                lines.push_str(&format!("    {part}: 0.000 s\n"));
+            }
         }
         lines
     }
 
-    /// Each step's times as printed, in milliseconds: the step's, then inside
-    /// the transport, in the store's writes, and the rest.
-    fn times(out: &str, number: u64, inside: &str) -> Vec<(String, [u64; 4])> {
+    /// The times of a completed pass on a clock that stood still.
+    fn no_time(number: u64, inside: &str) -> String {
+        no_time_at(number, inside, &["seed", "gate", "history", "facts"])
+    }
+
+    /// One step's times as printed, in milliseconds.
+    #[derive(Debug)]
+    struct Printed {
+        /// The step, with ` · unfinished` where it is marked so.
+        step: String,
+        took: u64,
+        /// Inside the transport, then [`AFTER_THE_TRANSPORT`]'s.
+        parts: [u64; 10],
+    }
+
+    impl Printed {
+        fn inside(&self) -> u64 {
+            self.parts[0]
+        }
+
+        fn of(&self, part: &str) -> u64 {
+            let at = AFTER_THE_TRANSPORT
+                .iter()
+                .position(|named| *named == part)
+                .unwrap_or_else(|| panic!("no part is {part:?}"));
+            self.parts[at + 1]
+        }
+    }
+
+    /// Each step's times as printed.
+    fn times(out: &str, number: u64, inside: &str) -> Vec<Printed> {
+        let millis = |figure: &str| -> u64 {
+            figure
+                .strip_suffix(" s")
+                .unwrap_or_else(|| panic!("{figure:?} is no time"))
+                .replace(['.', ','], "")
+                .parse()
+                .expect("a figure to the millisecond")
+        };
         let heading = times_heading(number);
         let from = out.find(&heading).expect("the times are printed") + heading.len();
-        out[from..]
+        let lines: Vec<&str> = out[from..]
             .lines()
             .take_while(|line| line.starts_with("  "))
-            .map(|line| {
-                let (step, figures) = line.trim().split_once(" · ").expect("a step");
-                let (took, parts) = figures.split_once(": ").expect("its time");
-                let parts: Vec<&str> = parts.split(", ").collect();
-                let millis = |figure: &str, after: &str| -> u64 {
-                    figure
-                        .strip_suffix(after)
-                        .unwrap_or_else(|| panic!("{figure:?} is no figure {after:?}"))
-                        .replace(['.', ','], "")
-                        .parse()
-                        .expect("a figure to the millisecond")
-                };
-                assert_eq!(parts.len(), 3, "{line}");
-                (
-                    step.to_owned(),
-                    [
-                        millis(took, " s"),
-                        millis(parts[0], &format!(" s {inside}")),
-                        millis(parts[1], " s in the store's writes"),
-                        millis(parts[2], " s the rest"),
-                    ],
-                )
+            .collect();
+        lines
+            .chunks(1 + 1 + AFTER_THE_TRANSPORT.len())
+            .map(|lines| {
+                let (step, took) = lines[0]
+                    .trim()
+                    .strip_suffix(':')
+                    .and_then(|line| line.rsplit_once(" · "))
+                    .expect("a step and its time");
+                let mut parts = [0; 10];
+                let named = [inside].into_iter().chain(AFTER_THE_TRANSPORT);
+                assert_eq!(lines.len(), 1 + parts.len(), "{out}");
+                for ((part, line), named) in parts.iter_mut().zip(&lines[1..]).zip(named) {
+                    let (label, figure) = line.trim().split_once(": ").expect("a part");
+                    assert_eq!(label, named, "{out}");
+                    *part = millis(figure);
+                }
+                Printed {
+                    step: step.to_owned(),
+                    took: millis(took),
+                    parts,
+                }
             })
             .collect()
     }
 
-    /// The three times sum to the step's, and the steps' times run from one
-    /// end line to the next.
-    fn times_agree(out: &str, times: &[(String, [u64; 4])]) {
+    /// The parts sum to the step's time.
+    fn parts_sum(times: &[Printed]) {
+        for time in times {
+            assert_eq!(time.took, time.parts.iter().sum::<u64>(), "{time:?}");
+        }
+    }
+
+    /// The parts sum to the step's time, and the steps' times run from one end
+    /// line to the next.
+    fn times_agree(out: &str, times: &[Printed]) {
+        parts_sum(times);
         let ends: Vec<(String, u64)> = progress(out)
             .into_iter()
             .filter(|(_, ended, _)| *ended)
@@ -3624,10 +4148,9 @@ mod tests {
             .collect();
         assert_eq!(ends.len(), times.len(), "{out}");
         let mut since = 0;
-        for ((step, [took, inside, writes, rest]), (ended, seconds)) in times.iter().zip(&ends) {
-            assert_eq!(took, &(inside + writes + rest), "{step}: {out}");
-            since += took;
-            assert_eq!((step, since / 1_000), (ended, *seconds), "{out}");
+        for (time, (ended, seconds)) in times.iter().zip(&ends) {
+            since += time.took;
+            assert_eq!((&time.step, since / 1_000), (ended, *seconds), "{out}");
         }
     }
 
@@ -3954,11 +4477,12 @@ pass {AT} · the store: 2 held"
         assert!(
             started.out.contains(&format!(
                 "pass {AT} · this call took 0 s · 3 requests sent, 0 of them brought no document
-{kept}pass {AT} · the verdicts this call recorded, by step, kind and rule:
+{kept}{times}pass {AT} · the verdicts this call recorded, by step, kind and rule:
   seed · admitted · the entry names the filer EDGAR keys it under: 4
   gate · admitted · files its annual report as a domestic filer: 2
 pass {AT} stopped: a line was typed",
-                kept = case.kept_lines(AT, &kept, &kept, 0)
+                kept = case.kept_lines(AT, &kept, &kept, 0),
+                times = no_time_at(AT, "on the wire", &["seed", "gate · unfinished"]),
             )),
             "{}",
             started.out
@@ -3986,11 +4510,12 @@ pass {number} · kept by this call, a document retrieved twice counted once:
         assert!(
             started.out.contains(&format!(
                 "  kept files that do not read, counted in no kind: 0
-pass {number} · the verdicts this call recorded, by step, kind and rule:
+{times}pass {number} · the verdicts this call recorded, by step, kind and rule:
   seed · admitted · the entry names the filer EDGAR keys it under: {seeded}
   gate · unjudged · the metadata did not arrive: {LIMIT}
 pass {number} stopped: {LIMIT} requests in a row brought no document.",
                 seeded = LIMIT + 2,
+                times = no_time_at(number, "on the wire", &["seed", "gate · unfinished"]),
             )),
             "{}",
             started.out
@@ -5357,7 +5882,7 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
             "{}",
             stopped.out
         );
-        assert!(!stopped.out.contains("where each step's time went"));
+        assert!(stopped.out.contains(&times_heading(number)));
 
         case.behaves(filer(3), Behaves::Refused(404));
         let resumed = case.start(
@@ -5426,10 +5951,13 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         times_agree(&second.out, &times);
         // A request reads the clock at its start and its end, 1 ms apart, and
         // takes 700 ms between; keeping its document takes 50 ms more, which
-        // is the rest's.
+        // is in neither.
         let parts: Vec<(&str, u64, u64)> = times
             .iter()
-            .map(|(step, [_, inside, writes, _])| (step.as_str(), *inside, *writes))
+            .map(|time| {
+                let writes = time.of("the store's writes");
+                (time.step.as_str(), time.inside(), writes)
+            })
             .collect();
         assert_eq!(
             parts,
@@ -5443,8 +5971,9 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
             second.out
         );
         assert_eq!(second.sent.len(), 10);
-        for (step, [_, _, _, rest]) in &times {
-            assert!(*rest >= 100, "{step}: {}", second.out);
+        for time in &times {
+            let rest = time.took - time.inside() - time.of("the store's writes");
+            assert!(rest >= 100, "{}: {}", time.step, second.out);
         }
     }
 
@@ -5465,7 +5994,10 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         times_agree(&reread.out, &times);
         let parts: Vec<(&str, u64, u64)> = times
             .iter()
-            .map(|(step, [_, inside, writes, _])| (step.as_str(), *inside, *writes))
+            .map(|time| {
+                let writes = time.of("the store's writes");
+                (time.step.as_str(), time.inside(), writes)
+            })
             .collect();
         assert_eq!(
             parts,
@@ -5699,24 +6231,39 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
 
     #[test]
     fn the_three_times_printed_sum_to_the_steps_where_none_is_a_whole_millisecond() {
-        let line = step_times(
+        let mut spent = [Duration::ZERO; 9];
+        spent[Part::Transport as usize] = Duration::from_micros(1_000_000_900);
+        spent[Part::Normalize as usize] = Duration::from_micros(200_000_900);
+        spent[Part::StoreWrites as usize] = Duration::from_micros(4_900);
+        let lines = step_times(
             AT,
             true,
             &[StepTime {
-                step: Step::Facts,
+                step: Some(Step::Facts),
+                ended: true,
                 took: Duration::from_micros(1_234_567_900),
-                in_transport: Duration::from_micros(1_000_000_900),
-                in_writes: Duration::from_micros(4_900),
+                spent,
             }],
         );
         assert_eq!(
-            line,
+            lines,
             format!(
-                "{}  facts · 1,234.567 s: 1,000.000 s on the wire, 0.004 s in the store's writes, \
-                 234.563 s the rest\n",
+                "{}  facts · 1,234.567 s:
+    on the wire: 1,000.000 s
+    the pace's waits: 0.000 s
+    keeping documents: 0.000 s
+    reading documents into facts or verdicts: 0.000 s
+    normalize: 200.000 s
+    the store's reads: 0.000 s
+    likeness and analyze: 0.000 s
+    the store's writes: 0.004 s
+    the ledger: 0.000 s
+    all else: 34.563 s
+",
                 times_heading(AT)
             )
         );
+        parts_sum(&times(&lines, AT, "on the wire"));
     }
 
     /// A store every call on which moves the clock on by a second.
@@ -5792,5 +6339,526 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         assert_eq!(spent.so_far(), Duration::from_secs(1));
         assert!(timed.remove(&ten(1)).expect("removed"));
         assert_eq!(spent.so_far(), Duration::from_secs(2));
+    }
+
+    const fn ms(millis: u64) -> Duration {
+        Duration::from_millis(millis)
+    }
+
+    // How far each call `pass` makes on what it is handed moves the driven
+    // clock, no two alike.
+    const WIRE: u64 = 1_000;
+    const WAIT: u64 = 200;
+    const KEEP: u64 = 30;
+    const DATE: u64 = 7;
+    const RECORD: u64 = 11;
+    const VERDICTS: u64 = 13;
+    const HELD: u64 = 17;
+    const READ: u64 = 19;
+    const WRITE: u64 = 23;
+    const REMOVE: u64 = 29;
+
+    /// What passes between a `facts` verdict and the call after it, and
+    /// between a store's read and the call after it.
+    const NORMALIZE: u64 = 4_000;
+    const ANALYZE: u64 = 5_000;
+
+    /// The journal, each call on which moves the driven clock on.
+    struct SlowLedger {
+        journal: Journal,
+        clock: Driven,
+    }
+
+    impl FilerLedger for SlowLedger {
+        fn record(&mut self, verdict: Record) -> Result<(), Unkept> {
+            self.clock.on(ms(RECORD));
+            self.journal.record(verdict)
+        }
+
+        fn verdicts(&self, filer: &FilerKey) -> Result<Vec<Record>, Unkept> {
+            self.clock.on(ms(VERDICTS));
+            self.journal.verdicts(filer)
+        }
+    }
+
+    /// The store, each call on which moves the driven clock on, and after a
+    /// read of which [`ANALYZE`] passes.
+    struct SlowStore {
+        store: LocalStore,
+        clock: Driven,
+    }
+
+    impl Reads for SlowStore {
+        fn read(&self, cik: &str) -> Result<Option<vfi_store::Kept>, Unread> {
+            self.clock.on(ms(READ));
+            self.clock.on_once_read(ms(ANALYZE));
+            self.store.read(cik)
+        }
+
+        fn held(&self) -> Result<Vec<vfi_store::Held>, Unread> {
+            self.clock.on(ms(HELD));
+            self.store.held()
+        }
+
+        fn query(&self, query: &vfi_store::Query) -> Result<vfi_store::Answer, Unread> {
+            self.store.query(query)
+        }
+    }
+
+    impl Writes for SlowStore {
+        fn write(&mut self, handover: &HandOver, written: &str) -> Result<(), Unwritten> {
+            self.clock.on(ms(WRITE));
+            self.store.write(handover, written)
+        }
+
+        fn remove(&mut self, cik: &str) -> Result<bool, Unwritten> {
+            self.clock.on(ms(REMOVE));
+            self.store.remove(cik)
+        }
+    }
+
+    /// The times printed of a run numbered `number` over the case's one filer,
+    /// which the store already holds, through the tool's own wrappers and with
+    /// every call moving the driven clock on.
+    fn each_call_moves_the_clock(case: &Case, number: u64) -> Vec<Printed> {
+        let clock = &case.clock;
+        let now = || clock.read(Duration::ZERO);
+        let dated = |tick| Fixed {
+            at: UNIX_EPOCH + Duration::from_secs(number),
+            clock: clock.clone(),
+            tick: ms(tick),
+        };
+        let run = Run {
+            pass: Pass::new(number),
+            resumes: false,
+        };
+        let spending = Rc::new(Spending::new(&now));
+        let tally = Rc::default();
+        let mut edgar = asking(
+            Stand {
+                tick: ms(WIRE),
+                ..case.stand()
+            },
+            Declaration::new(DECLARED).expect("a declaration"),
+            Turns {
+                clock: clock.clone(),
+                waits: Waits::Over(ms(WAIT)),
+            },
+            &spending,
+            &tally,
+            &case.kept(),
+            run.pass,
+            dated(KEEP),
+        );
+        let mut out = Vec::new();
+        let mut watched = Watched::new(
+            SlowLedger {
+                journal: Journal::at(&case.journal()).expect("the journal opens"),
+                clock: clock.clone(),
+            },
+            run,
+            now(),
+            spending,
+            true,
+            tally,
+            &mut out,
+        );
+        let mut store = SlowStore {
+            store: LocalStore::open(&case.store()).expect("the store opens"),
+            clock: clock.clone(),
+        };
+
+        let ended = passed(
+            &mut edgar,
+            &mut watched,
+            &mut store,
+            &case.registry(),
+            dated(DATE),
+            || false,
+            |step, _| {
+                if step == Step::Facts {
+                    clock.on(ms(NORMALIZE));
+                }
+            },
+        );
+        assert!(
+            matches!(ended, Ok(vfi_corpus::Ended::Complete { .. })),
+            "{ended:?}"
+        );
+        watched.line(true);
+
+        let printed = times(
+            &step_times(number, true, &watched.times),
+            number,
+            "on the wire",
+        );
+        parts_sum(&printed);
+        printed
+    }
+
+    /// One filer the store holds, from an earlier pass over it.
+    fn one_filer_held(test: &str) -> Case {
+        let case = Case::new(test, &filers(1, |_| Behaves::Admitted));
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+        case
+    }
+
+    /// The rule of the filer's latest `stored` verdict.
+    fn stored_as(case: &Case) -> String {
+        let journal = Journal::at(&case.journal()).expect("the journal opens");
+        let verdicts = journal
+            .verdicts(&FilerKey::Cik(Cik::new(filer(1))))
+            .expect("the journal reads");
+        let last = verdicts.last().expect("a verdict");
+        assert_eq!(last.step(), Step::Stored);
+        last.verdict().reason().name().to_owned()
+    }
+
+    /// The parts of `requests` requests answered and one verdict reached, then
+    /// `ledger` spent in the ledger and nothing in any later part.
+    fn asked(requests: u64, dates: u64, ledger: u64) -> [u64; 10] {
+        [
+            requests * WIRE,
+            requests * WAIT,
+            requests * KEEP,
+            dates * DATE,
+            0,
+            0,
+            0,
+            0,
+            ledger,
+            0,
+        ]
+    }
+
+    /// The seed, gate and history steps of one admitted filer. Each takes in
+    /// the first request, and the date of the first verdict, of the next.
+    fn before_the_facts_step(times: &[Printed]) {
+        let steps: Vec<(&str, [u64; 10])> = times
+            .iter()
+            .map(|time| (time.step.as_str(), time.parts))
+            .collect();
+        assert_eq!(steps.len(), 4, "{times:?}");
+        let then = RECORD + 3 * VERDICTS;
+        assert_eq!(
+            steps[..3],
+            [
+                ("seed", asked(2, 2, RECORD + 2 * VERDICTS)),
+                ("gate", asked(1, 1, then)),
+                ("history", asked(2, 1, then)),
+            ]
+        );
+        assert_eq!(steps[3].0, "facts");
+    }
+
+    #[test]
+    fn each_calls_time_is_its_own_parts_for_a_filer_written() {
+        let case = one_filer_held("parts-written");
+        case.reports(filer(1), &[]);
+        let times = each_call_moves_the_clock(&case, AT + 60);
+        assert_eq!(stored_as(&case), "written");
+
+        before_the_facts_step(&times);
+        assert_eq!(
+            times[3].parts,
+            [
+                0,
+                0,
+                0,
+                0,
+                NORMALIZE,
+                READ + HELD,
+                ANALYZE + DATE,
+                WRITE,
+                2 * RECORD + 3 * VERDICTS,
+                DATE,
+            ]
+        );
+    }
+
+    #[test]
+    fn each_calls_time_is_its_own_parts_for_a_filer_left_unchanged() {
+        let case = one_filer_held("parts-unchanged");
+        let times = each_call_moves_the_clock(&case, AT + 60);
+        assert_eq!(stored_as(&case), "unchanged");
+
+        before_the_facts_step(&times);
+        assert_eq!(
+            times[3].parts,
+            [
+                0,
+                0,
+                0,
+                0,
+                NORMALIZE,
+                READ + HELD,
+                ANALYZE,
+                0,
+                2 * RECORD + 3 * VERDICTS,
+                DATE,
+            ]
+        );
+    }
+
+    #[test]
+    fn each_calls_time_is_its_own_parts_for_a_filer_normalize_could_not_date() {
+        let case = one_filer_held("parts-undated");
+        let undated =
+            facts(filer(1)).replace(r#""filed":"2030-02-15""#, r#""filed":"the fifteenth""#);
+        case.answer(&facts_url(filer(1)), Answer::Status(200, undated));
+        let times = each_call_moves_the_clock(&case, AT + 60);
+        assert_eq!(stored_as(&case), "kept");
+
+        before_the_facts_step(&times);
+        assert_eq!(
+            times[3].parts,
+            [
+                0,
+                0,
+                0,
+                0,
+                NORMALIZE,
+                HELD,
+                0,
+                0,
+                2 * RECORD + 3 * VERDICTS,
+                DATE,
+            ]
+        );
+    }
+
+    #[test]
+    fn each_calls_time_is_its_own_parts_for_a_filer_removed_and_a_step_without_normalize_has_none()
+    {
+        let case = one_filer_held("parts-removed");
+        case.behaves(filer(1), Behaves::Foreign);
+        let times = each_call_moves_the_clock(&case, AT + 60);
+        assert_eq!(stored_as(&case), "removed");
+
+        let steps: Vec<&str> = times.iter().map(|time| time.step.as_str()).collect();
+        assert_eq!(steps, ["seed", "gate"]);
+        assert_eq!(times[0].parts, asked(2, 2, RECORD + 2 * VERDICTS));
+        assert_eq!(
+            times[1].parts,
+            [
+                0,
+                0,
+                0,
+                0,
+                0,
+                HELD,
+                0,
+                REMOVE,
+                2 * RECORD + 5 * VERDICTS,
+                DATE,
+            ]
+        );
+    }
+
+    /// `pass` checks one stored filer before a resumed call's first request:
+    /// it reads it back and analyzes it. A request ends that work.
+    #[test]
+    fn a_request_ends_the_work_before_it_and_begins_the_documents() {
+        let clock = Driven::new();
+        let now = || clock.read(Duration::ZERO);
+        let spending = Spending::new(&now);
+
+        spending.begin(Work::Analyze, now());
+        clock.on(ms(5));
+        spending.requested(now());
+        clock.on(ms(3));
+        spending.requested(now());
+        clock.on(ms(4));
+        spending.checked(false);
+        clock.on(ms(2));
+        spending.checked(true);
+        clock.on(ms(1));
+        spending.end(now());
+
+        assert_eq!(spending.so_far(Part::Analyze), ms(5));
+        assert_eq!(spending.so_far(Part::Documents), ms(9));
+    }
+
+    /// What was asked of a [`Within`], and that it came back from a wait.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum Did {
+        AskedToWait(Instant),
+        CameBack(Instant),
+    }
+
+    /// A clock that writes down each wait asked of it, and comes back at the
+    /// moment asked and no sooner.
+    struct Within {
+        clock: Driven,
+        did: Arc<Mutex<Vec<Did>>>,
+    }
+
+    impl Clock for Within {
+        fn now(&self) -> Instant {
+            self.clock.at()
+        }
+
+        fn wait_until(&self, moment: Instant) {
+            self.did
+                .lock()
+                .expect("held")
+                .push(Did::AskedToWait(moment));
+            let until = moment.saturating_duration_since(self.clock.at());
+            self.clock.on(until);
+            let back = Did::CameBack(self.clock.at());
+            self.did.lock().expect("held").push(back);
+        }
+    }
+
+    #[test]
+    fn the_paces_clock_passes_every_question_to_the_clock_within_and_comes_back_no_sooner() {
+        let clock = Driven::new();
+        let did: Arc<Mutex<Vec<Did>>> = Arc::default();
+        let nanos = Arc::new(AtomicU64::new(0));
+        let waited = Waited {
+            within: Within {
+                clock: clock.clone(),
+                did: Arc::clone(&did),
+            },
+            nanos: Arc::clone(&nanos),
+        };
+
+        let start = clock.at();
+        assert_eq!(waited.now(), start);
+        clock.on(ms(40));
+        assert_eq!(waited.now(), start + ms(40));
+
+        // Ahead by a nanosecond and by a turn, at the moment itself, and past.
+        for (moment, back) in [
+            (
+                start + ms(40) + Duration::from_nanos(1),
+                start + ms(40) + Duration::from_nanos(1),
+            ),
+            (start + ms(140), start + ms(140)),
+            (start + ms(140), start + ms(140)),
+            (start, start + ms(140)),
+        ] {
+            waited.wait_until(moment);
+            assert_eq!(
+                std::mem::take(&mut *did.lock().expect("held")),
+                [Did::AskedToWait(moment), Did::CameBack(back)]
+            );
+            assert_eq!(waited.now(), clock.at());
+        }
+        assert_eq!(nanos.load(Ordering::Relaxed), 100_000_000);
+    }
+
+    #[test]
+    fn a_pace_that_must_wait_shows_the_wait_and_a_run_over_kept_documents_shows_none() {
+        let mut case = Case::new("waits", &filers(2, |_| Behaves::Admitted));
+        case.tick = ms(30);
+        case.waits = Waits::Until;
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+
+        let sent: Vec<Instant> = case.seen.borrow().iter().map(|seen| seen.at).collect();
+        for pair in sent.windows(2) {
+            assert_eq!(pair[1] - pair[0], MINIMUM_SPACING);
+        }
+
+        let printed = times(&started.out, AT, "on the wire");
+        times_agree(&started.out, &printed);
+        let wait = u64::try_from(MINIMUM_SPACING.as_millis()).expect("small") - 30;
+        // The first request of all waits for nothing.
+        let waits: Vec<(u64, u64)> = printed
+            .iter()
+            .map(|time| (time.inside(), time.of("the pace's waits")))
+            .collect();
+        assert_eq!(
+            waits,
+            [
+                (2 * 30, wait),
+                (2 * 30, 2 * wait),
+                (3 * 30, 3 * wait),
+                (2 * 30, 2 * wait),
+            ]
+        );
+        for time in &printed {
+            assert_eq!(time.took, time.inside() + time.of("the pace's waits"));
+        }
+
+        case.read_tick = ms(1);
+        let number = AT + 60;
+        let reread = case.reread(case.from_kept(&["--new"]), number, false);
+        assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
+        let printed = times(&reread.out, number, "reading the kept folder");
+        times_agree(&reread.out, &printed);
+        for time in &printed {
+            assert!(time.inside() > 0, "{}", reread.out);
+            assert_eq!(time.of("the pace's waits"), 0, "{}", reread.out);
+            assert_eq!(time.of("keeping documents"), 0, "{}", reread.out);
+        }
+    }
+
+    #[test]
+    fn a_stopped_run_prints_its_times_its_last_step_unfinished_and_a_carried_on_call_its_own() {
+        let mut case = Case::new("stopped-times", &filers(3, |_| Behaves::Admitted));
+        case.tick = ms(700);
+        case.stop_once_sent(facts_url(filer(1)));
+        let stopped = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(stopped.code, ExitCode::SUCCESS, "{}", stopped.said());
+
+        let inside = |out: &str, inside: &str| -> Vec<(String, u64)> {
+            let printed = times(out, AT, inside);
+            parts_sum(&printed);
+            printed
+                .iter()
+                .map(|time| (time.step.clone(), time.inside()))
+                .collect()
+        };
+        let named = |steps: &[(&str, u64)]| -> Vec<(String, u64)> {
+            steps
+                .iter()
+                .map(|(step, requests)| ((*step).to_owned(), requests * 700))
+                .collect()
+        };
+        assert_eq!(stopped.sent.len(), 9);
+        assert_eq!(
+            inside(&stopped.out, "on the wire"),
+            named(&[
+                ("seed", 2),
+                ("gate", 3),
+                ("history", 4),
+                ("facts · unfinished", 0),
+            ]),
+            "{}",
+            stopped.out
+        );
+
+        let resumed = case.start(case.full(&["--resume", &AT.to_string()]), &typed(), AT + 60);
+        assert_eq!(resumed.code, ExitCode::SUCCESS, "{}", resumed.said());
+        assert_eq!(resumed.sent.len(), 5);
+        assert_eq!(
+            inside(&resumed.out, "on the wire"),
+            named(&[("facts", 5)]),
+            "{}",
+            resumed.out
+        );
+    }
+
+    #[test]
+    fn a_run_stopped_before_its_first_verdict_prints_its_times() {
+        let mut case = Case::new("stopped-first", &filers(1, |_| Behaves::Admitted));
+        case.tick = ms(700);
+        case.stop_once_sent(MAP.to_owned());
+        let stopped = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        let printed = times(&stopped.out, AT, "on the wire");
+        parts_sum(&printed);
+        assert_eq!(printed.len(), 1);
+        assert_eq!(printed[0].step, "seed · unfinished");
+        assert_eq!(printed[0].inside(), 700);
+
+        case.stop_once_sent(MAP.to_owned());
+        let again = case.start(case.full(&["--resume", &AT.to_string()]), &typed(), AT + 60);
+        let printed = times(&again.out, AT, "on the wire");
+        assert_eq!(printed.len(), 1);
+        assert_eq!(printed[0].step, "before the first verdict · unfinished");
+        assert_eq!(printed[0].inside(), 700);
     }
 }
