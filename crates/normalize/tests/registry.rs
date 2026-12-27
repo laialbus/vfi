@@ -655,12 +655,12 @@ fn a_registry_that_is_not_there_is_not_an_empty_one() {
 fn a_form_is_listed_where_an_entry_or_its_amendment_names_it() {
     let registry = read(&committed());
 
-    for form in ["10-K", "10-Q", "10-KT", "10-K/A", "10-Q/A", "10-KT/A"] {
+    for form in [
+        "10-K", "10-Q", "10-KT", "10-QT", "10-K/A", "10-Q/A", "10-KT/A", "10-QT/A",
+    ] {
         assert!(registry.lists(form), "{form}");
     }
-    for form in [
-        "DEF 14A", "PRER14A", "10-QT", "10-QT/A", "10-K/A/A", "10-k", "10", "/A", "",
-    ] {
+    for form in ["DEF 14A", "PRER14A", "10-K/A/A", "10-k", "10", "/A", ""] {
         assert!(!registry.lists(form), "{form}");
     }
 }
