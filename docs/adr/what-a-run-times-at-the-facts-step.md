@@ -1,9 +1,10 @@
 # The pass tool times each part of a step from the calls `pass` already makes on what it is handed, and prints them when a run stops as well as when it completes; `vfi-corpus`'s library is not touched
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural
 - **Proposed:** 2026-12-28, by `M7-04`
-- **Decided:**
+- **Decided:** 2026-12-28, by the decider, and the question for the owner by the
+  lead on the owner's word of 2026-12-27 (see "Decision review")
 - **Touches:** sentences of two accepted Structural records. No anchor,
   contract, schema, edge, dependency, gate, setting or protected path moves.
   `pass` and what it is handed do not change. Nothing is implemented.
@@ -434,3 +435,95 @@ No anchor is changed. Anchor 4 holds: analyze is timed from outside, and
 ## Decision review
 
 By the decider, not the proposer.
+
+- **Authority:** Structural, and within reach. It supersedes sentences of two
+  Structural records, each named, and changes one file's printing. `pass` and
+  what it is handed do not change, and no anchor, contract, schema, gate or
+  protected path moves. The question under "For the owner" was answered by
+  the lead, on the owner's word of 2026-12-27 that the lead assess the
+  proposals and decide (`sessions/2026-12-27-decider-2.md`), and the owner
+  was told the answer in plain words:
+  - A half-hour try over the kept documents is worth its half hour, once
+    tasks 1 and 2 are merged, into a store and journal of its own. Starting
+    it stays the owner's, on their word at that time.
+- **Checked:**
+  - **Count 2 and count 3, taken from the journal of the second pass,** by a
+    script outside the repository that wrote nothing there. 5,028 filers
+    have both a `facts` and a `stored` verdict. They hold 71,802,661 facts
+    over 633,658 admitted periods, 126 a filer in the mean. A quarter of
+    filers have under 68 periods, half under 146, three quarters under 182,
+    90% under 195 and 99% under 215; nine have none. **The sum of facts
+    times periods is 11,735,964,199,** and of periods squared 99,843,374.
+    Filers with more facts have more periods: the two correlate at 0.84.
+
+    | Facts in the filer | Filers | Facts times periods |
+    | :--- | ---: | ---: |
+    | under 5,000 | 1,106 | 133,054,589 |
+    | 5,000 to 10,000 | 1,008 | 708,479,026 |
+    | 10,000 to 20,000 | 1,405 | 3,278,504,079 |
+    | 20,000 to 30,000 | 1,142 | 5,135,705,171 |
+    | 30,000 to 40,000 | 321 | 2,069,431,765 |
+    | 40,000 and above | 46 | 410,789,569 |
+
+  - **What the count makes of the inference.** At the record's 0.77 to 1.63
+    microseconds for each fact at each period, normalize comes to 9,037 to
+    19,130 s. All 12,929 s would be normalize alone at 1.10 microseconds,
+    inside what was measured. Analyze, at the 0.0040 to 0.0125 ms for each
+    period squared that the record's two tables give when divided out, comes
+    to 399 to 1,248 s. So at least about 9,400 s of the 12,929 are accounted
+    for, 73%, where the record could say 58%; the range still runs past the
+    whole. These are inferences still. No run has timed the parts.
+  - **The record's two rates,** divided out again from its tables: 0.52 to
+    1.89 over the fixtures and 0.77 to 1.63 over the invented filers, as
+    it says.
+  - **Its fixture times against an older measure.** The corpus record's
+    0.043 ms a fact at 12,083 facts is 520 ms, and its 0.012 ms at 1,157 is
+    13.9 ms. The worker measured 523 to 526 ms and 14.5 to 14.7 ms for the
+    same two documents.
+  - **The code it leans on.** `one` calls `history::history`, the store's
+    read, `history::likeness`, `analyze` and the store's write, in that
+    order. `Pace::system()` is `Pace::new(SystemClock)`, and the spacing is
+    fetch's own constant, out of the tool's reach. `Clock`, `SystemClock`
+    and `Pace::new` are public. The tool already wraps the store and the
+    ledger. No gate reads what the tool names from fetch.
+  - **Count 4.** The pass and the measurement ran on the same machine. What
+    else it was doing through the pass, and whether it ran at full power,
+    is not known.
+- **Verdict and why:** Accepted, with one condition on task 1. The count
+  above already says where the time most likely is, so the printing is no
+  longer needed to find it. It is kept for three reasons. The inference
+  rests on six real filers and on invented ones, and half an hour over kept
+  documents, with no request, turns it into a measurement. It gives the time
+  before against which a faster normalize is judged on the corpus, which a
+  benchmark over invented filers cannot. And a run that is stopped prints no
+  times today, so a run cut short tells nothing. Against that it costs two
+  tasks in one file, keeps nothing, and is cheap to take out. The library is
+  left alone because timing there changes what `pass` is handed and six test
+  files, to split off a part inferred at seconds.
+  - **The condition.** The clock task 1 hands to `Pace::new` passes every
+    `now` and every `wait_until` to `SystemClock` unchanged, and a test of
+    task 1 pins that the clock within is asked to wait until the same
+    moment. The pace is what holds the tool to EDGAR's spacing. A wrapper
+    that came back early would send faster than the spacing allows, and
+    nothing would show it.
+  - **The decider's three questions.** Count 2 is taken, above. Likeness
+    not told from analyze: enough. Printing by size of filer: yes, and the
+    sizes above are the corpus's to carry a short try's rates over. The
+    earlier ruling stands for what is entered from a try: a line over many
+    filers may be, a line over a few may not.
+- **What would have changed it:** a sum of facts times periods that put
+  normalize's range clear below the 12,929 s. Then a part of size would be
+  hiding in the rest, and the library alternative, which names each part
+  exactly, would have been worth its cost. Or an order of calls in `one`
+  that did not tell normalize from analyze. Neither was found.
+- **Not checked:** the worker's measurements were not repeated, and its
+  binary and invented filers are not committed. The inference "from the
+  spread of facts" was not re-worked; count 2 replaces it. Whether the first
+  filers of the list are like the rest is not known, and the sizes are there
+  for that.
+- **For the planner:** tasks 1 and 2 may be queued, task 1 with the
+  condition. A task on the speed of `history::history` need not wait for the
+  try: inside `crates/normalize/`, with every golden's `expected` and the
+  hand-over unchanged, it is Routine. Its benchmark wants a filer shaped
+  like the corpus's middle, about 12,700 facts over 146 periods, since the
+  largest fixture has 83.
