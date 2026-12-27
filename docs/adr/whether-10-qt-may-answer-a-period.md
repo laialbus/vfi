@@ -1,10 +1,11 @@
 # 10-QT joins the forms whose facts may answer a period, as the transition report on Form 10-Q, and 10-QT/A follows with it; no rule changes, and no other form is added
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with three questions set apart for the owner (see
   "For the owner")
 - **Proposed:** 2026-12-28, by `M7-02`
-- **Decided:**
+- **Decided:** 2026-12-28, by the decider, and the three questions by the
+  lead on the owner's word of 2026-12-27 (see "Decision review")
 - **Touches:** the list of answering forms, `registry/filings.toml`, and
   sentences of the accepted `which-filings-may-set-a-value.md`. No anchor,
   contract, storage schema, setting, method version, gate or protected path
@@ -464,7 +465,43 @@ This changes no anchor. It applies anchor 5, since the form carries its source.
 
 By the decider, not the proposer.
 
-- **Authority:**
-- **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+- **Authority:** Structural, and within reach. It adds one entry to the
+  registry's list with its source, and supersedes sentences of one Structural
+  record, each named. No anchor, contract, schema, method version, gate or
+  protected path moves. The three questions under "For the owner" were
+  answered by the lead, on the owner's word of 2026-12-27 that the lead
+  assess the proposals and decide, recorded in
+  `sessions/2026-12-27-decider-2.md`, and the owner was told each answer in
+  plain words:
+  - The run that applies this is not started for this alone: it waits for
+    the next correction that needs a run. Starting any run stays the
+    owner's.
+  - No real filer's 10-QT is recorded: not now.
+  - A filer that once filed 20-F or 40-F keeps those years blank. Nothing
+    changes, and the question stays the owner's to raise, as scope.
+- **Checked:** from the kept documents of the second pass and its ranking,
+  by scripts outside the repository that wrote nothing there.
+  - **Count 4, and the reading holds.** 26 filings carry a duration fact on
+    10-QT or 10-QT/A, of 25 filers. Every one of the 26 states a duration of
+    183 days or fewer ending at its latest end. Four also state a longer one
+    ending the same day, which a count to date beside the period explains
+    and no reading of the source forbids.
+  - **Count 3 in part.** Five of the 25 filers have a 10-QT that states a
+    duration of about a year. In none of the scored ones does that year end
+    after the year the ranking read. So no scored filer leaves the ranking by
+    a later year the 10-QT alone states.
+  - The three passages the entry's source quotes are in the record as the
+    worker read them; the decider opened none of the three.
+- **Verdict and why:** Accepted. The accepted record already decides that a
+  filer's transition reports answer a period, and the owner accepted that in
+  those words. Only the source was wanting. The regulations describe the
+  report, the notice names the form type beside 10-KT, which the list holds,
+  and every one of the 26 filings the corpus holds is dated as the
+  regulations have such a report dated. The step the sources leave is small
+  and is now tested on what the corpus holds.
+- **What would have changed it:** a 10-QT in the corpus whose own period ran
+  past six months with no shorter one beside it; or a scored filer that the
+  entry would take out of the ranking. Neither was found.
+- **Not checked:** counts 1 and 2, which need the rule run both ways; the
+  cases after the first; whether any of the eight unscored filers would
+  enter the ranking.
