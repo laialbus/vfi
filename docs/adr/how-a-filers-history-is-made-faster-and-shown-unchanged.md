@@ -1,10 +1,11 @@
 # Normalize gathers a filer's facts by filing and by period once and not at every asking; four tests written first hold what no test holds today, and the benchmark runs an invented filer of the corpus's middle size
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, for the benchmark alone. The change to the code is
   Routine (see "The tier")
 - **Proposed:** 2026-12-28, by `M7-09`
-- **Decided:**
+- **Decided:** 2026-12-28, by the decider, without the narrowing of what an
+  attempt is handed (see "Decision review")
 - **Touches:** the benchmark's workload and baseline, and sentences of two
   accepted records. No anchor, contract, schema, registry file, rule, setting,
   gate, dependency or protected path moves, and no `expected` or `claims`.
@@ -626,7 +627,127 @@ No anchor is changed. Anchor 2 holds: no edge is added.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach. It supersedes three sentences
+  of two Structural records, each named, and changes a benchmark's workload
+  and baseline. No anchor, contract, schema, registry file, rule, gate,
+  multiple or protected path moves. The record puts no question to the
+  owner. The review is merged by the decider on the owner's word of
+  2026-12-28 that the decider merge its reviews of Routine and Structural
+  records, and the owner is told it in plain words.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - **The cause, in the code.** `filings::answering` puts every fact of the
+    filer under its accession in a new map at each call, and
+    `standing::standing` calls it at each asking. Nothing in that map
+    depends on the concept or the period.
+  - **The argument the narrowing rests on, in the code.** A filing's facts
+    reach an answer through `answering::ask` alone, which reads them through
+    `falls_at` alone, and under `Admits::OnlyThePeriodAskedFor` every arm of
+    `falls_at` that takes a fact asks that its period equal the period
+    asked. The argument holds today.
+  - **The gate, in the runner.** The `benchmark` gate reads its stages off
+    the directories under `benchmarks/`. The proof of catch slows whichever
+    benched stage comes first, and that is `corpus`.
+  - **Every quoted passage** is in the file the record names.
+  - **Counts 1 and 2, taken from the kept company facts documents** of the
+    second pass, by a script outside the repository that wrote nothing
+    there. A filing is an accession, a period is a start and an end as
+    written, and the listed forms are the four of `registry/filings.toml`
+    with their amendments. 5,031 documents hold facts: 71,831,071 facts in
+    245,142 filings, 220,251 of them on a listed form, over 957,450 periods
+    the facts carry. **The pairs of a period and a filing that carries a
+    fact on a listed form at it are 2,746,090.**
+
+    | In one filer | A quarter under | Half under | Three quarters under | 90% under | 99% under |
+    | :--- | ---: | ---: | ---: | ---: | ---: |
+    | Filings | 24 | 53 | 65 | 69 | 76 |
+    | Periods the facts carry | 102 | 212 | 271 | 300 | 373 |
+    | Pairs | 286 | 611 | 779 | 884 | 1,119 |
+    | Facts in its middle filing | 210 | 284 | 355 | 427 | 605 |
+    | Facts in its largest filing | 323 | 495 | 647 | 786 | 1,083 |
+
+    | Facts in the filer | Filers | Pairs | Filings, the middle filer |
+    | :--- | ---: | ---: | ---: |
+    | under 5,000 | 1,107 | 177,070 | 12 |
+    | 5,000 to 10,000 | 1,009 | 398,747 | 29 |
+    | 10,000 to 20,000 | 1,405 | 951,271 | 62 |
+    | 20,000 to 30,000 | 1,143 | 908,662 | 66 |
+    | 30,000 to 40,000 | 321 | 271,150 | 68 |
+    | 40,000 and above | 46 | 39,190 | 71.5 |
+
+  - **Is the workload like a real filer of its size? In its filings, yes.**
+    The 275 filers of 11,500 to 13,500 facts have, at the middle, 56
+    filings, 224 facts in the middle filing and 397 in the largest. The
+    workload has 60, 221 and 285. Its largest filing is smaller than a real
+    one's. Those filers carry 233 periods at the middle; the workload's 152
+    are the periods admitted, a smaller thing, and the two are not compared.
+  - **What the count makes of the inference.** At the record's 25 to 48
+    microseconds for each pair, the change as proposed comes to 69 to 132 s
+    of normalize over the corpus, inside the record's 60 to 180 s. As
+    accepted below, at the 2.5 to 3.2 times the record measured for the
+    whole filing handed over, it comes to about 170 to 420 s. Both are
+    inferences. No run has timed either.
+- **Verdict and why:** Accepted, without the narrowing. A filer's facts are
+  gathered once, by filing and by period, and every asking reads what was
+  gathered; an attempt is handed the filing's facts on listed forms, whole,
+  as it is today. This is the record's second alternative, which it offers
+  as the way to accept. The gathering is 87% to 90% of the time, depends on
+  nothing asked, and doing it once changes no fact any step reads.
+  - **Why not the narrowing.** It is sound today, as checked above. But it
+    makes a second place that must know which facts an entry may read, away
+    from `falls_at`, and the record says what follows: a later rule that
+    reads a fact of another period "would read nothing there, and quietly".
+    That is the failure this stage is written to make impossible. Against
+    it stand two to five minutes of a run over the corpus, by the count
+    above, where hours are already saved. If a timed run shows normalize is
+    still a large part, the narrowing may come back as its own record, with
+    the choice of facts made beside `falls_at`.
+  - **The four tests stand as proposed,** first and on main's code. Tests 3
+    and 4 hold things the gathering itself could get wrong, with or without
+    the narrowing.
+  - **Conditions on task 2.**
+    1. Its pull request gives the benchmark's three numbers over the new
+       workload for the code before it and the code after, and the code
+       before fails the new baseline. No gate shows that normalize's
+       benchmark can go red, so this is shown once, here.
+    2. It makes the comparison again, outside the repository, and gives the
+       counts. Any answer that differs from main's ends the task as an
+       escalation.
+    3. Before it merges, the decider compares what the code before and the
+       code after return for every kept company facts document of the
+       second pass: outside the repository, reading only, storing nothing,
+       sending nothing. Only the count of filers compared and of filers
+       differing is entered. This answers what the record lists as not
+       built: a real filer beyond the six, a filer above 27,899 facts, and a
+       value set by a `difference`.
+  - **The decider's four questions.**
+    1. The benchmark may run an invented filer built by the harness, and
+       its baseline is recorded again. Read narrowly: a baseline is recorded
+       again for a cheaper stage only where an accepted record names it and
+       the code before is shown to fail the new one. Loosening a multiple is
+       still moving the gate.
+    2. A comparison outside the repository, beside the four tests, is
+       enough to merge on with condition 3 added. Main's old code is not
+       kept in the tree.
+    3. Counts 1 and 2 are taken, above. Count 3 waits on the owner's try.
+    4. The comment in `crates/normalize/src/lib.rs` is corrected by the
+       next task that owns that file, which is the tags record's task 2.
+       The sentence in `benchmarks/thresholds` is left until a task owns
+       that file. A proof of catch for each benched stage is not queued: it
+       would write `scripts/gates.sh` for a thing condition 1 shows once.
+  - **The order.** Tasks 1 and 2 go before task 2 of
+    `what-a-reader-is-told-where-a-filers-own-tags-disagree.md`, which
+    depends on task 2 here. Neither depends on M7-08.
+- **What would have changed it:** a filer whose answers differed in the
+  worker's comparison; filings in the corpus so unlike the workload's that
+  its numbers would guard nothing, which the counts do not show; a change
+  that needed `answering.rs`, the registry or a contract to move. For the
+  narrowing: a saving of a large part of a run and not of minutes.
+- **Not checked:** the worker's measurements and its comparison were made
+  outside the repository and are not repeated; the trial's code and the four
+  tests are not committed and were not read. The estimate for the whole
+  filing handed over rests on the record's one measurement of it. How many
+  of the corpus's periods are admitted in each filer was not counted again.
+- **For the planner:** tasks 1 and 2 may be queued, as the record lists
+  them, task 2 after task 1 and with the verdict and conditions above. Task
+  2 builds the record's second alternative: no attempt is handed fewer facts
+  than today. The benchmark's cost under it was measured at 2,084 to 2,098.
