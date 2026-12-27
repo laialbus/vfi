@@ -73,17 +73,27 @@
 //! step before it. On a stop, the step it stopped in is marked unfinished. A
 //! call that carries a run on prints its own times alone.
 //!
+//! With the times of the facts step come six lines by size of filer, for the
+//! filers under 5,000, 10,000, 20,000, 30,000 and 40,000 facts, each from the
+//! bound before it, and for those above: how many filers this call's facts step
+//! admitted, their facts, their periods, the sum of facts times periods, and
+//! the seconds in normalize and in likeness and analyze. The facts and the
+//! periods are what the `facts` and `stored` verdicts were judged on. A filer
+//! whose `stored` verdict carries no periods, such as one left unchanged or one
+//! normalize could not date, is in no size and is counted on a line apart.
+//!
 //! `pass` is not asked for these times: the tool reads its clock at each call
 //! `pass` makes on what it is handed, and names the work between two calls by
 //! their order. A change to that order can put time under the wrong name.
 //!
 //! A pass that completes is followed by what it came to: this call's time,
 //! requests and verdicts, what the store holds, and the default ranking, read
-//! from the store, the journal and the registry. Last comes how many filings, and
+//! from the store, the journal and the registry. Then comes how many filings, and
 //! how many filers, the registry's list of forms turned away, by form, read from
 //! the kept company facts documents of the whole run. That reading is in no
 //! step's time. EDGAR is not asked again, and nothing of it is written anywhere
-//! but the terminal.
+//! but the terminal. Last come the time the store's report with the default
+//! ranking took and the time that reading took. A run that stops prints neither.
 //!
 //! Why each of these is so, and what it costs, is
 //! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, for the kept
@@ -147,6 +157,11 @@ const BETWEEN_LINES: Duration = Duration::from_secs(30);
 const WRITTEN: &str = "written";
 const UNCHANGED: &str = "unchanged";
 const REGISTRY: &str = "registry";
+
+/// What an Admitted `facts` verdict, and a `stored` one named `written`, name
+/// the counts they were judged on.
+const FACTS: &str = "facts";
+const PERIODS: &str = "periods";
 
 /// The metric the liabilities count reads, and the one that puts a filer with
 /// no kind in its range, as analyze's catalogue names each.
@@ -396,8 +411,10 @@ where
             let _ = writeln!(watched.out, "{}", call(run));
             failed |= !print_kept(watched.out, err, number, &through, &placed.kept);
             let _ = write!(watched.out, "{}", step_times(number, asks, &watched.times));
+            let _ = write!(watched.out, "{}", watched.by_size());
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let today = day_of(clock.now());
+            let report_began = now();
             let reported = completed(
                 watched.out,
                 &store,
@@ -406,11 +423,13 @@ where
                 run.pass,
                 &today,
             );
+            let report_took = now().saturating_duration_since(report_began);
             let not_after = match asks {
                 true => clock.now(),
                 false => UNIX_EPOCH + Duration::from_secs(number),
             };
             let filers = watched.with_facts_read();
+            let count_began = now();
             let counted = turned_away(
                 watched.out,
                 &mut Rereading::egress(&placed.kept, not_after, now),
@@ -418,6 +437,12 @@ where
                 &watched.ledger,
                 &asked.registry,
                 run.pass,
+            );
+            let count_took = now().saturating_duration_since(count_began);
+            let _ = write!(
+                watched.out,
+                "{}",
+                after_the_run(number, report_took, count_took)
             );
             for why in [reported, counted].into_iter().filter_map(Result::err) {
                 let _ = writeln!(err, "pass {number}: {why}");
@@ -433,6 +458,7 @@ where
             let _ = writeln!(watched.out, "{}", call(run));
             failed |= !print_kept(watched.out, err, number, &through, &placed.kept);
             let _ = write!(watched.out, "{}", step_times(number, asks, &watched.times));
+            let _ = write!(watched.out, "{}", watched.by_size());
             let _ = write!(watched.out, "{}", verdicts(number, &watched.recorded));
             let _ = writeln!(watched.out, "{}", stopped(&asked, run, &by, &tally));
             match (by, failed) {
@@ -710,6 +736,17 @@ fn step_times(number: u64, asks: bool, times: &[StepTime]) -> String {
         );
     }
     text
+}
+
+/// The two times a run that completes prints beside its steps'.
+fn after_the_run(number: u64, report: Duration, count: Duration) -> String {
+    format!(
+        "pass {number} · two more times, after the run and in no step's:\n  the store's report \
+         with the default ranking: {}\n  reading every kept company facts document again, for \
+         the count of forms turned away: {}\n",
+        in_seconds(report.as_millis()),
+        in_seconds(count.as_millis())
+    )
 }
 
 /// `millis` milliseconds, in seconds to the millisecond.
@@ -995,13 +1032,22 @@ fn registry_read<L: FilerLedger>(
 
 /// The registry a `stored` verdict names, where it names one.
 fn registry_named(record: &Record) -> Option<&str> {
-    record
-        .verdict()
+    judged_on(record.verdict(), REGISTRY)
+}
+
+/// What `verdict` was judged on under the name `what`, where it names it.
+fn judged_on<'v>(verdict: &'v Verdict, what: &str) -> Option<&'v str> {
+    verdict
         .reason()
         .judged_on()
         .iter()
-        .find(|judged| judged.what() == REGISTRY)
+        .find(|judged| judged.what() == what)
         .map(|judged| judged.value())
+}
+
+/// The count `verdict` was judged on under the name `what`, where it has one.
+fn count_judged_on(verdict: &Verdict, what: &str) -> Option<u64> {
+    judged_on(verdict, what)?.parse().ok()
 }
 
 /// Which held filers the liabilities count ranges over, as
@@ -2200,6 +2246,96 @@ struct StepTime {
     spent: [Duration; PARTS],
 }
 
+/// The facts a filer has where one size ends and the next begins.
+const BOUNDS: [u64; 5] = [5_000, 10_000, 20_000, 30_000, 40_000];
+
+/// What the filers of one size, or those counted apart, came to.
+#[derive(Clone, Copy, Default)]
+struct Group {
+    filers: u64,
+    facts: u64,
+    periods: u64,
+    facts_times_periods: u64,
+    normalize: Duration,
+    analyze: Duration,
+}
+
+/// The filers this call's facts step admitted, by how many facts each has.
+#[derive(Default)]
+struct Sizes {
+    sizes: [Group; BOUNDS.len() + 1],
+    /// Those with no periods in a verdict to read.
+    apart: Group,
+}
+
+impl Sizes {
+    fn add(&mut self, facts: u64, periods: Option<u64>, normalize: Duration, analyze: Duration) {
+        let group = match periods {
+            Some(_) => &mut self.sizes[BOUNDS.partition_point(|bound| *bound <= facts)],
+            None => &mut self.apart,
+        };
+        let periods = periods.unwrap_or_default();
+        group.filers += 1;
+        group.facts += facts;
+        group.periods += periods;
+        group.facts_times_periods += facts * periods;
+        group.normalize += normalize;
+        group.analyze += analyze;
+    }
+
+    fn lines(&self, number: u64) -> String {
+        let mut text = format!(
+            "pass {number} · the facts step by size of filer, over the filers this call admitted \
+             there:\n"
+        );
+        for (at, size) in self.sizes.iter().enumerate() {
+            let named = match (at.checked_sub(1).map(|at| BOUNDS[at]), BOUNDS.get(at)) {
+                (None, Some(under)) => format!("under {} facts", grouped(under)),
+                (Some(from), Some(under)) => {
+                    format!("{} to under {} facts", grouped(from), grouped(under))
+                }
+                (from, None) => format!("{} facts and above", grouped(from.unwrap_or_default())),
+            };
+            let _ = writeln!(
+                text,
+                "  {named}: {} filers, {} facts, {} periods, facts times periods {} · {}",
+                grouped(size.filers),
+                grouped(size.facts),
+                grouped(size.periods),
+                grouped(size.facts_times_periods),
+                size.seconds()
+            );
+        }
+        let _ = writeln!(
+            text,
+            "  counted apart, with no periods in their verdict: {} filers, {} facts · {}",
+            grouped(self.apart.filers),
+            grouped(self.apart.facts),
+            self.apart.seconds()
+        );
+        text
+    }
+}
+
+impl Group {
+    fn seconds(&self) -> String {
+        format!(
+            "normalize {}, likeness and analyze {}",
+            in_seconds(self.normalize.as_millis()),
+            in_seconds(self.analyze.as_millis())
+        )
+    }
+}
+
+/// The filer whose facts `pass` was last handed, and what normalize and
+/// likeness and analyze had taken by then.
+struct Handed {
+    filer: FilerKey,
+    facts: u64,
+    normalize: Duration,
+    analyze: Duration,
+}
+
 /// The ledger `pass` is handed: every record goes through to the journal, and
 /// each step's verdicts of this run are counted by kind, the latest for each
 /// filer.
@@ -2223,6 +2359,9 @@ struct Watched<'a, L> {
     marked: Mark,
     /// The steps this call has ended, in order, and the one it stopped in.
     times: Vec<StepTime>,
+    sizes: Sizes,
+    /// None once its filer is in `sizes`.
+    handed: Option<Handed>,
     /// Whether the pass asks EDGAR, and so counts its requests.
     asks: bool,
     tally: Rc<RefCell<Tally>>,
@@ -2254,6 +2393,8 @@ impl<'a, L> Watched<'a, L> {
                 spent: [Duration::ZERO; PARTS],
             },
             times: Vec::new(),
+            sizes: Sizes::default(),
+            handed: None,
             asks,
             tally,
             out,
@@ -2263,6 +2404,7 @@ impl<'a, L> Watched<'a, L> {
     /// The time since the last mark is `step`'s, up to `at`.
     fn mark(&mut self, step: Option<Step>, ended: bool, at: Instant) {
         self.spending.end(at);
+        self.sized(None);
         let mark = Mark {
             at,
             spent: Part::ALL.map(|part| self.spending.so_far(part)),
@@ -2274,6 +2416,28 @@ impl<'a, L> Watched<'a, L> {
             spent: array::from_fn(|part| mark.spent[part].saturating_sub(self.marked.spent[part])),
         });
         self.marked = mark;
+    }
+
+    /// The filer last handed on, if it is in no size yet, is counted with
+    /// `periods` and the time spent on it since.
+    fn sized(&mut self, periods: Option<u64>) {
+        let Some(handed) = self.handed.take() else {
+            return;
+        };
+        let since = |part, before| self.spending.so_far(part).saturating_sub(before);
+        let normalize = since(Part::Normalize, handed.normalize);
+        let analyze = since(Part::Analyze, handed.analyze);
+        self.sizes.add(handed.facts, periods, normalize, analyze);
+    }
+
+    /// The lines by size of filer, where this call has a time for the facts
+    /// step, and nothing where it has none.
+    fn by_size(&self) -> String {
+        let at_facts = |time: &StepTime| time.step == Some(Step::Facts);
+        match self.times.iter().any(at_facts) {
+            true => self.sizes.lines(self.run.pass.as_number()),
+            false => String::new(),
+        }
     }
 
     /// The call stopped, in the step it last recorded a verdict at. A new run
@@ -2359,6 +2523,8 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
         let filer = verdict.filer().key().clone();
         let kind = Kind::of(verdict.verdict());
         let rule = verdict.verdict().reason().name().to_owned();
+        let facts = count_judged_on(verdict.verdict(), FACTS);
+        let periods = count_judged_on(verdict.verdict(), PERIODS);
         let spending = Rc::clone(&self.spending);
         spending.end((spending.now)());
 
@@ -2374,6 +2540,9 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
         spending
             .call(&spending.ledger, || self.ledger.record(verdict))
             .0?;
+        if step == Step::Stored && self.handed.as_ref().is_some_and(|on| on.filer == filer) {
+            self.sized(periods);
+        }
         self.recorded
             .entry(step)
             .or_default()
@@ -2382,7 +2551,7 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
             .get_mut()
             .entry(step)
             .or_default()
-            .insert(filer, kind);
+            .insert(filer.clone(), kind);
 
         if (spending.now)().saturating_duration_since(self.last_line) >= BETWEEN_LINES {
             self.line(false);
@@ -2390,6 +2559,13 @@ impl<L: FilerLedger> FilerLedger for Watched<'_, L> {
         // `pass` hands a filer's facts to normalize only once their verdict is
         // on record, and only where it admits the filer.
         if step == Step::Facts && kind == Kind::GoesOn {
+            self.sized(None);
+            self.handed = facts.map(|facts| Handed {
+                filer,
+                facts,
+                normalize: spending.so_far(Part::Normalize),
+                analyze: spending.so_far(Part::Analyze),
+            });
             spending.begin(Work::Normalize, (spending.now)());
         }
         Ok(())
@@ -2481,10 +2657,10 @@ mod tests {
     use vfi_store::{LocalStore, Reads, Unread, Unwritten, Writes};
 
     use super::{
-        Around, Asked, Asking, Documents, Operating, PROMPT, Part, Premises, Spending, Spent,
-        StepTime, Tally, Timed, Waited, Watched, Work, asking, completed, day_of, grouped,
-        holdings, lasted, listen, locked, moment_of, number_at, passed, premised, read_arguments,
-        run, step_times, stopped, turned_away, unpassed,
+        Around, Asked, Asking, Documents, Operating, PROMPT, Part, Premises, Sizes, Spending,
+        Spent, StepTime, Tally, Timed, Waited, Watched, Work, after_the_run, asking, completed,
+        day_of, grouped, holdings, lasted, listen, locked, moment_of, number_at, passed, premised,
+        read_arguments, run, step_times, stopped, turned_away, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -4065,6 +4241,75 @@ mod tests {
         no_time_at(number, inside, &["seed", "gate", "history", "facts"])
     }
 
+    /// What the filers of one size came to: how many, their facts, their
+    /// periods, the sum of facts times periods, and the milliseconds in
+    /// normalize and in likeness and analyze.
+    type OfSize = (u64, u64, u64, u64, u64, u64);
+
+    /// The lines by size of filer: `sizes` by place, none in any other, and
+    /// how many are counted `apart`, with their facts and their milliseconds.
+    fn sizes_lines(number: u64, sizes: &[(usize, OfSize)], apart: (u64, u64, u64, u64)) -> String {
+        let seconds = |normalize: u64, analyze: u64| {
+            format!(
+                "normalize {}.{:03} s, likeness and analyze {}.{:03} s",
+                normalize / 1_000,
+                normalize % 1_000,
+                analyze / 1_000,
+                analyze % 1_000
+            )
+        };
+        let mut lines = format!(
+            "pass {number} · the facts step by size of filer, over the filers this call admitted \
+             there:\n"
+        );
+        for (at, named) in [
+            "under 5,000 facts",
+            "5,000 to under 10,000 facts",
+            "10,000 to under 20,000 facts",
+            "20,000 to under 30,000 facts",
+            "30,000 to under 40,000 facts",
+            "40,000 facts and above",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let (filers, facts, periods, product, normalize, analyze) = sizes
+                .iter()
+                .find(|(place, _)| *place == at)
+                .map_or_else(Default::default, |(_, size)| *size);
+            lines.push_str(&format!(
+                "  {named}: {filers} filers, {} facts, {} periods, facts times periods {} \
+                 · {}\n",
+                grouped(facts),
+                grouped(periods),
+                grouped(product),
+                seconds(normalize, analyze)
+            ));
+        }
+        let (filers, facts, normalize, analyze) = apart;
+        lines.push_str(&format!(
+            "  counted apart, with no periods in their verdict: {filers} filers, {} facts · {}\n",
+            grouped(facts),
+            seconds(normalize, analyze)
+        ));
+        lines
+    }
+
+    /// The periods the store holds for the `n`th invented filer.
+    fn periods_of(case: &Case, n: usize) -> u64 {
+        let kept = LocalStore::open(&case.store())
+            .expect("the store opens")
+            .read(&ten(n))
+            .expect("the store reads")
+            .expect("the filer is held");
+        kept.handover().results().len() as u64
+    }
+
+    /// The two times after a run that completed, on a clock that stood still.
+    fn no_time_after(number: u64) -> String {
+        after_the_run(number, Duration::ZERO, Duration::ZERO)
+    }
+
     /// One step's times as printed, in milliseconds.
     #[derive(Debug)]
     struct Printed {
@@ -4329,7 +4574,7 @@ mod tests {
         let expected = format!(
             "pass {AT} completed.
 pass {AT} · this call took 0 s · 21 requests sent, 0 of them brought no document
-{kept}{times}pass {AT} · the verdicts this call recorded, by step, kind and rule:
+{kept}{times}{sizes}pass {AT} · the verdicts this call recorded, by step, kind and rule:
   seed · admitted · the entry names the filer EDGAR keys it under: 5
   gate · admitted · files its annual report as a domestic filer: 5
   history · admitted · the filings EDGAR publishes for this filer were retrieved: 5
@@ -4351,9 +4596,15 @@ pass {AT} · no total for liabilities at the year read: 1, counted over the file
     of those, scored by the default ranking: 0
     of those, listed apart with current_ratio absent, input_unknown: 0
 {none}",
-            none = turned_away_lines(AT, 5, &[]),
+            none = last_lines(AT, 5, &[]),
             kept = case.kept_lines(AT, &all, &all, 0),
             times = no_time(AT, "on the wire"),
+            sizes = {
+                let periods = (1..=4).map(|n| periods_of(&case, n)).collect::<Vec<_>>();
+                let times_facts = 24 * (periods[0] + periods[1]) + 22 * (periods[2] + periods[3]);
+                let small = (5, 94, periods.iter().sum(), times_facts, 0, 0);
+                sizes_lines(AT, &[(0, small)], (0, 0, 0, 0))
+            },
             one = ten(1),
             two = ten(2),
             version = method_version(&case),
@@ -4684,7 +4935,7 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
                  verdict this run admitted, so there are no premises to rank under, and nothing \
                  was ranked.\n{none}",
                 number = AT + 60,
-                none = turned_away_lines(AT + 60, 0, &[])
+                none = last_lines(AT + 60, 0, &[])
             )),
             "{}",
             second.out
@@ -4780,7 +5031,7 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
             started.out.ends_with(&format!(
                 "method version {version}:\n  nothing was ranked: {refused}\n{none}",
                 version = method_version(&case),
-                none = turned_away_lines(AT, 1, &[])
+                none = last_lines(AT, 1, &[])
             )),
             "{}",
             started.out
@@ -5443,8 +5694,9 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
                  documents 6, overflow pages 0, company facts 2, other 0
   retrieved from 2030-03-04T00:00:00Z to 2030-03-04T00:00:00Z, by pass {AT}. Its results are as \
                  of those days
-{times}pass {number} · the verdicts this call recorded",
-                times = no_time(number, "reading the kept folder")
+{times}{sizes}pass {number} · the verdicts this call recorded",
+                times = no_time(number, "reading the kept folder"),
+                sizes = sizes_lines(number, &[], (2, 40, 0, 0)),
             )),
             "{}",
             reread.out
@@ -6030,6 +6282,12 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         lines
     }
 
+    /// The last lines of a completed call on a clock that stood still:
+    /// [`turned_away_lines`], then the two times after the run.
+    fn last_lines(number: u64, documents: usize, forms: &[(&str, usize, usize)]) -> String {
+        turned_away_lines(number, documents, forms) + &no_time_after(number)
+    }
+
     impl Case {
         /// Invented filer `cik`'s facts are [`REPORTED`]'s and, beside them,
         /// two facts on each of `filings`, an accession and its form.
@@ -6081,7 +6339,7 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         let kept = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
         assert_eq!(kept.code, ExitCode::SUCCESS, "{}", kept.said());
         assert!(
-            kept.out.ends_with(&turned_away_lines(AT, 3, TURNED_AWAY)),
+            kept.out.ends_with(&last_lines(AT, 3, TURNED_AWAY)),
             "{}",
             kept.out
         );
@@ -6091,9 +6349,7 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         let reread = case.reread(case.from_kept(&["--new"]), AT + 60, false);
         assert_eq!(reread.code, ExitCode::SUCCESS, "{}", reread.said());
         assert!(
-            reread
-                .out
-                .ends_with(&turned_away_lines(AT + 60, 3, TURNED_AWAY)),
+            reread.out.ends_with(&last_lines(AT + 60, 3, TURNED_AWAY)),
             "{}",
             reread.out
         );
@@ -6122,9 +6378,7 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
             assert_eq!(resumed.sent.contains(&facts_url(filer(at))), asked, "{at}");
         }
         assert!(
-            resumed
-                .out
-                .ends_with(&turned_away_lines(AT, 3, TURNED_AWAY)),
+            resumed.out.ends_with(&last_lines(AT, 3, TURNED_AWAY)),
             "{}",
             resumed.out
         );
@@ -6140,7 +6394,7 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         assert!(
             started
                 .out
-                .ends_with(&turned_away_lines(AT, 2, &[("DEF 14A", 1, 2)])),
+                .ends_with(&last_lines(AT, 2, &[("DEF 14A", 1, 2)])),
             "{}",
             started.out
         );
@@ -6152,9 +6406,10 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
         assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
         assert!(
-            started.out.ends_with(
-                "counted over 2 company facts documents:\n  none: 0 filings, 0 filers had one\n"
-            ),
+            started.out.ends_with(&format!(
+                "counted over 2 company facts documents:\n  none: 0 filings, 0 filers had one\n{}",
+                no_time_after(AT)
+            )),
             "{}",
             started.out
         );
@@ -6860,5 +7115,292 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
         assert_eq!(printed.len(), 1);
         assert_eq!(printed[0].step, "before the first verdict · unfinished");
         assert_eq!(printed[0].inside(), 700);
+    }
+
+    #[test]
+    fn a_filer_at_a_bound_is_in_the_size_above_it_and_one_with_no_periods_in_none() {
+        let mut sizes = Sizes::default();
+        for (at, facts) in [
+            0, 4_999, 5_000, 9_999, 10_000, 19_999, 20_000, 29_999, 30_000, 39_999, 40_000, 90_000,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            sizes.add(facts, Some(2), ms(1 << at), ms(3 << at));
+        }
+        sizes.add(4_999, None, ms(7), ms(0));
+        sizes.add(40_000, None, ms(70), ms(9));
+
+        let of = |at: u32, facts: u64| {
+            let first = 1 << (2 * at);
+            (2, facts, 4, 2 * facts, 3 * first, 9 * first)
+        };
+        assert_eq!(
+            sizes.lines(AT),
+            sizes_lines(
+                AT,
+                &[
+                    (0, of(0, 4_999)),
+                    (1, of(1, 14_999)),
+                    (2, of(2, 29_999)),
+                    (3, of(3, 49_999)),
+                    (4, of(4, 69_999)),
+                    (5, of(5, 130_000)),
+                ],
+                (2, 44_999, 77, 9)
+            )
+        );
+    }
+
+    /// The store, after a read of which an amount of the filer's own passes.
+    struct OwnTime {
+        store: LocalStore,
+        clock: Driven,
+        /// The filer whose write the store answers `Busy`.
+        busy: Option<String>,
+    }
+
+    /// How long normalize takes over the `n`th invented filer, in
+    /// milliseconds, and how long likeness and analyze do.
+    fn own_time(n: u64) -> (u64, u64) {
+        (1 << n, 1_000 << n)
+    }
+
+    impl Reads for OwnTime {
+        fn read(&self, cik: &str) -> Result<Option<vfi_store::Kept>, Unread> {
+            let n = cik.parse::<u64>().expect("ten digits") - filer(0);
+            self.clock.on_once_read(ms(own_time(n).1));
+            self.store.read(cik)
+        }
+
+        fn held(&self) -> Result<Vec<vfi_store::Held>, Unread> {
+            self.store.held()
+        }
+
+        fn query(&self, query: &vfi_store::Query) -> Result<vfi_store::Answer, Unread> {
+            self.store.query(query)
+        }
+    }
+
+    impl Writes for OwnTime {
+        fn write(&mut self, handover: &HandOver, written: &str) -> Result<(), Unwritten> {
+            match self.busy.as_deref() == Some(handover.filer()) {
+                true => Err(Unwritten::Busy),
+                false => self.store.write(handover, written),
+            }
+        }
+
+        fn remove(&mut self, cik: &str) -> Result<bool, Unwritten> {
+            self.store.remove(cik)
+        }
+    }
+
+    /// What run `number` over the case's filers prints of its facts step's
+    /// parts and sizes, each filer taking its [`own_time`], and how it ended.
+    fn each_filer_takes_its_own_time(
+        case: &Case,
+        number: u64,
+        busy: Option<String>,
+    ) -> (Printed, String, vfi_corpus::Ended) {
+        let clock = &case.clock;
+        let now = || clock.read(Duration::ZERO);
+        let dated = Fixed {
+            at: UNIX_EPOCH + Duration::from_secs(number),
+            clock: clock.clone(),
+            tick: Duration::ZERO,
+        };
+        let run = Run {
+            pass: Pass::new(number),
+            resumes: false,
+        };
+        let spending = Rc::new(Spending::new(&now));
+        let tally = Rc::default();
+        let mut edgar = asking(
+            case.stand(),
+            Declaration::new(DECLARED).expect("a declaration"),
+            Turns {
+                clock: clock.clone(),
+                waits: Waits::Never,
+            },
+            &spending,
+            &tally,
+            &case.kept(),
+            run.pass,
+            dated.clone(),
+        );
+        let journal = Journal::at(&case.journal()).expect("the journal opens");
+        let mut out = Vec::new();
+        let mut watched = Watched::new(journal, run, now(), spending, true, tally, &mut out);
+        let mut store = OwnTime {
+            store: LocalStore::open(&case.store()).expect("the store opens"),
+            clock: clock.clone(),
+            busy,
+        };
+
+        // The facts step goes over the filers in the map's order, which is the
+        // order of their places.
+        let ended = passed(
+            &mut edgar,
+            &mut watched,
+            &mut store,
+            &case.registry(),
+            dated,
+            || false,
+            |step, judged| {
+                if step == Step::Facts {
+                    clock.on(ms(own_time(judged).0));
+                }
+            },
+        )
+        .expect("the pass runs");
+        match ended {
+            vfi_corpus::Ended::Complete { .. } => watched.line(true),
+            vfi_corpus::Ended::Stopped { .. } => watched.stopped(),
+        }
+
+        let printed = times(
+            &step_times(number, true, &watched.times),
+            number,
+            "on the wire",
+        );
+        parts_sum(&printed);
+        let facts_step = printed.into_iter().last().expect("a step");
+        (facts_step, watched.by_size(), ended)
+    }
+
+    /// `n` filings of two facts each, on a form that answers nothing.
+    fn beside(n: usize) -> Vec<(&'static str, &'static str)> {
+        vec![("0009999991-30-000001", "DEF 14A"); n]
+    }
+
+    /// Six filers the store holds, answered again with: other facts; the same;
+    /// facts normalize cannot date; 5,000 facts; 4,998 facts; and none, which
+    /// the facts step leaves out.
+    fn six_filers(test: &str) -> Case {
+        let case = Case::new(test, &filers(6, |_| Behaves::Admitted));
+        // These two then report no current subtotal, so they are written again.
+        case.reports(filer(4), &[]);
+        case.reports(filer(5), &[]);
+        let first = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(first.code, ExitCode::SUCCESS, "{}", first.said());
+
+        case.reports(filer(1), &[]);
+        let undated =
+            facts(filer(3)).replace(r#""filed":"2030-02-15""#, r#""filed":"the fifteenth""#);
+        case.answer(&facts_url(filer(3)), Answer::Status(200, undated));
+        case.also_files(filer(4), &beside(2_490));
+        case.also_files(filer(5), &beside(2_489));
+        case.answer(
+            &facts_url(filer(6)),
+            Answer::Status(200, facts_of(filer(6), &[])),
+        );
+        case
+    }
+
+    #[test]
+    fn a_sizes_figures_are_its_own_filers_and_those_with_no_periods_are_counted_apart() {
+        let case = six_filers("sizes");
+        let number = AT + 60;
+        let (facts_step, by_size, ended) = each_filer_takes_its_own_time(&case, number, None);
+        assert!(matches!(ended, vfi_corpus::Ended::Complete { .. }));
+
+        let [one, four, five] = [1, 4, 5].map(|n| periods_of(&case, n));
+        assert!(one > 0 && four > 0 && five > 0);
+        let normalize = |n| own_time(n).0;
+        let analyze = |n| own_time(n).1;
+        assert_eq!(
+            by_size,
+            sizes_lines(
+                number,
+                &[
+                    (
+                        0,
+                        (
+                            2,
+                            24 + 4_998,
+                            one + five,
+                            24 * one + 4_998 * five,
+                            normalize(1) + normalize(5),
+                            analyze(1) + analyze(5),
+                        )
+                    ),
+                    (1, (1, 5_000, four, 5_000 * four, normalize(4), analyze(4))),
+                ],
+                // The filer normalize could not date never reached analyze.
+                (2, 20 + 20, normalize(2) + normalize(3), analyze(2))
+            )
+        );
+        assert_eq!(
+            facts_step.of("normalize"),
+            (1..=5).map(normalize).sum::<u64>()
+        );
+        assert_eq!(
+            facts_step.of("likeness and analyze"),
+            [1, 2, 4, 5].map(analyze).iter().sum::<u64>()
+        );
+    }
+
+    #[test]
+    fn a_filer_whose_write_stopped_the_run_is_counted_apart() {
+        let case = six_filers("sizes-busy");
+        let number = AT + 60;
+        let (facts_step, by_size, ended) =
+            each_filer_takes_its_own_time(&case, number, Some(ten(1)));
+        assert!(matches!(ended, vfi_corpus::Ended::Stopped { .. }));
+        assert_eq!(facts_step.step, "facts · unfinished");
+        let (normalize, analyze) = own_time(1);
+        assert_eq!(
+            by_size,
+            sizes_lines(number, &[], (1, 24, normalize, analyze))
+        );
+    }
+
+    #[test]
+    fn the_sizes_are_printed_with_the_facts_steps_times_and_the_two_times_on_completion_alone() {
+        const TWO_TIMES: &str = "two more times, after the run";
+        const BY_SIZE: &str = "the facts step by size of filer";
+        let mut case = Case::new("two-times", &filers(3, |_| Behaves::Admitted));
+        case.stop_once_sent(submissions_url(filer(2)));
+        let at_the_gate = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert!(at_the_gate.out.contains(&format!("pass {AT} stopped:")));
+        assert!(!at_the_gate.out.contains(BY_SIZE), "{}", at_the_gate.out);
+        assert!(!at_the_gate.out.contains(TWO_TIMES), "{}", at_the_gate.out);
+
+        let resume = AT.to_string();
+        case.stop_once_sent(facts_url(filer(1)));
+        let at_facts = case.start(case.full(&["--resume", &resume]), &typed(), AT + 60);
+        assert!(at_facts.out.contains(&format!("pass {AT} stopped:")));
+        let periods = periods_of(&case, 1);
+        let of = |filers: u64| {
+            let size = (
+                filers,
+                20 * filers,
+                periods * filers,
+                20 * periods * filers,
+                0,
+                0,
+            );
+            sizes_lines(AT, &[(0, size)], (0, 0, 0, 0))
+        };
+        assert!(at_facts.out.contains(&of(1)), "{}", at_facts.out);
+        assert!(!at_facts.out.contains(TWO_TIMES), "{}", at_facts.out);
+
+        // Only the count of forms reads the clock between its own two
+        // readings: twice for each of the two requests a filer takes.
+        case.read_tick = ms(10);
+        let completed = case.start(case.full(&["--resume", &resume]), &typed(), AT + 120);
+        assert_eq!(completed.code, ExitCode::SUCCESS, "{}", completed.said());
+        let sizes = completed.out.split(BY_SIZE).nth(1).expect("printed");
+        assert!(sizes.contains("under 5,000 facts: 2 filers, 40 facts, "));
+        assert!(
+            completed.out.ends_with(&format!(
+                "pass {AT} · {TWO_TIMES} and in no step's:
+  the store's report with the default ranking: 0.010 s
+  reading every kept company facts document again, for the count of forms turned away: 0.130 s
+"
+            )),
+            "{}",
+            completed.out
+        );
     }
 }
