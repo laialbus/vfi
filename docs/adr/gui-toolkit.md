@@ -1,10 +1,11 @@
 # ADR-001: the shell is built on PySide6, the official Python bindings of Qt, with its views in Qt Quick and only the `PySide6_Essentials` package installed
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, and approved by a person whatever the tier (see
   "Tier")
 - **Proposed:** 2026-12-28, by `M7-01`
-- **Decided:** YYYY-MM-DD, by `<person>`
+- **Decided:** 2026-12-28, by the owner (human), in the interactive session;
+  merging the pull request that carries the review is the signature
 - **Touches:** the open item of `ANCHORS.md` under "Fixed technical
   decisions". No anchor's words, contract, schema, gate, layout row or
   dependency moves here, and no accepted record is superseded. Nothing is
@@ -468,7 +469,42 @@ they come under the LGPL with Qt Quick is inferred. Task 1 confirms it.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's, as `ANCHORS.md` has it: "which the agent
+  proposes and a human approves". The decider reviewed the record and put its
+  five questions to the owner in plain words, each with a recommendation and
+  what yes and no cost. The owner answered "accept all" on 2026-12-28, in the
+  interactive session. Merging the pull request that carries this review is
+  the owner's signature; the decider does not merge it.
+  1. PySide6 is approved.
+  2. The screens may be described in QML, for how things look and never for
+     working anything out. "Shell in Python" is read so: Python holds every
+     model and every call to the engine, and QML holds layout, look and
+     motion alone.
+  3. "No web" also rules out a web page shown inside the tool's own window.
+     pywebview is out.
+  4. The tool is built for the owner's Mac first, and nothing is done to
+     prevent the other systems.
+  5. It is planned for the owner alone. Signing, licence notices and a
+     licence for the project wait until someone else is to use it.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - The record is ADR-001 by its first lines, and changes no word of
+    `ANCHORS.md`: "Until then, treat it as open" ends by itself on approval.
+  - It decides the toolkit and nothing of how the shell reaches the engine,
+    which it names as the first later record.
+  - Its Decision keeps anchor 1 in the second language as well: "no `.js`
+    file and no function that works on a figure". A gate over that is named
+    among the implementing tasks.
+  - The decider opened none of the record's sources.
+- **Verdict and why:** Accepted, by the owner. Of the ways weighed it is the
+  one that documents what the list, the look and "no analysis logic" each
+  need without resting on a reading of "No web". What it costs is known and
+  small beside that: a second language held to layout, and a large download.
+- **What would have changed it:** the one thing not shown. No toolkit was run
+  at the corpus's size, so smooth scrolling is unproven. The second
+  implementing task is a trial list the owner scrolls, and the record says
+  it is reopened there if the list is not smooth. That condition is part of
+  what is accepted.
+- **For the planner:** task 1 opens `scripts/gates.sh` and `.github/`, and
+  is worked from a session whose root is the task's own checkout, with the
+  owner's label. Before it, the owner settles how a run may install the
+  package: a worker's run could not reach the package index.
