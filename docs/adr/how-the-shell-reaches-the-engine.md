@@ -1,11 +1,12 @@
 # The shell reaches the engine through one Python module, built from a new crate, `vfi-boundary`, that offers named operations and hands back finished text; a long operation is a job the shell polls, and a row's name comes from the filer ledger
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Constitutional for the new crate's six edges, and for the
   readings of `ANCHORS.md`, both the owner's; Structural for the rest (see
   "The tier, part by part")
 - **Proposed:** 2026-12-28, by `M7-16`
-- **Decided:**
+- **Decided:** 2026-12-28, by the owner for the edges and the readings of
+  `ANCHORS.md`, and by the decider for the rest
 - **Touches:** a new interface between the engine and the shell; a new crate
   that is no stage, with its row in `docs/layout.md` and six lines in
   `allowed_edges`; a new dependency, PyO3; the filer ledger, by a new consumer,
@@ -646,7 +647,95 @@ makes an empty file where there is none, so the crate looks for the file first.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for the six lines in `allowed_edges`, for each
+  reading of `ANCHORS.md` and for the superseded sentence of the corpus
+  record; the decider's for the rest, which is Structural and Routine. The
+  owner answered the record's five questions in the session on 2026-12-28,
+  "accept all", to the decider's recommendation on each, which was the
+  record's. This review is merged by the owner, and that merge is the
+  signature.
+- **The owner's answers:**
+  1. **Yes.** The window's program may contain the engine, where all it can
+     ask for is finished answers, through one door. Anchor 1 is read so.
+  2. **It is not one.** A helper program the window starts and ends by
+     itself is not "a separate server to run". Nothing is built on this
+     now; it leaves the second way open.
+  3. **No.** The line between the engine and the shell needs no versioned
+     contract. Anchor 3 speaks of stages, and the shell is not one.
+  4. **Yes.** `vfi-boundary` may depend on `vfi-corpus`, `vfi-jobs`,
+     `vfi-store`, `vfi-analyze`, `vfi-contracts` and `vfi-fetch`.
+  5. **Yes to both.** The window also runs a pass and values a shortlist,
+     after the list and the company page work. The seventh edge, onto
+     `vfi-valuation`, is asked of the owner when that task is written; this
+     answer is not that edge.
+- **The decider's answers:**
+  1. **A row's name is decided here.** It moves no contract and no schema,
+     and this record is the one the ledger's record asks for before a new
+     consumer.
+  2. **All six edges at once.** Tasks 1 and 2 use them all.
+  3. **The record on a shorter form of a figure is queued now,** by the
+     planner, before the views.
+  4. **The crate's tests are Python's alone,** on two conditions under task
+     1 below.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - **Every passage it quotes from the repository,** twenty-nine of them,
+    is in the file named.
+  - **The code it rests on.** `Filer` holds a ticker and a name beside its
+    key, the seed step records both, and each later verdict carries the
+    filer whole. `FilerLedger::verdicts` and `Record::filer` are public.
+    `vfi-jobs` offers `start`, `steps`, `stop`, `is_finished` and `wait`,
+    and `wait` "panics its caller".
+  - **A row's name, over the owner's journal.** By a program outside the
+    repository, over a copy of the second pass's journal, since removed: of
+    the 5,028 filers the store holds, 5,028 have a name and 5,028 a ticker
+    in a record of the journal. It holds 31,059 records. Opening it took
+    0.05 s and reading the names 0.08 s, against the record's 0.05 s and
+    0.10 s over an invented one.
+- **Verdict and why:** Accepted. The shell reaches the engine through one
+  module built from `vfi-boundary`, which offers whole operations, hands
+  back finished text, runs anything long as a job and keeps nothing.
+  - **Why the module.** The two ways do the same work at the same speed.
+    What tells them apart is a crash and a cost. A crash of the engine
+    closes the window, and what a pass has written stays written and is
+    carried on. Against that, the process makes every new thing a view asks
+    a change to a contract, which is a protected path, a task run alone and
+    a label. For a tool one person runs on one machine the module is the
+    lighter and the more honest: the compiler holds the line between the
+    two sides, and no second program has to be started, watched and ended.
+  - **Why anchor 1 still holds, as the owner reads it.** The anchor is
+    there so that the shell computes nothing. The module offers no stage,
+    no query and no function over two figures, and what it hands over is
+    text. A test holds its surface to a committed list, so a new name is a
+    line in a diff.
+  - **Conditions on task 1.**
+    1. The Python tests that load the module run in every whole run of the
+       gates, and a planted proof shows the gate red where the module
+       offers a name its list does not hold.
+    2. The crate is still read by `build`, `clippy`, `deps`, `secrets` and
+       `egress`, though its own test target is off.
+    3. The shell's import gate also refuses `QProcess`, as the record's
+       Enforcement has it.
+    4. It says whether a check of the crate's source can hold "the crate
+       imports no Python module", and adds it if so.
+    5. A test fails if the release profile stops unwinding, since a panic
+       can be handed back as a state only while it does.
+    6. **PyO3 and its packages must be on this machine before its gates can
+       build offline.** The task's pull request gives the one command, and
+       the owner runs it, as for the two libraries of 2026-12-16. The
+       worker's own fetch into scratch is for its run alone.
+  - **Conditions on task 2.** The journal is opened for reading only where
+    its file exists, and the crate makes none. A test reads names from a
+    journal whose last line is cut short, which is how one looks while a
+    pass appends to it.
+  - **The order stands as the record gives it.** Task 1 after M7-14. Tasks 2
+    and 3 after the tags record's tasks 2 and 3. Task 1 owns
+    `scripts/gates.sh`, so it is exclusive, is worked from a session rooted
+    at its own checkout, and waits on the owner's label.
+- **What would have changed it:** names missing from the journal for a
+  share of the filers held, which the count rules out; a trial in which
+  Python was held for the length of a ranking with no way to let it go; or
+  the owner's no to question 1, on which the standing process is this
+  Decision with a contract.
+- **Not checked:** the trial of the four ways was made outside the tree and
+  is removed, and none was run again. The pages cited were not opened here.
+  Nothing was tried under Qt or on Linux, by the record or here.
