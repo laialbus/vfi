@@ -12,6 +12,7 @@ operands = [
 [[entry]]
 form = "tag"
 reading = "stand_in"
+kept_beside = true
 operands = [
   { taxonomy = "us-gaap", tag = "NetIncomeLoss" },
 ]

@@ -8,6 +8,7 @@
 //! the gate over the data together: both read the same bytes under the same
 //! grammar, and the first test below is what goes red if they part.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -166,6 +167,92 @@ fn a_rule_carries_the_reading_and_the_period_its_entry_states() {
             ),
         ]
     );
+}
+
+#[test]
+fn the_net_income_stand_in_is_marked_and_no_other_rule_is() {
+    let registry = read(&committed());
+    let filers: Vec<String> = fs::read_dir(committed().join("filers"))
+        .expect("the filer files can be listed")
+        .map(|entry| {
+            let path = entry.expect("a filer file can be read").path();
+            let stem = path.file_stem().expect("a filer file has a name");
+            stem.to_str().expect("a CIK is text").to_owned()
+        })
+        .chain([APPLE.to_owned()])
+        .collect();
+
+    let mut marked = BTreeSet::new();
+    for filer in &filers {
+        for kind in Kind::ALL {
+            for concept in Concept::ALL {
+                let answer = registry.answer(filer, Some(*kind), *concept, &instant("2024-09-28"));
+                let Outcome::Eligible(rules) = answer.outcome else {
+                    continue;
+                };
+                for rule in rules.iter().filter(|rule| rule.kept_beside()) {
+                    assert_eq!(rule.reading(), Reading::StandIn);
+                    marked.insert(rule.id().to_owned());
+                }
+            }
+        }
+    }
+
+    assert_eq!(
+        marked.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["net_income|*|tag|element:us-gaap:NetIncomeLoss"]
+    );
+}
+
+/// The mark stands on a stand-in, once, as a bare true, in the general half and
+/// in an include alike.
+#[test]
+fn a_mark_stated_any_other_way_does_not_load() {
+    let cases = [
+        (
+            "a-mark-on-an-exact-entry",
+            "reading = \"exact\"\nkept_beside = true\n",
+            "has an exact entry stating kept_beside, which only a stand_in entry may state",
+        ),
+        (
+            "a-mark-stated-twice",
+            "reading = \"stand_in\"\nkept_beside = true\nkept_beside = true\n",
+            "states kept_beside twice in one entry",
+        ),
+        (
+            "a-mark-that-is-false",
+            "reading = \"stand_in\"\nkept_beside = false\n",
+            "states kept_beside as something other than a bare true",
+        ),
+        (
+            "a-mark-that-is-quoted",
+            "reading = \"stand_in\"\nkept_beside = \"true\"\n",
+            "states kept_beside as something other than a bare true",
+        ),
+    ];
+    let operands = "operands = [\n  { taxonomy = \"us-gaap\", tag = \"InventedInventory\" },\n]\n";
+
+    for (case, fields, why) in cases {
+        let held = refused(case, |root| {
+            write(
+                root,
+                "concepts/inventory.toml",
+                &format!("[[entry]]\nform = \"tag\"\n{fields}{operands}"),
+            );
+        });
+        assert!(held.contains(why), "{case}: {held}");
+
+        let held = refused(&format!("{case}-in-an-include"), |root| {
+            write(
+                root,
+                &format!("filers/{APPLE}.toml"),
+                &format!(
+                    "cik = \"{APPLE}\"\n\n[[include]]\nconcept = \"inventory\"\nform = \"tag\"\n{fields}{operands}"
+                ),
+            );
+        });
+        assert!(held.contains(why), "{case} in an include: {held}");
+    }
 }
 
 /// The scope is a set, so it renders sorted rather than in the order written,

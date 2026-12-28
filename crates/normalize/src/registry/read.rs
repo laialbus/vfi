@@ -383,6 +383,7 @@ struct Entry {
     reading_stated: bool,
     answers: Option<Answers>,
     answers_stated: bool,
+    kept_beside: bool,
     operands: Vec<Operand>,
     operands_stated: bool,
     concept: Option<Concept>,
@@ -548,6 +549,16 @@ impl<'a> Reader<'a> {
                             "has an entry answering {held}, and the two are period_asked_for and filing_reported_in"
                         )),
                     }
+                }
+                true
+            }
+            "kept_beside" => {
+                if self.entry.kept_beside {
+                    self.fault("states kept_beside twice in one entry");
+                } else if value != "true" {
+                    self.fault("states kept_beside as something other than a bare true");
+                } else {
+                    self.entry.kept_beside = true;
                 }
                 true
             }
@@ -834,6 +845,12 @@ impl<'a> Reader<'a> {
             }
             return;
         };
+        if entry.kept_beside && reading == Reading::Exact {
+            self.say(
+                "has an exact entry stating kept_beside, which only a stand_in entry may state",
+            );
+            return;
+        }
 
         // The cover-page shape: a count stamped with the date of the filing
         // rather than with a period end answers the period of the filing it was
@@ -849,15 +866,18 @@ impl<'a> Reader<'a> {
             return;
         }
 
-        into.push(Rule::stated(
-            concept,
-            entry.kinds,
-            form,
-            reading,
-            answers,
-            entry.operands,
-            self.words,
-        ));
+        into.push(Rule {
+            kept_beside: entry.kept_beside,
+            ..Rule::stated(
+                concept,
+                entry.kinds,
+                form,
+                reading,
+                answers,
+                entry.operands,
+                self.words,
+            )
+        });
     }
 
     /// A listed form ends where the next one begins, or where the file does.

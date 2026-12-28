@@ -2009,6 +2009,10 @@ gate_contracts() {
 # last read off the published surface, like the concepts and the kinds, rather
 # than restated beside it.
 #
+# A stand-in may also state `kept_beside = true`, the mark
+# docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md adds. What
+# is checked is that it stands on a stand-in alone, once, and as a bare true.
+#
 # What this gate does not do is freeze the registry's bytes. A contract is frozen
 # because the stage on the other side compiled against it; the registry is meant
 # to change whenever a filer uses a tag not yet listed, and its version is the
@@ -2357,6 +2361,10 @@ registry/filings.toml"
 				say(subject ": has an entry with no reading, so nothing says whether it reads the concept or stands in for it")
 				return
 			}
+			if (has_kept_beside && reading == "exact") {
+				say(subject ": has an exact entry stating kept_beside, which only a stand_in entry may state")
+				return
+			}
 			# The cover-page shape: a count stamped with the date of the
 			# filing rather than with a period end answers the period of the
 			# filing it was reported in. Nothing measured over a period is read
@@ -2464,6 +2472,7 @@ registry/filings.toml"
 			has_operands = 0
 			has_reading = 0
 			has_answers = 0
+			has_kept_beside = 0
 			has_unreachable = 0
 			has_reason = 0
 			has_concept = 0
@@ -2683,6 +2692,17 @@ registry/filings.toml"
 				sub(/"$/, "", answers)
 				if (answers != "period_asked_for" && answers != "filing_reported_in") {
 					say(subject ": has an entry answering " answers ", and the two are period_asked_for and filing_reported_in")
+				}
+				return 1
+			}
+
+			if (key == "kept_beside") {
+				if (has_kept_beside) {
+					fault("states kept_beside twice in one entry")
+				} else if (written != "true") {
+					fault("states kept_beside as something other than a bare true")
+				} else {
+					has_kept_beside = 1
 				}
 				return 1
 			}
@@ -3115,6 +3135,7 @@ registry/filings.toml"
 				has_operands = 0
 				has_reading = 0
 				has_answers = 0
+				has_kept_beside = 0
 				form = ""
 				reading = ""
 				answers = ""
@@ -3209,6 +3230,7 @@ registry/filings.toml"
 				has_operands = 0
 				has_reading = 0
 				has_answers = 0
+				has_kept_beside = 0
 				has_id = 0
 				has_period = 0
 				has_value = 0
@@ -4535,6 +4557,9 @@ registry_cases() {
 	reading-outside-its-set     caught
 	answers-outside-its-set     caught
 	answers-on-a-flow           caught
+	kept-beside-on-an-exact     caught
+	kept-beside-twice           caught
+	kept-beside-not-a-bare-true caught
 	one-id-for-two-rules        caught
 	concept-edges-cycle         caught
 	accounted-neither-way       caught
@@ -4773,6 +4798,21 @@ operands = [
 ]
 EOF
 		;;
+	kept-beside-on-an-exact)
+		cat >>"$dir/second.toml" <<'EOF'
+
+[[entry]]
+form = "tag"
+reading = "exact"
+kept_beside = true
+operands = [
+  { taxonomy = "us-gaap", tag = "SecondPart" },
+]
+EOF
+		;;
+	# The last entry of second is a stand-in, where the mark is allowed.
+	kept-beside-twice) printf 'kept_beside = true\nkept_beside = true\n' >>"$dir/second.toml" ;;
+	kept-beside-not-a-bare-true) printf 'kept_beside = "true"\n' >>"$dir/second.toml" ;;
 	one-id-for-two-rules)
 		cat >>"$dir/second.toml" <<'EOF'
 

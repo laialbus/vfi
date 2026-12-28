@@ -19,7 +19,10 @@
 //! files were written. Each rule carries the two fields that record adds — how
 //! the entry reads its concept, and which period its facts answer — out to
 //! whoever will run the procedure, and neither is read here: a rule is never
-//! dropped, ranked or preferred for either. Nothing
+//! dropped, ranked or preferred for either. The mark
+//! `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md` adds, on
+//! a stand-in whose figure is to be kept beside the value, is carried out and
+//! left unread on the same terms. Nothing
 //! here reads `form`, `filed` or `accession` to prefer one filing over another
 //! either; reconciling amendments, restatements and periods is its own ruleset,
 //! and a preference invented here would be that ruleset written where nobody
@@ -109,7 +112,8 @@ pub enum Outcome<'r> {
 }
 
 /// One rule the mapping states: what it reaches the concept through, what it is
-/// called, how it reads the concept, and which period its facts answer.
+/// called, how it reads the concept, which period its facts answer, and whether
+/// its figure is to be kept beside the value.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Rule {
     id: Box<str>,
@@ -118,6 +122,7 @@ pub struct Rule {
     form: Form,
     reading: Reading,
     answers: Answers,
+    kept_beside: bool,
     operands: Box<[Operand]>,
 }
 
@@ -383,9 +388,9 @@ impl Rule {
     /// that make it that rule — its concept, its kind scope, its form and its
     /// operands — derived from them rather than written beside them, so it
     /// cannot be mistyped, cannot be copied onto a second rule, and cannot drift
-    /// from what it names. The reading and the period answered say how the rule
-    /// is read rather than which rule it is, so neither is in here; two entries
-    /// alike but for one of them render one id and are refused.
+    /// from what it names. The reading, the period answered and the mark say how
+    /// the rule is read rather than which rule it is, so none is in here; two
+    /// entries alike but for one of them render one id and are refused.
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -403,6 +408,12 @@ impl Rule {
     /// Which period this entry's facts answer, on the same terms.
     pub fn answers(&self) -> Answers {
         self.answers
+    }
+
+    /// Whether this entry's figure is to be kept beside the value where an exact
+    /// reading sets it, on the same terms. Never true of an exact entry.
+    pub fn kept_beside(&self) -> bool {
+        self.kept_beside
     }
 
     pub fn operands(&self) -> &[Operand] {
@@ -454,6 +465,7 @@ impl Rule {
             form,
             reading,
             answers,
+            kept_beside: false,
             operands: operands.into(),
         }
     }
