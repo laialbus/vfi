@@ -1,10 +1,11 @@
 # The plain words of a figure, a setting and a reason are kept in analyze, beside the thing each describes, and reach a view only through the catalogue analyze gives; a sentence holds no number of its own, and the shell types none of them
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with each reading of `ANCHORS.md` the owner's
   (see "The tier, part by part")
 - **Proposed:** 2026-12-28, by `M7-20`
-- **Decided:**
+- **Decided:** 2026-12-28, by the owner for the readings of `ANCHORS.md` and
+  the choices put to the owner, and by the decider for the rest
 - **Touches:** a new interface, the catalogue analyze gives of its metrics,
   settings and reasons, which `what-analyze-takes-and-returns.md` foresees as
   "a catalogue the engine generates from this one definition"; and the shape
@@ -895,7 +896,87 @@ edits none.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for each reading of `ANCHORS.md` (questions 2 to
+  6) and for the three choices put to the owner (questions 1, 7 and 8); the
+  decider's for the rest, which is Structural. The owner answered the eight
+  questions in the session on 2026-12-28, "accept all", to the decider's
+  recommendation on each, which was the record's. This review is merged by
+  the owner, and that merge is the signature on the readings.
+- **The owner's answers:**
+  1. **In the engine,** beside each thing the words describe.
+  2. **Yes.** A sentence that says how a figure is read is a statement about
+     the method, and is not written under `shell/`. Anchor 1 is read so.
+  3. **Yes.** A number in a sentence a reader is shown has a source, as a
+     constant has. Anchor 5 is read so.
+  4. **No.** Sentences written ahead of time, the same for every company,
+     checked against where each came from and kept with the method, are not
+     the "AI assistance" of anchor 6. That anchor speaks of a helper that
+     reads a company's finished results.
+  5. **Yes.** A sentence may carry an example that says it is invented, with
+     its result worked out by the metric's own derivation.
+  6. **No.** A stored result does not keep the sentences shown with it. A
+     premise is what a figure is derived from.
+  7. **As recommended.** Each batch lists its sentences plainly at the top of
+     its pull request. The owner may ask for a change at any time, and no
+     wording waits for the owner's signature.
+  8. **English only.**
+- **The decider's answers:**
+  1. **`meaning` stays,** and what a figure measures is a part of its own.
+  2. **A rewording that leaves what a setting is unchanged moves no
+     version.** The analyze record's list names "a setting's name, meaning or
+     domain", and its rule is that an outcome "would come out differently".
+     The list is read by the rule. The pull request says so for each setting
+     it rewords, and where there is doubt the version moves.
+  3. **Yes,** with a test that every name the contracts state, of a reason
+     and of a concept, has its entry, so that the second list cannot drift
+     from the first.
+  4. **Yes.** "Not yet written" stands until the last task removes it.
+  5. **Yes,** from a copy the planner opened, stopping where that copy's
+     form differs from the entry's.
+  6. **Not as recommended. A reason's sentence is filled by a function of
+     analyze's, which the boundary calls.** The boundary joins no text of its
+     own. A date or a number filled into a sentence is then written by
+     analyze as every other is, the shorter form of
+     `how-a-figure-is-written-shorter-for-a-reader.md` among them, and the
+     shell record's "It computes nothing" stays true to the letter.
+  7. **Seventeen tasks.**
 - **Checked:**
-- **Verdict and why:**
+  - **Fourteen of its quotations from the repository** were looked for in
+    the files it names. All stand; one is quoted without the bold its file
+    has.
+  - **`DERIVATIONS` lists 57 entries,** as the record says.
+  - **Each reading of an anchor** is put to the owner in plain words, and
+    none is taken as answered in the Decision.
+  - **Not checked:** the table of what each of the 57 entries holds today,
+    which the record says another reader could draw differently for five of
+    them; Alternatives; and "What was read and run".
+- **Verdict and why:** Accepted.
+  - **Why beside the method.** A sentence that says what a figure measures
+    is true only of one way of working it out. Kept in the same file, the
+    two are changed in one diff and reviewed by one reader. Kept anywhere
+    else, the sentence outlives the method it described, and nothing would
+    say so.
+  - **Why the agents may write them.** The owner uses the tool to learn the
+    subject, so a sentence that is plausible and wrong does the most harm
+    here. What makes them safe to write is not who writes them but that
+    each has a place it came from that a second reader can open.
+  - **Conditions on every task that writes words.**
+    1. Its pull request gives, for each sentence, where it came from: the
+       section of an accepted record, a source by its address and the day,
+       or that it follows from the definition.
+    2. **"Follows from the definition" covers three things and no more:**
+       what the figure leaves out, which period it reads, and for which kind
+       of company it is blank. How a high or a low figure is read is never
+       one of them.
+    3. **Where no record and no source that could be opened says how a
+       figure is read, the part says that in words,** and does not say what
+       seems likely. A reader is told the tool does not know.
+    4. The decider merges no sentence it could not hold to the place given.
+    5. The sentences are listed plainly at the top, for the owner.
 - **What would have changed it:**
+  - The owner reading anchor 6 as covering sentences written ahead of time.
+    Then a person writes every sentence, or the goal waits.
+  - A need to keep the words in a second place, a file of data or the
+    shell. Then a check that the copy has not drifted comes first.
+  - Words that had to be stored with a result. Then every rewording is a run
+    over the corpus, and the words would stop being improved.
