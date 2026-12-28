@@ -21,11 +21,19 @@ use crate::constants::calendar::{
     MONTHS, YEAR_DIGITS,
 };
 use crate::constants::figure::RADIX;
+use crate::words::{Part, Sentence};
 
 /// The `declined` condition of a read whose duration's start states no day
 /// with one before it: a start outside the grammar, or `0000-01-01`, the one
 /// start in it with no day before it.
 pub(crate) const START_NOT_A_DATE: &str = "start_not_a_date";
+
+pub(crate) const START_NOT_A_DATE_SAID: Sentence = Sentence {
+    name: START_NOT_A_DATE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// What stands between the fields, RFC 3339 §5.6's `full-date`.
 const SEPARATOR: &str = "-";

@@ -80,6 +80,7 @@ use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Common equity is below zero. A negative multiple is a price for no unit of
 /// book, and its sign is the denominator's and not the price's. Stored as a
@@ -89,12 +90,25 @@ use crate::arithmetic::Number;
 /// since its sign would be the equity's and not the profit's.
 pub(super) const NEGATIVE_COMMON_EQUITY: &str = "negative_common_equity";
 
+pub(super) const NEGATIVE_COMMON_EQUITY_SAID: Sentence = Sentence {
+    name: NEGATIVE_COMMON_EQUITY,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
     entry: Entry {
         name: "price_to_common_book",
         meaning: "Market capitalisation, the unadjusted close at the valuation date times \
                   common shares outstanding at the instant, over common equity at that instant, \
                   shareholders' equity less preferred equity.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Instant,

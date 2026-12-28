@@ -15,6 +15,20 @@
 //! `docs/adr/how-a-figure-is-written-shorter-for-a-reader.md`. Neither keeps
 //! anything, and nothing analyze computes reads what either writes: a rank, a
 //! score and every comparison is made on the figure as written.
+//!
+//! Analyze also says, for a reader, what each figure, setting and reason
+//! is. [`catalogue()`] makes the catalogue from the definitions each time it
+//! is asked: every metric with its parts, every setting, unit, shape of
+//! period and concept, and the sentence of every reason, condition and note,
+//! under the method version and the ranking version it describes. A part is
+//! its words, or it says that they are not yet written.
+//! [`catalogue::reason_said`], [`catalogue::note_said`],
+//! [`catalogue::price_reason_said`], [`catalogue::unstated_said`] and
+//! [`catalogue::apart_said`] are handed one reason, note or reason a company
+//! is listed apart and hand back its sentence whole, every place filled.
+//! Why the words stand here, each beside the thing it describes, is
+//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`. They are read
+//! by nothing a figure, a score or a place is worked out from.
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -24,14 +38,19 @@ use vfi_contracts::canonical_concepts::History;
 use vfi_contracts::fetch_analyze::Crossing;
 
 mod arithmetic;
+pub mod catalogue;
+mod concepts;
 mod constants;
 mod date;
 mod method;
 mod metrics;
 pub mod rank;
+mod reasons;
 pub mod settings;
+mod words;
 
 pub use arithmetic::shorter::{Figure, Grouped, NoShorterForm, Shorter, grouped, shorter};
+pub use catalogue::catalogue;
 pub use rank::rank;
 pub use settings::Settings;
 

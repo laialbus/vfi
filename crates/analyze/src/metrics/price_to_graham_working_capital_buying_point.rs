@@ -29,12 +29,19 @@ use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::Part;
 
 pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
     entry: Entry {
         name: "price_to_graham_working_capital_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's working capital \
                   buying point at an instant. At 1 or below, the price is at or under the point.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Instant,

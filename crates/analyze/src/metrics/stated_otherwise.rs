@@ -9,12 +9,82 @@
 //! as read, and which of them carry a figure beside them is the history's.
 //! No note moves a figure, and the figure kept beside enters no formula.
 
+//!
+//! What a reader is told by a note stands here too, beside where the note is
+//! written: one sentence for the note and one for each shape it takes,
+//! matched with no catch-all. Why is
+//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s.
+
 use std::cmp::Ordering;
 
-use vfi_contracts::analyze_store::{Note, Notes};
+use vfi_contracts::analyze_store::{Note, Noted, Notes, StatedOtherwise};
 use vfi_contracts::canonical_concepts::{Concept, Resolution, Row, SetBy};
 
 use crate::arithmetic::Number;
+use crate::catalogue;
+use crate::words::{
+    Entries, Fault, Filling, HELD, Of, Part, Place, Sentence, Words, period_in, said_in, told,
+};
+
+const STATED_OTHERWISE: Sentence = Sentence {
+    name: "stated_otherwise",
+    carries: &[Place::Shape],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const OTHER_SIGN: Sentence = Sentence {
+    name: "other_sign",
+    carries: &[Place::Concept, Place::Period],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const OTHER_SIZE: Sentence = Sentence {
+    name: "other_size",
+    carries: &[Place::Concept, Place::Period],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+pub(crate) fn noted(noted: &Noted) -> &'static Sentence {
+    match noted {
+        Noted::StatedOtherwise { .. } => &STATED_OTHERWISE,
+    }
+}
+
+pub(crate) fn shaped(shape: &StatedOtherwise) -> &'static Sentence {
+    match shape {
+        StatedOtherwise::OtherSign { .. } => &OTHER_SIGN,
+        StatedOtherwise::OtherSize { .. } => &OTHER_SIZE,
+    }
+}
+
+/// What a reader is told by the note `noted` states, whole: each thing it
+/// carries filled into its sentence, from the words `kept` gives.
+pub(crate) fn said(noted: &Noted, kept: Entries<'_>) -> Result<Words, Fault> {
+    let carried = match noted {
+        Noted::StatedOtherwise { stated_otherwise } => {
+            let (StatedOtherwise::OtherSign { concept, period }
+            | StatedOtherwise::OtherSize { concept, period }) = stated_otherwise;
+            let shape = told(
+                Of::StatedOtherwise(stated_otherwise),
+                &[
+                    said_in(Place::Concept, Of::Concept(*concept), kept)?,
+                    period_in(Place::Period, period, kept)?,
+                ],
+                kept,
+            )?;
+            vec![(Place::Shape, Filling::Words(shape))]
+        }
+    };
+    told(Of::Note(noted), &carried, kept)
+}
+
+/// The note with the shapes it takes, as the catalogue states them.
+pub(crate) fn catalogued() -> Vec<catalogue::Shaped> {
+    vec![catalogue::Shaped::of(&STATED_OTHERWISE, &[&OTHER_SIGN, &OTHER_SIZE]).expect(HELD)]
+}
 
 /// The notes that hold of a figure derived from `read`, each `Value` its
 /// derivation read with the row it was read at: each note once, however

@@ -32,6 +32,7 @@ use super::{
 };
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const ASSET_TURNOVER: Derivation = Derivation {
     entry: Entry {
@@ -39,6 +40,12 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         meaning: "Revenue over the duration, divided by the average of total assets at the \
                   instants it opens and closes at: how many times over the business turned \
                   what it held into revenue.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

@@ -17,6 +17,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined, read};
 use crate::arithmetic::Number;
+use crate::words::Part;
 
 pub(super) const OPERATING_MARGIN: Derivation = Derivation {
     entry: Entry {
@@ -24,6 +25,12 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
         meaning: "Operating income over revenue for the period: the fraction of each unit of \
                   revenue left once the costs of running the business are met, before \
                   interest and tax.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

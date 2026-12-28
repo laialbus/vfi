@@ -39,6 +39,7 @@ use super::select_blue_chip::{window, years_above_the_year_before};
 use super::{Computing, Derivation, Entry, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
     entry: Entry {
@@ -49,6 +50,12 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   year and the 12 years before it, and is absent unless every one of the 13 is \
                   read. It reads the criterion 'Earnings improved in at least 7 of the last 12 \
                   years' of Investment Quality Trends' Criteria for Select Blue Chips.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Years,
         read_as: None,
         stated_at: Shape::Duration,

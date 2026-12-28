@@ -16,12 +16,19 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined, read};
 use crate::arithmetic::Number;
+use crate::words::Part;
 
 pub(super) const GROSS_MARGIN: Derivation = Derivation {
     entry: Entry {
         name: "gross_margin",
         meaning: "Gross profit over revenue for the period: the fraction of each unit of \
                   revenue left once the cost of producing what was sold is met.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

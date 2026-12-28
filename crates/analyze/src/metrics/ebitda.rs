@@ -12,10 +12,18 @@
 //! outcome says the term was absent.
 
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// EBITDA over the year is zero, and no ratio to zero is defined. Every
 /// metric over EBITDA is undefined under this one condition.
 pub(super) const ZERO_EBITDA: &str = "zero_ebitda";
+
+pub(super) const ZERO_EBITDA_SAID: Sentence = Sentence {
+    name: ZERO_EBITDA,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// EBITDA: operating income plus depreciation and amortisation, over one
 /// duration. It gives a number with its sign and asks no condition: a
@@ -55,6 +63,7 @@ mod tests {
     use crate::metrics::reading::{Computing, read};
     use crate::metrics::{DERIVATIONS, Derivation, Entry, Shape, Unit};
     use crate::settings::Settings;
+    use crate::words::Part;
 
     /// EBITDA as a reader forms it at one duration, its two inputs in the
     /// record's order.
@@ -62,6 +71,12 @@ mod tests {
         entry: Entry {
             name: "ebitda",
             meaning: "Operating income plus depreciation and amortisation for the period.",
+            plain_name: Part::NotYetWritten,
+            measures: Part::NotYetWritten,
+            high: Part::NotYetWritten,
+            low: Part::NotYetWritten,
+            misleads: Part::NotYetWritten,
+            source: Part::NotYetWritten,
             unit: Unit::Multiple,
             read_as: None,
             stated_at: Shape::Duration,

@@ -31,6 +31,7 @@ use crate::constants::graham::{
 };
 use crate::date::START_NOT_A_DATE;
 use crate::settings::Settings;
+use crate::words::Part;
 
 pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
     entry: Entry {
@@ -39,6 +40,12 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                   as the filer reports it, times the price/earnings multiple his 1976 rule \
                   allows at the set AAA bond yield, one over twice the yield, kept between 7 \
                   and 10.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Duration,

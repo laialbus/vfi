@@ -15,15 +15,29 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Total assets are zero, and no fraction of zero is defined.
 pub(super) const ZERO_TOTAL_ASSETS: &str = "zero_total_assets";
+
+pub(super) const ZERO_TOTAL_ASSETS_SAID: Sentence = Sentence {
+    name: ZERO_TOTAL_ASSETS,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
     entry: Entry {
         name: "liabilities_to_assets",
         meaning: "Total liabilities over total assets at the period's end: the fraction of \
                   what the business holds that is owed to others.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,

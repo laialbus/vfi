@@ -67,6 +67,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// Diluted earnings per share are below zero. A negative multiple is a price
 /// for no unit of earnings, and its sign is the denominator's and not the
@@ -76,11 +77,24 @@ use crate::date::START_NOT_A_DATE;
 /// are no earnings for a dividend to be a share of.
 pub(super) const NEGATIVE_EARNINGS_PER_SHARE_DILUTED: &str = "negative_earnings_per_share_diluted";
 
+pub(super) const NEGATIVE_EARNINGS_PER_SHARE_DILUTED_SAID: Sentence = Sentence {
+    name: NEGATIVE_EARNINGS_PER_SHARE_DILUTED,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
     entry: Entry {
         name: "price_to_earnings_per_share",
         meaning: "The unadjusted close at the valuation date over diluted earnings per common \
                   share for a year, as the filer reports it.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,
