@@ -19,7 +19,7 @@ use vfi_contracts::canonical_concepts::{
 use vfi_contracts::fetch_analyze::{self, CloseCurrency, Crossing, Splits, Unstated};
 
 use crate::encoding::{self, v2_text};
-use crate::local::SCHEMA;
+use crate::local::{DURATIONS, INSTANT, SCHEMA, cells_at};
 use crate::{
     Bound, Condition, Direction, Filers, Found, Held, Kept, LocalStore, Order, Periods, Query,
     Reads, Refusal, Under, Unopened, Unread, Unwritten, Writes,
@@ -1371,4 +1371,113 @@ fn no_query_reads_cells_by_range_for_each_period() {
         "shapes that read a range of cells for each period:\n{}",
         ranged.join("\n")
     );
+}
+
+#[test]
+fn the_read_at_chosen_periods_returns_a_value_with_the_shapes_of_its_notes() {
+    let scratch = Scratch::new("chosen_returns_note_shapes");
+    let (mut store, _) = scratch.store();
+    let v2 = v2();
+    let row = row_of_the_year(&v2);
+    let sign = |concept| Note::other_sign(row, concept).expect("a figure is beside it");
+    let size = |concept| Note::other_size(row, concept).expect("a figure is beside it");
+    let not_asked = Prices::NotAsked {};
+    let handover = beside_v2(
+        not_asked.clone(),
+        vec![
+            value("none", "1"),
+            noted("one", "2", vec![size(Concept::NetIncome)]),
+            noted(
+                "both_shapes",
+                "4",
+                vec![size(Concept::NetIncome), sign(Concept::PretaxIncome)],
+            ),
+            absent(
+                "absent",
+                Reason::not_asked(&not_asked).expect("no price was asked"),
+            ),
+        ],
+    );
+    write(&mut store, &handover, WRITTEN);
+
+    let asked = ["both_shapes", "none", "absent", "one", "both_shapes"];
+    let metrics: Vec<Box<str>> = asked.iter().map(|name| (*name).into()).collect();
+    let chosen = store
+        .chosen(&metrics, handover.premises(), &|durations| {
+            durations.to_vec()
+        })
+        .unwrap_or_else(|why| panic!("the read answers: {why}"));
+    let [held] = chosen.filers() else {
+        panic!("one filer is held: {chosen:?}");
+    };
+    let [at_the_year] = held.rows() else {
+        panic!("one row was expected: {held:?}");
+    };
+    assert_eq!(*at_the_year.period(), year());
+
+    let found = |figure: &str, notes: &[&str]| Found::Value {
+        figure: figure.into(),
+        notes: notes.iter().map(|shape| (*shape).into()).collect(),
+    };
+    let both = found(
+        "4",
+        &[
+            "stated_otherwise",
+            "stated_otherwise.other_sign",
+            "stated_otherwise.other_size",
+        ],
+    );
+    assert_eq!(
+        at_the_year.cells(),
+        [
+            both.clone(),
+            found("1", &[]),
+            Found::Absent {
+                shapes: vec!["no_price".into(), "no_price.not_asked".into()],
+            },
+            found("2", &["stated_otherwise", "stated_otherwise.other_size"]),
+            both,
+        ]
+    );
+    assert_eq!(at_the_year.cells(), cells_of_the_year(&store, &asked));
+}
+
+/// Each line of how SQLite plans `statement`, with nothing bound to it.
+fn planned(path: &Path, statement: &str) -> Vec<String> {
+    let connection = raw(path);
+    let mut explained = connection
+        .prepare(&format!("EXPLAIN QUERY PLAN {statement}"))
+        .expect("the statement is planned");
+    let unbound = vec![rusqlite::types::Null; explained.parameter_count()];
+    explained
+        .query_map(rusqlite::params_from_iter(unbound), |row| row.get(3))
+        .expect("the statement is planned")
+        .collect::<Result<_, _>>()
+        .expect("the plan is read")
+}
+
+/// What the read at chosen periods asks for each filer goes by an index that
+/// holds it whole, in the order asked, and one cell by its whole primary key:
+/// nothing is scanned or sorted for a filer.
+#[test]
+fn the_read_at_chosen_periods_goes_by_a_filers_own_periods_and_a_cells_own_key() {
+    let scratch = Scratch::new("chosen_goes_by_index");
+    let (mut store, path) = scratch.store();
+    write(&mut store, &v2(), WRITTEN);
+
+    assert_eq!(
+        planned(&path, DURATIONS),
+        ["SEARCH period USING COVERING INDEX period_duration (cik=? AND starts>?)"]
+    );
+    assert_eq!(
+        planned(&path, INSTANT),
+        ["SEARCH period USING COVERING INDEX period_instant (cik=? AND ends=?)"]
+    );
+    for metrics in [1, 3, 57] {
+        assert_eq!(
+            planned(&path, &cells_at(metrics)),
+            ["SEARCH cell USING PRIMARY KEY (period=? AND metric=?)"],
+            "{metrics} metrics"
+        );
+    }
 }

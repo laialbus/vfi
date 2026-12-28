@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use vfi_analyze::rank::{
     Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
     Placed, Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Unplaced,
-    Use, Why, table,
+    Use, Why, rank_read, read_at, table,
 };
 use vfi_analyze::{Settings, analyze, metric_names, rank};
 use vfi_contracts::analyze_store::{Names, Outcome, Premises, Reason, Setting};
@@ -2210,5 +2210,323 @@ fn every_reason_a_company_is_listed_apart_for_is_named_with_what_it_struck() {
                 }
             ),
         ]
+    );
+}
+
+// The rows a ranking reads, named for store, and its answer over those alone.
+
+fn durations_of(stored: &Stored, cik: &str) -> Vec<Period> {
+    stored
+        .rows
+        .iter()
+        .filter(|row| *row.cik == *cik && matches!(row.period, Period::Duration { .. }))
+        .map(|row| row.period.clone())
+        .collect()
+}
+
+/// `stored` as store answers it where it is handed [`read_at`]: every
+/// duration of each filer, the cells of the periods `read_at` names, and no
+/// other instant.
+fn at_the_rows_read(stored: &Stored, as_of: &str) -> Stored {
+    let rows = stored
+        .rows
+        .iter()
+        .filter_map(|row| {
+            let read = read_at(&durations_of(stored, &row.cik), as_of).contains(&row.period);
+            match (&row.period, read) {
+                (_, true) => Some(row.clone()),
+                (Period::Duration { .. }, false) => Some(Row {
+                    cells: Vec::new(),
+                    ..row.clone()
+                }),
+                (Period::Instant { .. }, false) => None,
+            }
+        })
+        .collect();
+    Stored {
+        filers: stored.filers.clone(),
+        rows,
+    }
+}
+
+/// Histories of one company, each with the date it is read at: a year under
+/// a quarter and nine months ending later, a year ending after the date, a
+/// newer year another overlaps, no year at all, and no instant at the year's
+/// end. A duration holds return on assets and an instant debt to equity.
+fn histories() -> Vec<(Vec<Period>, &'static str)> {
+    vec![
+        (
+            vec![
+                duration("2024-01-01", "2024-12-31"),
+                duration(YEAR.0, YEAR.1),
+                duration("2026-01-01", "2026-09-30"),
+                duration("2026-07-01", "2026-09-30"),
+                instant("2024-12-31"),
+                instant(YEAR_END),
+                instant("2026-09-30"),
+            ],
+            AS_OF,
+        ),
+        (
+            vec![
+                duration(YEAR.0, YEAR.1),
+                duration("2026-01-01", "2026-12-31"),
+                instant(YEAR_END),
+                instant("2026-12-31"),
+            ],
+            AS_OF,
+        ),
+        (
+            vec![
+                duration("2024-01-01", "2024-12-31"),
+                duration(YEAR.0, YEAR.1),
+                duration("2025-04-01", "2026-03-31"),
+                instant("2024-12-31"),
+                instant(YEAR_END),
+                instant("2026-03-31"),
+            ],
+            "2026-05-01",
+        ),
+        (
+            vec![
+                duration(YEAR.0, YEAR.1),
+                duration("2024-10-01", "2025-09-30"),
+                duration("2025-10-01", "2025-12-31"),
+                instant(YEAR_END),
+            ],
+            AS_OF,
+        ),
+        (
+            vec![
+                duration("2024-01-01", "2024-12-31"),
+                duration(YEAR.0, YEAR.1),
+                instant("2024-12-31"),
+                instant("2025-12-30"),
+            ],
+            AS_OF,
+        ),
+        (Vec::new(), AS_OF),
+    ]
+}
+
+/// The first company holding `periods`, beside a second whose year is always
+/// in date, and the ranking [`read_alone`] asks of them.
+fn alone(periods: &[Period], as_of: &str) -> (Stored, Request) {
+    let held = periods.iter().enumerate().map(|(at, period)| {
+        let cell = match period {
+            Period::Duration { .. } => value(RETURN_ON_ASSETS, &format!("0.0{}", at + 1)),
+            Period::Instant { .. } => value(DEBT_TO_EQUITY, &format!("0.{}", at + 1)),
+        };
+        row(&cik(1), period.clone(), vec![cell])
+    });
+    let other = [
+        row(
+            &cik(2),
+            duration(YEAR.0, YEAR.1),
+            vec![value(RETURN_ON_ASSETS, "0.01")],
+        ),
+        row(&cik(2), instant(YEAR_END), vec![value(DEBT_TO_EQUITY, "9")]),
+    ];
+    let stored = Stored {
+        filers: vec![filer(&cik(1)), filer(&cik(2))],
+        rows: held.chain(other).collect(),
+    };
+    let request = request(
+        as_of,
+        Vec::new(),
+        ranking(vec![
+            criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+            criterion(DEBT_TO_EQUITY, Better::Lower, "1"),
+        ]),
+    );
+    (stored, request)
+}
+
+#[test]
+fn the_periods_named_for_store_are_the_year_rank_reads_and_the_instant_it_ends_at() {
+    let mut read = Vec::new();
+    for (periods, as_of) in histories() {
+        let (stored, request) = alone(&periods, as_of);
+        let answer = ranked(&stored, &request);
+        let in_the_order: Vec<&Company> = match &answer.order {
+            Order::Scored(scored) => scored.iter().map(|scored| &scored.company).collect(),
+            Order::Only(only) => vec![&only.company],
+            Order::Passing(passing) => passing.iter().collect(),
+        };
+        let year = in_the_order
+            .into_iter()
+            .chain(answer.apart.iter().filter_map(|apart| apart.read.as_ref()))
+            .find(|company| company.cik == cik(1))
+            .map(|company| company.year.clone());
+        let named = read_at(&durations_of(&stored, &cik(1)), as_of);
+        match &year {
+            Some(year) => assert_eq!(named, [year.clone(), instant(year_end_of(year))]),
+            None => assert!(named.is_empty(), "{named:?}"),
+        }
+        read.push(year);
+    }
+    assert_eq!(
+        read,
+        [
+            Some(duration(YEAR.0, YEAR.1)),
+            Some(duration(YEAR.0, YEAR.1)),
+            Some(duration("2024-01-01", "2024-12-31")),
+            None,
+            Some(duration(YEAR.0, YEAR.1)),
+            None,
+        ]
+    );
+}
+
+fn year_end_of(year: &Period) -> &str {
+    match year {
+        Period::Duration { end, .. } => end,
+        Period::Instant { at } => at,
+    }
+}
+
+#[test]
+fn no_period_is_named_for_store_where_the_as_of_date_is_no_date() {
+    let year = [duration(YEAR.0, YEAR.1)];
+    assert_eq!(read_at(&year, AS_OF), [year[0].clone(), instant(YEAR_END)]);
+    for as_of in ["", "2026-13-01", "17 December 2026", "2026-12-17T00:00:00Z"] {
+        assert!(read_at(&year, as_of).is_empty(), "{as_of:?}");
+    }
+    assert!(read_at(&[], AS_OF).is_empty());
+    assert!(read_at(&[instant(YEAR_END)], AS_OF).is_empty());
+}
+
+#[test]
+fn the_answer_over_the_rows_read_alone_is_the_answer_over_every_row() {
+    for (periods, as_of) in histories() {
+        let (stored, request) = alone(&periods, as_of);
+        let narrow = at_the_rows_read(&stored, as_of);
+        assert_eq!(
+            rank_read(&narrow, &[], &request),
+            rank(&stored, &request),
+            "{periods:?}"
+        );
+        if periods.len() > 2 {
+            assert_ne!(narrow, stored, "{periods:?}");
+        }
+    }
+
+    let requests = [
+        worked_request(),
+        request(
+            AS_OF,
+            vec![within(RETURN_ON_ASSETS, Some(("0.05", false)), None)],
+            None,
+        ),
+        request(
+            AS_OF,
+            vec![
+                within(CURRENT_RATIO, Some(("1", true)), None),
+                Condition::Absent {
+                    metric: DEBT_TO_EQUITY.into(),
+                    reason: None,
+                },
+            ],
+            ranking(vec![criterion(RETURN_ON_ASSETS, Better::Higher, "1")]),
+        ),
+    ];
+    for stored in [worked(), worked_with_notes()] {
+        // A quarter and its instant after the year, which no ranking reads.
+        let later = stored.filers.iter().flat_map(|filer| {
+            [
+                row(
+                    &filer.cik,
+                    duration("2026-07-01", "2026-09-30"),
+                    vec![value(RETURN_ON_ASSETS, "0.5")],
+                ),
+                row(
+                    &filer.cik,
+                    instant("2026-09-30"),
+                    vec![value(DEBT_TO_EQUITY, "0.01"), value(CURRENT_RATIO, "90")],
+                ),
+            ]
+        });
+        let stored = Stored {
+            rows: stored.rows.iter().cloned().chain(later).collect(),
+            filers: stored.filers,
+        };
+        let narrow = at_the_rows_read(&stored, AS_OF);
+        assert_eq!(narrow.rows.len(), stored.rows.len() - NAMES.len());
+        for request in &requests {
+            assert_eq!(
+                rank_read(&narrow, &[], request),
+                rank(&stored, request),
+                "{request:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn over_the_rows_read_alone_a_metric_is_refused_where_it_is_named_as_unheld_and_only_there() {
+    let narrow = at_the_rows_read(&worked(), AS_OF);
+    let unheld =
+        |names: &[&str]| -> Vec<Box<str>> { names.iter().map(|name| Box::from(*name)).collect() };
+    let asked = request(
+        AS_OF,
+        vec![within("gross_margin", Some(("0.1", true)), None)],
+        ranking(vec![
+            criterion("piotroski_f_score", Better::Higher, "1"),
+            criterion(RETURN_ON_ASSETS, Better::Higher, "1"),
+        ]),
+    );
+
+    // Named in any order, and beside a metric the request does not name.
+    assert_eq!(
+        rank_read(
+            &narrow,
+            &unheld(&["piotroski_f_score", "net_margin", "gross_margin"]),
+            &asked
+        ),
+        Err(Refusal::Unheld {
+            metrics: unheld(&["gross_margin", "piotroski_f_score"]),
+        })
+    );
+    assert_eq!(
+        rank_read(&narrow, &unheld(&["piotroski_f_score"]), &asked),
+        Err(Refusal::Unheld {
+            metrics: unheld(&["piotroski_f_score"]),
+        })
+    );
+
+    // Held at no row handed and not named: a row not read holds it, so it is
+    // not held at the row each company is read at, and nothing is refused.
+    let answer = rank_read(&narrow, &[], &asked).expect("no metric is named as unheld");
+    assert_eq!(answer.order, Order::Scored(Vec::new()));
+    assert!(answer.apart.is_empty());
+    assert_eq!(answer.screened_out.len(), NAMES.len());
+    let on_the_score = request(
+        AS_OF,
+        Vec::new(),
+        ranking(vec![criterion("piotroski_f_score", Better::Higher, "1")]),
+    );
+    let answer = rank_read(&narrow, &[], &on_the_score).expect("no metric is named as unheld");
+    assert_eq!(answer.apart.len(), NAMES.len());
+    for listed in &answer.apart {
+        assert_eq!(
+            listed.reasons,
+            [struck("piotroski_f_score", Struck::NotHeld)]
+        );
+    }
+    assert_eq!(
+        rank(&narrow, &on_the_score),
+        Err(Refusal::Unheld {
+            metrics: unheld(&["piotroski_f_score"]),
+        })
+    );
+
+    // A request refused before anything is read is refused so whatever is
+    // named.
+    let undated = request("2026-13-01", Vec::new(), on_the_score.ranking.clone());
+    assert_eq!(
+        rank_read(&narrow, &unheld(&["piotroski_f_score"]), &undated),
+        Err(Refusal::AsOfNotADate {
+            as_of: "2026-13-01".into(),
+        })
     );
 }

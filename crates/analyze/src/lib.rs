@@ -6,6 +6,12 @@
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`. Everything either
 //! reads is handed to it on the call, and nothing outlives the call.
 //!
+//! Beside [`rank`] stand [`rank::read_at`], which says which of one filer's
+//! periods a ranking reads, and [`rank::rank_read`], which gives [`rank`]'s
+//! answer over the cells of those rows alone and the metrics store says no
+//! row holds. Why is
+//! `docs/adr/what-a-ranking-over-the-whole-corpus-costs-and-what-the-landing-view-is-handed.md`.
+//!
 //! Beside them stand two functions that derive nothing and read no history.
 //! [`shorter`] writes the shorter form a reader is shown in place of a
 //! figure, from the figure as written, what the figure is and the count of

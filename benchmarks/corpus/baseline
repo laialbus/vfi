@@ -5,21 +5,22 @@
 # multiples in benchmarks/thresholds.
 #
 # allocations and bytes are counted, not timed: what the ranking asks of
-# Rust's allocator, store's read of the rows and rank's scoring together.
-# SQLite allocates through its own, which this does not count. Both numbers
-# are the same on every machine.
-allocations 12152544
-bytes 427043562
+# Rust's allocator, store's read of each filer's durations and of its cells at
+# the two periods read, and the scoring of those rows, together. SQLite
+# allocates through its own, which this does not count. Both numbers are the
+# same on every machine.
+allocations 10094619
+bytes 359729239
 
 # How many times one measurement runs the ranking: the count every number in
 # this file was taken at, so changing it restates them all. One ranking is
-# about half a second in release, and the counted numbers are exact at any
-# count.
+# about a quarter of a second in release, and the counted numbers are exact at
+# any count.
 passes 1
 
 # The ranking's time as a multiple of a plain copy of the characters its
 # answer holds, measured in the same run. Seven runs on the machine that
-# recorded it measured 84,044 to 87,347, at a load average of 1.8 to 3.2. The
+# recorded it measured 43,916 to 48,319, at a load average of 1.8 to 2.7. The
 # copy is about six microseconds, so a third significant figure would be
 # recording the clock.
-cost 85000
+cost 46000
