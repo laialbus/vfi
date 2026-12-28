@@ -12,6 +12,7 @@
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`.
 
 use std::iter;
+use std::rc::Rc;
 
 use vfi_contracts::analyze_store::Reason;
 use vfi_contracts::canonical_concepts::{Period, Row};
@@ -45,7 +46,12 @@ pub(crate) const OVERLAPS_ANOTHER_YEAR: &str = "overlaps_another_year";
 /// The duration a metric computes at, which the test found a year.
 pub(in crate::metrics) struct Year<'c, 'a> {
     computing: &'c Computing<'a>,
+    year_long: YearLongRows<'a>,
 }
+
+/// Every row of one history at a duration whose own length is a year, in the
+/// history's order. Shared, since each series walks it for as long as it runs.
+type YearLongRows<'a> = Rc<[(&'a Row, YearLong<'a>)]>;
 
 /// The duration `computing` is at as a year, or the one `declined` reason it
 /// is not.
@@ -53,8 +59,15 @@ pub(in crate::metrics) fn year<'c, 'a>(
     computing: &'c Computing<'a>,
 ) -> Result<Year<'c, 'a>, Reason> {
     let (start, end) = computing.duration();
-    test(start, end, computing.history.iter().map(Row::period))
-        .map(|()| Year { computing })
+    YearLong::read(start, end)
+        .and_then(|own| {
+            let year_long = year_long_rows(computing.history);
+            own.alone_among(year_long.iter().map(|(_, other)| *other))?;
+            Ok(Year {
+                computing,
+                year_long,
+            })
+        })
         .map_err(|condition| Reason::declined(condition.into()))
 }
 
@@ -73,10 +86,10 @@ impl<'c, 'a> Year<'c, 'a> {
         &self,
         back: usize,
     ) -> impl Iterator<Item = Result<&'a Row, Reason>> + use<'a> {
-        let history = self.computing.history;
+        let year_long = Rc::clone(&self.year_long);
         let computing_at = self.computing.row.period().clone();
         iter::successors(Some(self.computing.row), move |found| {
-            before(found, history)
+            before(found, &year_long)
         })
         .map(Ok)
         .chain(iter::repeat_with(move || {
@@ -118,58 +131,85 @@ impl<'c, 'a> Year<'c, 'a> {
     }
 }
 
-/// The year before `year`: the duration of `history` that ends on `year`'s
-/// opening date, character for character, and is a year by the test, at its
-/// first row. There is one or none, since two years ending on one day share
-/// it and neither is alone.
-fn before<'a>(year: &Row, history: &'a [Row]) -> Option<&'a Row> {
+/// The rows of `history` at a duration whose own length is a year.
+fn year_long_rows(history: &[Row]) -> YearLongRows<'_> {
+    history
+        .iter()
+        .filter_map(|row| {
+            let (start, end) = dates(row.period())?;
+            Some((row, YearLong::read(start, end).ok()?))
+        })
+        .collect()
+}
+
+/// The year before `year`: the duration of `year_long`, its history's, that
+/// ends on `year`'s opening date, character for character, and is a year by
+/// the test, at its first row. There is one or none, since two years ending
+/// on one day share it and neither is alone.
+fn before<'a>(year: &Row, year_long: &[(&'a Row, YearLong<'a>)]) -> Option<&'a Row> {
     let (start, _) = dates(year.period()).expect("a year is a duration");
     let opening = day_before(start).expect("a year's start has a day before it");
-    history.iter().find(|row| {
-        dates(row.period()).is_some_and(|(start, end)| {
-            *end == *opening && test(start, end, history.iter().map(Row::period)).is_ok()
+    year_long
+        .iter()
+        .find(|(_, own)| {
+            *own.end == *opening
+                && own
+                    .alone_among(year_long.iter().map(|(_, other)| *other))
+                    .is_ok()
         })
-    })
+        .map(|(row, _)| *row)
 }
 
-/// Whether the duration `start` to `end` is a year among the durations of
-/// `periods`, or the first condition under which it is not: its own length is
-/// a year, and no other duration whose own length is a year shares a day with
-/// it. Two durations share a day when each starts on or before the other
-/// ends.
-pub(crate) fn test<'p>(
-    start: &str,
-    end: &str,
-    periods: impl Iterator<Item = &'p Period>,
-) -> Result<(), &'static str> {
-    let (first, last) = own_length(start, end)?;
-    let overlapped = periods
-        .filter_map(dates)
-        .filter(|other| *other != (start, end))
-        .filter_map(|(start, end)| own_length(start, end).ok())
-        .any(|(other_first, other_last)| {
-            first.on_or_before(other_last) && other_first.on_or_before(last)
-        });
-    if overlapped {
-        Err(OVERLAPS_ANOTHER_YEAR)
-    } else {
-        Ok(())
+/// A duration whose own length is a year, by either clause. Which clause holds
+/// makes no difference. It is a year where it is also alone.
+#[derive(Clone, Copy)]
+pub(crate) struct YearLong<'p> {
+    start: &'p str,
+    end: &'p str,
+    first: Date,
+    last: Date,
+}
+
+impl<'p> YearLong<'p> {
+    /// The duration `start` to `end`, or the first condition under which its
+    /// own length is not a year: `START_NOT_A_DATE` where the start states no
+    /// day with one before it, `END_NOT_A_DATE` where the end states no day,
+    /// and `NOT_A_YEAR` where neither clause holds.
+    pub(crate) fn read(start: &'p str, end: &'p str) -> Result<Self, &'static str> {
+        let first = Date::read(start).ok_or(START_NOT_A_DATE)?;
+        let opening = first.previous().ok_or(START_NOT_A_DATE)?;
+        let last = Date::read(end).ok_or(END_NOT_A_DATE)?;
+        if twelve_months(opening, last) || whole_weeks(opening, last) {
+            Ok(YearLong {
+                start,
+                end,
+                first,
+                last,
+            })
+        } else {
+            Err(NOT_A_YEAR)
+        }
     }
-}
 
-/// The days `start` and `end` state, where the duration's own length is a
-/// year by either clause; or the first condition under which it is not:
-/// `START_NOT_A_DATE` where the start states no day with one before it,
-/// `END_NOT_A_DATE` where the end states no day, and `NOT_A_YEAR` where
-/// neither clause holds. Which clause holds makes no difference.
-fn own_length(start: &str, end: &str) -> Result<(Date, Date), &'static str> {
-    let first = Date::read(start).ok_or(START_NOT_A_DATE)?;
-    let opening = first.previous().ok_or(START_NOT_A_DATE)?;
-    let last = Date::read(end).ok_or(END_NOT_A_DATE)?;
-    if twelve_months(opening, last) || whole_weeks(opening, last) {
-        Ok((first, last))
-    } else {
-        Err(NOT_A_YEAR)
+    /// Whether this is a year, where `year_long` is every duration of its
+    /// filer whose own length is one, or `OVERLAPS_ANOTHER_YEAR` where it
+    /// shares a day with another of them. Two durations share a day when each
+    /// starts on or before the other ends.
+    pub(crate) fn alone_among<'o>(
+        self,
+        year_long: impl IntoIterator<Item = YearLong<'o>>,
+    ) -> Result<(), &'static str> {
+        let overlapped = year_long
+            .into_iter()
+            .filter(|other| (other.start, other.end) != (self.start, self.end))
+            .any(|other| {
+                self.first.on_or_before(other.last) && other.first.on_or_before(self.last)
+            });
+        if overlapped {
+            Err(OVERLAPS_ANOTHER_YEAR)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -183,18 +223,16 @@ fn twelve_months(opening: Date, last: Date) -> bool {
     opening.ends_its_month() && last.ends_its_month() && opening.in_its_month_a_year_before(last)
 }
 
-/// Fifty-two or fifty-three weeks: the end stepped back one day for each day
-/// of `FEWEST_WEEKS` weeks, or of `MOST_WEEKS` weeks, is the opening date,
-/// compared character for character.
+/// Fifty-two or fifty-three weeks: the days from the opening date to the end
+/// are the days of `FEWEST_WEEKS` weeks or of `MOST_WEEKS` weeks.
 ///
 /// Source: 26 U.S.C. §441(f)(1), "an annual period which varies from 52 to 53
 /// weeks", as `constants/annual_period.rs` quotes it.
 fn whole_weeks(opening: Date, last: Date) -> bool {
-    let opening = opening.written();
-    [FEWEST_WEEKS, MOST_WEEKS].iter().any(|weeks| {
-        iter::successors(Some(last), |day| day.previous())
-            .nth(weeks * DAYS_IN_A_WEEK)
-            .is_some_and(|day| day.written() == opening)
+    opening.days_to(last).is_some_and(|days| {
+        [FEWEST_WEEKS, MOST_WEEKS]
+            .iter()
+            .any(|weeks| weeks * DAYS_IN_A_WEEK == days)
     })
 }
 
@@ -214,9 +252,9 @@ mod tests {
     use super::super::{CLOSING_INSTANT, Computing, OPENING_INSTANT};
     use super::{
         END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, PRECEDING_OPENING_INSTANT,
-        PRECEDING_YEAR, year,
+        PRECEDING_YEAR, iter, whole_weeks, year,
     };
-    use crate::date::START_NOT_A_DATE;
+    use crate::date::{Date, START_NOT_A_DATE};
     use crate::settings::Settings;
 
     fn duration(start: &str, end: &str) -> Period {
@@ -333,6 +371,54 @@ mod tests {
                 "{start} {end}"
             );
         }
+    }
+
+    /// The first and last day of each run of years an end falls in below: 1890
+    /// to 2110, holding 1900, 2000 and 2100, and the two ends of the grammar.
+    const ENDS: [(&str, &str); 3] = [
+        ("0000-01-01", "0004-12-31"),
+        ("1890-01-01", "2110-12-31"),
+        ("9995-01-01", "9999-12-31"),
+    ];
+
+    /// How many pairs `ENDS` gives: 16 lengths at each of 80,718 days and of
+    /// 1,826, and at each of 1,827 but for the 5,880 pairs that would open
+    /// before year zero.
+    const PAIRS: usize = 1_344_056;
+
+    /// `last` and each day before it, a step of one day at a time.
+    fn stepped_back(last: Date) -> impl Iterator<Item = Date> {
+        iter::successors(Some(last), |day| day.previous())
+    }
+
+    /// The rule as `docs/adr/which-duration-precedes-a-duration.md` states it:
+    /// "Stepping the end back one day 364 times, or 371 times, gives the
+    /// opening date, compared character for character."
+    #[test]
+    fn the_count_of_days_answers_as_stepping_back_a_day_at_a_time() {
+        let mut compared = 0;
+        for (first, last) in ENDS {
+            let last = Date::read(last).expect(last);
+            for end in stepped_back(last).take_while(|day| *day.written() >= *first) {
+                let steps: Vec<Date> = stepped_back(end).take(376).collect();
+                let landed: Vec<Box<str>> = [364, 371]
+                    .iter()
+                    .filter_map(|days| steps.get(*days))
+                    .map(|day| day.written())
+                    .collect();
+                for (days, opening) in steps.iter().enumerate().skip(360) {
+                    let (from, to) = (opening.written(), end.written());
+                    assert_eq!(opening.days_to(end), Some(days), "{from} {to}");
+                    assert_eq!(
+                        whole_weeks(*opening, end),
+                        landed.contains(&from),
+                        "{from} {to}"
+                    );
+                    compared += 1;
+                }
+            }
+        }
+        assert_eq!(compared, PAIRS);
     }
 
     #[test]

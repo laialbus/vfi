@@ -1,13 +1,26 @@
 # The invented corpus benchmarks/corpus/baseline was taken over, which
 # crates/corpus/tests/bench.rs builds through the store's writes before it
-# ranks it: how many filers, and how many years the most of them hold. A
-# year is a duration and the instant it ends on, and how the rest is
-# generated is the harness's. Changing either number restates the baseline.
+# ranks it: how many filers, and how many periods they hold. What a period is
+# and what stands at it are the harness's. Changing any number restates the
+# baseline.
 #
-# The size is docs/adr/how-a-ranking-scores-and-orders-companies.md's: "The
-# read is about 24 cells per metric per filer", and "Five metrics over 7,997
-# filers is about a million cells." Twelve years are 24 rows, and a third of
-# the filers hold one year fewer and a third two, so the ranking's one read
-# asks 175,936 rows of five cells, 879,680 cells.
-filers 7997
-years 12
+# It is sized by
+# docs/adr/what-a-ranking-over-the-whole-corpus-costs-and-what-the-landing-view-is-handed.md:
+# 1,000 filers with the spread of periods of the second pass's store, "68, 146,
+# 182, 195, 215" for "a quarter under, half, three quarters, 90%, 99%".
+filers 1000
+
+# How many filers hold no period: 9 of that store's 5,028, at this size.
+empty 2
+
+# The fewest periods a filer that holds any has, the count each share of the
+# filers holds fewer than, and the most a filer has. Between two of them the
+# filers are evenly spaced. The record gives neither end: the fewest is the
+# least there can be, and the most is chosen, not measured.
+least 1
+quarter_under 68
+half_under 146
+three_quarters_under 182
+ninety_hundredths_under 195
+ninety_nine_hundredths_under 215
+most 240

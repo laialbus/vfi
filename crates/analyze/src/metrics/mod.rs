@@ -16,7 +16,7 @@ use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::settings::Settings;
 use reading::{Computing, Reading, read};
 
-pub(crate) use reading::year::{OVERLAPS_ANOTHER_YEAR, test as year_test};
+pub(crate) use reading::year::{OVERLAPS_ANOTHER_YEAR, YearLong};
 
 mod altman;
 mod altman_ebit_to_total_assets;

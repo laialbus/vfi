@@ -6,7 +6,7 @@ use vfi_contracts::canonical_concepts::Period;
 use super::{Company, Found, Row, Struck};
 use crate::constants::ranking::ALIGNMENT_MONTH;
 use crate::date::Date;
-use crate::metrics::{OVERLAPS_ANOTHER_YEAR, year_test};
+use crate::metrics::{OVERLAPS_ANOTHER_YEAR, YearLong};
 
 /// One company's rows, as a ranking reads them.
 pub(super) struct Reading<'s> {
@@ -24,17 +24,25 @@ impl<'s> Reading<'s> {
     /// `rows` hold, the one whose end is latest. Where there is none, the
     /// durations passed over.
     pub(super) fn latest(rows: &[&'s Row], as_of: Date) -> Result<Reading<'s>, Vec<Period>> {
-        let tested: Vec<(&Row, Date, Result<(), &str>)> = rows
+        let durations: Vec<(&Row, Date, Result<YearLong, &str>)> = rows
             .iter()
             .filter_map(|row| match &row.period {
                 Period::Duration { start, end } => {
-                    let end_date = Date::read(end)?;
-                    let test = year_test(start, end, rows.iter().map(|row| &row.period));
-                    end_date
-                        .on_or_before(as_of)
-                        .then_some((*row, end_date, test))
+                    Some((*row, Date::read(end)?, YearLong::read(start, end)))
                 }
                 Period::Instant { .. } => None,
+            })
+            .collect();
+        let year_long: Vec<YearLong> = durations
+            .iter()
+            .filter_map(|(_, _, own)| own.ok())
+            .collect();
+        let tested: Vec<(&Row, Date, Result<(), &str>)> = durations
+            .iter()
+            .filter(|(_, end, _)| end.on_or_before(as_of))
+            .map(|(row, end, own)| {
+                let test = own.and_then(|own| own.alone_among(year_long.iter().copied()));
+                (*row, *end, test)
             })
             .collect();
 
