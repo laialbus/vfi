@@ -524,7 +524,7 @@ from 2022-05-01 to 2023-04-30
     in 0001213900-25-042783
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -5437607 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -5437607 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -5453109 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Value 169776 read us-gaap:InterestExpense in 0001213900-24-021553 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
   depreciation_and_amortization Value 157802 read us-gaap:DepreciationAndAmortization in 0001213900-25-042783 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
   preferred_dividends Unknown
@@ -2012,7 +2012,7 @@ from 2023-05-01 to 2023-12-31
   operating_income Value -6032735 read us-gaap:OperatingIncomeLoss in 0001213900-25-042783 rule registry|operating_income|*|tag|element:us-gaap:OperatingIncomeLoss
   pretax_income Value -1046973 read us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest in 0001213900-25-042783 rule registry|pretax_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest
   income_tax_expense Value 204286 read us-gaap:IncomeTaxExpenseBenefit in 0001213900-25-042783 rule registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit
-  net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1251723 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Value 70676 read us-gaap:InterestExpense in 0001213900-24-021553 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
   depreciation_and_amortization Value 30029 read us-gaap:DepreciationAndAmortization in 0001213900-25-042783 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
   preferred_dividends Unknown
@@ -3295,7 +3295,7 @@ from 2024-01-01 to 2024-03-31
     in 0002008589-25-000033
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -1418206 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-044587 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -1418206 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-044587 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1418980 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Value 10802 read us-gaap:InterestExpense in 0001213900-24-034518 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
   depreciation_and_amortization Value 71453 read us-gaap:DepreciationAndAmortization in 0001213900-25-044587 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
   preferred_dividends Unknown
@@ -3688,7 +3688,7 @@ from 2024-01-01 to 2024-06-30
   operating_income Value -2442424 read us-gaap:OperatingIncomeLoss in 0002008589-25-000033 rule registry|operating_income|*|tag|element:us-gaap:OperatingIncomeLoss
   pretax_income Value -2895647 read us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest in 0002008589-25-000033 rule registry|pretax_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest
   income_tax_expense Value 0 read us-gaap:IncomeTaxExpenseBenefit in 0002008589-25-000033 rule registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit
-  net_income Value -2895647 read us-gaap:IncomeLossFromContinuingOperations in 0002008589-25-000033 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -2895647 read us-gaap:IncomeLossFromContinuingOperations in 0002008589-25-000033 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -2897309 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-24-069180
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for
@@ -3873,7 +3873,7 @@ from 2024-01-01 to 2024-09-30
     in 0001213900-25-108695
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -4792265 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -4792265 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -4995857 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-24-096140
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for
@@ -4002,7 +4002,7 @@ from 2024-01-01 to 2024-12-31
   operating_income Value -6902614 read us-gaap:OperatingIncomeLoss in 0001213900-26-026653 rule registry|operating_income|*|tag|element:us-gaap:OperatingIncomeLoss
   pretax_income Value -7736974 read us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments in 0001213900-26-026653 rule registry|pretax_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments
   income_tax_expense Value -54260 read us-gaap:IncomeTaxExpenseBenefit in 0001213900-26-026653 rule registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit
-  net_income Value -7682714 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-026653 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -7682714 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-026653 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -26023028 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Value 54818 read us-gaap:InterestExpense in 0001213900-25-108695 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
   depreciation_and_amortization Value 282095 read us-gaap:DepreciationAndAmortization in 0001213900-26-026653 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
   preferred_dividends Unknown
@@ -4858,7 +4858,7 @@ from 2024-04-01 to 2024-06-30
   operating_income Value -1209395 read us-gaap:OperatingIncomeLoss in 0002008589-25-000033 rule registry|operating_income|*|tag|element:us-gaap:OperatingIncomeLoss
   pretax_income Value -1477441 read us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest in 0002008589-25-000033 rule registry|pretax_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest
   income_tax_expense Value 0 read us-gaap:IncomeTaxExpenseBenefit in 0002008589-25-000033 rule registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit
-  net_income Value -1477441 read us-gaap:IncomeLossFromContinuingOperations in 0002008589-25-000033 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -1477441 read us-gaap:IncomeLossFromContinuingOperations in 0002008589-25-000033 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1478329 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-24-069180
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for
@@ -5612,7 +5612,7 @@ from 2024-07-01 to 2024-09-30
     in 0001213900-25-108695
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -2034144 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -2034144 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -2098548 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-24-096140
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for
@@ -6668,7 +6668,7 @@ from 2025-01-01 to 2025-03-31
     in 0002008589-25-000033
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -2850167 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-048242 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -2850167 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-048242 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -2849758 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-25-044587
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for
@@ -7146,7 +7146,7 @@ from 2025-01-01 to 2025-09-30
     in 0001213900-25-108695
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -12741692 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -12741692 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -12744638 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Value 236321 read us-gaap:InterestExpense in 0001213900-25-108695 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
   depreciation_and_amortization Value 393445 read us-gaap:DepreciationAndAmortization in 0001213900-25-108695 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
   preferred_dividends Unknown
@@ -7223,7 +7223,7 @@ from 2025-01-01 to 2025-12-31
     in 0001213900-26-026653
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -17590392 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-026653 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -17590392 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-026653 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -17593968 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-26-026653
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for
@@ -8404,7 +8404,7 @@ from 2025-07-01 to 2025-09-30
     in 0001213900-25-108695
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -5781324 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -5781324 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -5782641 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Value 26010 read us-gaap:InterestExpense in 0001213900-25-108695 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
   depreciation_and_amortization Value 132001 read us-gaap:DepreciationAndAmortization in 0001213900-25-108695 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
   preferred_dividends Unknown
@@ -8872,7 +8872,7 @@ from 2026-01-01 to 2026-03-31
     in 0001213900-26-090106
       registry|income_tax_expense|*|sum|element:us-gaap:CurrentIncomeTaxExpenseBenefit+element:us-gaap:DeferredIncomeTaxExpenseBenefit declined: an operand with no fact answering it, so the composition was partial: us-gaap:CurrentIncomeTaxExpenseBenefit
       registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit declined: no fact answering the period asked for
-  net_income Value -4338495 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-048242 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+  net_income Value -4338495 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-048242 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -4338500 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
   interest_expense Unknown
     in 0001213900-26-048242
       registry|interest_expense|*|tag|element:us-gaap:InterestAndDebtExpense declined: no fact answering the period asked for

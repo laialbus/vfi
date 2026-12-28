@@ -51,7 +51,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use vfi_contracts::analyze_store::{
-    HandOver, Metric, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
+    HandOver, Metric, Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
 };
 use vfi_contracts::canonical_concepts::{History, Period};
 use vfi_store::{
@@ -197,6 +197,7 @@ fn value(name: &str, figure: String) -> Metric {
         name: name.into(),
         outcome: Outcome::Value {
             figure: figure.into(),
+            notes: Notes::none(),
         },
     }
 }
@@ -366,7 +367,10 @@ fn published(answers: &[Answer]) -> String {
             }
             for cell in row.cells() {
                 match cell {
-                    Found::Value { figure } => text.push_str(figure),
+                    Found::Value { figure, notes } => {
+                        text.push_str(figure);
+                        notes.iter().for_each(|shape| text.push_str(shape));
+                    }
                     Found::Absent { shapes } => {
                         shapes.iter().for_each(|shape| text.push_str(shape))
                     }

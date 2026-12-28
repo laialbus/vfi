@@ -13,7 +13,7 @@ mod support;
 
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{
-    BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Outcome, Prices, Reason, Reasons,
+    BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -227,6 +227,7 @@ fn the_one_reason(prices: Crossing) -> Reason {
 fn figure(characters: &str) -> Outcome {
     Outcome::Value {
         figure: characters.into(),
+        notes: Notes::none(),
     }
 }
 

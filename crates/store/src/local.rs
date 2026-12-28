@@ -26,14 +26,16 @@ use crate::{
     Under, Unopened, Unread, Unwritten, Writes,
 };
 
-/// Every table and index a store holds: the bytes of `schema/v1.sql`, which a
+/// Every table and index a store holds: the bytes of `schema/v2.sql`, which a
 /// test holds this to. `create` runs these, and nothing else makes a store.
 /// They are written out here because the engine reads no file at compile time
 /// (`docs/adr/no-key-read-by-the-engine.md`).
-pub(crate) const SCHEMA: &str = r#"-- A VFI store at schema version 1: every table and index it holds.
+pub(crate) const SCHEMA: &str = r#"-- A VFI store at schema version 2: every table and index it holds.
 -- `LocalStore::create` runs exactly these bytes, and nothing else makes a
 -- store. Why it is shaped this way is
--- docs/adr/what-store-keeps-and-its-interface.md.
+-- docs/adr/what-store-keeps-and-its-interface.md, and why a value's cell
+-- holds its notes' shapes is
+-- docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md.
 
 -- Kept in the file, and outside the transaction, because a transaction
 -- cannot change it.
@@ -56,8 +58,9 @@ CREATE TABLE filer (
     -- The date the crossing names as the valuation date, where prices were
     -- asked.
     valuation_date TEXT CHECK ((prices = 'asked') = (valuation_date IS NOT NULL)),
-    -- The hand-over, whole, in the encoding v1.handover shows, compressed by
-    -- raw DEFLATE. The rows below are read off it, and reading the filer
+    -- The hand-over, whole, in the encoding v2.handover shows, compressed by
+    -- raw DEFLATE: each figure kept beside a value read and each note of a
+    -- figure among it. The rows below are read off it, and reading the filer
     -- checks that they agree.
     handover BLOB NOT NULL
 ) STRICT;
@@ -97,14 +100,20 @@ CREATE TABLE cell (
     -- order, separated by one space. The reasons in full are in the kept
     -- hand-over.
     reasons TEXT,
+    -- The note shapes of a value that carries a note: each note's name, and
+    -- the name and the note's shape joined by `.`, each once, in byte order,
+    -- separated by one space. A value with no note holds none here, and
+    -- neither does an absence. The notes in full are in the kept hand-over.
+    notes TEXT,
     PRIMARY KEY (period, metric),
     CHECK ((figure IS NULL) = (order_key IS NULL)),
-    CHECK ((figure IS NULL) = (reasons IS NOT NULL))
+    CHECK ((figure IS NULL) = (reasons IS NOT NULL)),
+    CHECK (notes IS NULL OR (figure IS NOT NULL AND notes <> ''))
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX cell_order ON cell (metric, order_key);
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 -- `VFIS` in ASCII.
 PRAGMA application_id = 1447446867;
 
@@ -113,7 +122,7 @@ COMMIT;
 
 /// The `user_version` `SCHEMA` sets. A store at any other is refused, newer or
 /// older, until a migration is written.
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
 
 /// The `application_id` `SCHEMA` sets: `VFIS` in ASCII.
 const APPLICATION_ID: i32 = 0x5646_4953;
@@ -263,14 +272,15 @@ impl LocalStore {
                 let cell = Cell::of(results.period(), metric).map_err(Unwritten::Refused)?;
                 transaction
                     .execute(
-                        "INSERT INTO cell (period, metric, figure, order_key, reasons) \
-                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        "INSERT INTO cell (period, metric, figure, order_key, reasons, notes) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                         rusqlite::params![
                             period,
                             cell.metric,
                             cell.figure,
                             cell.order_key,
-                            cell.reasons
+                            cell.reasons,
+                            cell.notes
                         ],
                     )
                     .map_err(unwritten)?;
@@ -292,7 +302,7 @@ impl LocalStore {
     fn stated(transaction: &Transaction<'_>, cik: &str) -> Result<Vec<Stated>, rusqlite::Error> {
         let mut statement = transaction.prepare(
             "SELECT period.id, period.shape, period.starts, period.ends, \
-             cell.metric, cell.figure, cell.order_key, cell.reasons \
+             cell.metric, cell.figure, cell.order_key, cell.reasons, cell.notes \
              FROM period LEFT JOIN cell ON cell.period = period.id \
              WHERE period.cik = ?1",
         )?;
@@ -311,6 +321,7 @@ impl LocalStore {
                     figure: row.get(5)?,
                     order_key: row.get(6)?,
                     reasons: row.get(7)?,
+                    notes: row.get(8)?,
                 });
             }
         }
@@ -477,16 +488,18 @@ impl Reads for LocalStore {
             let cell = match (
                 at.get_ref(9).map_err(unread)?,
                 at.get_ref(10).map_err(unread)?,
+                at.get_ref(11).map_err(unread)?,
             ) {
-                (ValueRef::Text(figure), ValueRef::Null) => Found::Value {
+                (ValueRef::Text(figure), ValueRef::Null, notes) => Found::Value {
                     figure: text(figure, &row.cik)?.into(),
+                    notes: match notes {
+                        ValueRef::Null => Vec::new(),
+                        ValueRef::Text(notes) => shapes(text(notes, &row.cik)?),
+                        _ => return Err(damaged(&row.cik, "a cell whose notes are not text")),
+                    },
                 },
-                (ValueRef::Null, ValueRef::Text(reasons)) => Found::Absent {
-                    shapes: text(reasons, &row.cik)?
-                        .split(' ')
-                        .filter(|shape| !shape.is_empty())
-                        .map(Into::into)
-                        .collect(),
+                (ValueRef::Null, ValueRef::Text(reasons), ValueRef::Null) => Found::Absent {
+                    shapes: shapes(text(reasons, &row.cik)?),
                 },
                 _ => {
                     return Err(damaged(
@@ -570,6 +583,14 @@ fn begun(
     })
 }
 
+/// The shapes a cell keeps in one text, each as its own.
+fn shapes(kept: &str) -> Vec<Box<str>> {
+    kept.split(' ')
+        .filter(|shape| !shape.is_empty())
+        .map(Into::into)
+        .collect()
+}
+
 fn text<'a>(bytes: &'a [u8], cik: &str) -> Result<&'a str, Unread> {
     std::str::from_utf8(bytes).map_err(|_| damaged(cik, "a cell that is not text"))
 }
@@ -590,7 +611,8 @@ fn damaged(cik: &str, what: &str) -> Unread {
 /// the period alone where it holds none. Its columns are the period's id,
 /// CIK, shape, start and end, the filer's method version and settings,
 /// whether the order's metric has a value there, and the cell's metric,
-/// figure and reasons. A period's rows come together, in the answer's order.
+/// figure, reasons and notes. A period's rows come together, in the answer's
+/// order.
 struct Statement {
     text: String,
     values: Vec<Value>,
@@ -677,8 +699,8 @@ impl Statement {
             None => "0, ",
         });
         text.push_str(match metrics {
-            Some(_) => "cell.metric, cell.figure, cell.reasons ",
-            None => "NULL, NULL, NULL ",
+            Some(_) => "cell.metric, cell.figure, cell.reasons, cell.notes ",
+            None => "NULL, NULL, NULL, NULL ",
         });
         text.push_str("FROM period JOIN filer ON filer.cik = period.cik ");
         if let Some((metric, _)) = &order {
@@ -921,26 +943,29 @@ struct Cell {
     figure: Option<String>,
     order_key: Option<Vec<u8>>,
     reasons: Option<String>,
+    notes: Option<String>,
 }
 
 impl Cell {
     fn of(period: &Period, metric: &Metric) -> Result<Self, Refusal> {
-        let (figure, order_key, reasons) = match &metric.outcome {
-            Outcome::Value { figure } => {
+        let (figure, order_key, reasons, notes) = match &metric.outcome {
+            Outcome::Value { figure, notes } => {
                 let key = order::key(figure).ok_or_else(|| Refusal::Figure {
                     metric: metric.name.clone(),
                     period: period.clone(),
                     figure: figure.clone(),
                 })?;
-                (Some(figure.to_string()), Some(key), None)
+                let notes = (!notes.is_empty()).then(|| encoding::note_shapes(notes));
+                (Some(figure.to_string()), Some(key), None, notes)
             }
-            Outcome::Absent { reasons } => (None, None, Some(encoding::shapes(reasons))),
+            Outcome::Absent { reasons } => (None, None, Some(encoding::shapes(reasons)), None),
         };
         Ok(Cell {
             metric: metric.name.to_string(),
             figure,
             order_key,
             reasons,
+            notes,
         })
     }
 }

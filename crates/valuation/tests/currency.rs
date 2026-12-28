@@ -11,7 +11,7 @@ use std::fs;
 
 use support::*;
 use vfi_analyze::Settings;
-use vfi_contracts::analyze_store::{HandOver, Outcome, Prices};
+use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Prices};
 use vfi_contracts::canonical_concepts::{History, Period};
 use vfi_contracts::fetch_analyze::{Answer, CloseCurrency, Crossing, Unstated};
 use vfi_fetch::{Transport, Unretrieved};
@@ -203,7 +203,8 @@ fn one_dollar_row_that_ended_before_the_closes_states_dollars() {
     assert_eq!(
         outcome(&hand_over, &year_2029(), "price_to_earnings_per_share"),
         Outcome::Value {
-            figure: "15".into()
+            figure: "15".into(),
+            notes: Notes::none(),
         }
     );
 }

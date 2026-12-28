@@ -1,4 +1,4 @@
-//! One filer's history, as `canonical-concepts` v3 publishes it.
+//! One filer's history, as `canonical-concepts` v4 publishes it.
 //!
 //! The fixture cases run the three merged fetch fixtures the milestone names
 //! through the crate's surface against the committed registry, and pin what
@@ -221,6 +221,7 @@ fn pins(period: &Period, table: &[(Concept, Stood)], reads: usize) {
                             source_tags,
                             filing,
                             rule,
+                            ..
                         },
                 },
             ) => {
@@ -288,6 +289,7 @@ fn a_read_zero_and_a_silence_zero_cross_as_two_ways_at_one_instant() {
                 source_tags,
                 filing,
                 rule,
+                ..
             },
     } = row.of(Concept::PreferredEquity)
     else {
@@ -893,8 +895,8 @@ mod likened {
     use std::sync::OnceLock;
 
     use vfi_contracts::canonical_concepts::{
-        Attempt, Attempted, Attempts, Concept, Declined, History, Kind, Period, Resolution, Row,
-        Rule, SetBy, Silence, SourceTag, Tie,
+        Attempt, Attempted, Attempts, Concept, Declined, History, KeptBeside, Kind, Period,
+        Resolution, Row, Rule, SetBy, Silence, SourceTag, Tie,
     };
     use vfi_normalize::history::{Likeness, history, likeness};
     use vfi_normalize::registry::Version;
@@ -940,6 +942,33 @@ mod likened {
         /// The kind gross profit is not applicable to, or none where it is
         /// unknown instead.
         excluded: Option<Kind>,
+        /// Each figure kept beside the read one.
+        beside: Vec<Beside>,
+    }
+
+    #[derive(Clone)]
+    struct Beside {
+        amount: String,
+        tag: String,
+        currency: String,
+        rule: String,
+    }
+
+    fn beside() -> Beside {
+        Beside {
+            amount: "740".into(),
+            tag: "SalesRevenueNet".into(),
+            currency: "USD".into(),
+            rule: "revenue|*|tag|element:us-gaap:SalesRevenueNet".into(),
+        }
+    }
+
+    /// [`made`], with one figure kept beside the read one.
+    fn made_beside() -> Made {
+        Made {
+            beside: vec![beside()],
+            ..made()
+        }
     }
 
     fn made() -> Made {
@@ -956,13 +985,17 @@ mod likened {
             sought: vec![EARLIER.into(), LATER.into()],
             tied: false,
             excluded: Some(Kind::Bank),
+            beside: Vec::new(),
         }
     }
 
-    /// The version each place names, or none where the place is left out.
+    /// The version each place names, or none where the place is left out. A
+    /// figure kept beside the read one is left out with it, and names the read
+    /// figure's version where `beside` names none.
     #[derive(Clone, Copy, Default)]
     struct Under {
         read: Option<Version>,
+        beside: Option<Version>,
         asserted: Option<Version>,
         silence: Option<Version>,
         candidate: Option<Version>,
@@ -972,6 +1005,7 @@ mod likened {
     fn all(version: Version) -> Under {
         Under {
             read: Some(version),
+            beside: Some(version),
             asserted: Some(version),
             silence: Some(version),
             candidate: Some(version),
@@ -1020,6 +1054,19 @@ mod likened {
                 }],
                 filing: made.filing.as_str().into(),
                 rule: pair(at, &made.rule),
+                kept_beside: made
+                    .beside
+                    .iter()
+                    .map(|kept| KeptBeside {
+                        amount: kept.amount.as_str().into(),
+                        source_tags: vec![SourceTag {
+                            taxonomy: "us-gaap".into(),
+                            tag: kept.tag.as_str().into(),
+                            currency: Some(kept.currency.as_str().into()),
+                        }],
+                        rule: pair(under.beside.unwrap_or(at), &kept.rule),
+                    })
+                    .collect(),
             }),
             (Concept::GrossProfit, _) => match made.excluded {
                 Some(kind) => Resolution::NotApplicable {
@@ -1240,6 +1287,90 @@ mod likened {
                 assert_eq!(likeness(&history, &likened), expected, "{change}");
                 assert_eq!(likeness(&likened, &history), expected, "{change}");
             }
+        }
+    }
+
+    #[test]
+    fn a_version_in_the_rule_of_a_figure_kept_beside_is_set_aside() {
+        let (one, other) = versions();
+        let under = |version| Under {
+            read: Some(version),
+            beside: Some(version),
+            ..Under::default()
+        };
+        let history = invented(&made_beside(), under(one));
+        both_ways(&history, &history.clone(), Likeness::Equal);
+        both_ways(
+            &history,
+            &invented(&made_beside(), under(other)),
+            Likeness::OtherRegistry,
+        );
+        both_ways(
+            &invented(&made_beside(), all(one)),
+            &invented(&made_beside(), all(other)),
+            Likeness::OtherRegistry,
+        );
+    }
+
+    #[test]
+    fn each_change_to_a_figure_kept_beside_is_unlike_under_the_same_version_and_under_another() {
+        let (one, other) = versions();
+        let changes: [(&str, fn(&mut Made)); 7] = [
+            ("another amount kept beside", |made| {
+                made.beside[0].amount = "741".into()
+            }),
+            ("another source tag kept beside", |made| {
+                made.beside[0].tag = "Revenue".into()
+            }),
+            ("another currency on a source tag kept beside", |made| {
+                made.beside[0].currency = "CAD".into()
+            }),
+            ("another rule id kept beside", |made| {
+                made.beside[0].rule = "revenue|*|tag|element:us-gaap:Revenue".into()
+            }),
+            ("a figure more kept beside", |made| {
+                made.beside.push(Beside {
+                    amount: "730".into(),
+                    ..beside()
+                })
+            }),
+            ("no figure kept beside", |made| made.beside.clear()),
+            ("the amount kept beside where it was the value's", |made| {
+                made.beside[0].amount = made.amount.clone()
+            }),
+        ];
+
+        let history = invented(&made_beside(), all(one));
+        for (change, applied) in changes {
+            let mut changed = made_beside();
+            applied(&mut changed);
+            for version in [one, other] {
+                let likened = invented(&changed, all(version));
+                assert_eq!(likeness(&history, &likened), Likeness::Unlike, "{change}");
+                assert_eq!(likeness(&likened, &history), Likeness::Unlike, "{change}");
+            }
+        }
+    }
+
+    /// A history naming one version everywhere but in the rule of a figure
+    /// kept beside, which names the other.
+    #[test]
+    fn a_version_in_the_rule_of_a_figure_kept_beside_counts() {
+        let (one, other) = versions();
+        let twice = invented(
+            &made_beside(),
+            Under {
+                beside: Some(other),
+                ..all(one)
+            },
+        );
+        both_ways(&twice, &twice.clone(), Likeness::Equal);
+        for version in [one, other] {
+            both_ways(
+                &twice,
+                &invented(&made_beside(), all(version)),
+                Likeness::Unlike,
+            );
         }
     }
 

@@ -9,7 +9,7 @@ mod support;
 
 use support::*;
 use vfi_analyze::Settings;
-use vfi_contracts::analyze_store::{Outcome, Prices};
+use vfi_contracts::analyze_store::{Notes, Outcome, Prices};
 use vfi_contracts::fetch_analyze::Answer;
 use vfi_valuation::{Priced, value};
 
@@ -65,7 +65,8 @@ fn an_invented_answer_goes_through_the_provider_and_analyze_and_gives_a_figure()
     assert_eq!(
         outcome(&hand_over, &year_2029(), "price_to_earnings_per_share"),
         Outcome::Value {
-            figure: "15".into()
+            figure: "15".into(),
+            notes: Notes::none(),
         }
     );
 }

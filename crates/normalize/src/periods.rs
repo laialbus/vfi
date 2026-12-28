@@ -78,7 +78,8 @@ pub fn periods<'f>(
 }
 
 /// [`periods`] over a filer's facts as gathered, adding to `undated` every
-/// filing Rule 3 met on the way whose `filed` does not read as a date.
+/// filing Rule 3 met on the way whose facts do not state one `filed` that reads
+/// as a date.
 ///
 /// Such a filing leaves the value it produced standing nowhere, so a period it
 /// alone would have admitted is not admitted, and the run over the filer's

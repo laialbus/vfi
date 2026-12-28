@@ -14,7 +14,7 @@ mod support;
 
 use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{
-    BasisUnproven, HandOver, Names, Outcome, Prices, Reason, Reasons,
+    BasisUnproven, HandOver, Names, Notes, Outcome, Prices, Reason, Reasons,
 };
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -225,6 +225,7 @@ fn pair(rows: Vec<Row>, prices: Option<Crossing>) -> (Outcome, Outcome) {
 fn figure(characters: &str) -> Outcome {
     Outcome::Value {
         figure: characters.into(),
+        notes: Notes::none(),
     }
 }
 

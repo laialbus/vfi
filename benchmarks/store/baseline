@@ -8,7 +8,7 @@
 # its own, which this does not count. Both numbers are the same on every
 # machine.
 allocations 2770137
-bytes 141778027
+bytes 157202699
 
 # How many times one measurement runs the queries: the count every number in
 # this file was taken at, so changing it restates them all. One pass of both is

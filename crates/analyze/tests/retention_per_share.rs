@@ -5,7 +5,7 @@
 mod support;
 
 use vfi_analyze::{Settings, analyze};
-use vfi_contracts::analyze_store::{HandOver, Outcome, Reason, Reasons};
+use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, SetBy, Silence,
 };
@@ -110,6 +110,7 @@ fn per_share(dividend: Resolution, earnings: Resolution) -> [(Concept, Resolutio
 fn figure(characters: &str) -> Outcome {
     Outcome::Value {
         figure: characters.into(),
+        notes: Notes::none(),
     }
 }
 

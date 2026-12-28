@@ -10,7 +10,7 @@
 mod support;
 
 use vfi_analyze::{Settings, analyze};
-use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Prices, Reason, Reasons};
+use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Prices, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row,
 };
@@ -226,6 +226,7 @@ fn pair(rows: Vec<Row>, prices: Option<Crossing>, aaa_bond_yield: &str) -> (Outc
 fn figure(characters: &str) -> Outcome {
     Outcome::Value {
         figure: characters.into(),
+        notes: Notes::none(),
     }
 }
 
@@ -296,7 +297,7 @@ fn between_seven_percent_and_one_over_fourteen_the_doubling_and_not_the_floor_se
     let floor = pair(worked(), Some(preset()), "0.08");
     assert_ne!(point, floor.0);
     assert_ne!(ratio, floor.1);
-    let Outcome::Value { figure } = point else {
+    let Outcome::Value { figure, .. } = point else {
         panic!("the point is a figure");
     };
     let written: f64 = figure.parse().expect("a figure is a decimal");
