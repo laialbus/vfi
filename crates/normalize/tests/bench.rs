@@ -1,18 +1,31 @@
 //! The benchmark harness for the normalize stage.
 //!
 //! The workload and the numbers it must stay inside live under
-//! `benchmarks/normalize/`, as data: `workload` names the merged fetch fixture
-//! whose filer the stage runs over, and `baseline` is what it cost when the
-//! baseline was taken, and at how many passes. The filer is read out of
-//! `fixtures/fetch/<name>/expected` the way the golden harness reads its input,
-//! so the workload is one filer's facts as the fetch boundary publishes them,
-//! a fixed size in the tree, with no copy of it to drift. The measurement runs
-//! at the pass count read from the baseline rather than one held here, so it is
-//! stated once, beside the numbers taken at it. The thresholds are
-//! `benchmarks/thresholds`, shared by every stage. This file is the code that
-//! measures; it writes none of those, for the reason the golden harness beside
-//! it gives — a number the subject produced proves only that the subject agrees
-//! with itself.
+//! `benchmarks/normalize/`, as data: `workload` names a merged fetch fixture
+//! and sizes the invented filer built from it, and `baseline` is what the stage
+//! cost over that filer when the baseline was taken, and at how many passes. The
+//! measurement runs at the pass count read from the baseline rather than one
+//! held here, so it is stated once, beside the numbers taken at it. The
+//! thresholds are `benchmarks/thresholds`, shared by every stage. This file is
+//! the code that builds the filer and measures; it writes none of those, for the
+//! reason the golden harness beside it gives — a number the subject produced
+//! proves only that the subject agrees with itself.
+//!
+//! ## The workload
+//!
+//! One invented filer of the corpus's middle size, as
+//! `docs/adr/how-a-filers-history-is-made-faster-and-shown-unchanged.md` rules
+//! under "The benchmark". The fixture is read out of
+//! `fixtures/fetch/<name>/expected` the way the golden harness reads its input.
+//! Copies of it are set back by a number of years each, and the newest filings
+//! among them are kept. The tags, units, forms and spans of dates are the
+//! fixture's; the key, the accession numbers and the digits are invented, from a
+//! constant, so the filer is the same on every run and stands for nobody. It has
+//! no file in the registry, and so no kind, as nearly every real filer has none.
+//!
+//! What it leaves unlike a real filer: the same few years come again and again,
+//! no copy restates another, and its digits mean nothing. A filer with a kind
+//! assigned is not run here; the golden fixtures run five.
 //!
 //! ## Why this measures what it measures
 //!
@@ -34,9 +47,8 @@
 //!   regression in it is a regression in the stated terms.
 //!
 //! - **Cost** — the stage's time divided by the time of the plainest copy of
-//!   the bytes its workload was published as, measured in the same run on the
-//!   same machine. The division
-//!   is what makes the number portable: the machine's speed is in both halves
+//!   its workload's facts, written out as a fetch fixture writes them, measured
+//!   in the same run on the same machine. The division is what makes the number portable: the machine's speed is in both halves
 //!   and cancels. What is left is how much the stage costs above moving its
 //!   input, which is a unit that stays meaningful as the stage grows real work
 //!   to do.
@@ -71,13 +83,14 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use vfi_contracts::fetch_normalize::Filer;
+use vfi_contracts::fetch_normalize::{Fact, Filer, Period};
 use vfi_normalize::registry::Registry;
 
 mod fixture;
@@ -93,6 +106,12 @@ const STAGE: &str = "normalize";
 /// cache — so the minimum is the closest thing to what the machine can do, and
 /// one unlucky repetition is discarded rather than averaged in.
 const REPETITIONS: usize = 9;
+
+/// The invented filer's key and the first ten digits of its accession numbers.
+const KEY: &str = "9900000000";
+
+/// The seed of every generated digit.
+const SEED: u64 = 0x5646_4954;
 
 /// What one measurement of the workload cost. `allocations` and `bytes` are
 /// counted and identical everywhere; `cost` is the ratio described in the header
@@ -188,7 +207,7 @@ fn subject(workload: &Workload, passes: usize, out: &mut String) {
     }
 }
 
-/// The workload's published bytes moved by the plainest thing that could move
+/// The workload's facts, as written out, moved by the plainest thing that could move
 /// them. This is the denominator of `cost`, and it is deliberately the floor
 /// rather than a synthetic workload: the machine's speed is in it as it is in
 /// the stage, and what the ratio then says is how much the stage costs above
@@ -352,45 +371,210 @@ fn read_numbers<const N: usize>(path: &Path, wanted: [&str; N]) -> [f64; N] {
 }
 
 /// What the stage runs over: the filer and the registry it is read under, and
-/// the characters the filer's facts were published as, which the reference
-/// copies.
+/// the filer's facts written out, which the reference copies.
 struct Workload {
     registry: Registry,
     filer: Filer,
     published: String,
 }
 
-/// The merged fetch fixture a `workload` file names, read into what the stage
-/// runs over. The file names one fixture on a line of its own, and anything
-/// else is refused rather than read around: a workload that quietly became a
+/// What a `workload` file states: the fixture, how many years each copy of it is
+/// set back beyond the last, and how many filings are kept.
+struct Stated {
+    fixture: String,
+    years: usize,
+    filings: usize,
+}
+
+/// A file that states one of the three twice, leaves one out or states anything
+/// more is refused rather than read around: a workload that quietly became a
 /// different filer would restate every number in the baseline.
-fn workload(path: &Path) -> Workload {
+fn stated(path: &Path) -> Stated {
+    const WANTED: [&str; 3] = ["fixture", "years", "filings"];
+
     let text = fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("{}: the benchmark reads this file ({e})", path.display()));
-    let named: Vec<&str> = text
+    let lines: Vec<Vec<&str>> = text
         .lines()
-        .map(|line| line.split('#').next().unwrap_or_default().trim())
-        .filter(|line| !line.is_empty())
+        .map(|line| line.split('#').next().unwrap_or_default().split_whitespace().collect())
+        .filter(|words: &Vec<&str>| !words.is_empty())
         .collect();
-    let [case] = named[..] else {
-        panic!("{}: names {named:?}, and a workload is one fetch fixture", path.display());
-    };
+    if let Some(other) = lines.iter().find(|words| !WANTED.contains(&words[0])) {
+        panic!("{}: states {other:?}, and a workload states {WANTED:?}", path.display());
+    }
 
-    let filer = fixture::recorded_in(case);
-    assert!(
-        !filer.facts.is_empty(),
-        "fixtures/fetch/{case}: records no fact, so the measurement is of nothing"
-    );
-    let published = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let one = |key: &str| -> &str {
+        let held: Vec<&Vec<&str>> = lines.iter().filter(|words| words[0] == key).collect();
+        match held[..] {
+            [words] if words.len() == 2 => words[1],
+            _ => panic!("{}: states {held:?}, and a workload states one {key}", path.display()),
+        }
+    };
+    let count = |key: &str| -> usize {
+        match one(key).parse() {
+            Ok(count) if count > 0 => count,
+            _ => panic!("{}: states {key} {}, which is not a count", path.display(), one(key)),
+        }
+    };
+    Stated {
+        fixture: one("fixture").into(),
+        years: count("years"),
+        filings: count("filings"),
+    }
+}
+
+fn workload(path: &Path) -> Workload {
+    let stated = stated(path);
+    let recorded = fixture::recorded_in(&stated.fixture);
+    check_written(&stated.fixture, &recorded.facts);
+
+    let own = fixture::committed().join("filers").join(format!("{KEY}.toml"));
+    assert!(!own.exists(), "{}: the invented filer has a file", own.display());
+
+    let filer = invented(&recorded.facts, &stated);
+    Workload {
+        registry: fixture::read(&fixture::committed()),
+        published: written(&filer.facts),
+        filer,
+    }
+}
+
+/// The invented filer: copies of `recorded`, each `years` further back than the
+/// last, cut to the newest `filings` filings.
+fn invented(recorded: &[Fact], stated: &Stated) -> Filer {
+    let mut filed: BTreeMap<&str, &str> = BTreeMap::new();
+    for fact in recorded {
+        filed.insert(&fact.accession, &fact.filed);
+    }
+    // Each copy of a filing is older than the one before it, so no copy past
+    // this many holds one of the newest.
+    let mut filings: Vec<(String, usize, &str)> = Vec::new();
+    for copy in 0..stated.filings {
+        for (accession, filed) in &filed {
+            filings.push((set_back(filed, copy * stated.years), copy, *accession));
+        }
+    }
+    filings.sort();
+    let kept = filings.split_off(filings.len() - stated.filings);
+
+    let mut copies = 0;
+    let mut accessions: BTreeMap<(usize, &str), String> = BTreeMap::new();
+    for (at, (filed, copy, accession)) in kept.iter().enumerate() {
+        accessions.insert((*copy, *accession), format!("{KEY}-{}-{at:06}", &filed[2..4]));
+        copies = copies.max(copy + 1);
+    }
+
+    let mut generated = Generated(SEED);
+    let mut facts = Vec::new();
+    for copy in (0..copies).rev() {
+        let back = |date: &str| -> Box<str> { set_back(date, copy * stated.years).into() };
+        for fact in recorded {
+            let Some(accession) = accessions.get(&(copy, &*fact.accession)) else {
+                continue;
+            };
+            facts.push(Fact {
+                period: match &fact.period {
+                    Period::Instant { at } => Period::Instant { at: back(at) },
+                    Period::Duration { start, end } => Period::Duration {
+                        start: back(start),
+                        end: back(end),
+                    },
+                },
+                value: generated.figure_like(&fact.value).into(),
+                accession: accession.as_str().into(),
+                filed: back(&fact.filed),
+                report_period_end: back(&fact.report_period_end),
+                ..fact.clone()
+            });
+        }
+    }
+    Filer {
+        cik: KEY.into(),
+        retrieved_from: "nowhere, since the filer is invented".into(),
+        facts,
+    }
+}
+
+/// `date` as many `years` earlier, a 29 February landing on the 28th where that
+/// year has none. A report period end the fixture states as empty stays empty.
+fn set_back(date: &str, years: usize) -> String {
+    let Some((year, day)) = date.split_once('-') else {
+        return date.into();
+    };
+    let year = year.parse::<usize>().expect("a date states its year") - years;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let day = if day == "02-29" && !leap { "02-28" } else { day };
+    format!("{year:04}-{day}")
+}
+
+/// SplitMix64, from Steele, Lea and Flood, "Fast splittable pseudorandom
+/// number generators" (OOPSLA 2014), seeded with `SEED`.
+struct Generated(u64);
+
+impl Generated {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (z ^ (z >> 31)) % bound
+    }
+
+    /// A figure of `value`'s sign, length and point, in other digits. A leading
+    /// zero stays one and no other leading digit becomes one.
+    fn figure_like(&mut self, value: &str) -> String {
+        let mut leading = true;
+        value
+            .chars()
+            .map(|held| {
+                if !held.is_ascii_digit() {
+                    return held;
+                }
+                let digit = match (std::mem::take(&mut leading), held) {
+                    (true, '0') => 0,
+                    (true, _) => 1 + self.below(9),
+                    (false, _) => self.below(10),
+                };
+                char::from(b'0' + digit as u8)
+            })
+            .collect()
+    }
+}
+
+/// `facts` in the lines a fetch fixture's `expected` holds them in.
+fn written(facts: &[Fact]) -> String {
+    let mut out = String::new();
+    for fact in facts {
+        let period = match &fact.period {
+            Period::Instant { at } => format!("at {at}"),
+            Period::Duration { start, end } => format!("from {start} to {end}"),
+        };
+        let ends = match &*fact.report_period_end {
+            "" => "none",
+            date => date,
+        };
+        let _ = writeln!(
+            out,
+            "    {} {} {} {period} value {} in {} {} filed {} report period end {ends}",
+            fact.taxonomy, fact.tag, fact.unit, fact.value, fact.accession, fact.form, fact.filed
+        );
+    }
+    out
+}
+
+/// The fixture's own facts, written here, are the lines it holds.
+fn check_written(case: &str, recorded: &[Fact]) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/fetch")
         .join(case)
         .join("expected");
-    Workload {
-        registry: fixture::read(&fixture::committed()),
-        filer,
-        published: fs::read_to_string(&published)
-            .unwrap_or_else(|e| panic!("{}: cannot be read ({e})", published.display())),
-    }
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: cannot be read ({e})", path.display()));
+    assert!(
+        !recorded.is_empty() && text.ends_with(&written(recorded)),
+        "{}: its facts are not in the lines this harness writes",
+        path.display()
+    );
 }
 
 /// The recorded pass count as a count. Anything but a whole number above zero

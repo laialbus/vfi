@@ -74,7 +74,7 @@ use vfi_contracts::fetch_normalize::{Fact, Period};
 
 use crate::answering::Admits;
 use crate::applicability;
-use crate::filings::{self, Attempted};
+use crate::filings::{self, Attempted, Filing, Gathered};
 use crate::registry::{AMENDS, Registry};
 use crate::settling::{self, Settled, Value};
 
@@ -155,38 +155,39 @@ pub fn stands<'r, 'f>(
         kind,
         concept,
         period,
-        facts,
+        &Gathered::from(registry, facts).answering(period),
         Admits::EveryEntry,
     )
 }
 
-/// [`stands`], with no filing asked with more entries than `within` admits:
-/// the question [`crate::periods`] asks, through the entries that answer the
-/// period asked for.
+/// [`stands`], over `answering`, every filing of the filer's that answers the
+/// period, with none of them asked with more entries than `within` admits.
+///
+/// [`crate::history`] asks with every entry, and [`crate::periods`] through the
+/// entries that answer the period asked for.
 pub(crate) fn standing<'r, 'f>(
     registry: &'r Registry,
     filer: &str,
     kind: Option<Kind>,
     concept: Concept,
     period: &Period,
-    facts: &'f [Fact],
+    answering: &[&Filing<'f>],
     within: Admits,
 ) -> Option<Stands<'r, 'f>> {
     if let applicability::Answer::Excluded(state) = applicability::ask(concept, kind) {
         return Some(Stands::NotApplicable(state));
     }
 
-    let answering = filings::answering(registry, facts, period);
     if answering.is_empty() {
         return None;
     }
 
     let mut attempted =
-        filings::attempted_within(registry, filer, kind, concept, period, &answering, within);
+        filings::attempted_within(registry, filer, kind, concept, period, answering, within);
 
     if !attempted.iter().any(Attempted::reached) {
         let supplied = settling::supplied(registry.version(), kind, concept, period, |other| {
-            filings::attempted_within(registry, filer, kind, other, period, &answering, within)
+            filings::attempted_within(registry, filer, kind, other, period, answering, within)
                 .iter()
                 .any(Attempted::reached)
         });
@@ -198,7 +199,7 @@ pub(crate) fn standing<'r, 'f>(
     for held in &mut attempted {
         held.withhold_silence();
     }
-    Some(latest(&answering, attempted))
+    Some(latest(answering, attempted))
 }
 
 /// One answering filing whose attempt produced a value, with what Rule 3 reads
@@ -213,20 +214,17 @@ struct Contender<'r, 'f> {
 }
 
 /// Rule 3 over the attempts, the silence reading already applied.
-fn latest<'r, 'f>(
-    answering: &[filings::Filing<'f>],
-    attempted: Vec<Attempted<'r, 'f>>,
-) -> Stands<'r, 'f> {
+fn latest<'r, 'f>(answering: &[&Filing<'f>], attempted: Vec<Attempted<'r, 'f>>) -> Stands<'r, 'f> {
     let mut unknown = Vec::new();
     let mut valued = Vec::new();
     let mut undated = Vec::new();
     for (arrived, (filing, held)) in answering.iter().zip(attempted).enumerate() {
         let accession = held.accession();
         match held.into_settled() {
-            (Settled::Value(value), declined) => match filed(filing.facts()) {
+            (Settled::Value(value), declined) => match filing.filed().and_then(Date::read) {
                 Some(on) => valued.push(Contender {
                     on,
-                    form: form(filing.facts()),
+                    form: filing.form(),
                     accession,
                     value,
                     declined,
@@ -292,28 +290,6 @@ fn latest<'r, 'f>(
 /// Whether `form` is `amended` with `/A` appended.
 fn amends(form: &str, amended: &str) -> bool {
     form.strip_suffix(AMENDS) == Some(amended)
-}
-
-/// The one `filed` every fact of a filing states, read as a date.
-///
-/// Every fact is read rather than the first, because the field repeats per fact
-/// and nothing on the type holds the copies to one date.
-fn filed(facts: &[&Fact]) -> Option<Date> {
-    let (first, rest) = facts.split_first()?;
-    if rest.iter().any(|fact| fact.filed != first.filed) {
-        return None;
-    }
-    Date::read(&first.filed)
-}
-
-/// The one `form` every fact of a filing states. A filing whose facts disagree
-/// on it has not said what it is, and a condition not stated is not met.
-fn form<'f>(facts: &[&'f Fact]) -> Option<&'f str> {
-    let (first, rest) = facts.split_first()?;
-    if rest.iter().any(|fact| fact.form != first.form) {
-        return None;
-    }
-    Some(&first.form)
 }
 
 /// A calendar date, compared as one: year, then month, then day.

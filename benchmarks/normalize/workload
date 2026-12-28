@@ -1,5 +1,10 @@
-# The merged fetch fixture whose filer benchmarks/normalize/baseline was taken
-# over: every fact it records, as the fetch boundary publishes them, run through
-# the stage under the committed registry. Read by crates/normalize/tests/bench.rs
-# out of fixtures/fetch/<name>/expected, so the workload has no copy here.
-every-fact-a-filer-reported
+# The invented filer benchmarks/normalize/baseline was taken over, which
+# crates/normalize/tests/bench.rs builds on each run: the merged fetch fixture
+# it is copied from, how many years each copy is set back beyond the last, and
+# how many of the newest filings are kept. How the rest is generated is the
+# harness's. It is of the corpus's middle size, by the rule in
+# docs/adr/how-a-filers-history-is-made-faster-and-shown-unchanged.md. Changing
+# any of the three restates the baseline.
+fixture a-filer-whose-key-is-a-bare-number
+years 5
+filings 60
