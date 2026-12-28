@@ -149,12 +149,14 @@ impl fmt::Display for Unresumable {
 impl std::error::Error for Unpassed {}
 
 /// `rank`'s answer to `request` over every filer `store` holds under the
-/// request's premises, each with every row store holds for it.
+/// request's premises, each read at its latest year and the instant that
+/// year ends at.
 ///
-/// The one query asks the metrics the request names, at every period, under
-/// its premises, of any filer, with no condition and no order. It binds the
-/// method version, the settings and one value per metric named, whatever the
-/// number of filers held.
+/// Store is asked once, through `Reads::chosen`: the metrics the request
+/// names, each once, its premises, and analyze's function that names the
+/// periods read among one filer's durations. What it is asked is the same
+/// whatever the number of filers held, and the filers and their rows are of
+/// one transaction.
 //
 // The first `pub fn` in this file with its signature on one line ending in
 // `{`, which the benchmark proof in `scripts/gates.sh` slows. Every ranking

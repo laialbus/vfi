@@ -20,6 +20,7 @@ use std::io;
 use vfi_contracts::analyze_store::{HandOver, Premises};
 use vfi_contracts::canonical_concepts::Period;
 
+mod chosen;
 mod encoding;
 mod local;
 mod order;
@@ -27,6 +28,7 @@ mod query;
 #[cfg(test)]
 mod tests;
 
+pub use chosen::{Chosen, HeldAt};
 pub use local::LocalStore;
 pub use query::{
     Answer, Bound, Condition, Direction, Filers, Found, Order, Periods, Query, Row, Under,
@@ -43,6 +45,22 @@ pub trait Reads {
 
     /// A query over every company's rows.
     fn query(&self, query: &Query) -> Result<Answer, Unread>;
+
+    /// Every filer held under `premises`, its method version and its set of
+    /// settings in any order, each at the periods `wanted` chooses for it.
+    /// The whole is one transaction, so every filer and row is of one moment.
+    ///
+    /// `wanted` is given one filer's durations, in byte order of start and
+    /// then end, and names the periods of that filer whose rows come back,
+    /// instants among them. A period it names that the filer does not hold
+    /// has no row. Each row carries a cell for each of `metrics`, as `query`
+    /// gives one.
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<Chosen, Unread>;
 }
 
 /// What changes a store. Each call is one transaction, so a reader sees all of

@@ -18,53 +18,100 @@ pub(super) struct Reading<'s> {
     passed_over: Vec<Period>,
 }
 
+/// A filer's latest year on or before a date.
+struct Latest<'p> {
+    /// The year's place among the periods handed.
+    at: usize,
+    year: &'p Period,
+    end: Date,
+    passed_over: Vec<Period>,
+}
+
+/// A filer's latest year on or before `as_of`, where `periods` are every
+/// period it holds, or every duration: of the durations the year test passes
+/// over every duration among them, the one whose end is latest. Where there
+/// is none, the durations passed over.
+fn latest<'p>(
+    periods: impl Iterator<Item = &'p Period>,
+    as_of: Date,
+) -> Result<Latest<'p>, Vec<Period>> {
+    let durations: Vec<((usize, &Period), Date, Result<YearLong, &str>)> = periods
+        .enumerate()
+        .filter_map(|(at, period)| match period {
+            Period::Duration { start, end } => {
+                Some(((at, period), Date::read(end)?, YearLong::read(start, end)))
+            }
+            Period::Instant { .. } => None,
+        })
+        .collect();
+    let year_long: Vec<YearLong> = durations
+        .iter()
+        .filter_map(|(_, _, own)| own.ok())
+        .collect();
+    let tested: Vec<((usize, &Period), Date, Result<(), &str>)> = durations
+        .iter()
+        .filter(|(_, end, _)| end.on_or_before(as_of))
+        .map(|(held, end, own)| {
+            let test = own.and_then(|own| own.alone_among(year_long.iter().copied()));
+            (*held, *end, test)
+        })
+        .collect();
+
+    let latest = tested.iter().filter(|(_, _, test)| test.is_ok()).fold(
+        None,
+        |latest: Option<((usize, &Period), Date)>, (held, end, _)| match latest {
+            Some((_, kept)) if end.on_or_before(kept) => latest,
+            _ => Some((*held, *end)),
+        },
+    );
+
+    let mut passed_over: Vec<Period> = tested
+        .iter()
+        .filter(|(_, end, test)| {
+            *test == Err(OVERLAPS_ANOTHER_YEAR)
+                && latest.is_none_or(|(_, kept)| !end.on_or_before(kept))
+        })
+        .map(|((_, period), _, _)| (*period).clone())
+        .collect();
+    passed_over.sort_by(|one, other| dates(one).cmp(&dates(other)));
+
+    match latest {
+        Some(((at, year), end)) => Ok(Latest {
+            at,
+            year,
+            end,
+            passed_over,
+        }),
+        None => Err(passed_over),
+    }
+}
+
+/// The periods a filer that holds `durations` is read at as of `as_of`: its
+/// latest year, and the instant whose date is that year's end, character for
+/// character. None where it has no such year.
+pub(super) fn read_at(durations: &[Period], as_of: Date) -> Vec<Period> {
+    match latest(durations.iter(), as_of) {
+        Ok(Latest { year, .. }) => vec![
+            year.clone(),
+            Period::Instant {
+                at: dates(year).1.into(),
+            },
+        ],
+        Err(_) => Vec::new(),
+    }
+}
+
 impl<'s> Reading<'s> {
     /// The reading of a filer's `rows` at its latest year on or before
-    /// `as_of`: of the durations the year test passes over every duration
-    /// `rows` hold, the one whose end is latest. Where there is none, the
-    /// durations passed over.
+    /// `as_of`. Where there is none, the durations passed over.
     pub(super) fn latest(rows: &[&'s Row], as_of: Date) -> Result<Reading<'s>, Vec<Period>> {
-        let durations: Vec<(&Row, Date, Result<YearLong, &str>)> = rows
-            .iter()
-            .filter_map(|row| match &row.period {
-                Period::Duration { start, end } => {
-                    Some((*row, Date::read(end)?, YearLong::read(start, end)))
-                }
-                Period::Instant { .. } => None,
-            })
-            .collect();
-        let year_long: Vec<YearLong> = durations
-            .iter()
-            .filter_map(|(_, _, own)| own.ok())
-            .collect();
-        let tested: Vec<(&Row, Date, Result<(), &str>)> = durations
-            .iter()
-            .filter(|(_, end, _)| end.on_or_before(as_of))
-            .map(|(row, end, own)| {
-                let test = own.and_then(|own| own.alone_among(year_long.iter().copied()));
-                (*row, *end, test)
-            })
-            .collect();
-
-        let latest = tested.iter().filter(|(_, _, test)| test.is_ok()).fold(
-            None,
-            |latest: Option<(&Row, Date)>, (row, end, _)| match latest {
-                Some((_, kept)) if end.on_or_before(kept) => latest,
-                _ => Some((row, *end)),
-            },
-        );
-
-        let mut passed_over: Vec<Period> = tested
-            .iter()
-            .filter(|(_, end, test)| {
-                *test == Err(OVERLAPS_ANOTHER_YEAR)
-                    && latest.is_none_or(|(_, kept)| !end.on_or_before(kept))
-            })
-            .map(|(row, _, _)| row.period.clone())
-            .collect();
-        passed_over.sort_by(|one, other| dates(one).cmp(&dates(other)));
-
-        let (year, end) = latest.ok_or_else(|| passed_over.clone())?;
+        let Latest {
+            at,
+            end,
+            passed_over,
+            ..
+        } = latest(rows.iter().map(|row| &row.period), as_of)?;
+        let year = rows[at];
         let year_end = dates(&year.period).1;
         let instant = rows
             .iter()

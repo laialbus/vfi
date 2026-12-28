@@ -1053,6 +1053,15 @@ impl Reads for Failing<'_> {
     fn query(&self, query: &vfi_store::Query) -> Result<vfi_store::Answer, vfi_store::Unread> {
         self.store.query(query)
     }
+
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &vfi_contracts::analyze_store::Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<vfi_store::Chosen, vfi_store::Unread> {
+        self.store.chosen(metrics, premises, wanted)
+    }
 }
 
 impl Writes for Failing<'_> {

@@ -2187,6 +2187,15 @@ impl<S: Reads> Reads for Parting<'_, &mut S> {
     fn query(&self, query: &Query) -> Result<vfi_store::Answer, Unread> {
         self.store.query(query)
     }
+
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &vfi_contracts::analyze_store::Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<vfi_store::Chosen, Unread> {
+        self.store.chosen(metrics, premises, wanted)
+    }
 }
 
 impl<S: Writes> Writes for Parting<'_, &mut S> {
@@ -2236,6 +2245,15 @@ impl<S: Reads> Reads for Timed<'_, &mut S> {
 
     fn query(&self, query: &Query) -> Result<vfi_store::Answer, Unread> {
         self.inner.query(query)
+    }
+
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &vfi_contracts::analyze_store::Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<vfi_store::Chosen, Unread> {
+        self.inner.chosen(metrics, premises, wanted)
     }
 }
 
@@ -6919,6 +6937,16 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
             self.pass_a_second();
             Err(Unread::Io(io::Error::other("an invented failure")))
         }
+
+        fn chosen(
+            &self,
+            _: &[Box<str>],
+            _: &vfi_contracts::analyze_store::Premises,
+            _: &dyn Fn(&[Period]) -> Vec<Period>,
+        ) -> Result<vfi_store::Chosen, Unread> {
+            self.pass_a_second();
+            Err(Unread::Io(io::Error::other("an invented failure")))
+        }
     }
 
     impl Writes for Slow {
@@ -7029,6 +7057,15 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
 
         fn query(&self, query: &vfi_store::Query) -> Result<vfi_store::Answer, Unread> {
             self.store.query(query)
+        }
+
+        fn chosen(
+            &self,
+            metrics: &[Box<str>],
+            premises: &vfi_contracts::analyze_store::Premises,
+            wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+        ) -> Result<vfi_store::Chosen, Unread> {
+            self.store.chosen(metrics, premises, wanted)
         }
     }
 
@@ -7551,6 +7588,15 @@ pass {number} · the kept documents this call read, each read counted: 9; the li
 
         fn query(&self, query: &vfi_store::Query) -> Result<vfi_store::Answer, Unread> {
             self.store.query(query)
+        }
+
+        fn chosen(
+            &self,
+            metrics: &[Box<str>],
+            premises: &vfi_contracts::analyze_store::Premises,
+            wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+        ) -> Result<vfi_store::Chosen, Unread> {
+            self.store.chosen(metrics, premises, wanted)
         }
     }
 

@@ -35,9 +35,9 @@
 //!
 //! ## The queries
 //!
-//! - **The ranking read** of `docs/adr/how-a-ranking-scores-and-orders-companies.md`:
-//!   "the caller asks the metrics named, at every period, with no
-//!   condition". Five metrics.
+//! - **A read at every period:** five metrics named, with no condition, so
+//!   every row of the corpus comes back. No ranking asks it: a ranking reads
+//!   through `Reads::chosen`, which `crates/corpus/tests/bench.rs` measures.
 //! - **A screen:** every row with debt to equity under one half, the lowest
 //!   first.
 
@@ -75,7 +75,7 @@ const LATEST: usize = 2024;
 /// The seed of every generated figure.
 const SEED: u64 = 0x5646_4953;
 
-/// The metrics the ranking read asks.
+/// The metrics the read at every period asks.
 const RANKED: [&str; 5] = [
     "net_margin",
     "return_on_equity",
@@ -573,11 +573,11 @@ fn the_stage_stays_inside_its_committed_baseline() {
     assert_eq!(
         answers[0].rows().len(),
         corpus.periods,
-        "the ranking read does not answer every period of the corpus"
+        "the read at every period does not answer every period of the corpus"
     );
     assert!(
         answers[0].unheld().is_empty(),
-        "the corpus does not hold every metric the ranking read asks"
+        "the corpus does not hold every metric the read at every period asks"
     );
     assert!(
         !answers[1].rows().is_empty(),

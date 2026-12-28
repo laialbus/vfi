@@ -22,8 +22,8 @@ use vfi_contracts::canonical_concepts::Period;
 use crate::encoding;
 use crate::order;
 use crate::{
-    Answer, Condition, Direction, Filers, Found, Held, Kept, Periods, Query, Reads, Refusal, Row,
-    Under, Unopened, Unread, Unwritten, Writes,
+    Answer, Chosen, Condition, Direction, Filers, Found, Held, HeldAt, Kept, Periods, Query, Reads,
+    Refusal, Row, Under, Unopened, Unread, Unwritten, Writes,
 };
 
 /// Every table and index a store holds: the bytes of `schema/v2.sql`, which a
@@ -485,46 +485,227 @@ impl Reads for LocalStore {
             let ValueRef::Text(metric) = at.get_ref(8).map_err(unread)? else {
                 continue;
             };
-            let cell = match (
-                at.get_ref(9).map_err(unread)?,
-                at.get_ref(10).map_err(unread)?,
-                at.get_ref(11).map_err(unread)?,
-            ) {
-                (ValueRef::Text(figure), ValueRef::Null, notes) => Found::Value {
-                    figure: text(figure, &row.cik)?.into(),
-                    notes: match notes {
-                        ValueRef::Null => Vec::new(),
-                        ValueRef::Text(notes) => shapes(text(notes, &row.cik)?),
-                        _ => return Err(damaged(&row.cik, "a cell whose notes are not text")),
-                    },
-                },
-                (ValueRef::Null, ValueRef::Text(reasons), ValueRef::Null) => Found::Absent {
-                    shapes: shapes(text(reasons, &row.cik)?),
-                },
-                _ => {
-                    return Err(damaged(
-                        &row.cik,
-                        "a cell that is neither a value nor an absence",
-                    ));
-                }
-            };
-            let mut slots = query
-                .metrics
-                .iter()
-                .enumerate()
-                .filter(|(_, name)| name.as_bytes() == metric)
-                .map(|(slot, _)| slot);
-            if let Some(first) = slots.next() {
-                for other in slots {
-                    row.cells[other] = cell.clone();
-                }
-                row.cells[first] = cell;
-            }
+            let cell = cell_of(at, 9, &row.cik)?;
+            place(&mut row.cells, &query.metrics, metric, cell);
         }
         if let Some((_, row, valued)) = current.take() {
             answer.place(row, valued, query.order.is_some());
         }
         Ok(answer)
+    }
+
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<Chosen, Unread> {
+        let transaction = self.connection.unchecked_transaction().map_err(unread)?;
+        let version = i64::from(premises.method_version().get());
+        let settings = encoding::encode_settings(premises.settings());
+        let mut in_name_order = premises.settings().to_vec();
+        in_name_order.sort_by(|one, other| one.name.cmp(&other.name));
+        let under = Arc::new(
+            Premises::under(premises.method_version(), in_name_order)
+                .expect("premises name each setting once"),
+        );
+
+        let mut filers = transaction
+            .prepare(
+                "SELECT cik, written, valuation_date FROM filer \
+                 WHERE method_version = ?1 AND settings = ?2 ORDER BY cik",
+            )
+            .map_err(unread)?;
+        let mut durations = transaction.prepare(DURATIONS).map_err(unread)?;
+        let mut instant = transaction.prepare(INSTANT).map_err(unread)?;
+        // With no metric to read, no cell is asked for.
+        let mut cells = match metrics {
+            [] => None,
+            metrics => Some(
+                transaction
+                    .prepare(&cells_at(metrics.len()))
+                    .map_err(unread)?,
+            ),
+        };
+        let mut bound: Vec<Value> = std::iter::once(Value::Integer(0))
+            .chain(metrics.iter().map(Bindable::value))
+            .collect();
+        let mut read = vec![false; metrics.len()];
+
+        let mut answer = Chosen::default();
+        let mut held = filers
+            .query(rusqlite::params![version, settings])
+            .map_err(unread)?;
+        while let Some(at) = held.next().map_err(unread)? {
+            let cik: String = at.get(0).map_err(unread)?;
+
+            let mut ids: Vec<i64> = Vec::new();
+            let mut own: Vec<Period> = Vec::new();
+            let mut found_durations = durations.query([&cik]).map_err(unread)?;
+            while let Some(at) = found_durations.next().map_err(unread)? {
+                ids.push(at.get(0).map_err(unread)?);
+                own.push(Period::Duration {
+                    start: at.get::<_, String>(1).map_err(unread)?.into(),
+                    end: at.get::<_, String>(2).map_err(unread)?.into(),
+                });
+            }
+            drop(found_durations);
+
+            let mut picked: Vec<(Period, i64)> = Vec::new();
+            for period in wanted(&own) {
+                let id = match &period {
+                    Period::Duration { .. } => own
+                        .iter()
+                        .position(|held| *held == period)
+                        .map(|place| ids[place]),
+                    Period::Instant { at } => instant
+                        .query_row(rusqlite::params![cik, &**at], |row| row.get(0))
+                        .optional()
+                        .map_err(unread)?,
+                };
+                if let Some(id) = id
+                    && !picked.iter().any(|(_, taken)| *taken == id)
+                {
+                    picked.push((period, id));
+                }
+            }
+            picked.sort_by(|(one, _), (other, _)| columns(one).cmp(&columns(other)));
+
+            let mut rows = Vec::with_capacity(picked.len());
+            for (period, id) in picked {
+                let mut row = Row {
+                    cik: cik.as_str().into(),
+                    period,
+                    premises: Arc::clone(&under),
+                    cells: vec![Found::NotHeld; metrics.len()],
+                };
+                if let Some(cells) = cells.as_mut() {
+                    bound[0] = Value::Integer(id);
+                    let mut held = cells.query(params_from_iter(&bound)).map_err(unread)?;
+                    while let Some(at) = held.next().map_err(unread)? {
+                        let ValueRef::Text(metric) = at.get_ref(0).map_err(unread)? else {
+                            return Err(damaged(&cik, "a cell whose metric is not text"));
+                        };
+                        for (seen, name) in read.iter_mut().zip(metrics) {
+                            *seen |= name.as_bytes() == metric;
+                        }
+                        let cell = cell_of(at, 1, &cik)?;
+                        place(&mut row.cells, metrics, metric, cell);
+                    }
+                }
+                rows.push(row);
+            }
+
+            answer.filers.push(HeldAt {
+                written: at.get::<_, String>(1).map_err(unread)?.into(),
+                valuation_date: at
+                    .get::<_, Option<String>>(2)
+                    .map_err(unread)?
+                    .map(Into::into),
+                durations: own,
+                rows,
+                cik: cik.into(),
+            });
+        }
+
+        // A metric read at a row chosen is held. Any other is looked for at
+        // every period of these filers, and first anywhere at all, which the
+        // index on the metric answers at once.
+        let not_read: BTreeSet<&str> = metrics
+            .iter()
+            .zip(&read)
+            .filter(|(_, read)| !**read)
+            .map(|(name, _)| &**name)
+            .collect();
+        for name in not_read {
+            let held = |statement: &str, values: &[&dyn rusqlite::ToSql]| {
+                transaction
+                    .query_row(statement, values, |row| row.get::<_, bool>(0))
+                    .map_err(unread)
+            };
+            if !held(HELD_ANYWHERE, &[&name])? || !held(HELD_UNDER, &[&name, &version, &settings])?
+            {
+                answer.unheld.push(name.into());
+            }
+        }
+        Ok(answer)
+    }
+}
+
+/// One filer's durations, by the index over them, in byte order of start and
+/// then end.
+pub(crate) const DURATIONS: &str = "SELECT id, starts, ends FROM period \
+                         WHERE cik = ?1 AND starts IS NOT NULL ORDER BY starts, ends";
+
+/// One filer's instant at a date, by the index over its instants.
+pub(crate) const INSTANT: &str =
+    "SELECT id FROM period WHERE cik = ?1 AND starts IS NULL AND ends = ?2";
+
+/// Whether any row holds the metric.
+const HELD_ANYWHERE: &str = "SELECT EXISTS (SELECT 1 FROM cell WHERE metric = ?1)";
+
+/// Whether a row of a filer held under a method version and settings holds
+/// the metric.
+const HELD_UNDER: &str = "SELECT EXISTS (SELECT 1 FROM filer \
+                          JOIN period ON period.cik = filer.cik \
+                          JOIN cell ON cell.period = period.id AND cell.metric = ?1 \
+                          WHERE filer.method_version = ?2 AND filer.settings = ?3)";
+
+/// The statement that reads one period's cells for `metrics` metrics, by the
+/// cell's own key: the period is the first value bound and each metric one
+/// after it. Its text is written from this function's own words and the
+/// numbers of the parameters alone.
+pub(crate) fn cells_at(metrics: usize) -> String {
+    let named: Vec<String> = (0..metrics).map(|at| format!("?{}", at + 2)).collect();
+    format!(
+        "SELECT metric, figure, reasons, notes FROM cell \
+         WHERE period = ?1 AND metric IN ({})",
+        named.join(", ")
+    )
+}
+
+/// The cell whose figure, reasons and notes are the three columns of `at`
+/// from `from` on.
+fn cell_of(at: &rusqlite::Row<'_>, from: usize, cik: &str) -> Result<Found, Unread> {
+    Ok(
+        match (
+            at.get_ref(from).map_err(unread)?,
+            at.get_ref(from + 1).map_err(unread)?,
+            at.get_ref(from + 2).map_err(unread)?,
+        ) {
+            (ValueRef::Text(figure), ValueRef::Null, notes) => Found::Value {
+                figure: text(figure, cik)?.into(),
+                notes: match notes {
+                    ValueRef::Null => Vec::new(),
+                    ValueRef::Text(notes) => shapes(text(notes, cik)?),
+                    _ => return Err(damaged(cik, "a cell whose notes are not text")),
+                },
+            },
+            (ValueRef::Null, ValueRef::Text(reasons), ValueRef::Null) => Found::Absent {
+                shapes: shapes(text(reasons, cik)?),
+            },
+            _ => {
+                return Err(damaged(
+                    cik,
+                    "a cell that is neither a value nor an absence",
+                ));
+            }
+        },
+    )
+}
+
+/// Puts `cell` at every place `metrics` names `metric`.
+fn place(cells: &mut [Found], metrics: &[Box<str>], metric: &[u8], cell: Found) {
+    let mut slots = metrics
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| name.as_bytes() == metric)
+        .map(|(slot, _)| slot);
+    if let Some(first) = slots.next() {
+        for other in slots {
+            cells[other] = cell.clone();
+        }
+        cells[first] = cell;
     }
 }
 

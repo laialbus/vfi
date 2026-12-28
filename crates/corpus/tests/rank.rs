@@ -26,7 +26,7 @@ use vfi_contracts::canonical_concepts::{
 };
 use vfi_contracts::fetch_analyze::{self, CloseCurrency, Crossing, Splits};
 use vfi_corpus::{Unranked, rank_stored};
-use vfi_store::{Filers, Held, Kept, LocalStore, Periods, Query, Reads, Under, Unread, Writes};
+use vfi_store::{Chosen, Held, Kept, LocalStore, Query, Reads, Unread, Writes};
 
 use support::*;
 
@@ -1077,11 +1077,161 @@ fn a_metric_no_stored_row_holds_reaches_rank_and_is_refused_by_name() {
     }
 }
 
-/// A store as the call reads it, keeping every query it is asked and counting
-/// every other read.
+/// A filer of three periods for each of `ciks`: a year holding return on
+/// assets, the instant it ends at holding debt to equity, and a later quarter
+/// holding net margin, which no ranking reads.
+fn with_a_metric_at_a_quarter_alone(test: &str, ciks: &[(usize, Premises)]) -> World {
+    let mut world = World::new(test, Edgar::default());
+    for (at, premises) in ciks {
+        write(
+            &mut world.store,
+            &handover(
+                &cik(*at),
+                Vec::new(),
+                Prices::NotAsked {},
+                premises.clone(),
+                vec![
+                    (
+                        duration(YEAR.0, YEAR.1),
+                        vec![value(RETURN_ON_ASSETS, &format!("0.0{at}"))],
+                    ),
+                    (instant(YEAR_END), vec![value(DEBT_TO_EQUITY, "0.4")]),
+                    (
+                        duration(QUARTER.0, QUARTER.1),
+                        vec![value("net_margin", "0.07")],
+                    ),
+                ],
+            ),
+            &written(*at),
+        );
+    }
+    world
+}
+
+fn ranking_on(metrics: &[&str]) -> Request {
+    request(
+        AS_OF,
+        Vec::new(),
+        Some(Ranking {
+            criteria: metrics
+                .iter()
+                .map(|metric| criterion(metric, Better::Higher, "1"))
+                .collect(),
+            valuation_date: None,
+        }),
+    )
+}
+
+#[test]
+fn a_metric_is_refused_where_no_stored_row_holds_it_and_not_where_a_row_not_read_does() {
+    let world = with_a_metric_at_a_quarter_alone(
+        "rank_held_where",
+        &[(1, premises()), (2, premises()), (3, premises())],
+    );
+
+    // Held at the row read.
+    let held = ranked(&world.store, &ranking_on(&[RETURN_ON_ASSETS]));
+    let places: Vec<(usize, &str)> = scored(&held)
+        .iter()
+        .map(|scored| (scored.place, &*scored.company.cik))
+        .collect();
+    assert_eq!(places, [(1, &*cik(3)), (2, &*cik(2)), (3, &*cik(1))]);
+    assert!(held.apart.is_empty());
+
+    // Held only at a period no ranking reads: not refused, and not held at
+    // the row each company is read at.
+    let elsewhere = ranked(&world.store, &ranking_on(&[RETURN_ON_ASSETS, "net_margin"]));
+    assert_eq!(elsewhere.order, Order::Scored(Vec::new()));
+    let listed: Vec<Apart> = (1..=3)
+        .map(|at| Apart {
+            cik: cik(at).into(),
+            read: Some(Company {
+                cik: cik(at).into(),
+                year: duration(YEAR.0, YEAR.1),
+                passed_over: Vec::new(),
+            }),
+            reasons: vec![struck("net_margin", Struck::NotHeld)],
+        })
+        .collect();
+    assert_eq!(elsewhere.apart, listed);
+    let screened = ranked(
+        &world.store,
+        &request(
+            AS_OF,
+            vec![Condition::NotHeld {
+                metric: "net_margin".into(),
+            }],
+            None,
+        ),
+    );
+    let Order::Passing(passing) = &screened.order else {
+        panic!("not a screen's order: {:?}", screened.order);
+    };
+    assert_eq!(passing.len(), 3);
+
+    // Held at no stored row: refused, and named alone.
+    for asked in [
+        ranking_on(&[RETURN_ON_ASSETS, "net_margin", "quick_ratio"]),
+        ranking_on(&["quick_ratio", RETURN_ON_ASSETS]),
+    ] {
+        match rank_stored(&world.store, &asked) {
+            Err(Unranked::Refused(Refusal::Unheld { metrics })) => {
+                assert_eq!(metrics, [Box::from("quick_ratio")]);
+            }
+            other => panic!("not refused as unheld: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_metric_only_a_filer_under_other_premises_holds_is_refused() {
+    let mut world = with_a_metric_at_a_quarter_alone(
+        "rank_held_under_other_premises",
+        &[(1, premises()), (2, premises())],
+    );
+    write(
+        &mut world.store,
+        &handover(
+            &cik(3),
+            Vec::new(),
+            Prices::NotAsked {},
+            other_premises(),
+            vec![
+                (
+                    duration(YEAR.0, YEAR.1),
+                    vec![
+                        value(RETURN_ON_ASSETS, "0.03"),
+                        value("gross_margin", "0.5"),
+                    ],
+                ),
+                (instant(YEAR_END), vec![value(CURRENT_RATIO, "2")]),
+            ],
+        ),
+        &written(3),
+    );
+
+    match rank_stored(
+        &world.store,
+        &ranking_on(&[CURRENT_RATIO, "gross_margin", RETURN_ON_ASSETS]),
+    ) {
+        Err(Unranked::Refused(Refusal::Unheld { metrics })) => {
+            assert_eq!(
+                metrics,
+                [Box::from(CURRENT_RATIO), Box::from("gross_margin")]
+            );
+        }
+        other => panic!("not refused as unheld: {other:?}"),
+    }
+}
+
+/// A store as the call reads it, keeping what each `chosen` is asked and
+/// counting every other read.
 struct Watched<'a> {
     store: &'a LocalStore,
-    queries: RefCell<Vec<Query>>,
+    chosen: RefCell<Vec<(Vec<Box<str>>, Premises)>>,
+    /// How many filers' durations the function handed in was given.
+    filers: Cell<usize>,
+    queries: Cell<usize>,
     held: Cell<usize>,
     read: Cell<usize>,
 }
@@ -1090,7 +1240,9 @@ impl<'a> Watched<'a> {
     fn new(store: &'a LocalStore) -> Self {
         Watched {
             store,
-            queries: RefCell::new(Vec::new()),
+            chosen: RefCell::new(Vec::new()),
+            filers: Cell::new(0),
+            queries: Cell::new(0),
             held: Cell::new(0),
             read: Cell::new(0),
         }
@@ -1109,40 +1261,53 @@ impl Reads for Watched<'_> {
     }
 
     fn query(&self, query: &Query) -> Result<vfi_store::Answer, Unread> {
-        self.queries.borrow_mut().push(query.clone());
+        self.queries.set(self.queries.get() + 1);
         self.store.query(query)
+    }
+
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<Chosen, Unread> {
+        self.chosen
+            .borrow_mut()
+            .push((metrics.to_vec(), premises.clone()));
+        self.store.chosen(metrics, premises, &|durations| {
+            self.filers.set(self.filers.get() + 1);
+            wanted(durations)
+        })
     }
 }
 
-/// Store binds a query's method version and its settings, one value each, and
-/// each metric named, one value each, and a CIK only where `filers` names
-/// some. This query names three metrics and no filer, so it binds five values
-/// at one filer, at ten, and at 8,000. Past 32,766, a query fails as `Io`.
+/// A ranking asks store once: the metrics it names, each once, its premises,
+/// and a function, which store calls once for each filer. So what store is
+/// asked is the same at one filer, at ten, and at 8,000: nothing in it names
+/// a filer or a period, and no statement beneath it binds a value for each.
 #[test]
-fn the_one_query_binds_as_many_values_at_ten_filers_as_at_one() {
-    let expected = Query {
-        metrics: vec![
-            CURRENT_RATIO.into(),
-            DEBT_TO_EQUITY.into(),
-            RETURN_ON_ASSETS.into(),
+fn store_is_asked_the_same_at_ten_filers_as_at_one() {
+    let expected = (
+        vec![
+            Box::from(CURRENT_RATIO),
+            Box::from(DEBT_TO_EQUITY),
+            Box::from(RETURN_ON_ASSETS),
         ],
-        periods: Periods::Any,
-        premises: Under::Premises(premises()),
-        filers: Filers::Any,
-        conditions: Vec::new(),
-        order: None,
-    };
+        premises(),
+    );
 
-    let mut one = World::new("rank_query_one", Edgar::default());
+    let mut one = World::new("rank_asked_one", Edgar::default());
     write(&mut one.store, &worked_handover(0, premises()), &written(1));
-    let ten = worked("rank_query_ten", |_| premises());
+    let ten = worked("rank_asked_ten", |_| premises());
 
     for (world, filers) in [(&one, 1), (&ten, NAMES.len())] {
         let watched = Watched::new(&world.store);
         let answer = ranked(&watched, &worked_request());
         assert_eq!(answer.made.written.len(), filers);
-        assert_eq!(*watched.queries.borrow(), std::slice::from_ref(&expected));
-        assert_eq!(watched.held.get(), 1);
+        assert_eq!(*watched.chosen.borrow(), std::slice::from_ref(&expected));
+        assert_eq!(watched.filers.get(), filers);
+        assert_eq!(watched.queries.get(), 0, "a query was asked");
+        assert_eq!(watched.held.get(), 0, "the filers were listed apart");
         assert_eq!(watched.read.get(), 0, "a kept hand-over was read");
     }
 }
