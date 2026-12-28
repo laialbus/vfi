@@ -1,12 +1,14 @@
 # The window has six views, each showing what one named operation of the engine hands it and changing none of it; a trend is one column for each year from a zero line, placed by analyze; a view orders, counts and checks nothing; and every number of the look stands in one file
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Routine for layout and look. Structural for the two functions
   analyze would gain and for what the catalogue would gain. Each reading of
   `ANCHORS.md` and of `GOALS.md` is the owner's, whatever the tier, and the
   decider does not accept those alone (see "The tier, part by part")
 - **Proposed:** 2026-12-28, by `M7-27`
-- **Decided:**
+- **Decided:** 2026-12-28, by the owner for each reading of `ANCHORS.md` and
+  of `GOALS.md` and the choices put to the owner, and by the decider for the
+  rest
 - **Touches:** the layout and look of every view; two new public functions of
   `vfi-analyze`, one that names a history's years in order and one that places
   a series of figures on a scale; entries the catalogue analyze gives would
@@ -970,7 +972,126 @@ rich text.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for the look (questions 1 and 2), for each
+  reading of `ANCHORS.md` (3 to 8) and of `GOALS.md` (9 to 12) and for the
+  plain choices (13 to 15); the decider's for the rest, which is Routine and
+  Structural. The owner answered the fifteen questions in the session on
+  2026-12-28, "accept all", to the decider's recommendation on each, which
+  was the record's. This review is merged by the owner, and that merge is
+  the signature on the readings.
+- **The owner's answers:**
+  1. **The five words are read rightly, as a start.** The first task makes a
+     page of samples, and the owner corrects the reading on it.
+  2. **Yes.** Each view is seen over invented companies before it is joined
+     to the owner's data.
+  3. **Yes.** For a trend the engine decides which years are shown, the
+     scale and how many steps each column stands from the zero line, and the
+     shell draws a column that tall. Anchor 1 is read so. With it, put to the
+     owner by the decider under this question: the count of steps is an
+     instruction about showing, as the count of digits is, and no premise of
+     a stored result. Anchor 5 is read so.
+  4. **Yes.** The part above the stages may hand stored figures back to
+     analyze to be placed, as it does to shorten and to rank them. Anchor 2
+     is read so.
+  5. **The shell may narrow the rows by a typed name, and shows no count of
+     its own.** A row keeps the place the engine gave it.
+  6. **Ordering by a column is the engine's.** Picking a column asks for a
+     ranking of one criterion.
+  7. **Yes.** Which figure stands under which heading is layout, and a test
+     holds that each stands under exactly one.
+  8. **Not in this version.** The tool opens on the preset each time. It is
+     asked again with the record on the key.
+  9. **Yes.** "Statements" is the 28 concepts the tool reads, and the page
+     says so.
+  10. **Yes, in its own way.** A statement's line says what it is and where
+      its amount was read, and has no "high" or "low".
+  11. **Yes.** Dividend safety is the thirteen measures side by side, with
+      no single verdict.
+  12. **No.** M7 is not finished before the update and the prices are run
+      from the window.
+  13. **Columns from a zero line.**
+  14. **The whole amount.**
+  15. **Not in this version.**
+- **The decider's answers:**
+  1. **Yes.** The line in Qt's source at the pinned version is the licence
+     line asked for. No view imports the module, so nothing rests on it. A
+     task that would import it first opens the two folders nobody has
+     opened, and stops if either is licensed otherwise.
+  2. **It stands, read as a `Rectangle`.** A `Rectangle` is one of Qt
+     Quick's own items, and ADR-001's sentence names no module. The owner's
+     merge of this review covers the reading, since ADR-001 is the owner's.
+  3. **Here.** ADR-001 gives this record "who turns a value into a position
+     on a trend".
+  4. **In the look's file,** stated once with its reason. It is a length on
+     a screen, and analyze is handed it and knows no screen. The function
+     refuses a count below one and never clamps it.
+  5. **Yes, for the length of a list analyze made, and for nothing else.**
+     A count by reason, or of anything a view narrowed, is analyze's or is
+     not shown.
+  6. **The plain-words record's task 15,** which owns `rank.rs`.
+  7. **Yes,** with one test apiece that loads the module, so that a view is
+     also read as it is shipped.
+  8. **For the planner:** the trial's cells elide, and its QML states sizes
+     and colours of its own. Both go with the trial, in task 3.
 - **Checked:**
-- **Verdict and why:**
+  - **The Decision, the tasks and both lists of questions** were read
+    whole, and Consequences and Enforcement before this review was written.
+  - **Seventy passages it quotes from the repository** were looked for in
+    the files it names and found, ADR-001's sentence on a trend among them.
+  - **The table of headings** adds up to the 57 entries the catalogue
+    holds: 15, 15, 14 and 13.
+  - **What it says of the shell's gates** agrees with what #608 added, read
+    then.
+  - **Not checked:** no page of Qt's was opened by the decider. Context,
+    Alternatives and Sources were not read line by line. The table of
+    headings was not checked entry by entry, and nothing checks that a
+    figure stands under a fair heading. No view was laid out or run.
+- **Verdict and why:** Accepted.
+  - **Why the engine places a trend.** A scale is where a drawing can
+    mislead: where it starts decides how steep a change looks. Handed a
+    whole number of steps, the shell has nothing left to decide, and a test
+    can hold that a column's height is the steps handed. A shell that found
+    a least and a greatest would hold figures as numbers, which anchor 1
+    forbids and no gate could then tell from layout.
+  - **Why the range holds zero.** A column twice as tall is then a figure
+    twice as large, with no rule to invent for where a scale begins. The
+    price is that a figure that hardly moves draws flat, and the owner was
+    told so.
+  - **Why ordering is the engine's.** The shell holds shorter forms, and an
+    order made on them could differ from one made on the figures. Asking a
+    ranking of one criterion costs seconds and is always made on the whole
+    figure.
+  - **Why six views and one file for the look.** Each view asks one
+    operation and shows what it is handed, so each can be built and seen
+    alone, and a change to the look is made once.
+  - **Conditions.**
+    1. **Task 1's page of samples is opened by the owner** before a view is
+       built on the look, and each view is seen by the owner over invented
+       companies before it is joined to a store. The task's pull request
+       gives the command.
+    2. **Task 2 moves no `expected`, no baseline and no version.** Its
+       tests pin that the range holds zero, that a figure that is not zero
+       stands at least one step from the line, that an absence has no place,
+       that a series in more than one currency is not placed, and that a
+       count below one is refused.
+    3. **View 1 is joined to a real store only after** M7-25 and the task
+       that makes reading a written figure cost little, named in
+       `sessions/2026-12-28-decider-9.md`.
+    4. **A view's pull request names** every expression in its QML that
+       works a length out, so that review can tell layout from arithmetic on
+       a figure, which no gate reads for.
+  - **Told to the owner, and accepted:** ranking by a column waits a few
+    seconds; a statement is 28 lines and not the whole statement; the
+    valuation part stays mostly blank until prices are fetched from the
+    window; the measures and weights chosen are not remembered on close.
 - **What would have changed it:**
+  - The owner reading anchor 2 against a call back into analyze. Then the
+    places would be stored with every figure, under a method version and a
+    run.
+  - The owner wanting a line in place of columns. Then a rule for where a
+    scale starts is needed, with a source, in a record of its own.
+  - A source that says how many steps a reader needs to tell two columns
+    apart. Then the count would be a cited constant or a preset in the
+    settings layer, and not a length in the look's file.
+  - The trial list not being smooth. Then ADR-001 would have been reopened
+    before any view was decided.
