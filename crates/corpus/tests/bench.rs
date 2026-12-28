@@ -33,11 +33,19 @@
 //! Invented, and built through `Writes` into a store in a temporary directory
 //! before anything is measured. Every filer and figure in it is generated from
 //! a constant, so it is the same on every run: no clock and no source of
-//! randomness seeds it. The number of filers and of years is the workload's.
-//! Every filer is held under the one set of premises the ranking asks, and
-//! holds, at each of its years, a duration and the instant it ends on: the
-//! ranked metrics stated at each, some absent, and one metric beside them
-//! that is never asked.
+//! randomness seeds it. The number of filers, and how many periods they hold,
+//! are the workload's: the spread
+//! `docs/adr/what-a-ranking-over-the-whole-corpus-costs-and-what-the-landing-view-is-handed.md`
+//! records of a real pass's store. Every filer is held under the one set of
+//! premises the ranking asks, with an empty history. Its periods run back from
+//! the end of `LATEST`, and are for each calendar year the year, its quarters,
+//! half and nine months, and the instants they end on, so that most durations
+//! are no year. At each period stand the ranked metrics stated there, some
+//! absent, and one metric beside them that is never asked.
+//!
+//! No year is of 52 or 53 weeks and none overlaps another. The benchmark
+//! compares no answer, so a year test that answered wrongly is the tests' to
+//! catch.
 //!
 //! ## The ranking
 //!
@@ -77,6 +85,32 @@ const WRITTEN: &str = "2025-04-01T09:30:00Z";
 
 /// The year the latest period of every filer ends in.
 const LATEST: usize = 2024;
+
+/// The periods of one calendar year in the order a filer holds them, the
+/// first and last day of a duration and the day alone of an instant.
+const OF_A_YEAR: [(Option<&str>, &str); 11] = [
+    (Some("01-01"), "12-31"),
+    (None, "12-31"),
+    (Some("10-01"), "12-31"),
+    (Some("01-01"), "09-30"),
+    (Some("07-01"), "09-30"),
+    (None, "09-30"),
+    (Some("01-01"), "06-30"),
+    (Some("04-01"), "06-30"),
+    (None, "06-30"),
+    (Some("01-01"), "03-31"),
+    (None, "03-31"),
+];
+
+/// Each count of periods the workload states by the share of its filers that
+/// hold fewer, and that share in hundredths.
+const SHARES: [(&str, usize); 5] = [
+    ("quarter_under", 25),
+    ("half_under", 50),
+    ("three_quarters_under", 75),
+    ("ninety_hundredths_under", 90),
+    ("ninety_nine_hundredths_under", 99),
+];
 
 /// The date the ranking is made at: every filer's latest year is in date.
 const AS_OF: &str = "2025-06-30";
@@ -232,37 +266,99 @@ fn premises() -> Premises {
     .expect("one setting")
 }
 
-/// The `at`th filer of the corpus, holding `years` years, fewer for some.
-fn invented(at: usize, years: usize, generated: &mut Generated) -> HandOver {
-    let cik = format!("99{at:08}");
-    let held = years - at % 3;
-    let mut results = Vec::with_capacity(held * 2);
-    for year in LATEST + 1 - held..=LATEST {
-        let periods = [
-            (
-                false,
-                Period::Duration {
-                    start: format!("{year}-01-01").into(),
-                    end: format!("{year}-12-31").into(),
-                },
-            ),
-            (
-                true,
-                Period::Instant {
-                    at: format!("{year}-12-31").into(),
-                },
-            ),
-        ];
-        for (instant, period) in periods {
-            let metrics: Vec<Metric> = CRITERIA
-                .iter()
-                .map(|(name, at_instant, _, _)| (*name, *at_instant))
-                .chain(UNASKED)
-                .filter(|(_, at_instant)| *at_instant == instant)
-                .map(|(name, _)| metric(name, generated))
-                .collect();
-            results.push(Results::at(period, metrics).expect("each metric once"));
+/// How many filers the corpus has, and how many periods each holds.
+struct Spread {
+    filers: usize,
+    /// A filer's place in the corpus and the periods it holds, in order of
+    /// both, from the first filer that holds any to the last.
+    marks: Vec<(usize, usize)>,
+}
+
+impl Spread {
+    /// The spread the workload states, refused where a count is not whole, is
+    /// below the one before it, or leaves a share no filer.
+    fn read(workload: &Path) -> Self {
+        let [filers, empty, least, most] = ["filers", "empty", "least", "most"];
+        let [quarter, half, three_quarters, ninety, ninety_nine] = SHARES.map(|(name, _)| name);
+        let [filers_stated, empty_stated, counts @ ..] = read_numbers(
+            workload,
+            [
+                filers,
+                empty,
+                least,
+                quarter,
+                half,
+                three_quarters,
+                ninety,
+                ninety_nine,
+                most,
+            ],
+        );
+        let filers = whole(workload, filers, filers_stated, 2.0);
+        let empty = whole(workload, empty, empty_stated, 0.0);
+
+        let places = std::iter::once((least, empty))
+            .chain(SHARES.map(|(name, hundredths)| (name, filers * hundredths / 100)))
+            .chain([(most, filers - 1)]);
+        let mut marks: Vec<(usize, usize)> = Vec::new();
+        for ((name, place), count) in places.zip(counts) {
+            let (after, fewest) = marks
+                .last()
+                .map_or((None, 1), |(place, periods)| (Some(*place), *periods));
+            assert!(
+                after.is_none_or(|after| after < place),
+                "{}: {filers} filers are too few for {name} to be a share of its own",
+                workload.display()
+            );
+            marks.push((place, whole(workload, name, count, fewest as f64)));
         }
+        Spread { filers, marks }
+    }
+
+    /// How many periods the `at`th filer holds: none before the first mark,
+    /// and between two marks evenly spaced from one's count to the other's,
+    /// rounded down.
+    fn periods(&self, at: usize) -> usize {
+        if at < self.marks[0].0 {
+            return 0;
+        }
+        self.marks
+            .windows(2)
+            .find(|pair| at <= pair[1].0)
+            .map(|pair| {
+                let [(from, fewer), (to, more)] = [pair[0], pair[1]];
+                fewer + (more - fewer) * (at - from) / (to - from)
+            })
+            .expect("the last mark is the last filer's")
+    }
+}
+
+/// The `at`th filer of the corpus, holding the latest `held` periods.
+fn invented(at: usize, held: usize, generated: &mut Generated) -> HandOver {
+    let cik = format!("99{at:08}");
+    let periods = (0..=LATEST)
+        .rev()
+        .flat_map(|year| OF_A_YEAR.map(|(start, end)| (year, start, end)))
+        .take(held);
+    let mut results = Vec::with_capacity(held);
+    for (year, start, end) in periods {
+        let instant = start.is_none();
+        let end = format!("{year}-{end}").into();
+        let period = match start {
+            Some(start) => Period::Duration {
+                start: format!("{year}-{start}").into(),
+                end,
+            },
+            None => Period::Instant { at: end },
+        };
+        let metrics: Vec<Metric> = CRITERIA
+            .iter()
+            .map(|(name, at_instant, _, _)| (*name, *at_instant))
+            .chain(UNASKED)
+            .filter(|(_, at_instant)| *at_instant == instant)
+            .map(|(name, _)| metric(name, generated))
+            .collect();
+        results.push(Results::at(period, metrics).expect("each metric once"));
     }
     HandOver::of(
         History::of(cik.into(), Vec::new()),
@@ -281,15 +377,15 @@ struct Corpus {
 }
 
 impl Corpus {
-    fn built(filers: usize, years: usize) -> Self {
+    fn built(spread: &Spread) -> Self {
         let dir = std::env::temp_dir().join(format!("vfi-corpus-bench-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("the corpus's own directory can be made");
         let mut store = LocalStore::create(&dir.join("store.sqlite")).expect("a store is created");
         let mut generated = Generated(SEED);
-        for at in 0..filers {
+        for at in 0..spread.filers {
             store
-                .write(&invented(at, years, &mut generated), WRITTEN)
+                .write(&invented(at, spread.periods(at), &mut generated), WRITTEN)
                 .unwrap_or_else(|why| panic!("the corpus's filer {at} is written: {why}"));
         }
         Corpus { dir, store }
@@ -557,13 +653,9 @@ fn the_ranking_stays_inside_its_committed_baseline() {
     let [allocations, bytes, baseline_cost, passes] =
         read_numbers(&baseline, ["allocations", "bytes", "cost", "passes"]);
     let passes = whole(&baseline, "passes", passes, 1.0);
-    let workload = stage.join("workload");
-    let [filers, years] = read_numbers(&workload, ["filers", "years"]);
-    let filers = whole(&workload, "filers", filers, 2.0);
-    // Some filers hold two years fewer than the workload states.
-    let years = whole(&workload, "years", years, 3.0);
+    let spread = Spread::read(&stage.join("workload"));
 
-    let corpus = Corpus::built(filers, years);
+    let corpus = Corpus::built(&spread);
     let request = request();
     let mut answer = None;
     subject(&corpus.store, &request, 1, &mut answer);
@@ -581,7 +673,7 @@ fn the_ranking_stays_inside_its_committed_baseline() {
     );
     assert_eq!(
         scored.len() + answer.apart.len(),
-        filers,
+        spread.filers,
         "the workload's ranking does not read every filer the corpus holds"
     );
     let published = published(&answer);
