@@ -1,0 +1,14 @@
+# The shell_packages gate reads this file in a narrow form and refuses what it
+# does not read: one [project] table, each field one quoted string, and the
+# requirements one to a line. shell/requirements.lock is generated from it.
+
+[project]
+name = "vfi-shell"
+version = "0.0.0"
+description = "The presentation shell of VFI."
+# The range the one package below supports.
+requires-python = ">=3.10,<3.16"
+# docs/adr/gui-toolkit.md: PySide6_Essentials alone, at one version.
+dependencies = [
+  "PySide6_Essentials==6.12.1",
+]
