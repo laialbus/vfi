@@ -12,7 +12,7 @@
 mod support;
 
 use vfi_analyze::{Settings, analyze};
-use vfi_contracts::analyze_store::{HandOver, Names, Outcome, Prices, Reason, Reasons};
+use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Prices, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule, SetBy,
     Silence, SourceTag,
@@ -72,6 +72,7 @@ fn read_in(code: &str, amount: &str) -> Resolution {
                 source_tags,
                 filing,
                 rule,
+                ..
             },
     } = support::read(amount)
     else {
@@ -89,6 +90,7 @@ fn read_in(code: &str, amount: &str) -> Resolution {
                 .collect(),
             filing,
             rule,
+            kept_beside: Vec::new(),
         },
     }
 }
@@ -249,6 +251,7 @@ fn at(hand_over: &HandOver, name: &str, period: &Period) -> Outcome {
 fn figure(characters: &str) -> Outcome {
     Outcome::Value {
         figure: characters.into(),
+        notes: Notes::none(),
     }
 }
 
@@ -729,6 +732,7 @@ fn read_in_both(amount: &str) -> Resolution {
                 source_tags,
                 filing,
                 rule,
+                ..
             },
     } = read_in(USD, amount)
     else {
@@ -751,6 +755,7 @@ fn read_in_both(amount: &str) -> Resolution {
                 .collect(),
             filing,
             rule,
+            kept_beside: Vec::new(),
         },
     }
 }

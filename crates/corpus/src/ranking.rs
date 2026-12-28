@@ -99,7 +99,7 @@ fn query(request: &Request) -> Query {
 /// `rank` reads: each reason's name, or its name and shape joined by `.`.
 fn found_of(found: &vfi_store::Found) -> Found {
     match found {
-        vfi_store::Found::Value { figure } => Found::Value {
+        vfi_store::Found::Value { figure, .. } => Found::Value {
             figure: figure.clone(),
         },
         vfi_store::Found::Absent { shapes } => Found::Absent {

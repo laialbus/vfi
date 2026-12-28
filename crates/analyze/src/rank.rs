@@ -7,7 +7,7 @@
 //! made and what comes back is
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`'s, under
 //! [`RANKING_VERSION`], and none of that argument is repeated here.
-//! Everything handed in is written in `analyze-store` v5's terms: figures in
+//! Everything handed in is written in `analyze-store` v6's terms: figures in
 //! its grammar, metric names, its reason names, periods and premises.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -165,7 +165,7 @@ impl Bound {
     }
 }
 
-/// The seven reasons of `analyze-store` v5, by name.
+/// The seven reasons of `analyze-store` v6, by name.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReasonName {
     InputNotApplicable,
@@ -191,7 +191,7 @@ impl ReasonName {
         }
     }
 
-    /// The name, as `contracts/analyze-store/v5.toml` spells it.
+    /// The name, as `contracts/analyze-store/v6.toml` spells it.
     pub fn name(self) -> &'static str {
         match self {
             ReasonName::InputNotApplicable => "input_not_applicable",

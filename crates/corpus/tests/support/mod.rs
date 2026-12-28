@@ -1022,7 +1022,7 @@ pub fn figures(handover: &HandOver) -> Vec<(Period, String, String)> {
                 .metrics()
                 .iter()
                 .filter_map(|metric| match &metric.outcome {
-                    Outcome::Value { figure } => Some((
+                    Outcome::Value { figure, .. } => Some((
                         results.period().clone(),
                         metric.name.to_string(),
                         figure.to_string(),

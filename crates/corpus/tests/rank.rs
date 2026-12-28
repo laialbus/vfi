@@ -17,7 +17,7 @@ use vfi_analyze::rank::{
     Request, Scored, Struck, Why,
 };
 use vfi_contracts::analyze_store::{
-    HandOver, Metric, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
+    HandOver, Metric, Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
 };
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -93,6 +93,7 @@ fn value(name: &str, figure: &str) -> Metric {
         name: name.into(),
         outcome: Outcome::Value {
             figure: figure.into(),
+            notes: Notes::none(),
         },
     }
 }

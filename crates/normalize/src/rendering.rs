@@ -11,6 +11,7 @@
 //! at <date>
 //! from <start> to <end>
 //!   <concept> Value <amount> read <taxonomy>:<tag>… in <accession> rule <version>|<rule id>
+//!   <concept> Value <amount> read … rule <version>|<rule id> beside <amount> read <taxonomy>:<tag>… rule <version>|<rule id>
 //!   <concept> Value <amount> asserted rule <version>|<rule id> citing <accession>
 //!   <concept> Value <amount> silence <reading> under <version>
 //!   <concept> NotApplicable kind <kind> admits <kind>…
@@ -27,9 +28,15 @@
 //! the dates, as the record asks.
 //!
 //! **Every concept, in the order the vocabulary publishes them,** one to a
-//! line, naming its state as v3 names it. A `Value` names its way as a word,
+//! line, naming its state as v4 names it. A `Value` names its way as a word,
 //! `read`, `asserted` or `silence`, so a silence zero and a read zero differ on
 //! their line even where the amounts agree.
+//!
+//! **A figure kept beside a read value follows it on the same line,** after the
+//! word `beside`, one such clause per figure in the order the value holds
+//! them: its amount, the elements it was read from and its rule. It names no
+//! accession, since it is of the filing the value names, and a line holding
+//! none is spelled as it was before any was kept.
 //!
 //! **An `Unknown` is its attempts, one filing to a line,** each followed by the
 //! candidates it declined and the reason each was declined, and then the tie
@@ -44,7 +51,7 @@
 use std::cmp::Ordering;
 
 use vfi_contracts::canonical_concepts::{
-    Attempted, Concept, Excluded, History, Period, Resolution, Row, Rule, SetBy,
+    Attempted, Concept, Excluded, History, Period, Resolution, Row, Rule, SetBy, SourceTag,
 };
 
 use crate::registry::{Version, spelled};
@@ -141,18 +148,21 @@ fn way(set_by: &SetBy, under: &str, out: &mut String) {
             source_tags,
             filing,
             rule,
+            kept_beside,
         } => {
-            out.push_str("read");
-            for source in source_tags {
-                out.push(' ');
-                out.push_str(&source.taxonomy);
-                out.push(':');
-                out.push_str(&source.tag);
-            }
+            read(source_tags, out);
             out.push_str(" in ");
             out.push_str(filing);
             out.push_str(" rule ");
             pair(rule, under, out);
+            for kept in kept_beside {
+                out.push_str(" beside ");
+                out.push_str(&kept.amount);
+                out.push(' ');
+                read(&kept.source_tags, out);
+                out.push_str(" rule ");
+                pair(&kept.rule, under, out);
+            }
         }
         SetBy::Asserted { rule, filing } => {
             out.push_str("asserted rule ");
@@ -166,6 +176,16 @@ fn way(set_by: &SetBy, under: &str, out: &mut String) {
             out.push_str(" under ");
             version(registry, under, out);
         }
+    }
+}
+
+fn read(source_tags: &[SourceTag], out: &mut String) {
+    out.push_str("read");
+    for source in source_tags {
+        out.push(' ');
+        out.push_str(&source.taxonomy);
+        out.push(':');
+        out.push_str(&source.tag);
     }
 }
 

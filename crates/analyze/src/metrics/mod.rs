@@ -8,7 +8,7 @@
 //! and writes through the arithmetic that
 //! `docs/adr/how-analyze-computes-and-writes-a-figure.md` fixes.
 
-use vfi_contracts::analyze_store::{Metric, Outcome, Reason, Reasons};
+use vfi_contracts::analyze_store::{Metric, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{Concept, Period, Row};
 use vfi_contracts::fetch_analyze::Crossing;
 
@@ -276,6 +276,7 @@ pub(crate) fn at(
             outcome: match (derivation.derived)(&computing) {
                 Ok(number) => Outcome::Value {
                     figure: number.written(),
+                    notes: Notes::none(),
                 },
                 Err(reasons) => Outcome::Absent { reasons },
             },

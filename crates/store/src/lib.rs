@@ -5,8 +5,8 @@
 //! why a figure is held as its characters and as an order key, and why the
 //! file is SQLite is `docs/adr/what-store-keeps-and-its-interface.md`, and none
 //! of that argument is repeated here. What lies beneath the traits is this
-//! crate's own: `schema/v1.sql` is every table and index a store holds, and
-//! `schema/v1.handover` is an invented hand-over in the encoding it keeps one
+//! crate's own: `schema/v2.sql` is every table and index a store holds, and
+//! `schema/v2.handover` is an invented hand-over in the encoding it keeps one
 //! in.
 //!
 //! Nothing ambient. The path is the caller's, and so is the time of a write.

@@ -13,7 +13,7 @@ use vfi_normalize::normalize;
 use vfi_normalize::registry::Registry;
 use vfi_normalize::rendering;
 
-use fixture::{FILER, committed, instant, overriding, planted, read};
+use fixture::{FILER, adding, committed, instant, overriding, planted, read};
 
 /// A balance sheet date no merged fixture reaches.
 const AT: &str = "2030-06-30";
@@ -148,6 +148,56 @@ fn an_asserted_value_names_its_rule_and_the_filing_it_cites() {
     );
 }
 
+/// A copy of the registry marks an invented stand-in under `total_assets`. The
+/// figure kept follows the value on its line, and a line with none kept is
+/// spelled as it is under the committed registry.
+#[test]
+fn a_figure_kept_beside_a_read_value_follows_it_on_its_line() {
+    let root = planted("rendering-kept-beside");
+    adding(
+        &root,
+        "total_assets",
+        "\n[[entry]]\nform = \"tag\"\nreading = \"stand_in\"\nkept_beside = true\noperands = [\n  \
+         { taxonomy = \"us-gaap\", tag = \"InventedAssetsMarked\" },\n]\n",
+    );
+    let registry = read(&root);
+
+    let out = written(
+        &registry,
+        &filer(
+            FILER,
+            vec![
+                at("Assets", "900", earlier()),
+                at("InventedAssetsMarked", "880", earlier()),
+                at("Liabilities", "400", earlier()),
+            ],
+        ),
+    );
+    assert_eq!(
+        block(&out, "total_assets"),
+        [
+            "  total_assets Value 900 read us-gaap:Assets in 0000000001-30-000001 rule registry|total_assets|*|tag|element:us-gaap:Assets beside 880 read us-gaap:InventedAssetsMarked rule registry|total_assets|*|tag|element:us-gaap:InventedAssetsMarked"
+        ]
+    );
+    assert_eq!(
+        block(&out, "total_liabilities"),
+        [
+            "  total_liabilities Value 400 read us-gaap:Liabilities in 0000000001-30-000001 rule registry|total_liabilities|*|tag|element:us-gaap:Liabilities"
+        ]
+    );
+
+    let alone = written(
+        &registry,
+        &filer(FILER, vec![at("Assets", "900", earlier())]),
+    );
+    assert_eq!(
+        block(&alone, "total_assets"),
+        [
+            "  total_assets Value 900 read us-gaap:Assets in 0000000001-30-000001 rule registry|total_assets|*|tag|element:us-gaap:Assets"
+        ]
+    );
+}
+
 #[test]
 fn a_tie_is_each_tied_filings_attempt_and_then_the_tie() {
     let out = written(
@@ -216,7 +266,10 @@ fn a_version_other_than_the_one_written_under_is_its_sixty_four_characters() {
     .unwrap_or_else(|why| panic!("{why}"));
 
     let root = planted("rendering-another-version");
-    overriding(&root, "\n# A comment, which is bytes, so another version.\n");
+    overriding(
+        &root,
+        "\n# A comment, which is bytes, so another version.\n",
+    );
     let another = read(&root).version();
     assert_ne!(another, registry.version());
 
@@ -271,10 +324,7 @@ fn the_periods_go_in_the_order_of_their_dates() {
             ],
         ),
     );
-    let periods: Vec<&str> = out
-        .lines()
-        .filter(|line| !line.starts_with(' '))
-        .collect();
+    let periods: Vec<&str> = out.lines().filter(|line| !line.starts_with(' ')).collect();
     assert_eq!(
         periods,
         [

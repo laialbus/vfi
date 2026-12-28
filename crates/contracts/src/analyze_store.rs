@@ -1,17 +1,20 @@
-//! The analyze → store contract at v5: what the caller of analyze hands store
+//! The analyze → store contract at v6: what the caller of analyze hands store
 //! for one filer.
 //!
-//! `contracts/analyze-store/v5.toml` is the surface and it is frozen. This is
+//! `contracts/analyze-store/v6.toml` is the surface and it is frozen. This is
 //! that surface as Rust — the [`HandOver`], the [`Premises`] its results were
 //! computed under, the [`Results`] at each period, the two shapes an
-//! [`Outcome`] takes, and the closed set a [`Reason`] names. Why a result
+//! [`Outcome`] takes, the closed set a [`Reason`] names and the closed set a
+//! [`Note`] names. Why a result
 //! crosses this way is `docs/adr/what-analyze-takes-and-returns.md`, why v2
 //! carries `fetch-analyze` v2 is `docs/adr/how-a-price-date-reaches-analyze.md`,
 //! why v3 carries `fetch-analyze` v3 is `docs/adr/how-old-a-close-may-be.md`,
 //! why v4 carries `canonical-concepts` v3 and v5 carries `fetch-analyze` v4
 //! with the reason `currency_unproven` is
-//! `docs/adr/which-currency-a-close-may-stand-beside.md`, and none of that
-//! argument is repeated here.
+//! `docs/adr/which-currency-a-close-may-stand-beside.md`, why v6 carries
+//! `canonical-concepts` v4 and a figure's notes is
+//! `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`, and
+//! none of that argument is repeated here.
 //!
 //! The history and the crossing are not restated. They are the
 //! [`canonical_concepts`](crate::canonical_concepts) and
@@ -25,8 +28,11 @@
 //! names — a concept's state in a [`Row`], the hand-over's [`Prices`], the
 //! crossing's answers, split list and closes' currency — the constructor takes
 //! that state and hands out nothing when it is some other one, the way
-//! `canonical-concepts` v3's two absences are built. Where it holds no such
+//! `canonical-concepts` v4's two absences are built. Where it holds no such
 //! state, the constructor says so.
+//!
+//! A [`Note`] is had the same way: only from a concept the history holds as a
+//! value read with a figure kept beside it.
 
 use std::num::NonZeroU32;
 
@@ -196,11 +202,112 @@ shapes! {
     #[derive(Clone, Debug, Eq, PartialEq)]
     pub enum Outcome {
         /// The figure, as the characters analyze writes. Its unit is the
-        /// metric's catalogue entry's.
-        Value { figure: Box<str> },
-        /// One reason per absent input, in the metric's own input order.
+        /// metric's catalogue entry's. Beside it, the notes that hold of it.
+        Value { figure: Box<str>, notes: Notes },
+        /// One reason per absent input, in the metric's own input order. An
+        /// absence carries no note.
         Absent { reasons: Reasons },
     }
+}
+
+/// The notes a figure carries: each once, and none where none holds. The
+/// order means nothing.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Notes(Vec<Note>);
+
+impl Notes {
+    pub fn none() -> Self {
+        Notes(Vec::new())
+    }
+
+    /// The notes, or nothing where one of them is given twice.
+    pub fn of(notes: Vec<Note>) -> Option<Self> {
+        each_once(notes.iter()).then_some(Notes(notes))
+    }
+
+    /// Every note, in the order they were given.
+    pub fn each(&self) -> impl Iterator<Item = &Note> {
+        self.0.iter()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// What is told of a figure beside it, as one of the closed set [`Noted`]
+/// states. A note moves no figure and is no reason.
+///
+/// The field is private so that the constructors below are the only way to
+/// have one, which is what lets each hold its witness.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Note(Noted);
+
+shapes! {
+    /// What a note names: one of these. The set is closed.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub enum Noted {
+        StatedOtherwise { stated_otherwise: StatedOtherwise },
+    }
+}
+
+shapes! {
+    /// How a figure kept beside a value the metric read is another number
+    /// than that value's amount: one of these.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub enum StatedOtherwise {
+        /// One figure is above zero and the other below.
+        OtherSign { concept: Concept, period: Period },
+        /// The two differ in any other way.
+        OtherSize { concept: Concept, period: Period },
+    }
+}
+
+impl Note {
+    /// `concept` is a `Value` at `row`'s period, read with a figure kept
+    /// beside it, or nothing where it is in another state, was set another
+    /// way or holds none.
+    ///
+    /// The amounts are numbers, which this crate does not read, so that one is
+    /// above zero and the other below is not checked here. Neither is copied.
+    pub fn other_sign(row: &Row, concept: Concept) -> Option<Self> {
+        read_with_a_figure_beside(row, concept).then(|| {
+            Note(Noted::StatedOtherwise {
+                stated_otherwise: StatedOtherwise::OtherSign {
+                    concept,
+                    period: row.period().clone(),
+                },
+            })
+        })
+    }
+
+    /// As [`other_sign`](Self::other_sign), for two figures that differ in any
+    /// other way. That they differ is not checked here.
+    pub fn other_size(row: &Row, concept: Concept) -> Option<Self> {
+        read_with_a_figure_beside(row, concept).then(|| {
+            Note(Noted::StatedOtherwise {
+                stated_otherwise: StatedOtherwise::OtherSize {
+                    concept,
+                    period: row.period().clone(),
+                },
+            })
+        })
+    }
+
+    /// What this note names.
+    pub fn names(&self) -> &Noted {
+        &self.0
+    }
+}
+
+fn read_with_a_figure_beside(row: &Row, concept: Concept) -> bool {
+    matches!(
+        row.of(concept),
+        Resolution::Value {
+            set_by: SetBy::Read { kept_beside, .. },
+            ..
+        } if !kept_beside.is_empty()
+    )
 }
 
 /// The reasons a metric is absent: at least one, which the split into a first
@@ -518,23 +625,23 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> bool {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v5.toml` and never reads it, so a type that
+/// The contracts gate digests `v6.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every other gate.
-/// This is the comparison that closes that: a field, a shape or a reason
-/// renamed, added or dropped on either side leaves the two readings unequal,
-/// and the failure prints both.
+/// This is the comparison that closes that: a field, a shape, a reason or a
+/// note renamed, added or dropped on either side leaves the two readings
+/// unequal, and the failure prints both.
 #[cfg(test)]
 mod states_what_is_published {
     use super::{
-        BasisUnproven, CoveredRange, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Outcome,
-        Premises, Prices, Results, Setting,
+        BasisUnproven, CoveredRange, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Noted,
+        Outcome, Premises, Prices, Results, Setting, StatedOtherwise,
     };
     use crate::canonical_concepts::Period;
     use crate::published::{as_published, Contract};
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/analyze-store/v5.toml";
+    const PATH: &str = "contracts/analyze-store/v6.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
@@ -571,6 +678,8 @@ mod states_what_is_published {
             (NoPrice::SHAPES, "no_price.shape"),
             (BasisUnproven::SHAPES, "basis_unproven.shape"),
             (CurrencyUnproven::SHAPES, "currency_unproven.shape"),
+            (Noted::SHAPES, "note"),
+            (StatedOtherwise::SHAPES, "stated_otherwise.shape"),
         ] {
             let declared: Vec<(String, Vec<&str>)> = shapes
                 .iter()
@@ -597,7 +706,7 @@ mod states_what_is_published {
         }
     }
 
-    /// The period is `canonical-concepts` v3's type, so what is compared is
+    /// The period is `canonical-concepts` v4's type, so what is compared is
     /// that the restatement in these bytes names the shapes and date counts
     /// that type declares.
     #[test]
@@ -629,16 +738,166 @@ mod states_what_is_published {
         );
     }
 
-    /// The enum closes what the file closes. An enum over a set the file had
+    /// Each enum closes what the file closes. An enum over a set the file had
     /// reopened would be wrong in a way no name comparison could show.
     #[test]
-    fn the_set_the_type_closes_is_the_set_the_published_bytes_close() {
+    fn the_sets_the_types_close_are_the_sets_the_published_bytes_close() {
         let published = published();
-        let stated = published.keys_of("reason_set");
+        for set in ["reason_set", "note_set"] {
+            let stated = published.keys_of(set);
+            assert_eq!(
+                published.value_of(&stated, "closed", set),
+                "true",
+                "{PATH} no longer states [{set}] closed, and the enum closing it rests on that"
+            );
+        }
+    }
+}
+
+/// What a note is built from, and what a figure's notes refuse.
+#[cfg(test)]
+mod the_notes_are_built_from_their_witness {
+    use super::{Note, Noted, Notes, StatedOtherwise};
+    use crate::canonical_concepts::{
+        Attempt, Attempted, Attempts, Concept, KeptBeside, Kind, Period, Resolution, Row, Rule,
+        SetBy, Silence, SourceTag,
+    };
+
+    const CONCEPT: Concept = Concept::NetIncome;
+    const FILING: &str = "0000000000-30-000001";
+
+    fn year() -> Period {
+        Period::Duration {
+            start: "2030-01-01".into(),
+            end: "2030-12-31".into(),
+        }
+    }
+
+    fn rule(id: &str) -> Rule {
+        Rule {
+            registry: "1".into(),
+            id: id.into(),
+        }
+    }
+
+    fn tag(tag: &str) -> SourceTag {
+        SourceTag {
+            taxonomy: "us-gaap".into(),
+            tag: tag.into(),
+            currency: Some("USD".into()),
+        }
+    }
+
+    fn read(kept_beside: Vec<KeptBeside>) -> Resolution {
+        Resolution::Value {
+            amount: "60000".into(),
+            set_by: SetBy::Read {
+                source_tags: vec![tag("IncomeLossFromContinuingOperations")],
+                filing: FILING.into(),
+                rule: rule("exact"),
+                kept_beside,
+            },
+        }
+    }
+
+    fn beside(amount: &str) -> KeptBeside {
+        KeptBeside {
+            amount: amount.into(),
+            source_tags: vec![tag("NetIncomeLoss")],
+            rule: rule("stand_in"),
+        }
+    }
+
+    fn silence() -> Resolution {
+        Resolution::Value {
+            amount: "0".into(),
+            set_by: SetBy::Silence {
+                reading: Silence::Zero,
+                registry: "1".into(),
+            },
+        }
+    }
+
+    fn row_where(state: &Resolution) -> Row {
+        Row::at(
+            year(),
+            std::array::from_fn(|at| {
+                if Concept::ALL[at] == CONCEPT {
+                    state.clone()
+                } else {
+                    silence()
+                }
+            }),
+        )
+    }
+
+    #[test]
+    fn a_note_is_built_only_from_a_value_read_with_a_figure_beside_it() {
+        let asserted = Resolution::Value {
+            amount: "60000".into(),
+            set_by: SetBy::Asserted {
+                rule: rule("asserted"),
+                filing: FILING.into(),
+            },
+        };
+        let not_applicable = Resolution::NotApplicable {
+            excluded: Concept::GrossProfit
+                .definition()
+                .applies_to
+                .excluding(Kind::Bank)
+                .expect("gross_profit applies to operating filers alone"),
+        };
+        let unknown = Resolution::Unknown {
+            attempted: Attempts::in_filings(
+                Attempted::in_filing(FILING.into(), Attempt::that_ran(Vec::new())),
+                Vec::new(),
+            ),
+        };
+
+        for (state, built) in [
+            (read(vec![beside("-45000")]), true),
+            (read(vec![beside("60000")]), true),
+            (read(Vec::new()), false),
+            (asserted, false),
+            (silence(), false),
+            (not_applicable, false),
+            (unknown, false),
+        ] {
+            let row = row_where(&state);
+            let named = |stated_otherwise| Noted::StatedOtherwise { stated_otherwise };
+            assert_eq!(
+                Note::other_sign(&row, CONCEPT).map(|note| note.names().clone()),
+                built.then(|| named(StatedOtherwise::OtherSign {
+                    concept: CONCEPT,
+                    period: year(),
+                })),
+                "other_sign was not built exactly from {state:?}"
+            );
+            assert_eq!(
+                Note::other_size(&row, CONCEPT).map(|note| note.names().clone()),
+                built.then(|| named(StatedOtherwise::OtherSize {
+                    concept: CONCEPT,
+                    period: year(),
+                })),
+                "other_size was not built exactly from {state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_figure_carries_each_note_once() {
+        let row = row_where(&read(vec![beside("-45000")]));
+        let sign = || Note::other_sign(&row, CONCEPT).expect("a figure is kept beside");
+        let size = || Note::other_size(&row, CONCEPT).expect("a figure is kept beside");
+
+        assert!(Notes::none().is_empty());
+        assert_eq!(Notes::of(Vec::new()), Some(Notes::none()));
+        let both = Notes::of(vec![sign(), size()]).expect("the two are not one note");
+        assert_eq!(both.each().count(), 2);
         assert_eq!(
-            published.value_of(&stated, "closed", "reason_set"),
-            "true",
-            "{PATH} no longer states [reason_set] closed, and the enum closing it rests on that"
+            Notes::of(vec![sign(), size(), sign()]),
+            None,
+            "a note was carried twice"
         );
     }
 }
@@ -649,8 +908,8 @@ mod the_reasons_are_built_from_their_witnesses {
     use std::num::NonZeroU32;
 
     use super::{
-        BasisUnproven, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Outcome, Premises,
-        Prices, Reason, Results, Setting,
+        BasisUnproven, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Notes, Outcome,
+        Premises, Prices, Reason, Results, Setting,
     };
     use crate::canonical_concepts::{
         Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, Rule,
@@ -775,6 +1034,7 @@ mod the_reasons_are_built_from_their_witnesses {
                     registry: "1".into(),
                     id: "gross_profit.tag".into(),
                 },
+                kept_beside: Vec::new(),
             },
         }
     }
@@ -1046,7 +1306,10 @@ mod the_reasons_are_built_from_their_witnesses {
 
         let metric = || Metric {
             name: "a".into(),
-            outcome: Outcome::Value { figure: "1".into() },
+            outcome: Outcome::Value {
+                figure: "1".into(),
+                notes: Notes::none(),
+            },
         };
         assert!(Results::at(year_end(), vec![metric(), metric()]).is_none());
     }

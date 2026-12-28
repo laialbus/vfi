@@ -44,6 +44,7 @@ pub fn read(amount: &str) -> Resolution {
                 registry: "1".into(),
                 id: "read".into(),
             },
+            kept_beside: Vec::new(),
         },
     }
 }
@@ -70,6 +71,7 @@ fn in_its_unit(concept: Concept, stated: Resolution) -> Resolution {
                     source_tags,
                     filing,
                     rule,
+                    kept_beside,
                 },
         } if concept.definition().unit == Unit::Shares => Resolution::Value {
             amount,
@@ -83,6 +85,7 @@ fn in_its_unit(concept: Concept, stated: Resolution) -> Resolution {
                     .collect(),
                 filing,
                 rule,
+                kept_beside,
             },
         },
         other => other,

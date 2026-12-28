@@ -183,7 +183,7 @@ The six values the Rule 3 record names, each naming the 10-K/A:
 |   operating_income Value -6032735 read us-gaap:OperatingIncomeLoss in 0001213900-25-042783 rule registry|operating_income|*|tag|element:us-gaap:OperatingIncomeLoss
 |   pretax_income Value -1046973 read us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest in 0001213900-25-042783 rule registry|pretax_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest
 
-|   net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+|   net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1251723 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
 
 |   depreciation_and_amortization Value 30029 read us-gaap:DepreciationAndAmortization in 0001213900-25-042783 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
 
@@ -364,6 +364,122 @@ instant, which is no period and answers no flow; the record's Context calls
 it "one `DividendsCash` fact", and the fixture holds that one figure twice,
 once in each of the two 2026 10-Qs, at the same instant. So the pair below
 holds at every period.
+
+## The second net income, kept beside the first at 13 periods [tags]
+
+Where the filing that sets `net_income` reads it from
+`IncomeLossFromContinuingOperations` and states `NetIncomeLoss` over the
+same period, the line carries that second figure after the word `beside`:
+its amount, its element and its rule, and no accession, since it is the
+filing the value names. No amount, rule or accession of the value moves.
+
+Under `from 2022-05-01 to 2023-04-30`:
+
+| from 2022-05-01 to 2023-04-30
+
+|   net_income Value -5437607 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -5453109 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2023-05-01 to 2023-12-31`:
+
+| from 2023-05-01 to 2023-12-31
+
+|   net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1251723 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2024-01-01 to 2024-03-31`:
+
+| from 2024-01-01 to 2024-03-31
+
+|   net_income Value -1418206 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-044587 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1418980 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2024-01-01 to 2024-06-30`:
+
+| from 2024-01-01 to 2024-06-30
+
+|   net_income Value -2895647 read us-gaap:IncomeLossFromContinuingOperations in 0002008589-25-000033 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -2897309 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2024-01-01 to 2024-09-30`:
+
+| from 2024-01-01 to 2024-09-30
+
+|   net_income Value -4792265 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -4995857 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2024-01-01 to 2024-12-31`:
+
+| from 2024-01-01 to 2024-12-31
+
+|   net_income Value -7682714 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-026653 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -26023028 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2024-04-01 to 2024-06-30`:
+
+| from 2024-04-01 to 2024-06-30
+
+|   net_income Value -1477441 read us-gaap:IncomeLossFromContinuingOperations in 0002008589-25-000033 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1478329 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2024-07-01 to 2024-09-30`:
+
+| from 2024-07-01 to 2024-09-30
+
+|   net_income Value -2034144 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -2098548 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2025-01-01 to 2025-03-31`, where the figure kept is the one the
+10-Q filed 2026-04-28 states and not the -2849942 of the 10-Q filed
+2025-05-16:
+
+| from 2025-01-01 to 2025-03-31
+
+|   net_income Value -2850167 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-048242 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -2849758 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2025-01-01 to 2025-09-30`:
+
+| from 2025-01-01 to 2025-09-30
+
+|   net_income Value -12741692 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -12744638 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2025-01-01 to 2025-12-31`:
+
+| from 2025-01-01 to 2025-12-31
+
+|   net_income Value -17590392 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-026653 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -17593968 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2025-07-01 to 2025-09-30`:
+
+| from 2025-07-01 to 2025-09-30
+
+|   net_income Value -5781324 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-108695 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -5782641 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Under `from 2026-01-01 to 2026-03-31`:
+
+| from 2026-01-01 to 2026-03-31
+
+|   net_income Value -4338495 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-26-048242 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -4338500 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
+
+Each line sits under its period line, before the next. These 13 are the only
+lines of `expected` that hold the word ` beside `: no other concept's
+stand-in is marked, and a `net_income` read from `NetIncomeLoss` carries
+nothing beside it.
+
+from: what-a-reader-is-told-where-a-filers-own-tags-disagree.md, "Where step
+2 drops a stand-in that the registry marks to be kept, the resolved `Value`
+carries it beside: its amount, its source tags and its rule, from the same
+filing at the same period. It is kept whether or not it equals the value",
+and its table under "What the fixtures hold", which gives these 13 periods
+with these two amounts at each. registry/concepts/net_income.toml marks its
+`NetIncomeLoss` entry `kept_beside = true`, and no other entry of any concept
+is marked. The facts: 24 `IncomeLossFromContinuingOperations` facts stand
+over 15 durations in eight filings, each beside a `NetIncomeLoss` fact of
+the same filing and period. At 13 of the 15 the latest filing to state
+either element states both, and that filing is the one each line names: the
+10-K/A filed 2025-05-13 over the April year and the transition period, the
+10-Q filed 2025-05-16 over the first quarter of 2024, the 10-Q/A filed
+2025-08-15 over the second quarter and the half-year of 2024, the 10-Q filed
+2025-11-12 over the third quarter and the nine months of 2024 and of 2025,
+the 10-K filed 2026-03-12 over 2024 and 2025, and the 10-Q filed 2026-04-28
+over the first quarters of 2025 and 2026. The amount kept is that filing's
+own `NetIncomeLoss` at the period. At the other two, 2025-04-01 to
+2025-06-30 and 2025-01-01 to 2025-06-30, the 10-Q filed 2026-08-14 states
+`NetIncomeLoss` alone, -4819772 and -7669531, and is filed last, so the
+stand-in sets the value and nothing is kept: step 2 dropped nothing in the
+filing that set it.
 
 ## The counts
 
@@ -574,7 +690,9 @@ it names the 10-KT. In the 10-K/A the exact entries drop the stand-ins —
 `IncomeLossFromContinuingOperationsPerDilutedShare` -0.02
 `EarningsPerShareDiluted` -0.03. That last is the tag and the figure moving
 together: the 10-KT's -0.03 read under the stand-in becomes -0.02 under the
-exact entry, beside `net_income`'s own move. `IncomeTaxExpenseBenefit` is
+exact entry, beside `net_income`'s own move. Of the four stand-ins dropped,
+`NetIncomeLoss` is the one the registry marks to be kept, so its -1251723
+stands on the `net_income` line beside the value. `IncomeTaxExpenseBenefit` is
 the one tax candidate: the sum beside it has no
 `DeferredIncomeTaxExpenseBenefit` to add. The dividend pair, which no rule
 reaches, is the conditional zero. Every balance is `Unknown`, since no
@@ -584,7 +702,9 @@ duration fact answers a balance, and so are `preferred_dividends` and
 sort.
 
 from: the facts of the three filings; registry/; candidate-choice.md;
-which-filing-sets-the-value.md; silence-zero-only-at-the-concepts-own-shape.md.
+which-filing-sets-the-value.md; silence-zero-only-at-the-concepts-own-shape.md;
+what-a-reader-is-told-where-a-filers-own-tags-disagree.md for what is kept
+beside.
 All the lines of the period, consecutive, beginning at its period line and
 ending before the next:
 
@@ -594,7 +714,7 @@ ending before the next:
 |   operating_income Value -6032735 read us-gaap:OperatingIncomeLoss in 0001213900-25-042783 rule registry|operating_income|*|tag|element:us-gaap:OperatingIncomeLoss
 |   pretax_income Value -1046973 read us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest in 0001213900-25-042783 rule registry|pretax_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest
 |   income_tax_expense Value 204286 read us-gaap:IncomeTaxExpenseBenefit in 0001213900-25-042783 rule registry|income_tax_expense|*|tag|element:us-gaap:IncomeTaxExpenseBenefit
-|   net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations
+|   net_income Value -949130 read us-gaap:IncomeLossFromContinuingOperations in 0001213900-25-042783 rule registry|net_income|*|tag|element:us-gaap:IncomeLossFromContinuingOperations beside -1251723 read us-gaap:NetIncomeLoss rule registry|net_income|*|tag|element:us-gaap:NetIncomeLoss
 |   interest_expense Value 70676 read us-gaap:InterestExpense in 0001213900-24-021553 rule registry|interest_expense|*|tag|element:us-gaap:InterestExpense
 |   depreciation_and_amortization Value 30029 read us-gaap:DepreciationAndAmortization in 0001213900-25-042783 rule registry|depreciation_and_amortization|*|tag|element:us-gaap:DepreciationAndAmortization
 |   preferred_dividends Unknown

@@ -164,8 +164,14 @@ impl Row {
 /// A row's cell for one metric.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Found {
-    /// The figure's characters, exactly as written.
-    Value { figure: Box<str> },
+    /// The figure's characters, exactly as written, and the shapes of its
+    /// notes: each note's name, and the name and the note's shape joined by
+    /// `.`, each once, in byte order, and none where it carries no note. The
+    /// notes in full are in the filer's kept hand-over.
+    Value {
+        figure: Box<str>,
+        notes: Vec<Box<str>>,
+    },
     /// The shapes of its reasons: each reason's name, and for a reason with a
     /// shape of its own, the name and shape joined by `.`, each once, in byte
     /// order. The reasons in full are in the filer's kept hand-over.

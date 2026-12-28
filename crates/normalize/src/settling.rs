@@ -128,10 +128,17 @@ pub enum SetBy<'r, 'f> {
     /// difference's concept operand is a resolved concept rather than a fact,
     /// and the rule id names it, so replaying the value under the same version
     /// walks to it again rather than reading a copy kept here.
+    ///
+    /// `kept_beside` is every stand-in step 2 dropped behind this reading whose
+    /// registry entry is marked to be kept, in the order the registry states
+    /// them. `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`:
+    /// "from the same filing at the same period. It is kept whether or not it
+    /// equals the value. Normalize compares nothing."
     Rule {
         version: Version,
         rule: &'r Rule,
         facts: Vec<&'f Fact>,
+        kept_beside: Vec<KeptBeside<'r, 'f>>,
     },
     /// An override stating this concept outright for this filer and this period.
     Assertion {
@@ -152,6 +159,34 @@ pub enum SetBy<'r, 'f> {
     /// no one filing's attempt. A filing whose own zero the period withholds
     /// keeps what it attempted beside its state, where the attempt ran.
     Silence { reading: Silence, version: Version },
+}
+
+/// A candidate step 2 dropped that the registry marks to be kept: its rule, the
+/// facts of the filing that rule read, and the amount they came to.
+///
+/// Which entries are kept is the registry's [`Rule::kept_beside`] and nothing
+/// else: no concept and no element is named here to decide it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeptBeside<'r, 'f> {
+    amount: Box<str>,
+    rule: &'r Rule,
+    facts: Vec<&'f Fact>,
+}
+
+impl<'r, 'f> KeptBeside<'r, 'f> {
+    /// The amount, as a decimal literal, written as a value's is.
+    pub fn amount(&self) -> &str {
+        &self.amount
+    }
+
+    pub fn rule(&self) -> &'r Rule {
+        self.rule
+    }
+
+    /// The facts the rule read directly, as a value's are.
+    pub fn facts(&self) -> &[&'f Fact] {
+        &self.facts
+    }
 }
 
 impl<'r, 'f> Value<'r, 'f> {
@@ -377,7 +412,7 @@ fn matched<'r, 'f>(question: Asked<'_, 'r, 'f>) -> Matched<'r, 'f> {
         return Matched::Nothing(declined);
     }
 
-    exact_before_stand_in(&mut candidates, version, &mut declined);
+    let kept_beside = exact_before_stand_in(&mut candidates, version, &mut declined);
     the_whole_before_its_part(&mut candidates, version, &mut declined);
 
     if candidates.len() == 1 {
@@ -389,6 +424,7 @@ fn matched<'r, 'f>(question: Asked<'_, 'r, 'f>) -> Matched<'r, 'f> {
                     version,
                     rule: held.rule,
                     facts: held.facts,
+                    kept_beside,
                 },
             },
             declined,
@@ -579,19 +615,24 @@ fn amount_of(question: Asked<'_, '_, '_>, concept: Concept) -> Option<Figure> {
 
 /// Step 2. A candidate that reads the concept exactly drops the candidates that
 /// only stand in for it.
-fn exact_before_stand_in(
-    candidates: &mut Vec<Candidate<'_, '_>>,
+///
+/// What it hands back is each one dropped whose entry the registry marks to be
+/// kept. A dropped candidate is declined either way, and one kept is in no
+/// later step: it sets no value and contests none.
+fn exact_before_stand_in<'r, 'f>(
+    candidates: &mut Vec<Candidate<'r, 'f>>,
     version: Version,
     declined: &mut Vec<Declined>,
-) {
+) -> Vec<KeptBeside<'r, 'f>> {
+    let mut kept_beside = Vec::new();
     let exact = candidates
         .iter()
         .any(|candidate| candidate.rule.reading() == Reading::Exact);
     if !exact {
-        return;
+        return kept_beside;
     }
 
-    candidates.retain(|candidate| {
+    candidates.retain_mut(|candidate| {
         if candidate.rule.reading() == Reading::Exact {
             return true;
         }
@@ -599,8 +640,16 @@ fn exact_before_stand_in(
             candidate: candidate.named(version).into(),
             rule: Because::StandInBehindExact.stated().into(),
         });
+        if candidate.rule.kept_beside() {
+            kept_beside.push(KeptBeside {
+                amount: std::mem::take(&mut candidate.amount),
+                rule: candidate.rule,
+                facts: std::mem::take(&mut candidate.facts),
+            });
+        }
         false
     });
+    kept_beside
 }
 
 /// Step 3. A candidate whose facts are strictly contained in another survivor's

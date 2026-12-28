@@ -2,7 +2,7 @@
 //!
 //! [`normalize`] is the stage. Given one filer's facts as the fetch boundary
 //! publishes them and a registry, it writes the filer's history as
-//! `canonical-concepts` v3 publishes it — the filer, the periods Rule 1 admits,
+//! `canonical-concepts` v4 publishes it — the filer, the periods Rule 1 admits,
 //! and every concept at each — in the spelling [`rendering`] fixes. The golden
 //! fixtures and the benchmark measure it there.
 //!
@@ -22,7 +22,7 @@
 //! then Rule 3, which of several answering filings sets the value. [`periods`]
 //! is Rule 1, which canonical periods a filer has, asked of what stands.
 //! [`history`] runs the two over one filer's history end to end and hands over
-//! what `canonical-concepts` v3 publishes: the filer, its periods, and every
+//! what `canonical-concepts` v4 publishes: the filer, its periods, and every
 //! concept at each. [`rendering`] writes that out.
 
 pub mod answering;
@@ -41,11 +41,8 @@ use history::Undated;
 use registry::Registry;
 
 /// Writes `filer`'s history under `registry` onto `out`, as [`rendering`]
-/// spells it, or stops on the filings whose `filed` does not read as a date and
-/// writes nothing.
-///
-/// The benchmark's proof of catch slows the first public function this file
-/// states on one line, which is this one, so its signature stays on one line.
+/// spells it, or stops on the filings whose facts do not state one `filed`
+/// that reads as a date and writes nothing.
 pub fn normalize(registry: &Registry, filer: &Filer, out: &mut String) -> Result<(), Undated> {
     let history = history::history(registry, filer)?;
     rendering::history(&history, registry.version(), out);

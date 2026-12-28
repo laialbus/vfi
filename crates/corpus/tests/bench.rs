@@ -66,7 +66,7 @@ use std::time::{Duration, Instant};
 
 use vfi_analyze::rank::{Answer, Better, Criterion, Order, Ranking, Request, Struck, Why};
 use vfi_contracts::analyze_store::{
-    HandOver, Metric, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
+    HandOver, Metric, Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
 };
 use vfi_contracts::canonical_concepts::{History, Period};
 use vfi_corpus::rank_stored;
@@ -247,6 +247,7 @@ fn metric(name: &str, generated: &mut Generated) -> Metric {
     } else {
         Outcome::Value {
             figure: generated.figure().into(),
+            notes: Notes::none(),
         }
     };
     Metric {

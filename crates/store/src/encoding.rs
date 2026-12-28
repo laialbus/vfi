@@ -7,11 +7,18 @@
 //! last in lowercase hexadecimal for a control character, stand for the one
 //! character they name. Every value has one spelling, so what decodes encodes
 //! again to the same bytes, and anything else fails to decode.
-//! `schema/v1.handover` holds every line this writes.
+//! `schema/v2.handover` holds every line this writes.
+//!
+//! A value read from a filing holds, below its own tags, a `beside` line for
+//! each figure kept beside it, in the order the hand-over holds them: the
+//! figure's amount and its rule, with its own tags below it. A metric with a
+//! figure holds a line below it for each note of that figure, as a metric that
+//! is absent holds one for each reason.
 //!
 //! Decoding builds every value through the contract's public constructors, and
-//! each reason from its witness in the decoded history or crossing, so a reason
-//! naming a state the history or crossing does not hold fails to decode.
+//! each reason and each note from its witness in the decoded history or
+//! crossing, so one naming a state the history or crossing does not hold fails
+//! to decode.
 //!
 //! Every change to what this reads or writes is a new schema version.
 
@@ -19,12 +26,12 @@ use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
 use vfi_contracts::analyze_store::{
-    BasisUnproven, CoveredRange, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Outcome,
-    Premises, Prices, Reason, Reasons, Results, Setting,
+    BasisUnproven, CoveredRange, CurrencyUnproven, HandOver, Metric, Names, NoPrice, Note, Noted,
+    Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting, StatedOtherwise,
 };
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, Declined, History, Kind, Period, Resolution, Row, Rule,
-    SetBy, Silence, SourceTag, Tie,
+    Attempt, Attempted, Attempts, Concept, Declined, History, KeptBeside, Kind, Period, Resolution,
+    Row, Rule, SetBy, Silence, SourceTag, Tie,
 };
 use vfi_contracts::fetch_analyze::{
     self, Answer, CloseCurrency, Crossing, SplitFactor, Splits, Unstated,
@@ -102,6 +109,21 @@ pub(crate) fn shapes(reasons: &Reasons) -> String {
     held.join(" ")
 }
 
+/// The shapes `notes` hold, as a value's cell keeps them: each note's name, and
+/// the name and the note's shape joined by `.`, each once, in byte order,
+/// separated by one space.
+pub(crate) fn note_shapes(notes: &Notes) -> String {
+    let mut held: Vec<String> = Vec::new();
+    for note in notes.each() {
+        let (name, shape) = note_shape(note.names());
+        held.push(name.to_owned());
+        held.push(format!("{name}.{shape}"));
+    }
+    held.sort_unstable();
+    held.dedup();
+    held.join(" ")
+}
+
 /// A period's shape as a word.
 pub(crate) fn period_shape(period: &Period) -> &'static str {
     match period {
@@ -139,6 +161,18 @@ fn reason_shape(names: &Names) -> (&'static str, Option<&'static str>) {
                 CurrencyUnproven::CurrencyUnstated { .. } => "currency_unstated",
                 CurrencyUnproven::CloseCurrencyUnstated {} => "close_currency_unstated",
             }),
+        ),
+    }
+}
+
+fn note_shape(noted: &Noted) -> (&'static str, &'static str) {
+    match noted {
+        Noted::StatedOtherwise { stated_otherwise } => (
+            "stated_otherwise",
+            match stated_otherwise {
+                StatedOtherwise::OtherSign { .. } => "other_sign",
+                StatedOtherwise::OtherSize { .. } => "other_size",
+            },
         ),
     }
 }
@@ -275,6 +309,7 @@ impl Writer {
                     source_tags,
                     filing,
                     rule,
+                    kept_beside,
                 } => {
                     self.line(
                         2,
@@ -288,10 +323,18 @@ impl Writer {
                             Text(&rule.id),
                         ],
                     );
-                    for tag in source_tags {
-                        let mut tokens = vec![Word("tag"), Text(&tag.taxonomy), Text(&tag.tag)];
-                        tokens.extend(tag.currency.as_deref().map(Text));
-                        self.line(3, &tokens);
+                    self.tags(3, source_tags);
+                    for kept in kept_beside {
+                        self.line(
+                            3,
+                            &[
+                                Word("beside"),
+                                Text(&kept.amount),
+                                Text(&kept.rule.registry),
+                                Text(&kept.rule.id),
+                            ],
+                        );
+                        self.tags(4, &kept.source_tags);
                     }
                 }
                 SetBy::Asserted { rule, filing } => self.line(
@@ -355,6 +398,14 @@ impl Writer {
                     self.line(3, &tokens);
                 }
             }
+        }
+    }
+
+    fn tags(&mut self, depth: usize, tags: &[SourceTag]) {
+        for tag in tags {
+            let mut tokens = vec![Word("tag"), Text(&tag.taxonomy), Text(&tag.tag)];
+            tokens.extend(tag.currency.as_deref().map(Text));
+            self.line(depth, &tokens);
         }
     }
 
@@ -460,15 +511,20 @@ impl Writer {
         self.line(0, &with(&[Word("results")], results.period(), &[]));
         for metric in results.metrics() {
             match &metric.outcome {
-                Outcome::Value { figure } => self.line(
-                    1,
-                    &[
-                        Word("metric"),
-                        Text(&metric.name),
-                        Word("value"),
-                        Text(figure),
-                    ],
-                ),
+                Outcome::Value { figure, notes } => {
+                    self.line(
+                        1,
+                        &[
+                            Word("metric"),
+                            Text(&metric.name),
+                            Word("value"),
+                            Text(figure),
+                        ],
+                    );
+                    for note in notes.each() {
+                        self.note(note.names());
+                    }
+                }
                 Outcome::Absent { reasons } => {
                     self.line(1, &[Word("metric"), Text(&metric.name), Word("absent")]);
                     for reason in reasons.each() {
@@ -477,6 +533,17 @@ impl Writer {
                 }
             }
         }
+    }
+
+    fn note(&mut self, noted: &Noted) {
+        let (name, shape) = note_shape(noted);
+        let Noted::StatedOtherwise {
+            stated_otherwise:
+                StatedOtherwise::OtherSign { concept, period }
+                | StatedOtherwise::OtherSize { concept, period },
+        } = noted;
+        let tokens = [Word(name), Word(shape), Word(concept_word(*concept))];
+        self.line(2, &with(&tokens, period, &[]));
     }
 
     fn reason(&mut self, names: &Names) {
@@ -647,22 +714,36 @@ impl Lines {
                         let rule = line.rule()?;
                         line.end()?;
                         let mut source_tags = Vec::new();
-                        while let Some(mut tag) = self.next_at(3)? {
-                            tag.keyword("tag")?;
-                            let taxonomy = tag.text()?;
-                            let name = tag.text()?;
-                            let currency = if tag.done() { None } else { Some(tag.text()?) };
-                            tag.end()?;
-                            source_tags.push(SourceTag {
-                                taxonomy,
-                                tag: name,
-                                currency,
+                        let mut kept_beside = Vec::new();
+                        while let Some(mut entry) = self.next_at(3)? {
+                            if entry.peek_word() != Some("beside") {
+                                if !kept_beside.is_empty() {
+                                    return Err(entry.fault(
+                                        "a line after a figure kept beside that is not one",
+                                    ));
+                                }
+                                source_tags.push(entry.tag()?);
+                                continue;
+                            }
+                            entry.keyword("beside")?;
+                            let amount = entry.text()?;
+                            let rule = entry.rule()?;
+                            entry.end()?;
+                            let mut tags = Vec::new();
+                            while let Some(mut tag) = self.next_at(4)? {
+                                tags.push(tag.tag()?);
+                            }
+                            kept_beside.push(KeptBeside {
+                                amount,
+                                source_tags: tags,
+                                rule,
                             });
                         }
                         SetBy::Read {
                             source_tags,
                             filing,
                             rule,
+                            kept_beside,
                         }
                     }
                     "asserted" => {
@@ -869,7 +950,13 @@ impl Lines {
                 "value" => {
                     let figure = metric.text()?;
                     metric.end()?;
-                    Outcome::Value { figure }
+                    let mut notes = Vec::new();
+                    while let Some(note) = self.next_at(2)? {
+                        notes.push(note.note(history)?);
+                    }
+                    let notes =
+                        Notes::of(notes).ok_or_else(|| metric.fault("a note given twice"))?;
+                    Outcome::Value { figure, notes }
                 }
                 "absent" => {
                     metric.end()?;
@@ -1022,6 +1109,24 @@ impl Line {
         })
     }
 
+    /// A source tag, ending the line.
+    fn tag(&mut self) -> Result<SourceTag, Fault> {
+        self.keyword("tag")?;
+        let taxonomy = self.text()?;
+        let tag = self.text()?;
+        let currency = if self.done() {
+            None
+        } else {
+            Some(self.text()?)
+        };
+        self.end()?;
+        Ok(SourceTag {
+            taxonomy,
+            tag,
+            currency,
+        })
+    }
+
     fn setting(&mut self) -> Result<Setting, Fault> {
         self.keyword("setting")?;
         let setting = Setting {
@@ -1075,6 +1180,31 @@ impl Line {
         };
         self.end()?;
         Ok(reason)
+    }
+
+    /// A note, rebuilt from its witness in `history`.
+    fn note(mut self, history: &History) -> Result<Note, Fault> {
+        let name = self.word()?;
+        let build = match name.as_str() {
+            "stated_otherwise" => match self.word()?.as_str() {
+                "other_sign" => Note::other_sign,
+                "other_size" => Note::other_size,
+                _ => return Err(self.fault("no such way to be stated otherwise")),
+            },
+            _ => return Err(self.fault("no such note")),
+        };
+        let (concept, period) = (self.concept()?, self.period()?);
+        self.end()?;
+        history
+            .periods()
+            .iter()
+            .filter(|row| row.period() == &period)
+            .find_map(|row| build(row, concept))
+            .ok_or_else(|| {
+                self.fault(&format!(
+                    "a `{name}` note whose witness the history does not hold"
+                ))
+            })
     }
 
     /// A reason, rebuilt from its witness in `history` or `prices`.
@@ -1226,8 +1356,8 @@ fn unquote(quoted: &str) -> Result<(String, &str), String> {
 
 /// The invented hand-over that writes this encoding down.
 #[cfg(test)]
-pub(crate) fn v1_text() -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/v1.handover");
+pub(crate) fn v2_text() -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/v2.handover");
     std::fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display()))
 }
 
@@ -1238,20 +1368,20 @@ mod tests {
     use super::{
         Answer, CloseCurrency, Concept, HandOver, Kind, Lines, Outcome, Prices, Resolution, SetBy,
         Silence, Splits, Word, concept_word, decode, encode, kind_word, named, no_answer,
-        period_shape, reason_shape, silence_word, v1_text,
+        note_shape, period_shape, reason_shape, silence_word, v2_text,
     };
 
     #[test]
-    fn v1_decodes_and_encodes_again_byte_for_byte() {
-        let v1 = v1_text();
-        let handover = decode(&v1).unwrap_or_else(|fault| panic!("v1.handover: {fault}"));
+    fn v2_decodes_and_encodes_again_byte_for_byte() {
+        let v2 = v2_text();
+        let handover = decode(&v2).unwrap_or_else(|fault| panic!("v2.handover: {fault}"));
         assert!(
-            encode(&handover) == v1,
-            "v1.handover encodes again to other bytes"
+            encode(&handover) == v2,
+            "v2.handover encodes again to other bytes"
         );
     }
 
-    /// Every shape v1 holds, each as one label.
+    /// Every shape v2 holds, each as one label.
     fn shapes_held(handover: &HandOver) -> BTreeSet<String> {
         let mut held = BTreeSet::new();
         let mut hold = |label: &str| {
@@ -1262,7 +1392,11 @@ mod tests {
             for (_, state) in row.concepts() {
                 match state {
                     Resolution::Value { set_by, .. } => match set_by {
-                        SetBy::Read { source_tags, .. } => {
+                        SetBy::Read {
+                            source_tags,
+                            kept_beside,
+                            ..
+                        } => {
                             hold("value read");
                             if source_tags.len() > 1 {
                                 hold("value read from more than one tag");
@@ -1272,6 +1406,22 @@ mod tests {
                                     Some(_) => "tag with a currency",
                                     None => "tag with no currency",
                                 });
+                            }
+                            hold(match kept_beside.len() {
+                                0 => "value read with no figure beside",
+                                1 => "value read with a figure beside",
+                                _ => "value read with more than one figure beside",
+                            });
+                            for kept in kept_beside {
+                                if kept.source_tags.len() > 1 {
+                                    hold("figure beside from more than one tag");
+                                }
+                                for tag in &kept.source_tags {
+                                    hold(match tag.currency {
+                                        Some(_) => "figure beside's tag with a currency",
+                                        None => "figure beside's tag with no currency",
+                                    });
+                                }
                             }
                         }
                         SetBy::Asserted { .. } => hold("value asserted"),
@@ -1300,7 +1450,7 @@ mod tests {
             }
         }
         let Prices::Asked { crossing } = handover.prices() else {
-            panic!("v1 asks prices");
+            panic!("v2 asks prices");
         };
         for answer in std::iter::once(&crossing.at_valuation_date).chain(&crossing.at_earlier_dates)
         {
@@ -1325,7 +1475,18 @@ mod tests {
             hold(&format!("results at {}", period_shape(results.period())));
             for metric in results.metrics() {
                 match &metric.outcome {
-                    Outcome::Value { .. } => hold("value"),
+                    Outcome::Value { notes, .. } => {
+                        hold("value");
+                        hold(match notes.each().count() {
+                            0 => "value with no note",
+                            1 => "value with a note",
+                            _ => "value with more than one note",
+                        });
+                        for note in notes.each() {
+                            let (name, shape) = note_shape(note.names());
+                            hold(&format!("{name}.{shape}"));
+                        }
+                    }
                     Outcome::Absent { reasons } => {
                         if reasons.each().count() > 1 {
                             hold("absent for more than one reason");
@@ -1349,7 +1510,7 @@ mod tests {
     /// currency unstated, which stands beside no currency it differs from; and
     /// a silence reading of unknown, which supplies no figure.
     #[test]
-    fn v1_holds_every_shape_one_hand_over_can_hold_at_once() {
+    fn v2_holds_every_shape_one_hand_over_can_hold_at_once() {
         let expected = [
             "instant",
             "duration",
@@ -1357,6 +1518,12 @@ mod tests {
             "value read from more than one tag",
             "tag with a currency",
             "tag with no currency",
+            "value read with no figure beside",
+            "value read with a figure beside",
+            "value read with more than one figure beside",
+            "figure beside from more than one tag",
+            "figure beside's tag with a currency",
+            "figure beside's tag with no currency",
             "value asserted",
             "value by silence zero",
             "value by silence conditional",
@@ -1381,6 +1548,11 @@ mod tests {
             "results at instant",
             "results at duration",
             "value",
+            "value with no note",
+            "value with a note",
+            "value with more than one note",
+            "stated_otherwise.other_sign",
+            "stated_otherwise.other_size",
             "absent for more than one reason",
             "input_not_applicable",
             "input_unknown",
@@ -1393,7 +1565,7 @@ mod tests {
             "currency_unproven.currency_differs",
             "currency_unproven.currency_unstated",
         ];
-        let handover = decode(&v1_text()).unwrap_or_else(|fault| panic!("v1.handover: {fault}"));
+        let handover = decode(&v2_text()).unwrap_or_else(|fault| panic!("v2.handover: {fault}"));
         assert_eq!(
             shapes_held(&handover),
             expected.iter().map(|label| (*label).to_owned()).collect()
@@ -1419,6 +1591,69 @@ mod tests {
         }
     }
 
+    /// Each change leaves every line well spelled, so what fails is where a
+    /// figure kept beside or a note stands, or what it names.
+    #[test]
+    fn a_figure_beside_or_a_note_out_of_place_fails_to_decode() {
+        const YEAR: &str = "duration \"2023-01-01\" \"2023-12-31\"";
+        let tag = "      tag \"us-gaap\" \"ProfitLoss\" \"EUR\"\n";
+        let beside = "      beside \"91700000\" \"3\" \"net_income.stand_in\"\n        \
+                      tag \"us-gaap\" \"NetIncomeLoss\" \"EUR\"\n";
+        let asserted = "    earnings_per_share_diluted value \"0.77\" asserted \
+                        \"9999999901-24-000001\" \"3\" \"9999999901.earnings_per_share_diluted\"\n";
+        let silence = "    dividends_declared_per_share value \"0\" silence conditional \"3\"\n";
+        let note = format!("    stated_otherwise other_size net_income {YEAR}\n");
+        let absent = "  metric \"ebitda\" absent\n";
+        let v2 = v2_text();
+        for (what, from, to) in [
+            (
+                "a tag below a figure kept beside",
+                format!("{tag}{beside}"),
+                format!("{beside}{tag}"),
+            ),
+            (
+                "a figure beside an asserted value",
+                asserted.to_owned(),
+                format!("{asserted}{beside}"),
+            ),
+            (
+                "a figure beside a value set by silence",
+                silence.to_owned(),
+                format!("{silence}{beside}"),
+            ),
+            ("a note given twice", note.clone(), note.repeat(2)),
+            (
+                "a note below an absence",
+                absent.to_owned(),
+                format!("{absent}{note}"),
+            ),
+            (
+                "a note of a value read with nothing beside it",
+                note.clone(),
+                format!("    stated_otherwise other_size revenue {YEAR}\n"),
+            ),
+            (
+                "a note of a value that was not read",
+                note.clone(),
+                format!("    stated_otherwise other_size earnings_per_share_diluted {YEAR}\n"),
+            ),
+            (
+                "a note at a period the concept has no value at",
+                note.clone(),
+                "    stated_otherwise other_size net_income instant \"2023-12-31\"\n".to_owned(),
+            ),
+            (
+                "a note in a shape there is not",
+                note.clone(),
+                format!("    stated_otherwise other net_income {YEAR}\n"),
+            ),
+        ] {
+            assert!(v2.contains(&from), "v2.handover holds no {from:?}");
+            let changed = v2.replacen(&from, &to, 1);
+            assert!(decode(&changed).is_err(), "{what} decoded");
+        }
+    }
+
     #[test]
     fn text_with_escapes_comes_back_as_it_went() {
         let text = "a \"quoted\" back\\slash,\ta tab, a line\nend, \u{7f} and \u{0} and é";
@@ -1432,7 +1667,7 @@ mod tests {
 
     #[test]
     fn any_other_spelling_fails_to_decode() {
-        let v1 = v1_text();
+        let v2 = v2_text();
         for (from, to) in [
             ("history \"", "history  \""),
             ("premises 2", "premises 02"),
@@ -1443,12 +1678,12 @@ mod tests {
             ("\\u{9}", "\t"),
             ("\\\"", "\\'"),
         ] {
-            assert!(v1.contains(from), "v1.handover holds no {from:?}");
-            let changed = v1.replacen(from, to, 1);
+            assert!(v2.contains(from), "v2.handover holds no {from:?}");
+            let changed = v2.replacen(from, to, 1);
             assert!(decode(&changed).is_err(), "{from:?} as {to:?} decoded");
         }
         assert!(
-            decode(v1.trim_end()).is_err(),
+            decode(v2.trim_end()).is_err(),
             "a last line with no end decoded"
         );
     }

@@ -1,7 +1,7 @@
-//! The canonical concept vocabulary at v3: what normalize resolves and analyze
+//! The canonical concept vocabulary at v4: what normalize resolves and analyze
 //! consumes.
 //!
-//! `contracts/canonical-concepts/v3.toml` is the surface and it is frozen. This
+//! `contracts/canonical-concepts/v4.toml` is the surface and it is frozen. This
 //! is that surface as Rust — the two shapes a period takes, the three states a
 //! concept resolves to, the five filer kinds, and the twenty-eight concepts,
 //! each read on the four axes the file defines once and names once per concept,
@@ -9,8 +9,10 @@
 //! `docs/adr/canonical-concepts.md` and the open-questions record beside it,
 //! what v2 reshaped is `docs/adr/what-normalize-emits.md`, why v3 carries a
 //! source tag's currency is
-//! `docs/adr/which-currency-a-close-may-stand-beside.md`, and none of that
-//! argument is repeated here.
+//! `docs/adr/which-currency-a-close-may-stand-beside.md`, why v4 carries the
+//! stand-in kept beside a read value is
+//! `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`, and
+//! none of that argument is repeated here.
 //!
 //! What the type states is the shape; what the file states is the content. A
 //! concept's meaning, a kind's accounting shape, revenue's reading per kind and
@@ -354,6 +356,26 @@ pub struct Rule {
     pub id: Box<str>,
 }
 
+carries! {
+    /// A stand-in the registry marks to be kept, which candidate choice dropped
+    /// behind an exact reading in the filing that set the value, at the value's
+    /// period.
+    ///
+    /// It is kept whether or not its amount equals the value's: nothing here
+    /// says the two differ, and nothing was compared to keep it.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub struct KeptBeside {
+        fields {
+            /// As the characters it was published as, the way the value's is.
+            pub amount: Box<str>,
+            /// Every element the stand-in's rule read, each with its currency
+            /// where the value's own tags carry one.
+            pub source_tags: Vec<SourceTag>,
+            pub rule: Rule,
+        }
+    }
+}
+
 /// The way a `Value` was set: one of three, never both and never neither.
 ///
 /// The way is carried, not inferred from which fields are filled in. Read off
@@ -370,10 +392,14 @@ pub enum SetBy {
     /// operand is a resolved concept rather than an element, and the rule's id
     /// names it, so a replay walks to it again rather than reading a copy kept
     /// here.
+    ///
+    /// Only this way holds figures kept beside it, because only a reading has
+    /// a filing whose other candidates candidate choice ranked.
     Read {
         source_tags: Vec<SourceTag>,
         filing: Box<str>,
         rule: Rule,
+        kept_beside: Vec<KeptBeside>,
     },
     /// An override in the filer's registry file stated the figure outright for
     /// the period.
@@ -648,19 +674,22 @@ impl Row {
 
 /// The types above against the bytes they transcribe.
 ///
-/// The contracts gate digests `v3.toml` and never reads it, so a type that
+/// The contracts gate digests `v4.toml` and never reads it, so a type that
 /// drifted from the surface it states would stay green on every gate this
 /// repository has. This is the comparison that closes that: a name, a member or
 /// a reading changed on either side leaves the two readings unequal, and the
 /// failure prints both.
 #[cfg(test)]
 mod states_what_is_published {
-    use super::{Concept, History, Kind, Measure, Period, Resolution, Row, Sign, Silence, Unit};
+    use super::{
+        Concept, History, KeptBeside, Kind, Measure, Period, Resolution, Row, SetBy, Sign,
+        Silence, Unit,
+    };
     use crate::published::{as_published, Contract};
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
-    const PATH: &str = "contracts/canonical-concepts/v3.toml";
+    const PATH: &str = "contracts/canonical-concepts/v4.toml";
 
     fn published() -> Contract {
         Contract::at(PATH)
@@ -838,6 +867,93 @@ mod states_what_is_published {
                 "`{name}` is declared applicable to kinds {PATH} does not state for it"
             );
         }
+    }
+
+    /// What the `Value` state says of how a value was set, as the published
+    /// bytes state it.
+    fn carried_by_a_value(published: &Contract) -> &str {
+        let value = published
+            .occurrences("state")
+            .into_iter()
+            .find(|pairs| published.value_of(pairs, "name", "[[state]]") == "\"Value\"")
+            .unwrap_or_else(|| panic!("{PATH} states no `Value` state"));
+        published.unquoted(published.value_of(&value, "carries", "[[state]]"))
+    }
+
+    /// The `Value` state lists what a figure kept beside a read value carries
+    /// at the end of one sentence: `its amount`, `its source tags …`, `and its
+    /// rule …`. Each item opens with the field that holds it, spelled with
+    /// spaces, and that opening is what is compared.
+    #[test]
+    fn a_figure_kept_beside_carries_what_the_published_bytes_list() {
+        let published = published();
+        let carries = carried_by_a_value(&published);
+
+        let (_, listed) = carries
+            .split_once("each carrying: ")
+            .unwrap_or_else(|| panic!("{PATH} does not list what a figure kept beside carries"));
+        let (listed, _) = listed
+            .split_once(". ")
+            .unwrap_or_else(|| panic!("{PATH} does not close that list with its sentence"));
+        let stated: Vec<&str> = listed
+            .split(", ")
+            .map(|item| item.strip_prefix("and ").unwrap_or(item))
+            .collect();
+
+        assert_eq!(
+            KeptBeside::FIELDS.len(),
+            stated.len(),
+            "`KeptBeside` declares {:?} and {PATH} lists {stated:?}",
+            KeptBeside::FIELDS
+        );
+        for (field, item) in KeptBeside::FIELDS.iter().zip(&stated) {
+            let opening = format!("its {}", field.replace('_', " "));
+            assert!(
+                item.starts_with(&opening),
+                "`KeptBeside.{field}` is not what {PATH} lists as `{item}`"
+            );
+        }
+    }
+
+    /// The carries line names the three ways in order, each before a colon,
+    /// and states the figures kept beside under `read` alone. The match names
+    /// every field of the other two ways, so either of them gaining a place
+    /// for such a figure stops this compiling.
+    #[test]
+    fn only_a_read_value_holds_a_figure_beside_it() {
+        let published = published();
+        let carries = carried_by_a_value(&published);
+
+        let way = |name: &str| {
+            carries
+                .find(&format!(" {name}: "))
+                .unwrap_or_else(|| panic!("{PATH} does not name the way `{name}`"))
+        };
+        let (read, asserted, silence) = (way("read"), way("asserted"), way("silence"));
+        assert!(read < asserted && asserted < silence);
+        let beside: Vec<usize> = carries.match_indices("beside").map(|(at, _)| at).collect();
+        assert!(
+            !beside.is_empty() && beside.iter().all(|at| read < *at && *at < asserted),
+            "{PATH} states a figure beside a value outside its read way"
+        );
+
+        let holds_one = |set_by: &SetBy| match set_by {
+            SetBy::Read {
+                source_tags: _,
+                filing: _,
+                rule: _,
+                kept_beside: _,
+            } => true,
+            SetBy::Asserted { rule: _, filing: _ } => false,
+            SetBy::Silence {
+                reading: _,
+                registry: _,
+            } => false,
+        };
+        assert!(!holds_one(&SetBy::Silence {
+            reading: Silence::Zero,
+            registry: "1".into(),
+        }));
     }
 
     /// The boundary states what one filer's history holds as one sentence, so

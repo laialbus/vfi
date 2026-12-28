@@ -348,6 +348,7 @@ fn value(concept: Concept, amount: &str) -> Resolution {
                 registry: "1".into(),
                 id: "read".into(),
             },
+            kept_beside: Vec::new(),
         },
     }
 }

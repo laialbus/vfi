@@ -1,4 +1,4 @@
-//! One filer's history, in the shape `canonical-concepts` v3 publishes.
+//! One filer's history, in the shape `canonical-concepts` v4 publishes.
 //!
 //! `docs/adr/what-normalize-emits.md` fixes what the stage hands the next: "for
 //! one filer: the filer, and the set of periods Rule 1 admits, each named by
@@ -20,7 +20,9 @@
 //! `read`, carrying each element it read with the currency code its fact's unit
 //! key names, as [`answering::currency_of`] reads it, the filing those facts
 //! were reported in — the attempt Rule 3 chose — and the rule as the pair of
-//! registry version and rule id. An assertion is `asserted`, carrying that pair and the filing it
+//! registry version and rule id, and beside these each stand-in that attempt
+//! kept, with its amount, its elements read the same way and its rule as that
+//! pair. An assertion is `asserted`, carrying that pair and the filing it
 //! cites. A silence zero is `silence`, carrying its reading and the registry it
 //! was found under. None carries a field of another way.
 //!
@@ -44,9 +46,10 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use vfi_contracts::canonical_concepts::{
-    self as v3, Attempted, Attempts, Concept, Declined, History, Resolution, Row, SourceTag, Tie,
+    self as v4, Attempted, Attempts, Concept, Declined, History, KeptBeside, Resolution, Row,
+    SourceTag, Tie,
 };
-use vfi_contracts::fetch_normalize::{self, Filer};
+use vfi_contracts::fetch_normalize::{self, Fact, Filer};
 
 use crate::answering::{self, Admits};
 use crate::filings::Gathered;
@@ -55,8 +58,9 @@ use crate::registry::{Registry, Version};
 use crate::settling::{PAIR, SetBy};
 use crate::standing::{self, Stands, Undecided};
 
-/// Filings whose `filed` does not read as a date, which the boundary publishes
-/// no such thing as: the run stops on them rather than crossing a state.
+/// Filings whose facts do not state one `filed` that reads as a date, which
+/// the boundary publishes no such thing as: the run stops on them rather than
+/// crossing a state.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Undated {
     accessions: Vec<Box<str>>,
@@ -74,13 +78,13 @@ impl fmt::Display for Undated {
         let named: Vec<&str> = self.accessions.iter().map(|held| &**held).collect();
         write!(
             out,
-            "filings whose filed does not read as a date: {}",
+            "filings whose facts do not state one filed that reads as a date: {}",
             named.join(", ")
         )
     }
 }
 
-/// `filer`'s history as `canonical-concepts` v3 publishes it, over every fact
+/// `filer`'s history as `canonical-concepts` v4 publishes it, over every fact
 /// fetch handed over for it and the registry.
 pub fn history(registry: &Registry, filer: &Filer) -> Result<History, Undated> {
     let cik = &*filer.cik;
@@ -126,7 +130,7 @@ pub fn history(registry: &Registry, filer: &Filer) -> Result<History, Undated> {
     Ok(History::of(filer.cik.clone(), rows))
 }
 
-/// What stands for `concept`, as the state v3 publishes, or the filings whose
+/// What stands for `concept`, as the state v4 publishes, or the filings whose
 /// `filed` left Rule 3 nothing to order.
 fn crossed<'f>(concept: Concept, stood: Stands<'_, 'f>) -> Result<Resolution, Vec<&'f str>> {
     let unsettled = match stood {
@@ -164,53 +168,64 @@ fn crossed<'f>(concept: Concept, stood: Stands<'_, 'f>) -> Result<Resolution, Ve
     })
 }
 
-/// The way a value of `concept` was set, with the carriage v3 fixes for that
+/// The way a value of `concept` was set, with the carriage v4 fixes for that
 /// way.
-fn way(concept: Concept, set_by: &SetBy) -> v3::SetBy {
+fn way(concept: Concept, set_by: &SetBy) -> v4::SetBy {
+    let read_from = |facts: &[&Fact]| -> Vec<SourceTag> {
+        facts
+            .iter()
+            .map(|fact| SourceTag {
+                taxonomy: fact.taxonomy.clone(),
+                tag: fact.tag.clone(),
+                currency: answering::currency_of(&fact.unit, concept.definition().unit)
+                    .map(Into::into),
+            })
+            .collect()
+    };
+    let pair = |version: &Version, id: &str| v4::Rule {
+        registry: version.rendered().into(),
+        id: id.into(),
+    };
+
     match set_by {
         SetBy::Rule {
             version,
             rule,
             facts,
-        } => v3::SetBy::Read {
-            source_tags: facts
-                .iter()
-                .map(|fact| SourceTag {
-                    taxonomy: fact.taxonomy.clone(),
-                    tag: fact.tag.clone(),
-                    currency: answering::currency_of(&fact.unit, concept.definition().unit)
-                        .map(Into::into),
-                })
-                .collect(),
+            kept_beside,
+        } => v4::SetBy::Read {
+            source_tags: read_from(facts),
             filing: facts
                 .first()
                 .expect("every form a rule takes reads at least one element")
                 .accession
                 .clone(),
-            rule: v3::Rule {
-                registry: version.rendered().into(),
-                id: rule.id().into(),
-            },
+            rule: pair(version, rule.id()),
+            kept_beside: kept_beside
+                .iter()
+                .map(|kept| KeptBeside {
+                    amount: kept.amount().into(),
+                    source_tags: read_from(kept.facts()),
+                    rule: pair(version, kept.rule().id()),
+                })
+                .collect(),
         },
-        SetBy::Assertion { version, assertion } => v3::SetBy::Asserted {
-            rule: v3::Rule {
-                registry: version.rendered().into(),
-                id: assertion.rule().into(),
-            },
+        SetBy::Assertion { version, assertion } => v4::SetBy::Asserted {
+            rule: pair(version, assertion.rule()),
             filing: assertion.source().accession().into(),
         },
-        SetBy::Silence { reading, version } => v3::SetBy::Silence {
+        SetBy::Silence { reading, version } => v4::SetBy::Silence {
             reading: *reading,
             registry: version.rendered().into(),
         },
     }
 }
 
-/// A period as v3 names it: the dates, as the characters the facts carried.
-fn dated(period: &fetch_normalize::Period) -> v3::Period {
+/// A period as v4 names it: the dates, as the characters the facts carried.
+fn dated(period: &fetch_normalize::Period) -> v4::Period {
     match period {
-        fetch_normalize::Period::Instant { at } => v3::Period::Instant { at: at.clone() },
-        fetch_normalize::Period::Duration { start, end } => v3::Period::Duration {
+        fetch_normalize::Period::Instant { at } => v4::Period::Instant { at: at.clone() },
+        fetch_normalize::Period::Duration { start, end } => v4::Period::Duration {
             start: start.clone(),
             end: end.clone(),
         },
@@ -284,10 +299,10 @@ fn by_dates(history: &History) -> Vec<&Row> {
     rows
 }
 
-fn dates(period: &v3::Period) -> (&str, Option<&str>) {
+fn dates(period: &v4::Period) -> (&str, Option<&str>) {
     match period {
-        v3::Period::Instant { at } => (at, None),
-        v3::Period::Duration { start, end } => (start, Some(end)),
+        v4::Period::Instant { at } => (at, None),
+        v4::Period::Duration { start, end } => (start, Some(end)),
     }
 }
 
@@ -300,10 +315,14 @@ fn one_version<'h>(rows: &[&'h Row]) -> Option<&'h str> {
         for (_, resolution) in row.concepts() {
             let throughout = match resolution {
                 Resolution::Value { set_by, .. } => match set_by {
-                    v3::SetBy::Read { rule, .. } | v3::SetBy::Asserted { rule, .. } => {
+                    v4::SetBy::Read {
+                        rule, kept_beside, ..
+                    } => {
                         names(&rule.registry)
+                            && kept_beside.iter().all(|kept| names(&kept.rule.registry))
                     }
-                    v3::SetBy::Silence { registry, .. } => names(registry),
+                    v4::SetBy::Asserted { rule, .. } => names(&rule.registry),
+                    v4::SetBy::Silence { registry, .. } => names(registry),
                 },
                 Resolution::NotApplicable { .. } => true,
                 Resolution::Unknown { attempted } => attempted
@@ -363,30 +382,45 @@ fn resolutions_alike(one: &Resolution, other: &Resolution) -> bool {
     }
 }
 
-fn ways_alike(one: &v3::SetBy, other: &v3::SetBy) -> bool {
+fn ways_alike(one: &v4::SetBy, other: &v4::SetBy) -> bool {
     match (one, other) {
         (
-            v3::SetBy::Read {
+            v4::SetBy::Read {
                 source_tags,
                 filing,
                 rule,
+                kept_beside,
             },
-            v3::SetBy::Read {
+            v4::SetBy::Read {
                 source_tags: other_source_tags,
                 filing: other_filing,
                 rule: other_rule,
+                kept_beside: other_kept_beside,
             },
-        ) => source_tags == other_source_tags && filing == other_filing && rule.id == other_rule.id,
+        ) => {
+            source_tags == other_source_tags
+                && filing == other_filing
+                && rule.id == other_rule.id
+                && each_alike(
+                    kept_beside.iter(),
+                    other_kept_beside.iter(),
+                    |one, other| {
+                        one.amount == other.amount
+                            && one.source_tags == other.source_tags
+                            && one.rule.id == other.rule.id
+                    },
+                )
+        }
         (
-            v3::SetBy::Asserted { rule, filing },
-            v3::SetBy::Asserted {
+            v4::SetBy::Asserted { rule, filing },
+            v4::SetBy::Asserted {
                 rule: other_rule,
                 filing: other_filing,
             },
         ) => filing == other_filing && rule.id == other_rule.id,
         (
-            v3::SetBy::Silence { reading, .. },
-            v3::SetBy::Silence {
+            v4::SetBy::Silence { reading, .. },
+            v4::SetBy::Silence {
                 reading: other_reading,
                 ..
             },

@@ -118,7 +118,7 @@ fn every_figure_analyze_writes_over_the_five_reads_back_equal_from_store() {
                     .position(|name| *name == metric.name)
                     .expect("every metric is asked");
                 match (&metric.outcome, &row.cells()[at]) {
-                    (Outcome::Value { figure }, Found::Value { figure: read }) => {
+                    (Outcome::Value { figure, .. }, Found::Value { figure: read, .. }) => {
                         assert_eq!(
                             read,
                             figure,

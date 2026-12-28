@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use rusqlite::Connection;
 use vfi_contracts::analyze_store::{
-    HandOver, Metric, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
+    HandOver, Metric, Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
 };
 use vfi_contracts::canonical_concepts::{History, Period};
 use vfi_store::{
@@ -76,6 +76,7 @@ fn value(name: &str, figure: &str) -> Metric {
         name: name.into(),
         outcome: Outcome::Value {
             figure: figure.into(),
+            notes: Notes::none(),
         },
     }
 }
@@ -153,7 +154,7 @@ fn key(cik: &str, period: Period) -> (String, Period) {
 
 fn figure(found: &Found) -> &str {
     match found {
-        Found::Value { figure } => figure,
+        Found::Value { figure, .. } => figure,
         other => panic!("{other:?} is no value"),
     }
 }
@@ -216,14 +217,16 @@ fn each_row_names_its_filer_period_and_premises_and_each_metric_asked() {
         rows[0].cells(),
         [
             Found::Value {
-                figure: "0.08".into()
+                figure: "0.08".into(),
+                notes: Vec::new(),
             },
             Found::Absent {
                 shapes: names(&["declined", "no_price", "no_price.not_asked"]),
             },
             Found::NotHeld,
             Found::Value {
-                figure: "0.08".into()
+                figure: "0.08".into(),
+                notes: Vec::new(),
             },
         ]
     );
@@ -233,7 +236,8 @@ fn each_row_names_its_filer_period_and_premises_and_each_metric_asked() {
             Found::NotHeld,
             Found::NotHeld,
             Found::Value {
-                figure: "1.5".into()
+                figure: "1.5".into(),
+                notes: Vec::new(),
             },
             Found::NotHeld,
         ]
@@ -293,7 +297,8 @@ fn not_held_is_told_apart_from_absent() {
         vec![(
             "9999999903".to_owned(),
             Found::Value {
-                figure: "0.05".into()
+                figure: "0.05".into(),
+                notes: Vec::new(),
             }
         )]
     );
