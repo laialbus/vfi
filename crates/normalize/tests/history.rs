@@ -12,8 +12,9 @@
 //! list, a transition report on a 10-QT, the order of the rows where a fact on
 //! an unlisted form is the first to carry a period, a filing whose facts state
 //! two dates of `filed`, one whose facts state two ends of its period of report,
-//! and a period one filing's own count admits where a later filing's cover-page
-//! count sets the value.
+//! one whose facts state two forms where a form would break a tie, and a period
+//! one filing's own count admits where a later filing's cover-page count sets
+//! the value.
 
 mod fixture;
 
@@ -662,6 +663,53 @@ fn a_filing_whose_facts_state_two_dates_of_filed_is_a_failure_naming_the_filing(
     assert!(stated_with(LATER_FILED).is_ok(), "the premise");
     let stopped = stated_with("2031-08-02").expect_err("two dates of filed are a stop");
     assert_eq!(stopped.accessions(), [Box::<str>::from(LATER)]);
+}
+
+/// Holds total assets at the instant to a tie of the two same-day filings.
+#[track_caller]
+fn assets_tie(history: &History) {
+    let resolution = row(history, &at(AT)).of(Concept::TotalAssets);
+    let Resolution::Unknown { attempted } = resolution else {
+        panic!("{resolution:?}");
+    };
+    let tie = attempted.tie().expect("the two same-day filings tie");
+    let tied: Vec<&str> = tie.accessions().iter().map(|held| &**held).collect();
+    assert_eq!(tied, [SAME_DAY, LATER]);
+    assert_eq!(accessions(resolution), [SAME_DAY, LATER]);
+}
+
+/// Each filing's second fact is its alone, so it settles whatever the forms are
+/// and admits the instant where total assets tie.
+#[test]
+fn a_filing_whose_facts_state_two_forms_neither_amends_nor_is_amended_at_a_tie() {
+    let registry = read(&committed());
+    let stated_with = |originals_other: &str, amendments_other: &str| {
+        let facts = vec![
+            fact("Assets", "900", (LATER, "10-Q", LATER_FILED)),
+            fact("Liabilities", "300", (LATER, originals_other, LATER_FILED)),
+            fact("Assets", "800", (SAME_DAY, "10-Q/A", LATER_FILED)),
+            fact(
+                "StockholdersEquity",
+                "500",
+                (SAME_DAY, amendments_other, LATER_FILED),
+            ),
+        ];
+        run(&registry, &filer(UNASSIGNED, facts))
+    };
+
+    let premise = stated_with("10-Q", "10-Q/A");
+    let resolution = row(&premise, &at(AT)).of(Concept::TotalAssets);
+    let Resolution::Value {
+        amount,
+        set_by: SetBy::Read { filing, .. },
+    } = resolution
+    else {
+        panic!("the premise: {resolution:?}");
+    };
+    assert_eq!((&**amount, &**filing), ("800", SAME_DAY), "the premise");
+
+    assets_tie(&stated_with("10-Q", "10-K"));
+    assets_tie(&stated_with("10-K", "10-Q/A"));
 }
 
 /// The periods cross as the characters the facts carried them.
