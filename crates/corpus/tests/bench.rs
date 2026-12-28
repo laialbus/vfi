@@ -12,9 +12,12 @@
 //! What is measured, and why neither number is a wall clock, is
 //! `crates/normalize/tests/bench.rs`'s header, which this harness follows
 //! measure for measure: counted work, the allocations and bytes a ranking asks
-//! of the Rust allocator, store's read and `rank`'s scoring together, and
-//! cost, the ranking's time as a multiple of the plainest copy of the
-//! characters its answer holds, measured in the same run. `cargo test` does
+//! of the Rust allocator, and cost, the ranking's time as a multiple of the
+//! plainest copy of the characters its answer holds, measured in the same run.
+//! A ranking is store's read and the scoring together: `Reads::chosen` gives
+//! each filer with the dates of every duration it holds and its cells at the
+//! two periods read, its latest year and the instant that year ends on, and
+//! `vfi_analyze::rank::rank_read` scores those rows. `cargo test` does
 //! not select it (`test = false` in the manifest), and `scripts/gates.sh` runs
 //! it by name, in release.
 //!

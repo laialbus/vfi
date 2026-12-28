@@ -1,7 +1,12 @@
 //! The second entry point, [`rank`]: a screen, or a ranking, over the rows
-//! store keeps, which a caller above the stages reads through `Reads::held`
-//! and `Reads::query` and hands it. It reads nothing else, and nothing
-//! outlives the call.
+//! store keeps, which a caller above the stages reads and hands it. It reads
+//! nothing else, and nothing outlives the call.
+//!
+//! A ranking reads each company at two rows. [`read_at`] says which, of one
+//! filer's durations, and a caller hands it to store's `Reads::chosen`, so
+//! that store reads the cells of those rows alone. [`rank_read`] gives
+//! [`rank`]'s answer over what that read answers. Both find the year through
+//! the one year test.
 //!
 //! What a request asks, which row each company is read at, how a score is
 //! made and what comes back is
@@ -45,13 +50,19 @@ pub use table::{Range, Use, table};
 pub(crate) const VERSION: NonZeroU32 =
     NonZeroU32::new(RANKING_VERSION).expect("the ranking version is a positive integer");
 
-/// What a caller read from store and hands [`rank`].
+/// What a caller read from store and hands [`rank`] or [`rank_read`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Stored {
-    /// Every filer store holds, as `Reads::held` answers. Each once.
+    /// The filers store holds, each once. One held under premises other than
+    /// the request's is not read.
     pub filers: Vec<Filer>,
-    /// Every row of the metrics the request names, at every period, as
-    /// `Reads::query` answers with no condition. Each filer and period once.
+    /// Every duration each filer holds, since a year is found among them all,
+    /// and the instants it holds, or the one its year read ends at. Each
+    /// filer and period once.
+    ///
+    /// The cells are of the metrics the request names. [`rank`] is handed
+    /// those of every row. [`rank_read`] is handed those of the rows
+    /// [`read_at`] names, and any other row with none.
     pub rows: Vec<Row>,
 }
 
@@ -269,7 +280,7 @@ pub enum Refusal {
         cik: Box<str>,
         period: Period,
     },
-    /// Each metric the request names that no row handed holds, each once, in
+    /// Each metric the request names that no stored row holds, each once, in
     /// byte order.
     Unheld {
         metrics: Vec<Box<str>>,
@@ -671,11 +682,59 @@ pub struct Made {
     pub written: Vec<(Box<str>, Box<str>)>,
 }
 
-/// The answer to `request` over `stored`, or the refusal that stops it.
+/// The answer to `request` over `stored`, or the refusal that stops it. A
+/// metric the request names is held where a row handed holds it.
 pub fn rank(stored: &Stored, request: &Request) -> Result<Answer, Refusal> {
+    ranked(stored, request, |metric| {
+        stored.rows.iter().any(|row| {
+            row.cells
+                .iter()
+                .any(|cell| *cell.metric == *metric && cell.found != Found::NotHeld)
+        })
+    })
+}
+
+/// The periods a ranking as of `as_of` reads a filer at, of the `durations`
+/// that filer holds: its latest year, as [`rank`] finds it among the same
+/// durations in the same order, and the instant that year ends at. None where
+/// the filer has no such year, and none where `as_of` is no full-date, which
+/// a ranking refuses.
+pub fn read_at(durations: &[Period], as_of: &str) -> Vec<Period> {
+    Date::read(as_of).map_or_else(Vec::new, |as_of| read::read_at(durations, as_of))
+}
+
+/// [`rank`]'s answer to `request`, or its refusal, over a `stored` whose
+/// cells are those of the rows [`read_at`] names alone. `unheld` is each
+/// metric the request names that store says no row of these filers holds, at
+/// any period: a metric held only at rows a ranking does not read is held.
+pub fn rank_read(
+    stored: &Stored,
+    unheld: &[Box<str>],
+    request: &Request,
+) -> Result<Answer, Refusal> {
+    ranked(stored, request, |metric| {
+        !unheld.iter().any(|named| **named == *metric)
+    })
+}
+
+/// The answer to `request` over `stored`, where `holds` says whether a
+/// stored row holds a metric the request names.
+fn ranked(
+    stored: &Stored,
+    request: &Request,
+    holds: impl Fn(&str) -> bool,
+) -> Result<Answer, Refusal> {
     let asked = Asked::of(request)?;
     let filers = held(stored, &request.premises)?;
-    unheld(stored, &asked)?;
+    let unheld: Vec<Box<str>> = asked
+        .metrics()
+        .into_iter()
+        .filter(|metric| !holds(metric))
+        .map(Box::from)
+        .collect();
+    if !unheld.is_empty() {
+        return Err(Refusal::Unheld { metrics: unheld });
+    }
 
     let outcomes: Vec<(&Filer, Outcome)> = filers
         .into_values()
@@ -942,27 +1001,6 @@ fn same(one: &Premises, other: &Premises) -> bool {
             .settings()
             .iter()
             .all(|setting| other.settings().contains(setting))
-}
-
-/// Refused where a metric the request names is held at no row handed.
-fn unheld(stored: &Stored, asked: &Asked) -> Result<(), Refusal> {
-    let metrics: Vec<Box<str>> = asked
-        .metrics()
-        .into_iter()
-        .filter(|metric| {
-            !stored.rows.iter().any(|row| {
-                row.cells
-                    .iter()
-                    .any(|cell| *cell.metric == **metric && cell.found != Found::NotHeld)
-            })
-        })
-        .map(Box::from)
-        .collect();
-    if metrics.is_empty() {
-        Ok(())
-    } else {
-        Err(Refusal::Unheld { metrics })
-    }
 }
 
 /// A company passing the screen and placed on every criterion, with each

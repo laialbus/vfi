@@ -649,6 +649,15 @@ impl Reads for Unreadable<'_> {
     fn query(&self, query: &Query) -> Result<Answer, Unread> {
         self.0.query(query)
     }
+
+    fn chosen(
+        &self,
+        metrics: &[Box<str>],
+        premises: &vfi_contracts::analyze_store::Premises,
+        wanted: &dyn Fn(&[Period]) -> Vec<Period>,
+    ) -> Result<vfi_store::Chosen, Unread> {
+        self.0.chosen(metrics, premises, wanted)
+    }
 }
 
 impl Writes for Unreadable<'_> {
