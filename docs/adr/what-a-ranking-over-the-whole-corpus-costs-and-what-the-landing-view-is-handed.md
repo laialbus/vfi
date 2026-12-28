@@ -6,8 +6,8 @@
   superseded sentences. The change to the year test is Routine (see "The tier,
   part by part")
 - **Proposed:** 2026-12-28, by `M7-13`
-- **Decided:** 2026-12-28, by the decider, with the form of the new read held
-  for the owner's reading of anchor 2 (see the Decision review)
+- **Decided:** 2026-12-28, by the decider, and by the owner for the reading
+  of anchor 2 the new read's form rests on (see the Decision review)
 - **Touches:** the storage interface, by one read added to `Reads`; the
   benchmark's workload and baseline for `corpus`; and sentences of three
   accepted records. No anchor, contract, schema, registry file, setting, gate,
@@ -707,6 +707,11 @@ By the decider, not the proposer.
     read of the durations: two transactions, as `held` and `query` are
     today. Either form is this Decision, and task 2 is queued only once the
     owner has answered.
+  - **The owner's answer, 2026-12-28, in the session: yes.** Store may be
+    handed a function analyze defines, where store names only its own types
+    and gains no edge to analyze. Anchor 2 is read so. The read is built in
+    the record's form, and task 2 waits only on the tags record's tasks 2
+    and 3.
   - **The bound, 5 s for a first list and 2 s after a change, is taken as a
     target and not a gate.** The decider times one ranking over a copy of
     the owner's store once task 2 merges and enters it. If the owner finds
