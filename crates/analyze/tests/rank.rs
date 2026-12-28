@@ -8,7 +8,8 @@ use std::num::NonZeroU32;
 
 use vfi_analyze::rank::{
     Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
-    Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Use, Why, table,
+    Placed, Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Unplaced,
+    Use, Why, table,
 };
 use vfi_analyze::{Settings, analyze, metric_names, rank};
 use vfi_contracts::analyze_store::{Names, Outcome, Premises, Reason, Setting};
@@ -76,6 +77,18 @@ fn value(metric: &str, figure: &str) -> Cell {
         metric: metric.into(),
         found: Found::Value {
             figure: figure.into(),
+            notes: Vec::new(),
+        },
+    }
+}
+
+/// A figure with `notes` beside it, as store keeps a figure's notes.
+fn noted(metric: &str, figure: &str, notes: &[&str]) -> Cell {
+    Cell {
+        metric: metric.into(),
+        found: Found::Value {
+            figure: figure.into(),
+            notes: notes.iter().map(|note| Box::from(*note)).collect(),
         },
     }
 }
@@ -601,11 +614,235 @@ fn one_company_scored_comes_back_unscored_with_no_share() {
                 year: duration(YEAR.0, YEAR.1),
                 passed_over: Vec::new(),
             },
-            figures: vec![(RETURN_ON_ASSETS.into(), "0.04".into())],
+            figures: vec![Unplaced {
+                metric: RETURN_ON_ASSETS.into(),
+                figure: "0.04".into(),
+                notes: Vec::new(),
+            }],
         })
     );
     assert_eq!(answer.made.scored, 1);
     assert_eq!(answer.apart.len(), 1);
+}
+
+// Notes: handed on beside the figure, and read by nothing.
+
+const OTHER_SIGN: [&str; 2] = ["stated_otherwise", "stated_otherwise.other_sign"];
+const OTHER_SIZE: [&str; 2] = ["stated_otherwise", "stated_otherwise.other_size"];
+const BOTH_SHAPES: [&str; 3] = [
+    "stated_otherwise",
+    "stated_otherwise.other_sign",
+    "stated_otherwise.other_size",
+];
+
+/// The notes the worked set is handed with, by company and metric: a note of
+/// each shape and of both, on a company at each end of the order, on one of
+/// the two that tie, on one listed apart and on a figure outside its range.
+const NOTED: [(&str, &str, &[&str]); 6] = [
+    ("Alder", RETURN_ON_ASSETS, &OTHER_SIGN),
+    ("Cedar", RETURN_ON_ASSETS, &OTHER_SIZE),
+    ("Cedar", CURRENT_RATIO, &BOTH_SHAPES),
+    ("Juniper", DEBT_TO_EQUITY, &OTHER_SIZE),
+    ("Dune", DEBT_TO_EQUITY, &OTHER_SIGN),
+    ("Hazel", RETURN_ON_ASSETS, &OTHER_SIGN),
+];
+
+fn notes_of(name: &str, metric: &str) -> Vec<Box<str>> {
+    NOTED
+        .iter()
+        .find(|(noted, on, _)| *noted == name && *on == metric)
+        .map_or_else(Vec::new, |(_, _, notes)| {
+            notes.iter().map(|note| Box::from(*note)).collect()
+        })
+}
+
+/// The worked set, each figure [`NOTED`] names carrying its notes.
+fn worked_with_notes() -> Stored {
+    let stored = worked();
+    let rows = stored
+        .rows
+        .into_iter()
+        .map(|row| {
+            let name = NAMES[(1..=NAMES.len())
+                .position(|at| cik(at) == row.cik)
+                .expect("a worked company")];
+            Row {
+                cells: row
+                    .cells
+                    .into_iter()
+                    .map(|cell| match cell.found {
+                        Found::Value { figure, .. } => Cell {
+                            found: Found::Value {
+                                figure,
+                                notes: notes_of(name, &cell.metric),
+                            },
+                            ..cell
+                        },
+                        _ => cell,
+                    })
+                    .collect(),
+                ..row
+            }
+        })
+        .collect();
+    Stored { rows, ..stored }
+}
+
+/// `answer` with every note taken off the figures of its order.
+fn without_notes(answer: Answer) -> Answer {
+    let order = match answer.order {
+        Order::Scored(scored) => Order::Scored(
+            scored
+                .into_iter()
+                .map(|scored| Scored {
+                    criteria: scored
+                        .criteria
+                        .into_iter()
+                        .map(|placed| Placed {
+                            notes: Vec::new(),
+                            ..placed
+                        })
+                        .collect(),
+                    ..scored
+                })
+                .collect(),
+        ),
+        Order::Only(only) => Order::Only(Only {
+            figures: only
+                .figures
+                .into_iter()
+                .map(|figure| Unplaced {
+                    notes: Vec::new(),
+                    ..figure
+                })
+                .collect(),
+            ..only
+        }),
+        passing @ Order::Passing(_) => passing,
+    };
+    Answer { order, ..answer }
+}
+
+#[test]
+fn the_worked_set_keeps_its_places_scores_and_shares_with_notes_and_without() {
+    let plain = ranked(&worked(), &worked_request());
+    let with_notes = ranked(&worked_with_notes(), &worked_request());
+
+    assert_ne!(with_notes, plain, "no note reached the answer");
+    assert_eq!(without_notes(with_notes.clone()), plain);
+
+    let got: Vec<(usize, Box<str>, &str, Vec<&str>)> = scored(&with_notes)
+        .iter()
+        .map(|scored| {
+            (
+                scored.place,
+                scored.company.cik.clone(),
+                &*scored.score,
+                scored
+                    .criteria
+                    .iter()
+                    .map(|placed| &*placed.share)
+                    .collect(),
+            )
+        })
+        .collect();
+    let expected: Vec<(usize, Box<str>, &str, Vec<&str>)> = SHARES
+        .iter()
+        .map(|(place, name, score, shares)| (*place, cik_of(name), *score, shares.to_vec()))
+        .collect();
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn each_scored_figure_carries_its_notes_as_handed_and_no_other() {
+    let answer = ranked(&worked_with_notes(), &worked_request());
+    for scored in scored(&answer) {
+        let name = NAMES[scored_at(&scored.company)];
+        for placed in &scored.criteria {
+            assert_eq!(
+                placed.notes,
+                notes_of(name, &placed.metric),
+                "{name} {}",
+                placed.metric
+            );
+        }
+    }
+    let carried = scored(&answer)
+        .iter()
+        .flat_map(|scored| &scored.criteria)
+        .filter(|placed| !placed.notes.is_empty())
+        .count();
+    assert_eq!(carried, 4, "Alder's, Cedar's two and Juniper's");
+}
+
+#[test]
+fn a_noted_company_is_listed_apart_and_screened_out_as_it_is_without_notes() {
+    let screened = request(
+        AS_OF,
+        vec![within(RETURN_ON_ASSETS, Some(("0.05", true)), None)],
+        worked_request().ranking,
+    );
+    for request in [worked_request(), screened] {
+        let plain = ranked(&worked(), &request);
+        let with_notes = ranked(&worked_with_notes(), &request);
+        assert_eq!(with_notes.apart, plain.apart);
+        assert_eq!(with_notes.screened_out, plain.screened_out);
+        assert_eq!(with_notes.made, plain.made);
+        assert_eq!(without_notes(with_notes), plain);
+    }
+
+    let alone = request(
+        AS_OF,
+        vec![within(RETURN_ON_ASSETS, Some(("0.05", true)), None)],
+        None,
+    );
+    assert_eq!(
+        ranked(&worked_with_notes(), &alone),
+        ranked(&worked(), &alone)
+    );
+}
+
+#[test]
+fn the_one_company_that_would_be_scored_carries_its_figures_notes() {
+    let stored = |cell: Cell| Stored {
+        filers: vec![filer(&cik(1)), filer(&cik(2))],
+        rows: vec![
+            row(&cik(1), duration(YEAR.0, YEAR.1), vec![cell]),
+            row(
+                &cik(2),
+                duration(YEAR.0, YEAR.1),
+                vec![absent(RETURN_ON_ASSETS, &["declined"])],
+            ),
+        ],
+    };
+    let request = request(
+        AS_OF,
+        Vec::new(),
+        ranking(vec![criterion(RETURN_ON_ASSETS, Better::Higher, "1")]),
+    );
+    let with_notes = ranked(
+        &stored(noted(RETURN_ON_ASSETS, "0.04", &OTHER_SIGN)),
+        &request,
+    );
+    assert_eq!(
+        with_notes.order,
+        Order::Only(Only {
+            company: Company {
+                cik: cik(1),
+                year: duration(YEAR.0, YEAR.1),
+                passed_over: Vec::new(),
+            },
+            figures: vec![Unplaced {
+                metric: RETURN_ON_ASSETS.into(),
+                figure: "0.04".into(),
+                notes: OTHER_SIGN.iter().map(|note| Box::from(*note)).collect(),
+            }],
+        })
+    );
+    assert_eq!(
+        without_notes(with_notes),
+        ranked(&stored(value(RETURN_ON_ASSETS, "0.04")), &request)
+    );
 }
 
 #[test]

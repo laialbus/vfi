@@ -10,7 +10,13 @@
 //! handed the row it computes at, the history beside it and the settings it
 //! is computed under as one [`Computing`], whose rows only this module reads,
 //! so no metric finds a row itself.
+//!
+//! So it is also the one place that knows every `Value` a figure was derived
+//! from. Each is kept with the [`Computing`] it was read through, at the row
+//! it was read at, and `stated_otherwise.rs` reads them for the figure's
+//! notes: a note follows a read, and no metric says what it read.
 
+use std::cell::RefCell;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
 
@@ -38,11 +44,18 @@ const CLOSING_INSTANT: &str = "closing_instant";
 
 /// The row a metric computes at, the history beside it, the crossing `analyze`
 /// was handed, or none, and the settings it is computed under.
+///
+/// One is made for one metric at one row, so what it holds as read is what
+/// that one figure was derived from.
 pub(super) struct Computing<'a> {
     row: &'a Row,
     history: &'a [Row],
     crossing: Option<&'a Crossing>,
     settings: &'a Settings,
+    /// Each `Value` [`input`] read a number from, with the row it was read
+    /// at, in read order, once for each time it was read. Only [`input`]
+    /// adds to it, and it is the one thing here a read changes.
+    read: RefCell<Vec<(&'a Row, Concept)>>,
 }
 
 impl<'a> Computing<'a> {
@@ -59,7 +72,15 @@ impl<'a> Computing<'a> {
             history,
             crossing,
             settings,
+            read: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Each `Value` read through this so far, with the row it was read at,
+    /// in read order: the rows of another period among them, and none for a
+    /// read that gave a reason.
+    pub(super) fn values_read(&self) -> Vec<(&'a Row, Concept)> {
+        self.read.borrow().clone()
     }
 
     /// The settings handed to analyze, which are the only settings a metric
@@ -434,7 +455,15 @@ enum At<'y, 'c, 'a> {
     YearBeforeAveraged(&'y Year<'c, 'a>),
 }
 
-impl<'a> At<'_, '_, 'a> {
+impl<'c, 'a> At<'_, 'c, 'a> {
+    /// What the reads made here are made through.
+    fn computing(self) -> &'c Computing<'a> {
+        match self {
+            At::Computing(computing) => computing,
+            At::YearBefore(year) | At::YearBeforeAveraged(year) => year.computing(),
+        }
+    }
+
     /// The row a flow is read at: the period itself, or the year before,
     /// which is `no_period` with `PRECEDING_YEAR` where the chain finds none.
     fn row(self) -> Result<&'a Row, Reason> {
@@ -500,7 +529,7 @@ fn reads_of(
             match reading {
                 None => at
                     .row()
-                    .and_then(|row| input_or_nothing(row, concept, nothing))
+                    .and_then(|row| input_or_nothing(at.computing(), row, concept, nothing))
                     .map(|number| vec![number])
                     .map_err(|reason| vec![reason]),
                 Some(reading) => balance(at, concept, reading, nothing),
@@ -529,7 +558,7 @@ fn balance(
         .iter()
         .map(|seek| {
             at.instant(*seek)
-                .and_then(|row| input_or_nothing(row, concept, nothing))
+                .and_then(|row| input_or_nothing(at.computing(), row, concept, nothing))
         })
         .partition(Result::is_ok);
     let reasons: Vec<Reason> = absent.into_iter().filter_map(Result::err).collect();
@@ -543,13 +572,14 @@ fn balance(
 /// in series order: a number, or the one reason the read gives. A read is
 /// made only when its year is asked for, so a metric whose reads are defined
 /// by the figures read makes none past where it stops.
-pub(super) fn yearly<'a>(
-    year: &Year<'_, 'a>,
+pub(super) fn yearly<'c, 'a>(
+    year: &Year<'c, 'a>,
     concept: Concept,
     back: usize,
-) -> impl Iterator<Item = Result<Number, Reason>> + use<'a> {
+) -> impl Iterator<Item = Result<Number, Reason>> + use<'c, 'a> {
+    let computing = year.computing();
     year.series(back)
-        .map(move |found| found.and_then(|row| input(row, concept)))
+        .map(move |found| found.and_then(|row| input(computing, row, concept)))
 }
 
 /// What `concept` states at each of the `years` years ending at `year`, in
@@ -583,7 +613,7 @@ pub(super) fn first_and_last(
     back: usize,
 ) -> Result<(Number, Number), Reasons> {
     let (first, last) = ends(year, back);
-    match [first, last].map(|found| found.and_then(|row| input(row, concept))) {
+    match [first, last].map(|found| found.and_then(|row| input(year.computing(), row, concept))) {
         [Ok(first), Ok(last)] => Ok((first, last)),
         [Err(reason), Ok(_)] | [Ok(_), Err(reason)] => Err(Reasons::of(reason, Vec::new())),
         [Err(first), Err(last)] => Err(Reasons::of(first, vec![last])),
@@ -634,24 +664,29 @@ pub(super) fn mean(numbers: impl Iterator<Item = Number>) -> Number {
 
 /// The number `concept` states at `row`, as [`input`] reads it, except that
 /// where `concept` is `nothing` and `NotApplicable` there it is zero.
-fn input_or_nothing(
-    row: &Row,
+fn input_or_nothing<'a>(
+    computing: &Computing<'a>,
+    row: &'a Row,
     concept: Concept,
     nothing: Option<Concept>,
 ) -> Result<Number, Reason> {
     match row.of(concept) {
         Resolution::NotApplicable { .. } if nothing == Some(concept) => Ok(Number::zero()),
-        _ => input(row, concept),
+        _ => input(computing, row, concept),
     }
 }
 
 /// The number `concept` states at `row`, or why it states none: the state it
 /// is in where that is no `Value`, and `INPUT_NOT_A_DECIMAL` where its
-/// characters are outside the reader's grammar.
-fn input(row: &Row, concept: Concept) -> Result<Number, Reason> {
+/// characters are outside the reader's grammar. A `Value` that states a
+/// number is kept with `computing` as read, at `row`.
+fn input<'a>(computing: &Computing<'a>, row: &'a Row, concept: Concept) -> Result<Number, Reason> {
     match row.of(concept) {
         Resolution::Value { amount, .. } => {
-            Number::read(amount).ok_or_else(|| Reason::declined(INPUT_NOT_A_DECIMAL.into()))
+            let number =
+                Number::read(amount).ok_or_else(|| Reason::declined(INPUT_NOT_A_DECIMAL.into()))?;
+            computing.read.borrow_mut().push((row, concept));
+            Ok(number)
         }
         Resolution::NotApplicable { .. } => Err(Reason::input_not_applicable(row, concept)
             .expect("the concept is NotApplicable at the row")),
@@ -677,7 +712,7 @@ mod tests {
         read_averaged_with_the_year_before, read_with_the_year_before,
         reads_once_with_the_year_before,
     };
-    use crate::arithmetic::Number;
+    use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
     use crate::date::START_NOT_A_DATE;
     use crate::metrics::{DERIVATIONS, Derivation, Entry, Shape, Unit};
     use crate::settings::Settings;
@@ -1091,6 +1126,79 @@ mod tests {
                 Reason::no_period(history[0].period().clone(), OPENING_INSTANT.into()),
                 Vec::new()
             ))
+        );
+    }
+
+    /// The period and concept of each value `computing` holds as read.
+    fn values_read<'a>(computing: &Computing<'a>) -> Vec<(&'a Period, Concept)> {
+        computing
+            .values_read()
+            .into_iter()
+            .map(|(row, concept)| (row.period(), concept))
+            .collect()
+    }
+
+    #[test]
+    fn each_value_read_is_kept_at_the_row_it_was_read_at_in_read_order() {
+        let history = [
+            row(duration("2024-01-01", "2024-12-31"), "10"),
+            row(duration("2023-01-01", "2023-12-31"), "20"),
+            row(instant("2022-12-31"), "80"),
+            row(instant("2023-12-31"), "100"),
+            row(instant("2024-12-31"), "120"),
+        ];
+        let [this, before, opened_before, opened, closed] = history.each_ref().map(Row::period);
+        let settings = Settings::preset();
+
+        let computing = Computing::at(&history[0], &history, None, &settings);
+        assert_eq!(values_read(&computing), []);
+        read::<2>(&computing, &over_total_assets(Reading::Averaged))
+            .expect("every read states a number");
+        assert_eq!(
+            values_read(&computing),
+            [
+                (this, Concept::NetIncome),
+                (opened, Concept::TotalAssets),
+                (closed, Concept::TotalAssets),
+            ]
+        );
+
+        let computing = Computing::at(&history[0], &history, None, &settings);
+        let year = year(&computing).expect("2024 is a year");
+        read_with_the_year_before::<2>(&year, &over_total_assets(Reading::Opening))
+            .expect("every read states a number");
+        assert_eq!(
+            values_read(&computing),
+            [
+                (this, Concept::NetIncome),
+                (opened, Concept::TotalAssets),
+                (before, Concept::NetIncome),
+                (opened_before, Concept::TotalAssets),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_read_that_states_no_number_is_not_kept_as_read() {
+        let history = [
+            row(duration("2024-01-01", "2024-12-31"), "10"),
+            row(instant("2023-12-31"), "1e2"),
+        ];
+        let settings = Settings::preset();
+        let computing = Computing::at(&history[0], &history, None, &settings);
+        assert_eq!(
+            read::<2>(&computing, &over_total_assets(Reading::Averaged)),
+            Err(Reasons::of(
+                Reason::declined(INPUT_NOT_A_DECIMAL.into()),
+                vec![Reason::no_period(
+                    history[0].period().clone(),
+                    CLOSING_INSTANT.into()
+                )]
+            ))
+        );
+        assert_eq!(
+            values_read(&computing),
+            [(history[0].period(), Concept::NetIncome)]
         );
     }
 

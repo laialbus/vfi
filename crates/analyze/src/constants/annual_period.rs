@@ -28,7 +28,7 @@
 //! The twelve months of (d) and (e) are read as months, from the calendar
 //! fields, and need no number here.
 
-/// How many days a week has, so that a period of whole weeks steps back this
+/// How many days a week has, so that a period of whole weeks counts this
 /// many days for each week.
 ///
 /// Source: 26 U.S.C. §441(f)(1), which counts the annual period in weeks and

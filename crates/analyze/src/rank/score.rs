@@ -3,11 +3,12 @@
 //! of the shares. Why is the record's "How figures of different units become
 //! one score". Every number is exact until analyze's one writer writes it.
 
-use super::{Kept, Only, Order, Placed, Scored, Weighed};
+use super::{Kept, Only, Order, Placed, Scored, Unplaced, Weighed};
 use crate::arithmetic::Number;
 
 /// The order of the companies `kept`, each with its figure on every one of
-/// `criteria`, as a number placed higher the better it is and as stored.
+/// `criteria`. A figure's notes are handed on beside it and read by nothing
+/// here.
 pub(super) fn order(criteria: &[Weighed], kept: Vec<Kept>) -> Order {
     if kept.is_empty() {
         return Order::Scored(Vec::new());
@@ -18,7 +19,11 @@ pub(super) fn order(criteria: &[Weighed], kept: Vec<Kept>) -> Order {
             figures: criteria
                 .iter()
                 .zip(figures)
-                .map(|(criterion, (_, figure))| (criterion.metric.into(), figure.clone()))
+                .map(|(criterion, figure)| Unplaced {
+                    metric: criterion.metric.into(),
+                    figure: figure.stored.clone(),
+                    notes: figure.notes.clone(),
+                })
                 .collect(),
         });
     }
@@ -27,7 +32,10 @@ pub(super) fn order(criteria: &[Weighed], kept: Vec<Kept>) -> Order {
         .iter()
         .enumerate()
         .map(|(at, _)| {
-            let placed: Vec<&Number> = kept.iter().map(|(_, figures)| &figures[at].0).collect();
+            let placed: Vec<&Number> = kept
+                .iter()
+                .map(|(_, figures)| &figures[at].placed)
+                .collect();
             shares(&placed)
         })
         .collect();
@@ -77,9 +85,10 @@ pub(super) fn order(criteria: &[Weighed], kept: Vec<Kept>) -> Order {
                         .iter()
                         .zip(figures)
                         .zip(&columns)
-                        .map(|((criterion, (_, figure)), shares)| Placed {
+                        .map(|((criterion, figure), shares)| Placed {
                             metric: criterion.metric.into(),
-                            figure: figure.clone(),
+                            figure: figure.stored.clone(),
+                            notes: figure.notes.clone(),
                             share: shares[*company].written(),
                         })
                         .collect(),

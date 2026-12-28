@@ -1248,7 +1248,7 @@ fn ranked(answer: &Answer) -> String {
             let figures: Vec<String> = only
                 .figures
                 .iter()
-                .map(|(metric, figure)| format!("{metric} {figure}"))
+                .map(|each| format!("{} {}", each.metric, each.figure))
                 .collect();
             let _ = writeln!(
                 text,

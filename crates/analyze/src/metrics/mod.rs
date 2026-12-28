@@ -6,9 +6,10 @@
 //! entry, and from no second list. How an absent input makes a metric absent
 //! is `docs/adr/what-analyze-takes-and-returns.md`'s, and every metric reads
 //! and writes through the arithmetic that
-//! `docs/adr/how-analyze-computes-and-writes-a-figure.md` fixes.
+//! `docs/adr/how-analyze-computes-and-writes-a-figure.md` fixes. A figure's
+//! notes are `stated_otherwise.rs`'s, taken from what its derivation read.
 
-use vfi_contracts::analyze_store::{Metric, Notes, Outcome, Reason, Reasons};
+use vfi_contracts::analyze_store::{Metric, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{Concept, Period, Row};
 use vfi_contracts::fetch_analyze::Crossing;
 
@@ -85,6 +86,7 @@ mod return_on_common_equity;
 mod return_on_equity;
 mod return_on_invested_capital;
 mod select_blue_chip;
+mod stated_otherwise;
 mod sustainable_growth_on_common_equity;
 mod working_capital;
 
@@ -257,29 +259,31 @@ impl Shape {
 }
 
 /// Every metric stated at `row`'s period, each once, by its entry's name, with
-/// its outcome there: its number written once, or the reasons it has none.
-/// `history` is every row the history holds, `row` among them, `crossing` is
-/// the crossing `analyze` was handed, or none, and every metric is computed
-/// under `settings`.
+/// its outcome there: its number written once with the notes that hold of
+/// it, or the reasons it has none. `history` is every row the history holds,
+/// `row` among them, `crossing` is the crossing `analyze` was handed, or
+/// none, and every metric is computed under `settings`.
 pub(crate) fn at(
     row: &Row,
     history: &[Row],
     crossing: Option<&Crossing>,
     settings: &Settings,
 ) -> Vec<Metric> {
-    let computing = Computing::at(row, history, crossing, settings);
     DERIVATIONS
         .iter()
         .filter(|derivation| derivation.entry.stated_at.holds(row.period()))
-        .map(|derivation| Metric {
-            name: derivation.entry.name.into(),
-            outcome: match (derivation.derived)(&computing) {
-                Ok(number) => Outcome::Value {
-                    figure: number.written(),
-                    notes: Notes::none(),
+        .map(|derivation| {
+            let computing = Computing::at(row, history, crossing, settings);
+            Metric {
+                name: derivation.entry.name.into(),
+                outcome: match (derivation.derived)(&computing) {
+                    Ok(number) => Outcome::Value {
+                        figure: number.written(),
+                        notes: stated_otherwise::notes(&computing.values_read()),
+                    },
+                    Err(reasons) => Outcome::Absent { reasons },
                 },
-                Err(reasons) => Outcome::Absent { reasons },
-            },
+            }
         })
         .collect()
 }
