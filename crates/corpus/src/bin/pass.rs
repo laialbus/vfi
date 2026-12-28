@@ -88,12 +88,17 @@
 //!
 //! A pass that completes is followed by what it came to: this call's time,
 //! requests and verdicts, what the store holds, and the default ranking, read
-//! from the store, the journal and the registry. Then comes how many filings, and
-//! how many filers, the registry's list of forms turned away, by form, read from
-//! the kept company facts documents of the whole run. That reading is in no
-//! step's time. EDGAR is not asked again, and nothing of it is written anywhere
-//! but the terminal. Last come the time the store's report with the default
-//! ranking took and the time that reading took. A run that stops prints neither.
+//! from the store, the journal and the registry. Where the ranking scored
+//! companies, after them comes how many of them carry the note
+//! `stated_otherwise` in each of its two shapes, and in either, on a figure
+//! the ranking scored: counted from the ranking's answer alone, so a figure it
+//! did not score, and a company listed apart, are not counted. Then comes how
+//! many filings, and how many filers, the registry's list of forms turned
+//! away, by form, read from the kept company facts documents of the whole run.
+//! That reading is in no step's time. EDGAR is not asked again, and nothing of
+//! it is written anywhere but the terminal. Last come the time the store's
+//! report with the default ranking took and the time that reading took. A run
+//! that stops prints neither.
 //!
 //! Why each of these is so, and what it costs, is
 //! `docs/adr/what-runs-a-pass-over-the-whole-corpus.md`, for the kept
@@ -116,7 +121,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use vfi_analyze::Settings;
-use vfi_analyze::rank::{Answer, Company, Order, ReasonName, Request, Struck, Why};
+use vfi_analyze::rank::{Answer, Company, Order, ReasonName, Request, Scored, Struck, Why};
 use vfi_analyze::settings::default_composite;
 use vfi_contracts::analyze_store::{HandOver, Names, Outcome};
 use vfi_contracts::canonical_concepts::{self as concepts, Concept, Period};
@@ -167,6 +172,12 @@ const PERIODS: &str = "periods";
 /// no kind in its range, as analyze's catalogue names each.
 const LIABILITIES_TO_ASSETS: &str = "liabilities_to_assets";
 const CURRENT_RATIO: &str = "current_ratio";
+
+/// The one note a figure may carry and its two shapes, as
+/// `contracts/analyze-store/v6.toml` names them. A ranking's answer hands on
+/// the note's name, and the name and each shape joined by `.`.
+const STATED_OTHERWISE: &str = "stated_otherwise";
+const STATED_OTHERWISE_SHAPES: [&str; 2] = ["other_sign", "other_size"];
 
 const SECONDS_PER_DAY: i64 = 86_400;
 const SECONDS_PER_HOUR: i64 = 3_600;
@@ -1215,7 +1226,8 @@ fn outcomes_at<'a>(
         .map(|each| &each.outcome)
 }
 
-/// The order an answer gives, and how many were listed apart by reason.
+/// The order an answer gives, how many of the companies it scored carry the
+/// note in each shape, and how many were listed apart by reason.
 fn ranked(answer: &Answer) -> String {
     let mut text = String::new();
     match &answer.order {
@@ -1243,6 +1255,7 @@ fn ranked(answer: &Answer) -> String {
                     figures.join(", ")
                 );
             }
+            text.push_str(&stated_otherwise(scored));
         }
         Order::Only(only) => {
             let figures: Vec<String> = only
@@ -1282,6 +1295,41 @@ fn ranked(answer: &Answer) -> String {
     for ((_, reason), count) in counted {
         let _ = writeln!(text, "    {reason}: {}", grouped(count));
     }
+    text
+}
+
+/// How many of `scored` carry the note `stated_otherwise` in each of its
+/// shapes, and in either, on one or more of the figures the ranking scored
+/// for them. Each note is read as the answer hands it on, and none is worked
+/// out here.
+fn stated_otherwise(scored: &[Scored]) -> String {
+    let carrying = |named: &str| {
+        scored
+            .iter()
+            .filter(|each| {
+                each.criteria
+                    .iter()
+                    .flat_map(|placed| &placed.notes)
+                    .any(|note| **note == *named)
+            })
+            .count()
+    };
+    let mut text = format!(
+        "  scored companies carrying the note {STATED_OTHERWISE}, counted over the figures this \
+         ranking scored and no other figure a company holds:\n"
+    );
+    for shape in STATED_OTHERWISE_SHAPES {
+        let _ = writeln!(
+            text,
+            "    {shape}: {}",
+            grouped(carrying(&format!("{STATED_OTHERWISE}.{shape}")))
+        );
+    }
+    let _ = writeln!(
+        text,
+        "    either shape, a company carrying both counted once: {}",
+        grouped(carrying(STATED_OTHERWISE))
+    );
     text
 }
 
@@ -2642,8 +2690,10 @@ mod tests {
 
     use vfi_analyze::rank::{Refusal, Request, Why};
     use vfi_analyze::settings::default_composite;
-    use vfi_contracts::analyze_store::{self, HandOver, Names, Outcome};
-    use vfi_contracts::canonical_concepts::{Concept, Period};
+    use vfi_contracts::analyze_store::{
+        self, HandOver, Metric, Names, Note, Noted, Notes, Outcome, Results, StatedOtherwise,
+    };
+    use vfi_contracts::canonical_concepts::{Concept, Period, Row};
     use vfi_corpus::{Halt, Pass, Run, Unpassed, Unranked, rank_stored};
     use vfi_fetch::funnel::Calendar;
     use vfi_fetch::kept::{self, Rereading};
@@ -2660,7 +2710,7 @@ mod tests {
         Around, Asked, Asking, Documents, Operating, PROMPT, Part, Premises, Sizes, Spending,
         Spent, StepTime, Tally, Timed, Waited, Watched, Work, after_the_run, asking, completed,
         day_of, grouped, holdings, lasted, listen, locked, moment_of, number_at, passed, premised,
-        read_arguments, run, step_times, stopped, turned_away, unpassed,
+        ranked, read_arguments, run, step_times, stopped, turned_away, unpassed,
     };
 
     /// An invented declaration, under `example.invalid`.
@@ -4585,6 +4635,10 @@ pass {AT} · the default ranking as of 2030-03-04, under the premises filer {one
   2 scored:
     place 1 · {two} · year 2029-01-01 to 2029-12-31 · score 0.75 · return_on_assets 0.1 (share 1), liabilities_to_assets 0.4 (share 0.5), current_ratio 2.25 (share 0.5)
     place 2 · {one} · year 2029-01-01 to 2029-12-31 · score 0.25 · return_on_assets 0.06 (share 0), liabilities_to_assets 0.4 (share 0.5), current_ratio 2.25 (share 0.5)
+  scored companies carrying the note stated_otherwise, counted over the figures this ranking scored and no other figure a company holds:
+    other_sign: 0
+    other_size: 0
+    either shape, a company carrying both counted once: 0
   3 listed apart, counted by reason:
     no year: 1
     liabilities_to_assets absent, input_unknown: 2
@@ -5035,6 +5089,324 @@ pass {number} stopped: {LIMIT} requests in a row brought no document.",
             )),
             "{}",
             started.out
+        );
+    }
+
+    /// The year every invented filer here is read at.
+    fn year_read() -> Period {
+        Period::Duration {
+            start: "2029-01-01".into(),
+            end: YEAR_END.into(),
+        }
+    }
+
+    /// Invented filer `cik` is assigned `operating`, and its facts are
+    /// [`changed`]'s by `changes` with its net income stated twice in each
+    /// filing: `continuing` under the element the registry reads exactly, and
+    /// `total` under the one it keeps beside.
+    fn states_two_profits(
+        case: &Case,
+        cik: u64,
+        continuing: &'static str,
+        total: &'static str,
+        changes: &[(&str, Option<&'static str>)],
+    ) {
+        let mut changes = changes.to_vec();
+        changes.push(("NetIncomeLoss", Some(total)));
+        let mut facts = changed(&changes);
+        facts.push((
+            "us-gaap",
+            "IncomeLossFromContinuingOperations",
+            "USD",
+            true,
+            continuing,
+        ));
+        kind(&case.registry(), cik);
+        case.answer(&facts_url(cik), Answer::Status(200, facts_of(cik, &facts)));
+    }
+
+    /// The shapes of the notes the `n`th invented filer's kept hand-over holds
+    /// on its figure of `metric` at `period`, as the contract names them.
+    fn shapes_kept(
+        store: &LocalStore,
+        n: usize,
+        metric: &str,
+        period: &Period,
+    ) -> Vec<&'static str> {
+        let kept = store.read(&ten(n)).expect("reads").expect("held");
+        let outcome = kept
+            .handover()
+            .results()
+            .iter()
+            .filter(|results| results.period() == period)
+            .flat_map(|results| results.metrics())
+            .find(|each| *each.name == *metric)
+            .map(|each| &each.outcome)
+            .expect("computed at the period");
+        let Outcome::Value { notes, .. } = outcome else {
+            panic!("{metric} has no figure: {outcome:?}");
+        };
+        notes
+            .each()
+            .map(|note| match note.names() {
+                Noted::StatedOtherwise {
+                    stated_otherwise: StatedOtherwise::OtherSign { .. },
+                } => "other_sign",
+                Noted::StatedOtherwise {
+                    stated_otherwise: StatedOtherwise::OtherSize { .. },
+                } => "other_size",
+            })
+            .collect()
+    }
+
+    /// Rewrites the `n`th invented filer store holds so that its figure of
+    /// `metric` at `period` carries a note made by each of `shapes`, naming
+    /// its net income over the year read. No figure moves.
+    fn noted_by_hand(
+        store: &mut LocalStore,
+        n: usize,
+        metric: &str,
+        period: &Period,
+        shapes: &[fn(&Row, Concept) -> Option<Note>],
+    ) {
+        let kept = store.read(&ten(n)).expect("reads").expect("held");
+        let handover = kept.handover();
+        let year = handover
+            .history()
+            .periods()
+            .iter()
+            .find(|row| *row.period() == year_read())
+            .expect("the year is a row of the history");
+        let notes: Vec<Note> = shapes
+            .iter()
+            .map(|shape| {
+                shape(year, Concept::NetIncome).expect("net income was read with a figure beside")
+            })
+            .collect();
+        let results = handover
+            .results()
+            .iter()
+            .map(|results| {
+                let metrics = results
+                    .metrics()
+                    .iter()
+                    .map(|each| match &each.outcome {
+                        Outcome::Value { figure, .. }
+                            if *each.name == *metric && results.period() == period =>
+                        {
+                            Metric {
+                                name: each.name.clone(),
+                                outcome: Outcome::Value {
+                                    figure: figure.clone(),
+                                    notes: Notes::of(notes.clone()).expect("each note once"),
+                                },
+                            }
+                        }
+                        _ => each.clone(),
+                    })
+                    .collect();
+                Results::at(results.period().clone(), metrics).expect("each metric once")
+            })
+            .collect();
+        let handover = HandOver::of(
+            handover.history().clone(),
+            handover.prices().clone(),
+            handover.premises().clone(),
+            results,
+        )
+        .expect("one filer, each period once");
+        store.write(&handover, kept.written()).expect("written");
+    }
+
+    /// The lines that count the scored companies carrying the note, as
+    /// printed.
+    fn note_counts(other_sign: usize, other_size: usize, either: usize) -> String {
+        format!(
+            "  scored companies carrying the note stated_otherwise, counted over the figures this \
+             ranking scored and no other figure a company holds:\n    other_sign: \
+             {other_sign}\n    other_size: {other_size}\n    either shape, a company carrying \
+             both counted once: {either}\n"
+        )
+    }
+
+    #[test]
+    fn the_scored_companies_carrying_the_note_are_counted_once_under_each_shape_and_in_either() {
+        let case = Case::new("notes", &filers(4, |_| Behaves::Admitted));
+        states_two_profits(&case, filer(1), "60000", "-45000", &[]);
+        states_two_profits(&case, filer(2), "90000", "120000", &[]);
+        states_two_profits(&case, filer(3), "-70000", "20000", &[]);
+        case.operating(filer(4), &[]);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+
+        // As analyze wrote them: one shape for each company whose two profits
+        // differ, on the one figure of the three that reads net income.
+        let mut store = LocalStore::open(&case.store()).expect("the store opens");
+        let at_year_end = Period::Instant {
+            at: YEAR_END.into(),
+        };
+        for (n, shapes) in [
+            (1, &["other_sign"][..]),
+            (2, &["other_size"]),
+            (3, &["other_sign"]),
+            (4, &[]),
+        ] {
+            assert_eq!(
+                shapes_kept(&store, n, "return_on_assets", &year_read()),
+                shapes,
+                "{n}"
+            );
+            assert!(shapes_kept(&store, n, "current_ratio", &at_year_end).is_empty());
+        }
+        assert!(
+            started.out.contains(&format!(
+                "{}  0 listed apart, counted by reason:\n",
+                note_counts(2, 1, 3)
+            )),
+            "{}",
+            started.out
+        );
+
+        // The third then carries `other_sign` on two of its scored figures
+        // and `other_size` on one.
+        noted_by_hand(
+            &mut store,
+            3,
+            "current_ratio",
+            &at_year_end,
+            &[Note::other_sign, Note::other_size],
+        );
+        assert_eq!(
+            shapes_kept(&store, 3, "current_ratio", &at_year_end),
+            ["other_sign", "other_size"]
+        );
+        let journal = Journal::at(case.journal()).expect("the journal opens");
+        let mut out = Vec::new();
+        completed(
+            &mut out,
+            &store,
+            &journal,
+            &case.registry(),
+            Pass::new(AT),
+            "2030-03-04",
+        )
+        .expect("the report reads");
+        let out = String::from_utf8(out).expect("text");
+        assert!(out.contains("  4 scored:\n"), "{out}");
+        assert!(
+            out.contains(&format!(
+                "{}  0 listed apart, counted by reason:\n",
+                note_counts(2, 2, 3)
+            )),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_note_on_a_figure_the_request_does_not_rank_is_not_counted_and_a_screen_alone_counts_none()
+    {
+        let case = Case::new("notes-unranked", &filers(3, |_| Behaves::Admitted));
+        states_two_profits(&case, filer(1), "60000", "-45000", &[]);
+        states_two_profits(&case, filer(2), "90000", "120000", &[]);
+        case.operating(filer(3), &[]);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.contains(&note_counts(1, 1, 2)),
+            "{}",
+            started.out
+        );
+
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        let mut request = Request {
+            as_of: "2030-03-04".into(),
+            premises: store.held().expect("reads")[0].premises().clone(),
+            screen: Vec::new(),
+            ranking: Some(default_composite()),
+        };
+        let ranking = request.ranking.as_mut().expect("a ranking");
+        ranking
+            .criteria
+            .retain(|criterion| *criterion.metric != *"return_on_assets");
+        assert_eq!(ranking.criteria.len(), 2);
+
+        let text = ranked(&rank_stored(&store, &request).expect("ranked"));
+        assert!(text.starts_with("  3 scored:\n"), "{text}");
+        assert!(!text.contains("return_on_assets"), "{text}");
+        assert!(
+            text.ends_with(&format!(
+                "{}  0 listed apart, counted by reason:\n",
+                note_counts(0, 0, 0)
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            shapes_kept(&store, 1, "return_on_assets", &year_read()),
+            ["other_sign"]
+        );
+        assert_eq!(
+            shapes_kept(&store, 2, "return_on_assets", &year_read()),
+            ["other_size"]
+        );
+
+        request.ranking = None;
+        let text = ranked(&rank_stored(&store, &request).expect("screened"));
+        assert!(text.starts_with("  3 passing:\n"), "{text}");
+        assert!(!text.contains("stated_otherwise"), "{text}");
+    }
+
+    #[test]
+    fn a_company_listed_apart_whose_stored_figure_carries_the_note_is_not_counted() {
+        let case = Case::new("notes-apart", &filers(3, |_| Behaves::Admitted));
+        case.operating(filer(1), &[]);
+        case.operating(filer(2), &[]);
+        states_two_profits(&case, filer(3), "60000", "-45000", &[("Liabilities", None)]);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started
+                .out
+                .contains(&format!("  2 scored:\n    place 1 · {} · ", ten(1))),
+            "{}",
+            started.out
+        );
+        assert!(
+            started.out.contains(&format!(
+                "{}  1 listed apart, counted by reason:\n    liabilities_to_assets absent, \
+                 input_unknown: 1\n",
+                note_counts(0, 0, 0)
+            )),
+            "{}",
+            started.out
+        );
+
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        assert_eq!(
+            shapes_kept(&store, 3, "return_on_assets", &year_read()),
+            ["other_sign"]
+        );
+    }
+
+    #[test]
+    fn the_one_company_only_that_carries_the_note_is_printed_with_no_count() {
+        let case = Case::new("notes-only", &filers(1, |_| Behaves::Admitted));
+        states_two_profits(&case, filer(1), "60000", "-45000", &[]);
+        let started = case.start(case.full(&["--new", "--new-store"]), &typed(), AT);
+        assert_eq!(started.code, ExitCode::SUCCESS, "{}", started.said());
+        assert!(
+            started.out.contains(
+                "return_on_assets 0.03, liabilities_to_assets 0.4, current_ratio 2.25\n  0 \
+                 listed apart, counted by reason:\n"
+            ),
+            "{}",
+            started.out
+        );
+        assert!(!started.out.contains("stated_otherwise"), "{}", started.out);
+
+        let store = LocalStore::open(&case.store()).expect("the store opens");
+        assert_eq!(
+            shapes_kept(&store, 1, "return_on_assets", &year_read()),
+            ["other_sign"]
         );
     }
 
