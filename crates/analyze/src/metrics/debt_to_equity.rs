@@ -33,6 +33,7 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
                   period's end: the borrowing the business carries for each unit of its \
                   owners' claim.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,
         inputs: &[
             Concept::ShortTermDebt,

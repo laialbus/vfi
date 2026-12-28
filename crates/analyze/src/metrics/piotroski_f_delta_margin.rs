@@ -26,6 +26,7 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
         meaning: "One where gross profit over a year divided by revenue over it, less the same \
                   over the year before it, is above zero; zero otherwise.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::GrossProfit, Concept::Revenue],
         conditions: &[

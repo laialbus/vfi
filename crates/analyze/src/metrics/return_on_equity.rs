@@ -58,6 +58,7 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                   the profit the business earned for each unit of its owners' claim while \
                   earning it.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::ShareholdersEquity],
         conditions: &[

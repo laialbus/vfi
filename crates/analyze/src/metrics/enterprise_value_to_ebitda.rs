@@ -138,6 +138,7 @@ pub(super) const ENTERPRISE_VALUE_TO_EBITDA: Derivation = Derivation {
                   debt less cash and equivalents and short-term investments; the preferred claim \
                   and non-controlling interests are not counted.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::SharesOutstanding,

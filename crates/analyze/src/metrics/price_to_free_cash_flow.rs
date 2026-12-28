@@ -118,6 +118,7 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
                   at, over free cash flow for the year, operating cash flow less capital \
                   expenditure.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::SharesOutstanding,

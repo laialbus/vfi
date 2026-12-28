@@ -52,6 +52,7 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
                   owners' claim can grow at from the part of each common share's earnings kept, \
                   at the return earned on that claim.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::NetIncome,

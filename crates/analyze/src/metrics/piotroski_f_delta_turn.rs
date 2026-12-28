@@ -30,6 +30,7 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
                   opens at, less the same over the year before it, is above zero; zero \
                   otherwise.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::Revenue, Concept::TotalAssets],
         conditions: &[

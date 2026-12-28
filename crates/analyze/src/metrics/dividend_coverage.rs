@@ -30,6 +30,7 @@ pub(super) const DIVIDEND_COVERAGE: Derivation = Derivation {
         meaning: "Net income over dividends paid for the period: the times the period's \
                   profit covers the cash paid to shareholders of every class.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::DividendsPaid],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_DIVIDENDS_PAID],

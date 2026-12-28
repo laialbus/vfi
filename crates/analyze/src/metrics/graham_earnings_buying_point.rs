@@ -40,6 +40,7 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                   allows at the set AAA bond yield, one over twice the yield, kept between 7 \
                   and 10.",
         unit: Unit::CurrencyPerShare,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::EarningsPerShareDiluted],
         conditions: &[

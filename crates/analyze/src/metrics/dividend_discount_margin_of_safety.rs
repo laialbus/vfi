@@ -58,6 +58,7 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                   dividend_discount_growth_rate, over dividend_discount_required_return less \
                   that rate.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: DIVIDEND_DISCOUNT_VALUE_PER_SHARE.entry.inputs,
         conditions: &[

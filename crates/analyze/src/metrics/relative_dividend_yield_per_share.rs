@@ -133,6 +133,7 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                   dividends declared per common share over the unadjusted close on the last \
                   trading day on or before that year's own end.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[

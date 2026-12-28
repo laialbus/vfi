@@ -36,6 +36,7 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
         meaning: "The unadjusted close at the valuation date over Graham's working capital \
                   buying point at an instant. At 1 or below, the price is at or under the point.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Instant,
         inputs: GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry.inputs,
         conditions: &[

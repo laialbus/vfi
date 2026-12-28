@@ -86,6 +86,7 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
         meaning: "The count of Piotroski's nine signals that are one for a year and the year \
                   before it, from zero to nine.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::NetIncome,

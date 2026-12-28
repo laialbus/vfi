@@ -35,6 +35,7 @@ pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
                   period: the times each common share's earnings cover the dividend \
                   declared to it.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::EarningsPerShareDiluted,

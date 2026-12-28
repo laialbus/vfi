@@ -56,6 +56,7 @@ pub(super) const RETURN_ON_INVESTED_CAPITAL: Derivation = Derivation {
                   lenders invested in it, the preferred claim included and cash and \
                   short-term investments netted.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::OperatingIncome,

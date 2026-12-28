@@ -97,6 +97,7 @@ mod tests {
             name: "averaged_market_capitalisation",
             meaning: "The close times the count at each of the year's two instants, averaged.",
             unit: Unit::Multiple,
+            read_as: None,
             stated_at: Shape::Duration,
             inputs: &[Concept::SharesOutstanding],
             conditions: &[

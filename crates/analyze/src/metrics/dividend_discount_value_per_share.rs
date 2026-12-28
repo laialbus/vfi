@@ -130,6 +130,7 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                   years ending at this year, grown once at dividend_discount_growth_rate, over \
                   dividend_discount_required_return less that rate.",
         unit: Unit::CurrencyPerShare,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[

@@ -22,6 +22,7 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
                   the same over the year before it; zero otherwise. It stands for 'did not \
                   issue common equity' and cannot see an issue offset by a repurchase.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::DilutedSharesWeightedAverage],
         conditions: &[

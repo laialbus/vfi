@@ -51,6 +51,7 @@ pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
                   current liabilities, per common share outstanding, at one instant. No other \
                   liability is subtracted.",
         unit: Unit::CurrencyPerShare,
+        read_as: None,
         stated_at: Shape::Instant,
         inputs: &[
             Concept::SharesOutstanding,

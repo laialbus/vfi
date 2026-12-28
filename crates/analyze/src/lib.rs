@@ -5,6 +5,16 @@
 //! [`rank`] screens and scores companies over the rows store keeps; why is
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`. Everything either
 //! reads is handed to it on the call, and nothing outlives the call.
+//!
+//! Beside them stand two functions that derive nothing and read no history.
+//! [`shorter`] writes the shorter form a reader is shown in place of a
+//! figure, from the figure as written, what the figure is and the count of
+//! digits to show, and says whether the form states another number.
+//! [`grouped`] groups the whole part of a number that has no shorter form
+//! and changes no digit of it. Why is
+//! `docs/adr/how-a-figure-is-written-shorter-for-a-reader.md`. Neither keeps
+//! anything, and nothing analyze computes reads what either writes: a rank, a
+//! score and every comparison is made on the figure as written.
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -21,6 +31,7 @@ mod metrics;
 pub mod rank;
 pub mod settings;
 
+pub use arithmetic::shorter::{Figure, Grouped, NoShorterForm, Shorter, grouped, shorter};
 pub use rank::rank;
 pub use settings::Settings;
 

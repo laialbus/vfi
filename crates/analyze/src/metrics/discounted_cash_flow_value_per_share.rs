@@ -103,6 +103,7 @@ pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
                   discounted_cash_flow_growth_rate, discounted_cash_flow_years and \
                   discounted_cash_flow_terminal_growth_rate.",
         unit: Unit::CurrencyPerShare,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::OperatingCashFlow,

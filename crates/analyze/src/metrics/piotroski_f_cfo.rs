@@ -19,6 +19,7 @@ pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
         meaning: "One where cash flow from operations over a year divided by total assets at \
                   the instant it opens at is above zero; zero otherwise.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::OperatingCashFlow, Concept::TotalAssets],
         conditions: &[

@@ -165,6 +165,7 @@ mod tests {
             meaning: "Market capitalisation plus net debt at each of the year's two instants, \
                       averaged.",
             unit: Unit::Multiple,
+            read_as: None,
             stated_at: Shape::Duration,
             inputs: &[
                 Concept::SharesOutstanding,

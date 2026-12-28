@@ -26,6 +26,7 @@ pub(super) const CASH_RATIO: Derivation = Derivation {
         meaning: "Cash and cash equivalents over current liabilities at the period's end: \
                   the cash on hand for each unit the business owes within a year.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,
         inputs: &[Concept::CashAndEquivalents, Concept::CurrentLiabilities],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_CURRENT_LIABILITIES],

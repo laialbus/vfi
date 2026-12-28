@@ -51,6 +51,7 @@ mod tests {
             name: "free_cash_flow",
             meaning: "Operating cash flow less capital expenditure for the period.",
             unit: Unit::Multiple,
+            read_as: None,
             stated_at: Shape::Duration,
             inputs: &[Concept::OperatingCashFlow, Concept::CapitalExpenditure],
             conditions: &[],

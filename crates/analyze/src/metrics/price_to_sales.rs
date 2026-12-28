@@ -97,6 +97,7 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over revenue for the year.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::SharesOutstanding, Concept::Revenue],
         conditions: &[

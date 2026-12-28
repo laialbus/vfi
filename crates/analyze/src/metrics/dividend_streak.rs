@@ -37,6 +37,7 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                   then each year before it in turn, until a year that is not above zero or \
                   the last of those years.",
         unit: Unit::Years,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[

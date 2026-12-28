@@ -28,6 +28,7 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
                   a year closes at, is above the same at the instant the year before it closes \
                   at; zero otherwise.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::CurrentAssets, Concept::CurrentLiabilities],
         conditions: &[

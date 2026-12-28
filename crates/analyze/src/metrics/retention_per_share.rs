@@ -53,6 +53,7 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
                   the period, the complement of the per-share payout: the fraction of each \
                   common share's earnings kept rather than declared to it as dividends.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::DividendsDeclaredPerShare,

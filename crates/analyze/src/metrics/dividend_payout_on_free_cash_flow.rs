@@ -29,6 +29,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
                   the period: the fraction of the cash the business generated after \
                   investing in itself that was paid out to shareholders of every class.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::DividendsPaid,

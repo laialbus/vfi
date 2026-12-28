@@ -752,6 +752,7 @@ mod tests {
                 name: "over_total_assets",
                 meaning: "Net income over total assets as the reading reads them.",
                 unit: Unit::FractionOfOne,
+                read_as: Some(crate::metrics::ReadAs::Fraction),
                 stated_at: Shape::Duration,
                 inputs: &[Concept::NetIncome, Concept::TotalAssets],
                 conditions: &[START_NOT_A_DATE],
