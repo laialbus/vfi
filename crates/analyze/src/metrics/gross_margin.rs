@@ -23,6 +23,7 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
         meaning: "Gross profit over revenue for the period: the fraction of each unit of \
                   revenue left once the cost of producing what was sold is met.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::GrossProfit, Concept::Revenue],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_REVENUE],

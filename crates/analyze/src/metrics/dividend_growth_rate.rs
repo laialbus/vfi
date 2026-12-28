@@ -70,6 +70,7 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                   year, and reads this year and that year, finding each year between and \
                   reading none of them.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[

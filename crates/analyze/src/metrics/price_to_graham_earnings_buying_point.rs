@@ -39,6 +39,7 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
         meaning: "The unadjusted close at the valuation date over Graham's earnings buying point \
                   for a year. At 1 or below, the price is at or under the point.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: GRAHAM_EARNINGS_BUYING_POINT.entry.inputs,
         conditions: &[

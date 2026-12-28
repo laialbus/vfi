@@ -25,6 +25,7 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
                   revenue left once the costs of running the business are met, before \
                   interest and tax.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::OperatingIncome, Concept::Revenue],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_REVENUE],

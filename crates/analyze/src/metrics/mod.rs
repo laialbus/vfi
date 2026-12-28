@@ -13,6 +13,7 @@ use vfi_contracts::analyze_store::{Metric, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{Concept, Period, Row};
 use vfi_contracts::fetch_analyze::Crossing;
 
+use crate::arithmetic::shorter::Kind;
 use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::settings::Settings;
 use reading::{Computing, Reading, read};
@@ -191,6 +192,9 @@ struct Entry {
     /// What the figure is, in words.
     meaning: &'static str,
     unit: Unit,
+    /// For a fraction of one, how a reader is shown the figure, and none for
+    /// any other unit. The figure itself is a fraction of one either way.
+    read_as: Option<ReadAs>,
     /// The shape of period the metric is stated at. It is computed at every
     /// period of that shape the history holds, and at no other.
     stated_at: Shape,
@@ -215,6 +219,35 @@ impl Entry {
             .copied()
             .chain(std::iter::once(INPUT_NOT_A_DECIMAL))
     }
+}
+
+impl Entry {
+    /// How a reader is shown the figure, read off the unit: a whole number
+    /// that counts as written, and every other figure shorter, a fraction of
+    /// one per hundred where the entry says so.
+    fn kind(&self) -> Kind {
+        match self.unit {
+            Unit::Signals | Unit::Years => Kind::AsWritten,
+            Unit::FractionOfOne if self.read_as == Some(ReadAs::PerHundred) => Kind::PerHundred,
+            Unit::FractionOfOne
+            | Unit::Multiple
+            | Unit::CurrencyPerShare
+            | Unit::DiscriminantScore => Kind::Shorter,
+        }
+    }
+}
+
+/// How a reader is shown a figure whose unit is a fraction of one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReadAs {
+    /// As the fraction the unit says it is: `0.25` is shown as a quarter of
+    /// one. An entry whose source does not write the figure with a percent
+    /// sign, or whose source has not been opened, states this.
+    Fraction,
+    /// Per hundred: `0.25` is shown as `25%`. An entry states this only
+    /// where its own cited source writes the figure with a percent sign, and
+    /// quotes the passage.
+    PerHundred,
 }
 
 /// The unit a figure is written in, as a scale, so that nothing presenting it
@@ -302,6 +335,15 @@ pub(crate) fn at_an_instant(name: &str) -> Option<bool> {
         .map(|derivation| derivation.entry.stated_at == Shape::Instant)
 }
 
+/// How a reader is shown the figure of the metric named, or none where the
+/// catalogue holds no metric of that name.
+pub(crate) fn kind(name: &str) -> Option<Kind> {
+    DERIVATIONS
+        .iter()
+        .find(|derivation| derivation.entry.name == name)
+        .map(|derivation| derivation.entry.kind())
+}
+
 /// The one reason a metric is absent where every input was read and its
 /// definition is undefined at them, under `condition`, which its entry names.
 fn declined(condition: &'static str) -> Reasons {
@@ -310,7 +352,132 @@ fn declined(condition: &'static str) -> Reasons {
 
 #[cfg(test)]
 mod tests {
-    use super::DERIVATIONS;
+    use vfi_contracts::canonical_concepts::Concept;
+
+    use super::{DERIVATIONS, Entry, ReadAs, Shape, Unit, kind};
+    use crate::arithmetic::shorter::{Kind, shown};
+    use crate::settings::ShownDigits;
+
+    /// An entry no catalogue holds, a fraction of one that states how it is
+    /// read. Its name, meaning and input are invented.
+    fn invented_fraction(read_as: ReadAs) -> Entry {
+        Entry {
+            name: "invented_fraction",
+            meaning: "An invented fraction of revenue, which no catalogue holds.",
+            unit: Unit::FractionOfOne,
+            read_as: Some(read_as),
+            stated_at: Shape::Duration,
+            inputs: &[Concept::Revenue],
+            conditions: &[],
+        }
+    }
+
+    #[test]
+    fn every_entry_has_a_kind_and_every_fraction_of_one_alone_states_how_it_is_read() {
+        for derivation in DERIVATIONS {
+            let entry = &derivation.entry;
+            assert_eq!(
+                entry.read_as.is_some(),
+                entry.unit == Unit::FractionOfOne,
+                "{}",
+                entry.name
+            );
+            let shown_as = match entry.unit {
+                Unit::Signals | Unit::Years => Kind::AsWritten,
+                Unit::FractionOfOne
+                | Unit::Multiple
+                | Unit::CurrencyPerShare
+                | Unit::DiscriminantScore => Kind::Shorter,
+            };
+            assert_eq!(entry.kind(), shown_as, "{}", entry.name);
+            assert_eq!(kind(entry.name), Some(shown_as), "{}", entry.name);
+        }
+    }
+
+    #[test]
+    fn no_entry_states_per_hundred_until_its_source_is_read_for_it() {
+        for derivation in DERIVATIONS {
+            assert_ne!(
+                derivation.entry.read_as,
+                Some(ReadAs::PerHundred),
+                "{}",
+                derivation.entry.name
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_the_catalogue_does_not_hold_has_no_kind() {
+        for name in ["", "invented_fraction", "Gross_Margin", "gross_margin "] {
+            assert_eq!(kind(name), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn the_statement_and_no_unit_alone_says_which_fraction_is_per_hundred() {
+        assert_eq!(invented_fraction(ReadAs::Fraction).kind(), Kind::Shorter);
+        assert_eq!(
+            invented_fraction(ReadAs::PerHundred).kind(),
+            Kind::PerHundred
+        );
+        for unit in [
+            Unit::Multiple,
+            Unit::CurrencyPerShare,
+            Unit::DiscriminantScore,
+        ] {
+            let misstated = Entry {
+                unit,
+                ..invented_fraction(ReadAs::PerHundred)
+            };
+            assert_eq!(misstated.kind(), Kind::Shorter, "{unit:?}");
+        }
+        for unit in [Unit::Signals, Unit::Years] {
+            let misstated = Entry {
+                unit,
+                ..invented_fraction(ReadAs::PerHundred)
+            };
+            assert_eq!(misstated.kind(), Kind::AsWritten, "{unit:?}");
+        }
+    }
+
+    /// Every row of the record's table of forms that gives a form per
+    /// hundred, at three digits: the figure as written, its form as a
+    /// fraction, its form per hundred, and whether each states another
+    /// number than the figure. Every figure is the record's own invented
+    /// one.
+    #[test]
+    fn an_entry_that_states_per_hundred_is_shown_as_the_records_table_has_it() {
+        let three = ShownDigits::of(3).expect("three is in the domain");
+        let form = |figure: &str, read_as| {
+            let shorter = shown(figure, invented_fraction(read_as).kind(), three)
+                .expect("the figure is in the grammar");
+            (
+                String::from(shorter.characters()),
+                shorter.states_another_number(),
+            )
+        };
+        for (figure, as_a_fraction, per_hundred, another) in [
+            ("0", "0", "0%", false),
+            ("0.87", "0.870", "87.0%", false),
+            ("0.1841236", "0.184", "18.4%", true),
+            ("-0.4567", "-0.457", "-45.7%", true),
+            ("1.5234", "1.52", "152%", true),
+            ("0.1235", "0.124", "12.4%", true),
+            ("-0.1235", "-0.124", "-12.4%", true),
+            ("0.00004123", "0.0000412", "0.00412%", true),
+        ] {
+            assert_eq!(
+                form(figure, ReadAs::Fraction),
+                (as_a_fraction.into(), another),
+                "{figure}"
+            );
+            assert_eq!(
+                form(figure, ReadAs::PerHundred),
+                (per_hundred.into(), another),
+                "{figure}"
+            );
+        }
+    }
 
     #[test]
     fn no_two_entries_share_a_name() {

@@ -29,6 +29,7 @@ pub(super) const INTEREST_COVERAGE: Derivation = Derivation {
         meaning: "Operating income over interest expense for the period: the times the \
                   income from running the business covers the interest owed on its debt.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::OperatingIncome, Concept::InterestExpense],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_INTEREST_EXPENSE],

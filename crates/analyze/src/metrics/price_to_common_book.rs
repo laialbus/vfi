@@ -96,6 +96,7 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
                   common shares outstanding at the instant, over common equity at that instant, \
                   shareholders' equity less preferred equity.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Instant,
         inputs: &[
             Concept::SharesOutstanding,

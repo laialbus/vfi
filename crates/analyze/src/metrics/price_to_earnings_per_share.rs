@@ -82,6 +82,7 @@ pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
         meaning: "The unadjusted close at the valuation date over diluted earnings per common \
                   share for a year, as the filer reports it.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::EarningsPerShareDiluted],
         conditions: &[

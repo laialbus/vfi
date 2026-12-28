@@ -39,6 +39,7 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
                   the instants it opens and closes at: the profit the business earned for \
                   each unit of what it held while earning it.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::TotalAssets],
         conditions: &[

@@ -63,6 +63,7 @@ mod tests {
             name: "ebitda",
             meaning: "Operating income plus depreciation and amortisation for the period.",
             unit: Unit::Multiple,
+            read_as: None,
             stated_at: Shape::Duration,
             inputs: &[
                 Concept::OperatingIncome,

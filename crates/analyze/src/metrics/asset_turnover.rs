@@ -40,6 +40,7 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
                   instants it opens and closes at: how many times over the business turned \
                   what it held into revenue.",
         unit: Unit::Multiple,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::Revenue, Concept::TotalAssets],
         conditions: &[

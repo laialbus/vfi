@@ -7,6 +7,10 @@
 //! is read, what each operation returns and how a figure is written is
 //! `docs/adr/how-analyze-computes-and-writes-a-figure.md`'s, under the method
 //! version.
+//!
+//! Beside the one writer, [`shorter`] writes what a reader is shown in place
+//! of a figure's full characters. It rounds by the writer's own helper, and
+//! nothing here reads what it writes.
 
 #![expect(dead_code, reason = "no metric reads every operation yet")]
 
@@ -17,6 +21,7 @@ use natural::Natural;
 use crate::constants::figure::{RADIX, SIGNIFICANT_DIGITS};
 
 mod natural;
+pub(crate) mod shorter;
 
 /// The `declined` condition of a metric that reads an amount or a close whose
 /// characters state no number.

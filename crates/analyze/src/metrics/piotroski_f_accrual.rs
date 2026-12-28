@@ -28,6 +28,7 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
                   same; zero otherwise. It compares cash flow from operations and net income \
                   each scaled by total assets at the instant the year opens at.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::NetIncome,

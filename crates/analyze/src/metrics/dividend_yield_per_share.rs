@@ -82,6 +82,7 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
         meaning: "The dividends declared per common share for a year, regular and special \
                   together, over the unadjusted close at the valuation date.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[

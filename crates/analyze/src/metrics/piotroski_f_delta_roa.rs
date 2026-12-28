@@ -29,6 +29,7 @@ pub(super) const PIOTROSKI_F_DELTA_ROA: Derivation = Derivation {
                   opens at, less the same over the year before it, is above zero; zero \
                   otherwise.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::TotalAssets],
         conditions: &[

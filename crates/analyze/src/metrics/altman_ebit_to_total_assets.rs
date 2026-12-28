@@ -26,6 +26,7 @@ pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
                   which is earnings before interest and tax, over total assets at the instant \
                   the year closes at.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::OperatingIncome, Concept::TotalAssets],
         conditions: &[

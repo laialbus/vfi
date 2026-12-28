@@ -37,6 +37,7 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   last 12 years' of Investment Quality Trends' Criteria for Select Blue Chips, \
                   and is not that criterion's count.",
         unit: Unit::Years,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsDeclaredPerShare],
         conditions: &[

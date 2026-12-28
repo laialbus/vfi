@@ -33,6 +33,7 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
                   and closes at, fell from the same over the year before it; zero otherwise, \
                   and an unchanged ratio gives zero.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::LongTermDebt, Concept::TotalAssets],
         conditions: &[

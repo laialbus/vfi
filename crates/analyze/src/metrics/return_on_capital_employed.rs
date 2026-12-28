@@ -42,6 +42,7 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
                   profit the business earned before tax for each unit of the long-term \
                   capital it employed while earning it.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::OperatingIncome,

@@ -25,6 +25,7 @@ pub(super) const ALTMAN_WORKING_CAPITAL_TO_TOTAL_ASSETS: Derivation = Derivation
         meaning: "Altman's first ratio, as a fraction of one: current assets less current \
                   liabilities, over total assets, each at the instant the year closes at.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::CurrentAssets,

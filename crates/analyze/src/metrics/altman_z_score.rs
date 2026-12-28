@@ -99,6 +99,7 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                   closes at. The preferred claim is not counted. A lower score is nearer \
                   distress.",
         unit: Unit::DiscriminantScore,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[
             Concept::CurrentAssets,

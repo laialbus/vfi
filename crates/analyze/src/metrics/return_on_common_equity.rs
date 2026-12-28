@@ -52,6 +52,7 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                   the business earned for its common owners for each unit of their claim \
                   while earning it.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[
             Concept::NetIncome,

@@ -19,6 +19,7 @@ pub(super) const PIOTROSKI_F_ROA: Derivation = Derivation {
         meaning: "One where net income over a year divided by total assets at the instant it \
                   opens at is above zero; zero otherwise.",
         unit: Unit::Signals,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::TotalAssets],
         conditions: &[

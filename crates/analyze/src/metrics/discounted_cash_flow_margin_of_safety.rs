@@ -59,6 +59,7 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                   discounted_cash_flow_discount_rate, discounted_cash_flow_growth_rate, \
                   discounted_cash_flow_years and discounted_cash_flow_terminal_growth_rate.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE.entry.inputs,
         conditions: &[

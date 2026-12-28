@@ -27,6 +27,7 @@ pub(super) const QUICK_RATIO: Derivation = Derivation {
                   end: what the business could turn into cash within a year without \
                   selling its stock, for each unit it owes within one.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,
         inputs: &[
             Concept::CurrentAssets,

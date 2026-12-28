@@ -29,6 +29,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
         meaning: "Dividends paid over net income for the period: the fraction of the \
                   period's profit paid out in cash to shareholders of every class.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::DividendsPaid, Concept::NetIncome],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_NET_INCOME],

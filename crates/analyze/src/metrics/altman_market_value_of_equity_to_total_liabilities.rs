@@ -59,6 +59,7 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                   instant the year closes at, over total liabilities at that instant. The \
                   preferred claim is not counted.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::SharesOutstanding, Concept::TotalLiabilities],
         conditions: &[

@@ -24,6 +24,7 @@ pub(super) const CURRENT_RATIO: Derivation = Derivation {
                   business expects to turn into cash within a year for each unit it owes \
                   within one.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,
         inputs: &[Concept::CurrentAssets, Concept::CurrentLiabilities],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_CURRENT_LIABILITIES],

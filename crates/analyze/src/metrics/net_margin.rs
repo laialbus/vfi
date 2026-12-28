@@ -23,6 +23,7 @@ pub(super) const NET_MARGIN: Derivation = Derivation {
         meaning: "Net income over revenue for the period: the fraction of each unit of \
                   revenue left as profit once every cost, interest and tax is met.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
         inputs: &[Concept::NetIncome, Concept::Revenue],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_REVENUE],

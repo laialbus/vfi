@@ -25,6 +25,7 @@ pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
         meaning: "Total liabilities over total assets at the period's end: the fraction of \
                   what the business holds that is owed to others.",
         unit: Unit::FractionOfOne,
+        read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,
         inputs: &[Concept::TotalLiabilities, Concept::TotalAssets],
         conditions: &[NOT_IN_ONE_CURRENCY, ZERO_TOTAL_ASSETS],

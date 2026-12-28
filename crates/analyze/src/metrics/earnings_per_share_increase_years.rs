@@ -50,6 +50,7 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   read. It reads the criterion 'Earnings improved in at least 7 of the last 12 \
                   years' of Investment Quality Trends' Criteria for Select Blue Chips.",
         unit: Unit::Years,
+        read_as: None,
         stated_at: Shape::Duration,
         inputs: &[Concept::EarningsPerShareDiluted],
         conditions: &[
