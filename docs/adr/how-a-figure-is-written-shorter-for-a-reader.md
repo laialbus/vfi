@@ -1,13 +1,14 @@
 # A figure is shown shorter by a function of analyze's that is handed the written figure and how many digits to show, and keeps nothing; the figure of thirty-four digits stays the figure, every comparison is made on it, and a reader can always reach it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural for the function, its preset and the superseded
   sentences. The readings of `ANCHORS.md` are the owner's, as a Constitutional
   part is, and the decider does not accept them alone (see "For the owner").
   No anchor's words change and no gate is weakened (see "The tier, part by
   part")
 - **Proposed:** 2026-12-28, by `M7-19`
-- **Decided:**
+- **Decided:** 2026-12-28, by the owner for the readings of `ANCHORS.md` and
+  the choices put to the owner, and by the decider for the rest
 - **Touches:** a new public function of `vfi-analyze` that derives nothing; a
   preset in analyze's settings layer that is no field of `Settings`; two named
   constants in `crates/analyze/src/constants/figure.rs`; and one statement
@@ -922,7 +923,88 @@ four digits.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for each reading of `ANCHORS.md` (questions 2 to
+  4) and for the four choices put to the owner (questions 1, 5, 6 and 7); the
+  decider's for the rest, which is Structural. The owner answered the seven
+  questions in the session on 2026-12-28, "accept all", to the decider's
+  recommendation on each, which was the record's. This review is merged by
+  the owner, and that merge is the signature on the readings.
+- **The owner's answers:**
+  1. **Way (b).** The shorter form is made by analyze when a view is made,
+     and kept nowhere.
+  2. **Yes to all four.** Cutting a figure to fewer digits, putting group
+     marks in, writing a fraction per hundred and naming a scale are each the
+     engine's alone. Anchor 1 is read so: the shell changes no character of a
+     number.
+  3. **Yes.** The part above the stages may hand stored figures back to
+     analyze to be shortened, as it does to rank them. Anchor 2 is read so.
+  4. **An instruction about showing.** The count of digits is no premise of a
+     stored result and is recorded with none. Anchor 5 is read so.
+  5. **Three digits.**
+  6. **Per hundred where the measure's own source writes it so,** and a
+     fraction otherwise.
+  7. **The comma.**
+- **The decider's answers:**
+  1. **It is within "Rounding happens once".** That sentence forbids a
+     figure that is written, read back and continued from. Nothing continues
+     from a shorter form. The worked case is pinned by a test.
+  2. **No version.** Nothing is kept under the rule, so a version would tell
+     no two things apart.
+  3. **The check over the shell is worth its task.** It also takes the three
+     things the shell's gates let through, listed in
+     `sessions/2026-12-28-decider-7.md`, so that the gate runner is opened
+     once for all of it. It goes after the shell record's task 1.
+  4. **Yes.** The preset stands in the settings layer and is no field of
+     `Settings`, as `default_composite` stands.
+  5. **A task of its own,** with one leave for the planner: where a family's
+     words are written from the same source under
+     `where-the-plain-words-of-a-figure-are-kept.md`, that task may also
+     state which of its entries are read per hundred. No file is owned by two
+     tasks in flight.
+  6. **For the planner:** the catalogue holds 57 entries.
 - **Checked:**
-- **Verdict and why:**
+  - **Nineteen of its quotations from the repository** were looked for in
+    the files it names, the superseded sentences among them. All stand.
+  - **What it says main holds.** `DERIVATIONS` lists 57 entries.
+    `SIGNIFICANT_DIGITS` is 34, `METHOD_VERSION` 7 and `RANKING_VERSION` 2.
+  - **The worked case under "Two roundings"** was done again by hand. One
+    rounding of the invented number gives `0.123`; the figure as written is
+    `0.1235`, a tie, and gives `0.124`.
+  - **Not checked:** the five pages the worker opened; the bound on when two
+    roundings can differ, which was read and not proved again; and the table
+    of forms, read by eye and not run.
+- **Verdict and why:** Accepted, way (b).
+  - **Why this way.** The figure of 34 digits is what the tool knows, and
+    nothing a reader is shown should replace it. A shorter form is a way of
+    looking at it. Made when it is looked at, it costs no run, no version
+    and no second thing in the store to fall out of step, and the count of
+    digits stays the reader's to change. Kept beside the figure, every one
+    of those would be paid, to buy a rounding that differs from this one
+    only in a case no ratio of two filed amounts can reach.
+  - **Why the two roundings are borne.** The shorter form is never more than
+    half a unit of its last digit from the figure, the catalogue says it is a
+    rounding of the figure, and the figure is one step away. A reader who
+    needs the exact digit has it.
+  - **Why anchor 1 is the stronger for it.** "The shell changes no character
+    of a number" is a rule a test can hold. A shell allowed to round a little
+    is one no gate can read.
+  - **Conditions on task 1.**
+    1. Its tests pin the worked case and every row of the table of forms.
+    2. Its pull request says how long the function takes over the figures of
+       5,028 invented rows.
+    3. It moves no `expected` and no baseline. If one would move, it stops.
+  - **Condition on the task that states per hundred.** Its pull request
+    lists, for the owner, each entry left as a fraction because its source
+    could not be opened, so that two like figures shown two ways have their
+    reason written down.
+  - **Told to the owner, and accepted:** at three digits a value per share
+    of `23.47` is shown `23.5`, beside a close shown as published. The record
+    on the views may ask for another count for a kind of figure, and that is
+    then a record of its own.
 - **What would have changed it:**
+  - A filled store that had to be run again under (b). It does not: nothing
+    stored moves.
+  - Two roundings differing for a plain ratio of two filed amounts. Then a
+    reader would meet it daily, and (a) would be worth its run.
+  - The owner reading anchor 2 against a call back into analyze. Then only
+    (a) or no shorter form was left.
