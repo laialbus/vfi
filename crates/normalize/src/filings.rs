@@ -30,6 +30,14 @@
 //! accession on a listed form, and [`crate::settling`] is asked once over those
 //! and no others.
 //!
+//! **A filer's facts are gathered once.** Which filings there are, which facts
+//! are each one's, what those facts agree on and which filings answer each
+//! period depend on neither the concept nor the period asked about, so
+//! [`Gathered`] holds them, and [`crate::history`] builds one for every asking
+//! of a run. It chooses no fact: a filing it hands over holds every fact of
+//! that filing on a listed form, whatever is asked. The one `filed` and the one
+//! `form` a filing's facts state are found here and read by Rule 3 alone.
+//!
 //! **Every answering filing, not the newest.** The newest is usually the
 //! thinnest. On the merged fetch fixture the last filing to mention the quarter
 //! 2024-10-01 to 2024-12-31 carries two facts at it, so a rule that read that
@@ -63,7 +71,7 @@
 //! nothing here orders two filings or parses `filed`. Which periods a filer has
 //! is Rule 1, [`crate::periods`], which asks that settled answer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use vfi_contracts::canonical_concepts::{Attempt, Concept, Declined, Kind};
 use vfi_contracts::fetch_normalize::{Fact, Period};
@@ -77,9 +85,31 @@ use crate::settling::{self, Settled};
 pub struct Filing<'f> {
     accession: &'f str,
     facts: Vec<&'f Fact>,
+    filed: Option<&'f str>,
+    form: Option<&'f str>,
+    report_period_end: Option<&'f str>,
 }
 
 impl<'f> Filing<'f> {
+    fn opening_with(fact: &'f Fact) -> Self {
+        Filing {
+            accession: &fact.accession,
+            facts: vec![fact],
+            filed: Some(&fact.filed),
+            form: Some(&fact.form),
+            report_period_end: Some(&fact.report_period_end),
+        }
+    }
+
+    fn take(&mut self, fact: &'f Fact) {
+        self.facts.push(fact);
+        self.filed = self.filed.filter(|held| **held == *fact.filed);
+        self.form = self.form.filter(|held| **held == *fact.form);
+        self.report_period_end = self
+            .report_period_end
+            .filter(|held| **held == *fact.report_period_end);
+    }
+
     /// The accession of the filing, which is what makes its facts its own.
     pub fn accession(&self) -> &'f str {
         self.accession
@@ -96,6 +126,22 @@ impl<'f> Filing<'f> {
         &self.facts
     }
 
+    /// The one `filed` every fact of the filing states, as its characters, and
+    /// none where they disagree.
+    ///
+    /// Every fact is read rather than the first, because the field repeats per
+    /// fact and nothing on the type holds the copies to one date.
+    pub(crate) fn filed(&self) -> Option<&'f str> {
+        self.filed
+    }
+
+    /// The one `form` every fact of the filing states. A filing whose facts
+    /// disagree on it has not said what it is, and a condition not stated is not
+    /// met.
+    pub(crate) fn form(&self) -> Option<&'f str> {
+        self.form
+    }
+
     /// Which entries this filing is asked with at `period`.
     ///
     /// Every fact is read rather than the first, because the field repeats per
@@ -106,11 +152,87 @@ impl<'f> Filing<'f> {
         let Period::Instant { at } = period else {
             return Admits::OnlyThePeriodAskedFor;
         };
-        if !at.is_empty() && self.facts.iter().all(|fact| fact.report_period_end == *at) {
+        if !at.is_empty() && self.report_period_end == Some(&**at) {
             Admits::EveryEntry
         } else {
             Admits::OnlyThePeriodAskedFor
         }
+    }
+}
+
+/// A filer's facts, by filing and by period: what every asking of a run reads.
+pub(crate) struct Gathered<'f> {
+    /// Every filing with a fact on a listed form, in the order accessions sort
+    /// in.
+    filings: Vec<Filing<'f>>,
+    /// Every period a fact carries, one on an unlisted form included, in the
+    /// order first met.
+    periods: Vec<&'f Period>,
+    /// Under the dates of each period a filing answers, where in `filings` each
+    /// that answers it stands, in that order.
+    answering: BTreeMap<Dates<'f>, Vec<usize>>,
+}
+
+/// A period as its characters: the instant alone, or the start and the end.
+type Dates<'p> = (&'p str, Option<&'p str>);
+
+fn dates(period: &Period) -> Dates<'_> {
+    match period {
+        Period::Instant { at } => (at, None),
+        Period::Duration { start, end } => (start, Some(end)),
+    }
+}
+
+impl<'f> Gathered<'f> {
+    /// `facts`, every fact fetch handed over for one filer, gathered under the
+    /// forms `registry` lists.
+    pub(crate) fn from(registry: &Registry, facts: &'f [Fact]) -> Self {
+        let mut periods = Vec::new();
+        let mut met = BTreeSet::new();
+        let mut reported: BTreeMap<&'f str, Filing<'f>> = BTreeMap::new();
+        for fact in facts {
+            if met.insert(dates(&fact.period)) {
+                periods.push(&fact.period);
+            }
+            if registry.lists(&fact.form) {
+                reported
+                    .entry(&fact.accession)
+                    .and_modify(|filing| filing.take(fact))
+                    .or_insert_with(|| Filing::opening_with(fact));
+            }
+        }
+
+        let filings: Vec<Filing<'f>> = reported.into_values().collect();
+        let mut answering: BTreeMap<Dates<'f>, Vec<usize>> = BTreeMap::new();
+        for (at, filing) in filings.iter().enumerate() {
+            for fact in &filing.facts {
+                let under = answering.entry(dates(&fact.period)).or_default();
+                if under.last() != Some(&at) {
+                    under.push(at);
+                }
+            }
+        }
+
+        Gathered {
+            filings,
+            periods,
+            answering,
+        }
+    }
+
+    /// Every period a fact of the filer carries, each once, in the order first
+    /// met over every fact. One only facts on an unlisted form carry is here,
+    /// and no filing answers it.
+    pub(crate) fn periods(&self) -> &[&'f Period] {
+        &self.periods
+    }
+
+    /// The filings that answer `period`, in the order their accessions sort in.
+    pub(crate) fn answering(&self, period: &Period) -> Vec<&Filing<'f>> {
+        self.answering
+            .get(&dates(period))
+            .map(|under| under.iter().map(|at| &self.filings[*at]).collect())
+            .unwrap_or_default()
     }
 }
 
@@ -168,22 +290,11 @@ impl<'r, 'f> Attempted<'r, 'f> {
 /// of facts a filing carries are unread here, `form` orders nothing, and no
 /// position in this list says which filing sets the value.
 pub fn answering<'f>(registry: &Registry, facts: &'f [Fact], period: &Period) -> Vec<Filing<'f>> {
-    let mut reported: BTreeMap<&'f str, Vec<&'f Fact>> = BTreeMap::new();
-    for fact in facts {
-        reported.entry(&fact.accession).or_default().push(fact);
-    }
-
-    let mut answering = Vec::new();
-    for (accession, mut facts) in reported {
-        let answers = facts
-            .iter()
-            .any(|fact| fact.period == *period && registry.lists(&fact.form));
-        if answers {
-            facts.retain(|fact| registry.lists(&fact.form));
-            answering.push(Filing { accession, facts });
-        }
-    }
-    answering
+    Gathered::from(registry, facts)
+        .answering(period)
+        .into_iter()
+        .cloned()
+        .collect()
 }
 
 /// What `concept` comes to at `period` inside each filing of `answering`, one
@@ -201,13 +312,14 @@ pub fn attempted<'r, 'f>(
     period: &Period,
     answering: &[Filing<'f>],
 ) -> Vec<Attempted<'r, 'f>> {
+    let answering: Vec<&Filing<'f>> = answering.iter().collect();
     attempted_within(
         registry,
         filer,
         kind,
         concept,
         period,
-        answering,
+        &answering,
         Admits::EveryEntry,
     )
 }
@@ -222,7 +334,7 @@ pub(crate) fn attempted_within<'r, 'f>(
     kind: Option<Kind>,
     concept: Concept,
     period: &Period,
-    answering: &[Filing<'f>],
+    answering: &[&Filing<'f>],
     within: Admits,
 ) -> Vec<Attempted<'r, 'f>> {
     let mut attempted = Vec::with_capacity(answering.len());

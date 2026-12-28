@@ -50,6 +50,7 @@ use vfi_contracts::fetch_normalize::{Fact, Period};
 
 use crate::answering::Admits;
 use crate::applicability;
+use crate::filings::{Filing, Gathered};
 use crate::registry::{Answers, Registry};
 use crate::settling::SetBy;
 use crate::standing::{self, Stands, Undecided};
@@ -67,11 +68,17 @@ pub fn periods<'f>(
     kind: Option<Kind>,
     facts: &'f [Fact],
 ) -> Vec<&'f Period> {
-    admitted(registry, filer, kind, facts, &mut BTreeSet::new())
+    admitted(
+        registry,
+        filer,
+        kind,
+        &Gathered::from(registry, facts),
+        &mut BTreeSet::new(),
+    )
 }
 
-/// [`periods`], adding to `undated` every filing Rule 3 met on the way whose
-/// `filed` does not read as a date.
+/// [`periods`] over a filer's facts as gathered, adding to `undated` every
+/// filing Rule 3 met on the way whose `filed` does not read as a date.
 ///
 /// Such a filing leaves the value it produced standing nowhere, so a period it
 /// alone would have admitted is not admitted, and the run over the filer's
@@ -81,20 +88,15 @@ pub(crate) fn admitted<'f>(
     registry: &Registry,
     filer: &str,
     kind: Option<Kind>,
-    facts: &'f [Fact],
+    gathered: &Gathered<'f>,
     undated: &mut BTreeSet<&'f str>,
 ) -> Vec<&'f Period> {
-    let mut candidates: Vec<&'f Period> = Vec::new();
-    for fact in facts {
-        if !candidates.contains(&&fact.period) {
-            candidates.push(&fact.period);
-        }
-    }
-
+    let mut candidates = gathered.periods().to_vec();
     candidates.retain(|period| {
+        let answering = gathered.answering(period);
         Concept::ALL
             .iter()
-            .any(|concept| resolves(registry, filer, kind, *concept, period, facts, undated))
+            .any(|concept| resolves(registry, filer, kind, *concept, period, &answering, undated))
     });
     candidates
 }
@@ -107,7 +109,7 @@ fn resolves<'f>(
     kind: Option<Kind>,
     concept: Concept,
     period: &Period,
-    facts: &'f [Fact],
+    answering: &[&Filing<'f>],
     undated: &mut BTreeSet<&'f str>,
 ) -> bool {
     if applicability::ask(concept, kind) != applicability::Answer::Proceeds {
@@ -119,7 +121,7 @@ fn resolves<'f>(
         kind,
         concept,
         period,
-        facts,
+        answering,
         Admits::OnlyThePeriodAskedFor,
     ) {
         Some(Stands::Value(value)) => value,

@@ -7,9 +7,10 @@
 //! [`crate::periods`] and [`crate::standing`] together over one filer and
 //! writes what they answer in the contract's types. Nothing is decided here:
 //! the periods are Rule 1's, handed over in the order it hands them, and each
-//! state is what [`standing::stands`] answered, translated as it stands. No
+//! state is what [`crate::standing`] answered, translated as it stands. No
 //! filing is ordered, `filed` and `form` are unread, and the registry is asked
-//! nothing about a tag.
+//! nothing about a tag. The filer's facts are gathered once, by
+//! [`crate::filings`], and both rounds of askings read what was gathered.
 //!
 //! **The kind is the registry's.** The one [`Registry::kind_of`] holds for the
 //! filer, and a filer it holds none for is run with none, at the periods any
@@ -47,7 +48,8 @@ use vfi_contracts::canonical_concepts::{
 };
 use vfi_contracts::fetch_normalize::{self, Filer};
 
-use crate::answering;
+use crate::answering::{self, Admits};
+use crate::filings::Gathered;
 use crate::periods;
 use crate::registry::{Registry, Version};
 use crate::settling::{PAIR, SetBy};
@@ -83,17 +85,26 @@ impl fmt::Display for Undated {
 pub fn history(registry: &Registry, filer: &Filer) -> Result<History, Undated> {
     let cik = &*filer.cik;
     let kind = registry.kind_of(cik);
-    let facts = &filer.facts;
+    let gathered = Gathered::from(registry, &filer.facts);
 
     let mut undated = BTreeSet::new();
-    let admitted = periods::admitted(registry, cik, kind, facts, &mut undated);
+    let admitted = periods::admitted(registry, cik, kind, &gathered, &mut undated);
 
     let mut rows = Vec::with_capacity(admitted.len());
     for period in admitted {
+        let answering = gathered.answering(period);
         let mut resolutions = Vec::with_capacity(Concept::ALL.len());
         for concept in Concept::ALL {
-            let stood = standing::stands(registry, cik, kind, *concept, period, facts)
-                .expect("a fact carries every period Rule 1 admits, so a filing answers it");
+            let stood = standing::standing(
+                registry,
+                cik,
+                kind,
+                *concept,
+                period,
+                &answering,
+                Admits::EveryEntry,
+            )
+            .expect("a fact carries every period Rule 1 admits, so a filing answers it");
             match crossed(*concept, stood) {
                 Ok(resolution) => resolutions.push(resolution),
                 Err(accessions) => undated.extend(accessions),
