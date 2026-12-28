@@ -1,8 +1,9 @@
 //! Graham's one setting. Its meaning, unit, domain, preset and the preset's
 //! reason is `docs/adr/graham-simple-criteria.md`'s.
 
-use super::{Refused, Settings, Written, read_above_zero};
+use super::{ABOVE_ZERO, Refused, Says, Settings, Written, read_above_zero};
 use crate::arithmetic::Number;
+use crate::words::{Described, Part};
 
 /// `graham_aaa_bond_yield`: "the current yield on AAA-rated bonds, which the
 /// earnings rule doubles".
@@ -29,6 +30,17 @@ use crate::arithmetic::Number;
 /// is not a version bump.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AaaBondYield(Number);
+
+impl Says for AaaBondYield {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: ABOVE_ZERO,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
 
 impl AaaBondYield {
     const PRESET: &'static str = "0.08";

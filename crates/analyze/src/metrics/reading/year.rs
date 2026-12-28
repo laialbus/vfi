@@ -20,28 +20,64 @@ use vfi_contracts::canonical_concepts::{Period, Row};
 use super::{Computing, Seek, instant};
 use crate::constants::annual_period::{DAYS_IN_A_WEEK, FEWEST_WEEKS, MOST_WEEKS};
 use crate::date::{Date, START_NOT_A_DATE, day_before};
+use crate::words::{Part, Sentence};
 
 /// The `sought_by` of a read at a year the series did not find, or at a year
 /// beyond one it did not find.
 pub(in crate::metrics) const PRECEDING_YEAR: &str = "preceding_year";
 
+pub(in crate::metrics) const PRECEDING_YEAR_SAID: Sentence = Sentence {
+    name: PRECEDING_YEAR,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The `sought_by` of a read at the opening instant of the year before, where
 /// the history does not hold that instant.
 pub(in crate::metrics) const PRECEDING_OPENING_INSTANT: &str = "preceding_opening_instant";
 
+pub(in crate::metrics) const PRECEDING_OPENING_INSTANT_SAID: Sentence = Sentence {
+    name: PRECEDING_OPENING_INSTANT,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The `declined` condition of a metric stated over a year, at a duration
 /// whose end is outside the grammar.
 pub(in crate::metrics) const END_NOT_A_DATE: &str = "end_not_a_date";
+
+pub(in crate::metrics) const END_NOT_A_DATE_SAID: Sentence = Sentence {
+    name: END_NOT_A_DATE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The `declined` condition of a metric stated over a year, at a duration
 /// whose own length is neither twelve months to a month's end nor fifty-two
 /// or fifty-three weeks.
 pub(in crate::metrics) const NOT_A_YEAR: &str = "not_a_year";
 
+pub(in crate::metrics) const NOT_A_YEAR_SAID: Sentence = Sentence {
+    name: NOT_A_YEAR,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The `declined` condition of a metric stated over a year, at a duration
 /// whose own length is a year and which shares a day with another duration of
 /// the history whose own length is a year.
 pub(crate) const OVERLAPS_ANOTHER_YEAR: &str = "overlaps_another_year";
+
+pub(in crate::metrics) const OVERLAPS_ANOTHER_YEAR_SAID: Sentence = Sentence {
+    name: OVERLAPS_ANOTHER_YEAR,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The duration a metric computes at, which the test found a year.
 pub(in crate::metrics) struct Year<'c, 'a> {

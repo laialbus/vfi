@@ -8,6 +8,14 @@
 //! and writes through the arithmetic that
 //! `docs/adr/how-analyze-computes-and-writes-a-figure.md` fixes. A figure's
 //! notes are `stated_otherwise.rs`'s, taken from what its derivation read.
+//!
+//! An entry also holds the words a reader is shown about its figure. The
+//! sentence a reader is told under a `declined` condition stands beside the
+//! condition's one constant, and each is listed once in [`CONDITIONS`]. The
+//! words for a unit and for a shape of period stand once, beside that case
+//! of [`Unit`] and of [`Shape`]. Which words are kept where is
+//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s, and nothing a
+//! figure is worked out from reads one.
 
 use vfi_contracts::analyze_store::{Metric, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{Concept, Period, Row};
@@ -15,7 +23,10 @@ use vfi_contracts::fetch_analyze::Crossing;
 
 use crate::arithmetic::shorter::Kind;
 use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
-use crate::settings::Settings;
+use crate::catalogue;
+use crate::concepts;
+use crate::settings::{Settings, ShownDigits};
+use crate::words::{Example, Fault, HELD, Part, Place, Places, Sentence, Unheld, finish, plain};
 use reading::{Computing, Reading, read};
 
 pub(crate) use reading::year::{OVERLAPS_ANOTHER_YEAR, YearLong};
@@ -89,6 +100,7 @@ mod return_on_invested_capital;
 mod select_blue_chip;
 mod stated_otherwise;
 mod sustainable_growth_on_common_equity;
+mod worked;
 mod working_capital;
 
 /// Every metric the method computes, each once.
@@ -152,18 +164,100 @@ const DERIVATIONS: &[Derivation] = &[
     price_to_graham_working_capital_buying_point::PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT,
 ];
 
+/// The sentence a reader is told under each `declined` condition, each
+/// condition once.
+const CONDITIONS: &[&Sentence] = &[
+    &discounted_cash_flow_value_per_share::DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH_SAID,
+    &reading::year::END_NOT_A_DATE_SAID,
+    &crate::arithmetic::INPUT_NOT_A_DECIMAL_SAID,
+    &return_on_equity::NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY_SAID,
+    &capital::NEGATIVE_CAPITAL_EMPLOYED_SAID,
+    &price_to_common_book::NEGATIVE_COMMON_EQUITY_SAID,
+    &dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE_SAID,
+    &price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED_SAID,
+    &enterprise_value_to_ebitda::NEGATIVE_EBITDA_SAID,
+    &price_to_free_cash_flow::NEGATIVE_FREE_CASH_FLOW_SAID,
+    &capital::NEGATIVE_INVESTED_CAPITAL_SAID,
+    &enterprise_value_to_ebit::NEGATIVE_OPERATING_INCOME_SAID,
+    &price_to_sales::NEGATIVE_REVENUE_SAID,
+    &altman::NEGATIVE_TOTAL_ASSETS_SAID,
+    &altman::NEGATIVE_TOTAL_LIABILITIES_SAID,
+    &graham_working_capital_buying_point::NEGATIVE_WORKING_CAPITAL_SAID,
+    &discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE_SAID,
+    &discounted_cash_flow_value_per_share::NON_POSITIVE_DILUTED_SHARES_SAID,
+    &enterprise_value::NON_POSITIVE_ENTERPRISE_VALUE_SAID,
+    &discounted_cash_flow_value_per_share::NON_POSITIVE_FREE_CASH_FLOW_SAID,
+    &capital::NON_POSITIVE_PRETAX_INCOME_SAID,
+    &market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING_SAID,
+    &discounted_cash_flow_margin_of_safety::NON_POSITIVE_VALUE_PER_SHARE_SAID,
+    &reading::year::NOT_A_YEAR_SAID,
+    &reading::currency::NOT_IN_ONE_CURRENCY_SAID,
+    &reading::year::OVERLAPS_ANOTHER_YEAR_SAID,
+    &dividend_discount_value_per_share::REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE_SAID,
+    &reading::price::SHARE_BASIS_DATE_NOT_A_DATE_SAID,
+    &crate::date::START_NOT_A_DATE_SAID,
+    &capital::TAX_RATE_OUTSIDE_ZERO_TO_ONE_SAID,
+    &return_on_equity::ZERO_AVERAGE_SHAREHOLDERS_EQUITY_SAID,
+    &ZERO_AVERAGE_TOTAL_ASSETS_SAID,
+    &dividend_growth_rate::ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID,
+    &capital::ZERO_CAPITAL_EMPLOYED_SAID,
+    &common_shareholder::ZERO_COMMON_EQUITY_SAID,
+    &ZERO_CURRENT_LIABILITIES_SAID,
+    &dividend_coverage_per_share::ZERO_DIVIDENDS_DECLARED_PER_SHARE_SAID,
+    &dividend_coverage::ZERO_DIVIDENDS_PAID_SAID,
+    &dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED_SAID,
+    &ebitda::ZERO_EBITDA_SAID,
+    &free_cash_flow::ZERO_FREE_CASH_FLOW_SAID,
+    &interest_coverage::ZERO_INTEREST_EXPENSE_SAID,
+    &capital::ZERO_INVESTED_CAPITAL_SAID,
+    &dividend_payout_on_earnings::ZERO_NET_INCOME_SAID,
+    &piotroski::ZERO_OPENING_TOTAL_ASSETS_SAID,
+    &enterprise_value_to_ebit::ZERO_OPERATING_INCOME_SAID,
+    &relative_dividend_yield_per_share::ZERO_PAST_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID,
+    &piotroski::ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS_SAID,
+    &piotroski::ZERO_PRECEDING_CURRENT_LIABILITIES_SAID,
+    &piotroski::ZERO_PRECEDING_OPENING_TOTAL_ASSETS_SAID,
+    &piotroski::ZERO_PRECEDING_REVENUE_SAID,
+    &ZERO_REVENUE_SAID,
+    &debt_to_equity::ZERO_SHAREHOLDERS_EQUITY_SAID,
+    &liabilities_to_assets::ZERO_TOTAL_ASSETS_SAID,
+    &altman::ZERO_TOTAL_LIABILITIES_SAID,
+    &graham_working_capital_buying_point::ZERO_WORKING_CAPITAL_SAID,
+];
+
 /// Revenue is zero, and no fraction of zero is defined. Every metric over
 /// revenue is undefined under this one condition.
 const ZERO_REVENUE: &str = "zero_revenue";
+
+const ZERO_REVENUE_SAID: Sentence = Sentence {
+    name: ZERO_REVENUE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Current liabilities are zero, and no ratio to zero is defined. Every
 /// liquidity ratio is undefined under this one condition.
 const ZERO_CURRENT_LIABILITIES: &str = "zero_current_liabilities";
 
+const ZERO_CURRENT_LIABILITIES_SAID: Sentence = Sentence {
+    name: ZERO_CURRENT_LIABILITIES,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The average of total assets at the instants a duration opens and closes
 /// at is zero, and no ratio to zero is defined. Every metric over that
 /// average is undefined under this one condition.
 const ZERO_AVERAGE_TOTAL_ASSETS: &str = "zero_average_total_assets";
+
+const ZERO_AVERAGE_TOTAL_ASSETS_SAID: Sentence = Sentence {
+    name: ZERO_AVERAGE_TOTAL_ASSETS,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// A metric: its entry, how it reads each input, and its number at a row of
 /// the shape the entry is stated at, or the reasons it has none.
@@ -176,21 +270,27 @@ struct Derivation {
     derived: fn(&Computing) -> Result<Number, Reasons>,
 }
 
-/// What a metric states about itself, which the catalogue the shell reads is
-/// generated from. No entry states a precision: every figure is written to
-/// the one `SIGNIFICANT_DIGITS`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the catalogue that reads the rest is not built yet"
-    )
-)]
+/// What a metric states about itself, which the catalogue analyze gives is
+/// made from. No entry states a precision: every figure is written to the
+/// one `SIGNIFICANT_DIGITS`.
 struct Entry {
     /// The name the hand-over carries the metric by.
     name: &'static str,
-    /// What the figure is, in words.
+    /// The form in words: how the figure is worked out.
     meaning: &'static str,
+    /// A name a person reads.
+    plain_name: Part,
+    /// What the figure measures, said plainly.
+    measures: Part,
+    /// How a high figure is read.
+    high: Part,
+    /// How a low figure is read.
+    low: Part,
+    /// Where the figure misleads.
+    misleads: Part,
+    /// The method's origin, named as its record names it, and the open copy
+    /// where one was read.
+    source: Part,
     unit: Unit,
     /// For a fraction of one, how a reader is shown the figure, and none for
     /// any other unit. The figure itself is a fraction of one either way.
@@ -205,10 +305,6 @@ struct Entry {
     conditions: &'static [&'static str],
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the catalogue that reads it is not built yet")
-)]
 impl Entry {
     /// Every `declined` condition the metric can be absent under: its own,
     /// then `INPUT_NOT_A_DECIMAL`, which every metric meets because every
@@ -219,9 +315,7 @@ impl Entry {
             .copied()
             .chain(std::iter::once(INPUT_NOT_A_DECIMAL))
     }
-}
 
-impl Entry {
     /// How a reader is shown the figure, read off the unit: a whole number
     /// that counts as written, and every other figure shorter, a fraction of
     /// one per hundred where the entry says so.
@@ -239,7 +333,7 @@ impl Entry {
 
 /// How a reader is shown a figure whose unit is a fraction of one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ReadAs {
+pub enum ReadAs {
     /// As the fraction the unit says it is: `0.25` is shown as a quarter of
     /// one. An entry whose source does not write the figure with a percent
     /// sign, or whose source has not been opened, states this.
@@ -253,7 +347,7 @@ enum ReadAs {
 /// The unit a figure is written in, as a scale, so that nothing presenting it
 /// reads a fraction as a percentage.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Unit {
+pub enum Unit {
     /// A ratio: `0.25` is a quarter, and never `25`.
     FractionOfOne,
     /// How many times one amount covers another, at a scale of one: `4.25` is
@@ -275,19 +369,73 @@ enum Unit {
     DiscriminantScore,
 }
 
+impl Unit {
+    /// Every unit, each once.
+    const ALL: &[Unit] = &[
+        Unit::FractionOfOne,
+        Unit::Multiple,
+        Unit::Years,
+        Unit::CurrencyPerShare,
+        Unit::Signals,
+        Unit::DiscriminantScore,
+    ];
+
+    /// The words a reader is shown for the unit, kept here once and never
+    /// per metric.
+    fn said(self) -> Part {
+        match self {
+            Unit::FractionOfOne => Part::NotYetWritten,
+            Unit::Multiple => Part::NotYetWritten,
+            Unit::Years => Part::NotYetWritten,
+            Unit::CurrencyPerShare => Part::NotYetWritten,
+            Unit::Signals => Part::NotYetWritten,
+            Unit::DiscriminantScore => Part::NotYetWritten,
+        }
+    }
+}
+
 /// One of the two shapes a period takes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Shape {
+pub enum Shape {
     Instant,
     Duration,
 }
 
 impl Shape {
+    /// Both shapes, each once.
+    const ALL: &[Shape] = &[Shape::Instant, Shape::Duration];
+
     fn holds(self, period: &Period) -> bool {
         matches!(
             (self, period),
             (Shape::Instant, Period::Instant { .. }) | (Shape::Duration, Period::Duration { .. })
         )
+    }
+
+    /// The words a reader is shown for the shape, kept here once and never
+    /// per metric.
+    fn said(self) -> Part {
+        match self {
+            Shape::Instant => Part::NotYetWritten,
+            Shape::Duration => Part::NotYetWritten,
+        }
+    }
+
+    /// How one period of the shape is said where a sentence has a place for
+    /// a period, with a place for each date [`Self::dates`] names.
+    fn dated(self) -> Part {
+        match self {
+            Shape::Instant => Part::NotYetWritten,
+            Shape::Duration => Part::NotYetWritten,
+        }
+    }
+
+    /// The dates a period of the shape carries.
+    fn dates(self) -> &'static [Place] {
+        match self {
+            Shape::Instant => &[Place::At],
+            Shape::Duration => &[Place::Start, Place::End],
+        }
     }
 }
 
@@ -350,13 +498,141 @@ fn declined(condition: &'static str) -> Reasons {
     Reasons::of(Reason::declined(condition.into()), Vec::new())
 }
 
+/// What the catalogue states of every metric, in the catalogue's order. An
+/// example in a part is worked under `presets`, and its figure is shown to
+/// `digits`.
+pub(crate) fn catalogued(presets: &Settings, digits: ShownDigits) -> Vec<catalogue::Metric> {
+    DERIVATIONS
+        .iter()
+        .map(|derivation| stated(derivation, presets, digits).expect(HELD))
+        .collect()
+}
+
+/// What the catalogue states of `derivation`'s metric, or why a part of its
+/// entry cannot be finished.
+fn stated(
+    derivation: &Derivation,
+    presets: &Settings,
+    digits: ShownDigits,
+) -> Result<catalogue::Metric, Fault> {
+    let entry = &derivation.entry;
+    let worked = |example: &Example| worked::figure(example, derivation, presets, digits);
+    let explained = |part| finish(part, Places::Kept(&[]), Some(&worked));
+    Ok(catalogue::Metric {
+        name: entry.name,
+        plain_name: explained(entry.plain_name)?,
+        meaning: entry.meaning,
+        measures: explained(entry.measures)?,
+        high: explained(entry.high)?,
+        low: explained(entry.low)?,
+        misleads: explained(entry.misleads)?,
+        source: explained(entry.source)?,
+        unit: entry.unit,
+        shortened: entry.kind() != Kind::AsWritten,
+        read_as: entry.read_as,
+        stated_at: entry.stated_at,
+        inputs: entry
+            .inputs
+            .iter()
+            .map(|concept| concepts::catalogued(*concept))
+            .collect::<Result<_, _>>()?,
+        conditions: entry
+            .declined()
+            .map(|name| {
+                condition(name)
+                    .ok_or(Fault::NotHeld(Unheld::Condition))
+                    .and_then(catalogue::Told::of)
+            })
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+/// The words for every unit, each once.
+pub(crate) fn units() -> Vec<catalogue::UnitSaid> {
+    Unit::ALL
+        .iter()
+        .map(|unit| catalogue::UnitSaid {
+            unit: *unit,
+            said: plain(unit.said()).expect(HELD),
+        })
+        .collect()
+}
+
+/// The words for both shapes of period, each once.
+pub(crate) fn shapes() -> Vec<catalogue::ShapeSaid> {
+    Shape::ALL
+        .iter()
+        .map(|shape| catalogue::ShapeSaid {
+            shape: *shape,
+            said: plain(shape.said()).expect(HELD),
+            carries: shape.dates(),
+            dated: finish(shape.dated(), Places::Kept(shape.dates()), None).expect(HELD),
+        })
+        .collect()
+}
+
+/// Every `declined` condition's sentence, each once.
+pub(crate) fn conditions() -> &'static [&'static Sentence] {
+    CONDITIONS
+}
+
+/// The sentence of the condition named, or none where no metric names it.
+pub(crate) fn condition(name: &str) -> Option<&'static Sentence> {
+    CONDITIONS
+        .iter()
+        .copied()
+        .find(|condition| condition.name == name)
+}
+
+/// The sentence of every rule that seeks another period, each once.
+pub(crate) fn rules() -> &'static [&'static Sentence] {
+    reading::RULES
+}
+
+/// The sentence of the rule named, or none where no read names it.
+pub(crate) fn rule(name: &str) -> Option<&'static Sentence> {
+    reading::RULES
+        .iter()
+        .copied()
+        .find(|rule| rule.name == name)
+}
+
+/// How a period of `period`'s shape is said, with a place for each date it
+/// carries.
+pub(crate) fn dated(period: &Period) -> Part {
+    match period {
+        Period::Instant { .. } => Shape::Instant.dated(),
+        Period::Duration { .. } => Shape::Duration.dated(),
+    }
+}
+
+/// The name a person reads of the metric named, or none where the catalogue
+/// holds no metric of that name.
+pub(crate) fn plain_name(name: &str) -> Option<Part> {
+    DERIVATIONS
+        .iter()
+        .find(|derivation| derivation.entry.name == name)
+        .map(|derivation| derivation.entry.plain_name)
+}
+
+pub(crate) use stated_otherwise::{
+    catalogued as notes, noted, said as note_said, shaped as note_shaped,
+};
+
 #[cfg(test)]
 mod tests {
     use vfi_contracts::canonical_concepts::Concept;
 
-    use super::{DERIVATIONS, Entry, ReadAs, Shape, Unit, kind};
+    use super::{
+        CONDITIONS, Computing, DERIVATIONS, Derivation, Entry, ReadAs, Reasons, Shape, Unit, kind,
+        read, shapes, stated, units,
+    };
+    use crate::arithmetic::Number;
     use crate::arithmetic::shorter::{Kind, shown};
-    use crate::settings::ShownDigits;
+    use crate::catalogue::{self, Words};
+    use crate::constants::select_blue_chip::SELECT_BLUE_CHIP_YEARS;
+    use crate::settings::{Settings, ShownDigits};
+    use crate::words::{Dated, Example, Fault, Invented, Part, Piece, Run, Stated, Told, Unheld};
 
     /// An entry no catalogue holds, a fraction of one that states how it is
     /// read. Its name, meaning and input are invented.
@@ -364,6 +640,12 @@ mod tests {
         Entry {
             name: "invented_fraction",
             meaning: "An invented fraction of revenue, which no catalogue holds.",
+            plain_name: Part::NotYetWritten,
+            measures: Part::NotYetWritten,
+            high: Part::NotYetWritten,
+            low: Part::NotYetWritten,
+            misleads: Part::NotYetWritten,
+            source: Part::NotYetWritten,
             unit: Unit::FractionOfOne,
             read_as: Some(read_as),
             stated_at: Shape::Duration,
@@ -506,5 +788,279 @@ mod tests {
                 derivation.entry.name
             );
         }
+    }
+
+    /// A metric no catalogue holds, whose figure is its one input as read.
+    /// Its name, meaning and input are invented.
+    const PLANTED: Derivation = Derivation {
+        entry: Entry {
+            name: "invented_as_read",
+            meaning: "An invented amount of revenue as read, which no catalogue holds.",
+            plain_name: Part::NotYetWritten,
+            measures: Part::NotYetWritten,
+            high: Part::NotYetWritten,
+            low: Part::NotYetWritten,
+            misleads: Part::NotYetWritten,
+            source: Part::NotYetWritten,
+            unit: Unit::Multiple,
+            read_as: None,
+            stated_at: Shape::Duration,
+            inputs: &[Concept::Revenue],
+            conditions: &[],
+        },
+        readings: &[None],
+        derived: as_read,
+    };
+
+    fn as_read(computing: &Computing) -> Result<Number, Reasons> {
+        let [revenue] = read(computing, &PLANTED)?;
+        Ok(revenue)
+    }
+
+    fn stated_of(derivation: &Derivation) -> Result<catalogue::Metric, Fault> {
+        stated(derivation, &Settings::preset(), ShownDigits::preset())
+    }
+
+    /// `PLANTED` with each of its six parts in turn set to `part`, in the
+    /// order of `six`.
+    fn with_each_part(part: Part) -> [Derivation; 6] {
+        [
+            Entry {
+                plain_name: part,
+                ..PLANTED.entry
+            },
+            Entry {
+                measures: part,
+                ..PLANTED.entry
+            },
+            Entry {
+                high: part,
+                ..PLANTED.entry
+            },
+            Entry {
+                low: part,
+                ..PLANTED.entry
+            },
+            Entry {
+                misleads: part,
+                ..PLANTED.entry
+            },
+            Entry {
+                source: part,
+                ..PLANTED.entry
+            },
+        ]
+        .map(|entry| Derivation { entry, ..PLANTED })
+    }
+
+    fn six(metric: &catalogue::Metric) -> [&Words; 6] {
+        [
+            &metric.plain_name,
+            &metric.measures,
+            &metric.high,
+            &metric.low,
+            &metric.misleads,
+            &metric.source,
+        ]
+    }
+
+    #[test]
+    fn every_entry_holds_each_of_its_six_parts_as_words_or_as_not_yet_written() {
+        for derivation in DERIVATIONS {
+            let metric = stated_of(derivation).expect("every part is one a sentence may hold");
+            assert_eq!(metric.name, derivation.entry.name);
+            assert_eq!(metric.meaning, derivation.entry.meaning);
+        }
+
+        let written = Part::Written(&[Piece::Said("An invented sentence.")]);
+        for (at, planted) in with_each_part(written).iter().enumerate() {
+            let metric = stated_of(planted).expect("the part is one a sentence may hold");
+            for (part, words) in six(&metric).into_iter().enumerate() {
+                let expected = if part == at {
+                    Words::Written(vec![Run::Said("An invented sentence.".into())])
+                } else {
+                    Words::NotYetWritten
+                };
+                assert_eq!(*words, expected, "part {part} with part {at} written");
+            }
+        }
+    }
+
+    #[test]
+    fn an_entry_with_a_part_written_as_no_words_is_refused() {
+        for empty in [
+            Part::Written(&[]),
+            Part::Written(&[Piece::Said("")]),
+            Part::Written(&[Piece::Said(" \n")]),
+        ] {
+            for planted in with_each_part(empty) {
+                assert_eq!(stated_of(&planted), Err(Fault::Empty), "{empty:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_entry_with_a_name_from_the_code_or_a_number_typed_into_a_part_is_refused() {
+        for (refused, fault) in [
+            (
+                Part::Written(&[Piece::Said("An invented gross_margin.")]),
+                Fault::NameFromTheCode,
+            ),
+            (
+                Part::Written(&[Piece::Said("An invented `Entry`.")]),
+                Fault::NameFromTheCode,
+            ),
+            (
+                Part::Written(&[Piece::Said("Above an invented 15 it is high.")]),
+                Fault::NumberTyped,
+            ),
+            (
+                Part::Written(&[Piece::Said("An invented 0.5 of it.")]),
+                Fault::NumberTyped,
+            ),
+        ] {
+            for planted in with_each_part(refused) {
+                assert_eq!(stated_of(&planted), Err(fault.clone()), "{refused:?}");
+            }
+        }
+
+        let filled = Part::Written(&[
+            Piece::Said("Invented: between 0 and 1, over "),
+            Piece::Constant(Stated::Count(SELECT_BLUE_CHIP_YEARS)),
+            Piece::Said(" years, at a preset of "),
+            Piece::Preset("dividend_streak_years"),
+            Piece::Said(". "),
+            Piece::Quoted {
+                words: "an invented 9 years in 12",
+                cited: "an invented page 3",
+            },
+        ]);
+        for planted in with_each_part(filled) {
+            assert!(stated_of(&planted).is_ok());
+        }
+    }
+
+    #[test]
+    fn an_example_in_an_entry_shows_what_the_entrys_own_derivation_gives() {
+        const YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
+        const EXAMPLE: Example = Example {
+            said: &[
+                Told::Said("Invented: "),
+                Told::Shown(Invented::Amount {
+                    of: Concept::Revenue,
+                    at: YEAR,
+                    amount: "1234.5",
+                }),
+                Told::Said(" gives "),
+                Told::Result,
+                Told::Said("."),
+            ],
+            unshown: &[],
+            at: YEAR,
+        };
+        let part = Part::Written(&[Piece::Example(EXAMPLE)]);
+        for (at, planted) in with_each_part(part).iter().enumerate() {
+            let metric = stated_of(planted).expect("the derivation gives the example a figure");
+            assert_eq!(
+                *six(&metric)[at],
+                Words::Written(vec![Run::Said("Invented: 1,234.5 gives 1,235.".into())])
+            );
+        }
+
+        const OF_ANOTHER_INPUT: Example = Example {
+            said: &[
+                Told::Said("Invented: "),
+                Told::Shown(Invented::Amount {
+                    of: Concept::NetIncome,
+                    at: YEAR,
+                    amount: "1234.5",
+                }),
+                Told::Result,
+            ],
+            unshown: &[],
+            at: YEAR,
+        };
+        for planted in with_each_part(Part::Written(&[Piece::Example(OF_ANOTHER_INPUT)])) {
+            assert_eq!(stated_of(&planted), Err(Fault::ExampleGivesNoFigure));
+        }
+    }
+
+    #[test]
+    fn every_condition_an_entry_names_has_its_one_sentence_and_no_sentence_is_of_another() {
+        for derivation in DERIVATIONS {
+            for named in derivation.entry.declined() {
+                assert_eq!(
+                    CONDITIONS
+                        .iter()
+                        .filter(|condition| condition.name == named)
+                        .count(),
+                    1,
+                    "{named}, which {} names",
+                    derivation.entry.name
+                );
+            }
+        }
+        for condition in CONDITIONS {
+            assert!(
+                DERIVATIONS.iter().any(|derivation| derivation
+                    .entry
+                    .declined()
+                    .any(|named| named == condition.name)),
+                "no entry names {}",
+                condition.name
+            );
+        }
+
+        let unsaid = Derivation {
+            entry: Entry {
+                conditions: &["an_invented_condition"],
+                ..PLANTED.entry
+            },
+            ..PLANTED
+        };
+        assert_eq!(stated_of(&unsaid), Err(Fault::NotHeld(Unheld::Condition)));
+        let said = Derivation {
+            entry: Entry {
+                conditions: &[super::ZERO_REVENUE],
+                ..PLANTED.entry
+            },
+            ..PLANTED
+        };
+        let conditions: Vec<&str> = stated_of(&said)
+            .expect("the condition has its sentence")
+            .conditions
+            .iter()
+            .map(|condition| condition.name)
+            .collect();
+        assert_eq!(
+            conditions,
+            [super::ZERO_REVENUE, crate::arithmetic::INPUT_NOT_A_DECIMAL]
+        );
+    }
+
+    #[test]
+    fn every_unit_and_shape_an_entry_states_has_its_words_once() {
+        let units = units();
+        let shapes = shapes();
+        for derivation in DERIVATIONS {
+            let entry = &derivation.entry;
+            assert_eq!(
+                units.iter().filter(|said| said.unit == entry.unit).count(),
+                1,
+                "{}",
+                entry.name
+            );
+            assert_eq!(
+                shapes
+                    .iter()
+                    .filter(|said| said.shape == entry.stated_at)
+                    .count(),
+                1,
+                "{}",
+                entry.name
+            );
+        }
+        assert_eq!(units.len(), Unit::ALL.len());
+        assert_eq!(shapes.len(), Shape::ALL.len());
     }
 }

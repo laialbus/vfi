@@ -33,10 +33,18 @@ use crate::arithmetic::Number;
 use crate::constants::graham::{
     GRAHAM_WORKING_CAPITAL_DENOMINATOR, GRAHAM_WORKING_CAPITAL_NUMERATOR,
 };
+use crate::words::{Part, Sentence};
 
 /// Working capital is zero. A buying point of zero is a price no seller
 /// takes.
 pub(super) const ZERO_WORKING_CAPITAL: &str = "zero_working_capital";
+
+pub(super) const ZERO_WORKING_CAPITAL_SAID: Sentence = Sentence {
+    name: ZERO_WORKING_CAPITAL,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Working capital is below zero. A buying point below zero is a price no
 /// seller takes, and a close over it is a negative ratio, which would sort
@@ -44,12 +52,25 @@ pub(super) const ZERO_WORKING_CAPITAL: &str = "zero_working_capital";
 /// whose current liabilities exceed its current assets by most.
 pub(super) const NEGATIVE_WORKING_CAPITAL: &str = "negative_working_capital";
 
+pub(super) const NEGATIVE_WORKING_CAPITAL_SAID: Sentence = Sentence {
+    name: NEGATIVE_WORKING_CAPITAL,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
     entry: Entry {
         name: "graham_working_capital_buying_point",
         meaning: "Graham's working capital buying point: two-thirds of current assets less \
                   current liabilities, per common share outstanding, at one instant. No other \
                   liability is subtracted.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Instant,

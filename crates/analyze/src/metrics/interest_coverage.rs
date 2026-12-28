@@ -19,15 +19,29 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Interest expense is zero, and nothing is a multiple of zero.
 const ZERO_INTEREST_EXPENSE: &str = "zero_interest_expense";
+
+pub(super) const ZERO_INTEREST_EXPENSE_SAID: Sentence = Sentence {
+    name: ZERO_INTEREST_EXPENSE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const INTEREST_COVERAGE: Derivation = Derivation {
     entry: Entry {
         name: "interest_coverage",
         meaning: "Operating income over interest expense for the period: the times the \
                   income from running the business covers the interest owed on its debt.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

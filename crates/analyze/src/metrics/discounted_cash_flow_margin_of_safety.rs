@@ -35,14 +35,29 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// The value per share is zero or below. Over a negative value the form reads
 /// above one for any positive close, and a zero value is a zero divisor.
 const NON_POSITIVE_VALUE_PER_SHARE: &str = "non_positive_value_per_share";
 
+pub(super) const NON_POSITIVE_VALUE_PER_SHARE_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_VALUE_PER_SHARE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The close is zero or below. Over a zero or negative close the form gives
 /// its most flattering figures.
 pub(super) const NON_POSITIVE_CLOSE: &str = "non_positive_close";
+
+pub(super) const NON_POSITIVE_CLOSE_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_CLOSE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation {
     entry: Entry {
@@ -58,6 +73,12 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                   records the four settings it is computed under: \
                   discounted_cash_flow_discount_rate, discounted_cash_flow_growth_rate, \
                   discounted_cash_flow_years and discounted_cash_flow_terminal_growth_rate.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

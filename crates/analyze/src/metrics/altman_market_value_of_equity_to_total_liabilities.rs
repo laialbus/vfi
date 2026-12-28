@@ -50,6 +50,7 @@ use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation = Derivation {
     entry: Entry {
@@ -58,6 +59,12 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                   unadjusted close at the valuation date times common shares outstanding at the \
                   instant the year closes at, over total liabilities at that instant. The \
                   preferred claim is not counted.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

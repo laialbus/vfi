@@ -39,16 +39,31 @@ use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// The average of shareholders' equity at the instants a duration opens and
 /// closes at is zero, and no ratio to zero is defined.
 const ZERO_AVERAGE_SHAREHOLDERS_EQUITY: &str = "zero_average_shareholders_equity";
+
+pub(super) const ZERO_AVERAGE_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
+    name: ZERO_AVERAGE_SHAREHOLDERS_EQUITY,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The average of shareholders' equity at the instants a duration opens and
 /// closes at is below zero. A return over it is profit for no unit of the
 /// owners' claim, and its sign is the equity's and not the profit's, so a loss
 /// would read as a gain.
 const NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY: &str = "negative_average_shareholders_equity";
+
+pub(super) const NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
+    name: NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
     entry: Entry {
@@ -57,6 +72,12 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                   equity, preferred claim included, at the instants it opens and closes at: \
                   the profit the business earned for each unit of its owners' claim while \
                   earning it.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

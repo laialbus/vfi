@@ -115,12 +115,20 @@ use super::reading::{mean, over_years, over_years_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// The required return less the growth rate is zero or below. At equality the
 /// divisor is zero, and below it the chapter's page 4 says "the value per
 /// share becomes negative".
 pub(super) const REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE: &str =
     "required_return_not_above_growth_rate";
+
+pub(super) const REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE_SAID: Sentence = Sentence {
+    name: REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
     entry: Entry {
@@ -129,6 +137,12 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                   share, regular and special together, over the dividend_discount_base_years \
                   years ending at this year, grown once at dividend_discount_growth_rate, over \
                   dividend_discount_required_return less that rate.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Duration,

@@ -86,6 +86,7 @@ use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
     entry: Entry {
@@ -98,6 +99,12 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                   outstanding, over total liabilities, every balance at the instant the year \
                   closes at. The preferred claim is not counted. A lower score is nearer \
                   distress.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::DiscriminantScore,
         read_as: None,
         stated_at: Shape::Duration,

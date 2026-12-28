@@ -5,8 +5,9 @@
 
 use std::num::NonZeroU32;
 
-use super::{Refused, Settings, Written};
+use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
+use crate::words::{Described, Part};
 
 /// `dividend_growth_years`: how many years the dividend growth rate compounds
 /// over, ending at the year it is computed at. The rate reads that year and
@@ -27,6 +28,17 @@ pub(crate) struct DividendGrowthYears(NonZeroU32);
 
 /// The values `dividend_growth_years` admits.
 const DOMAIN: &str = "the positive integers";
+
+impl Says for DividendGrowthYears {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: DOMAIN,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
 
 /// Every value, and one more, fits a `usize`, so a series of years that many
 /// years back is taken without overflow at the largest value.

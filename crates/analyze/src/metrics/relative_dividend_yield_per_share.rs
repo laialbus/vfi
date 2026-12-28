@@ -101,6 +101,7 @@ use super::reading::{mean, read_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// A year read before the year stated at declared a dividend per common share
 /// of zero.
@@ -123,6 +124,13 @@ use crate::date::START_NOT_A_DATE;
 const ZERO_PAST_YEAR_DIVIDENDS_DECLARED_PER_SHARE: &str =
     "zero_past_year_dividends_declared_per_share";
 
+pub(super) const ZERO_PAST_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence {
+    name: ZERO_PAST_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
     entry: Entry {
         name: "relative_dividend_yield_per_share",
@@ -132,6 +140,12 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                   relative_dividend_yield_years years before it, each of those a year's \
                   dividends declared per common share over the unadjusted close on the last \
                   trading day on or before that year's own end.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

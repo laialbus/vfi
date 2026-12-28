@@ -87,9 +87,17 @@ use super::reading::{Reading, read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// Operating income over the year is zero, and no ratio to zero is defined.
 const ZERO_OPERATING_INCOME: &str = "zero_operating_income";
+
+pub(super) const ZERO_OPERATING_INCOME_SAID: Sentence = Sentence {
+    name: ZERO_OPERATING_INCOME,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Operating income over the year is below zero. No copy opened states
 /// EV/EBIT at a negative EBIT, and
@@ -102,6 +110,13 @@ const ZERO_OPERATING_INCOME: &str = "zero_operating_income";
 /// year of operating loss is absent.
 const NEGATIVE_OPERATING_INCOME: &str = "negative_operating_income";
 
+pub(super) const NEGATIVE_OPERATING_INCOME_SAID: Sentence = Sentence {
+    name: NEGATIVE_OPERATING_INCOME,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const ENTERPRISE_VALUE_TO_EBIT: Derivation = Derivation {
     entry: Entry {
         name: "enterprise_value_to_ebit",
@@ -111,6 +126,12 @@ pub(super) const ENTERPRISE_VALUE_TO_EBIT: Derivation = Derivation {
                   outstanding, plus net debt, short-term and long-term debt less cash and \
                   equivalents and short-term investments; the preferred claim and \
                   non-controlling interests are not counted.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

@@ -28,6 +28,7 @@ use super::Derivation;
 use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::date::{START_NOT_A_DATE, day_before};
 use crate::settings::Settings;
+use crate::words::{Part, Sentence};
 use year::Year;
 
 pub(super) mod currency;
@@ -38,9 +39,32 @@ pub(super) mod year;
 /// does not hold.
 const OPENING_INSTANT: &str = "opening_instant";
 
+const OPENING_INSTANT_SAID: Sentence = Sentence {
+    name: OPENING_INSTANT,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The `sought_by` of a read whose duration's closing instant the history
 /// does not hold.
 const CLOSING_INSTANT: &str = "closing_instant";
+
+const CLOSING_INSTANT_SAID: Sentence = Sentence {
+    name: CLOSING_INSTANT,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+/// The sentence a reader is told of each rule that seeks another period,
+/// which a `no_period` reason names in `sought_by`, each rule once.
+pub(super) const RULES: &[&Sentence] = &[
+    &OPENING_INSTANT_SAID,
+    &CLOSING_INSTANT_SAID,
+    &year::PRECEDING_YEAR_SAID,
+    &year::PRECEDING_OPENING_INSTANT_SAID,
+];
 
 /// The row a metric computes at, the history beside it, the crossing `analyze`
 /// was handed, or none, and the settings it is computed under.
@@ -716,6 +740,7 @@ mod tests {
     use crate::date::START_NOT_A_DATE;
     use crate::metrics::{DERIVATIONS, Derivation, Entry, Shape, Unit};
     use crate::settings::Settings;
+    use crate::words::Part;
 
     fn instant(at: &str) -> Period {
         Period::Instant { at: at.into() }
@@ -751,6 +776,12 @@ mod tests {
             entry: Entry {
                 name: "over_total_assets",
                 meaning: "Net income over total assets as the reading reads them.",
+                plain_name: Part::NotYetWritten,
+                measures: Part::NotYetWritten,
+                high: Part::NotYetWritten,
+                low: Part::NotYetWritten,
+                misleads: Part::NotYetWritten,
+                source: Part::NotYetWritten,
                 unit: Unit::FractionOfOne,
                 read_as: Some(crate::metrics::ReadAs::Fraction),
                 stated_at: Shape::Duration,
@@ -776,6 +807,24 @@ mod tests {
 
     fn numbers(amounts: [&str; 2]) -> [Number; 2] {
         amounts.map(|amount| Number::read(amount).expect("a decimal"))
+    }
+
+    #[test]
+    fn every_rule_a_read_seeks_another_period_by_has_its_one_sentence() {
+        let named: Vec<&str> = super::RULES.iter().map(|rule| rule.name).collect();
+        assert_eq!(
+            named,
+            [
+                OPENING_INSTANT,
+                CLOSING_INSTANT,
+                PRECEDING_YEAR,
+                PRECEDING_OPENING_INSTANT
+            ]
+        );
+        for name in named {
+            assert_eq!(crate::metrics::rule(name).map(|rule| rule.name), Some(name));
+        }
+        assert_eq!(crate::metrics::rule("an_invented_rule"), None);
     }
 
     #[test]

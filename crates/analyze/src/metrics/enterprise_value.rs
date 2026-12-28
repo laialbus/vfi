@@ -38,6 +38,7 @@ use super::capital::net_debt;
 use super::market_capitalisation::market_capitalisation;
 use super::reading::Reads;
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// The averaged enterprise value a multiple divides is zero or below. The
 /// multiple asks this, of the average, and the term does not: an enterprise
@@ -54,6 +55,13 @@ use crate::arithmetic::Number;
 /// filer priced at or below its net cash is absent, found by its reason and
 /// not by its rank.
 pub(super) const NON_POSITIVE_ENTERPRISE_VALUE: &str = "non_positive_enterprise_value";
+
+pub(super) const NON_POSITIVE_ENTERPRISE_VALUE_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_ENTERPRISE_VALUE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Enterprise value at each instant its inputs were read at: the market
 /// capitalisation [`market_capitalisation`] gives for `close` and
@@ -149,6 +157,7 @@ mod tests {
     use crate::metrics::reading::{Computing, Reading, reads_with_nothing};
     use crate::metrics::{DERIVATIONS, Derivation, Entry, Shape, Unit};
     use crate::settings::Settings;
+    use crate::words::Part;
 
     const OPENING: &str = "2023-12-31";
 
@@ -164,6 +173,12 @@ mod tests {
             name: "averaged_term",
             meaning: "Market capitalisation plus net debt at each of the year's two instants, \
                       averaged.",
+            plain_name: Part::NotYetWritten,
+            measures: Part::NotYetWritten,
+            high: Part::NotYetWritten,
+            low: Part::NotYetWritten,
+            misleads: Part::NotYetWritten,
+            source: Part::NotYetWritten,
             unit: Unit::Multiple,
             read_as: None,
             stated_at: Shape::Duration,

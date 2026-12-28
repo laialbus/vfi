@@ -21,12 +21,20 @@ use vfi_contracts::fetch_analyze::{Answer, Crossing, Splits};
 use super::Computing;
 use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::date::Date;
+use crate::words::{Part, Sentence};
 
 /// The `declined` condition of the share-basis rule at a date it compares
 /// that is outside the grammar. It is `declined` because the price was
 /// answered and the rule is undefined at a date that states no day, as
 /// `docs/adr/share-basis-rule-dates.md` names it.
 pub(in crate::metrics) const SHARE_BASIS_DATE_NOT_A_DATE: &str = "share_basis_date_not_a_date";
+
+pub(in crate::metrics) const SHARE_BASIS_DATE_NOT_A_DATE_SAID: Sentence = Sentence {
+    name: SHARE_BASIS_DATE_NOT_A_DATE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Nothing where a close traded `trading_date` can be put beside a figure
 /// whose period ends `period_end`; otherwise the one reason of the first

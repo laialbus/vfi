@@ -20,6 +20,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_CURRENT_LIABILITIES};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
     entry: Entry {
@@ -27,6 +28,12 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
         meaning: "One where current assets divided by current liabilities, each at the instant \
                   a year closes at, is above the same at the instant the year before it closes \
                   at; zero otherwise.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

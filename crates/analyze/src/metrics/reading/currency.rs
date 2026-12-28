@@ -24,10 +24,18 @@ use vfi_contracts::canonical_concepts::{Concept, Resolution, Row, SetBy, Unit};
 
 use super::super::declined;
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// The `declined` condition of a metric that reads no price, where a group of
 /// amounts it joins is not in one currency.
 pub(in crate::metrics) const NOT_IN_ONE_CURRENCY: &str = "not_in_one_currency";
+
+pub(in crate::metrics) const NOT_IN_ONE_CURRENCY_SAID: Sentence = Sentence {
+    name: NOT_IN_ONE_CURRENCY,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Nothing where each of `groups` is in one currency, each group the rows and
 /// concepts of the amounts a metric joins in it; otherwise the one reason,

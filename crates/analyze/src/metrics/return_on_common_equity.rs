@@ -42,6 +42,7 @@ use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
     entry: Entry {
@@ -51,6 +52,12 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                   less preferred equity, at the instants it opens and closes at: the profit \
                   the business earned for its common owners for each unit of their claim \
                   while earning it.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

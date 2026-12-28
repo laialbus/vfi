@@ -20,15 +20,29 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Dividends paid are zero, and nothing is a multiple of zero.
 const ZERO_DIVIDENDS_PAID: &str = "zero_dividends_paid";
+
+pub(super) const ZERO_DIVIDENDS_PAID_SAID: Sentence = Sentence {
+    name: ZERO_DIVIDENDS_PAID,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DIVIDEND_COVERAGE: Derivation = Derivation {
     entry: Entry {
         name: "dividend_coverage",
         meaning: "Net income over dividends paid for the period: the times the period's \
                   profit covers the cash paid to shareholders of every class.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

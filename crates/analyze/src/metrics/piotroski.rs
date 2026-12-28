@@ -86,25 +86,61 @@ use super::{
 };
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_SIGNALS;
+use crate::words::{Part, Sentence};
 
 /// Total assets at the instant the year opens at are zero, and no term scaled
 /// by them is defined. It names that instant, and not the year's close.
 pub(super) const ZERO_OPENING_TOTAL_ASSETS: &str = "zero_opening_total_assets";
 
+pub(super) const ZERO_OPENING_TOTAL_ASSETS_SAID: Sentence = Sentence {
+    name: ZERO_OPENING_TOTAL_ASSETS,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// Total assets at the instant the year before opens at are zero, and no term
 /// of the year before scaled by them is defined.
 pub(super) const ZERO_PRECEDING_OPENING_TOTAL_ASSETS: &str = "zero_preceding_opening_total_assets";
 
+pub(super) const ZERO_PRECEDING_OPENING_TOTAL_ASSETS_SAID: Sentence = Sentence {
+    name: ZERO_PRECEDING_OPENING_TOTAL_ASSETS,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// Revenue over the year before is zero, and no fraction of it is defined.
 pub(super) const ZERO_PRECEDING_REVENUE: &str = "zero_preceding_revenue";
+
+pub(super) const ZERO_PRECEDING_REVENUE_SAID: Sentence = Sentence {
+    name: ZERO_PRECEDING_REVENUE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The average of total assets at the instants the year before opens and
 /// closes at is zero, and the year before's leverage is not defined.
 pub(super) const ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS: &str = "zero_preceding_average_total_assets";
 
+pub(super) const ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS_SAID: Sentence = Sentence {
+    name: ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// Current liabilities at the instant the year before closes at are zero, and
 /// the year before's current ratio is not defined.
 pub(super) const ZERO_PRECEDING_CURRENT_LIABILITIES: &str = "zero_preceding_current_liabilities";
+
+pub(super) const ZERO_PRECEDING_CURRENT_LIABILITIES_SAID: Sentence = Sentence {
+    name: ZERO_PRECEDING_CURRENT_LIABILITIES,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The numbers `derivation`'s inputs state at the year `computing` is at, each
 /// read as the derivation names; or the year test's one reason, and no read

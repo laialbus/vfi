@@ -17,6 +17,12 @@ use super::{Number, rounded};
 use crate::constants::figure::{DIGITS_IN_A_GROUP, PER_HUNDRED, RADIX};
 use crate::metrics;
 use crate::settings::ShownDigits;
+use crate::words::Part;
+
+/// What tells a reader that a figure shown is rounded, and that the full
+/// figure stands behind it. It is said once, for every figure, and never per
+/// metric.
+pub(crate) const ROUNDED: Part = Part::NotYetWritten;
 
 const MINUS: char = '-';
 const POINT: char = '.';

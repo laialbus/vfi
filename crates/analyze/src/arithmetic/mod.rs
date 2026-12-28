@@ -19,6 +19,7 @@ use std::cmp::Ordering;
 use natural::Natural;
 
 use crate::constants::figure::{RADIX, SIGNIFICANT_DIGITS};
+use crate::words::{Part, Sentence};
 
 mod natural;
 pub(crate) mod shorter;
@@ -26,6 +27,13 @@ pub(crate) mod shorter;
 /// The `declined` condition of a metric that reads an amount or a close whose
 /// characters state no number.
 pub(crate) const INPUT_NOT_A_DECIMAL: &str = "input_not_a_decimal";
+
+pub(crate) const INPUT_NOT_A_DECIMAL_SAID: Sentence = Sentence {
+    name: INPUT_NOT_A_DECIMAL,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// An exact rational.
 ///

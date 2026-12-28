@@ -3,8 +3,9 @@
 
 use std::num::NonZeroU16;
 
-use super::{Refused, Settings, Written};
+use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
+use crate::words::{Described, Part};
 
 /// `relative_dividend_yield_years`: "How many years before the year stated at
 /// have their yields, each at its own year's end, taken into the mean the
@@ -47,6 +48,17 @@ pub(crate) struct RelativeYieldYears(NonZeroU16);
 
 /// The values `relative_dividend_yield_years` admits.
 const DOMAIN: &str = "the positive integers";
+
+impl Says for RelativeYieldYears {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: DOMAIN,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
 
 impl RelativeYieldYears {
     pub(super) const PRESET: RelativeYieldYears =

@@ -19,6 +19,7 @@ use super::reading::yearly;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// A year read declared a negative dividend per common share, and no streak
 /// of paying years is defined across it, nor any rate of growth from or to
@@ -28,6 +29,13 @@ use crate::date::START_NOT_A_DATE;
 pub(super) const NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE: &str =
     "negative_dividends_declared_per_share";
 
+pub(super) const NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence {
+    name: NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
     entry: Entry {
         name: "dividend_streak",
@@ -36,6 +44,12 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                   dividend_streak_years years. It is stated over a year, and reads this year, \
                   then each year before it in turn, until a year that is not above zero or \
                   the last of those years.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Years,
         read_as: None,
         stated_at: Shape::Duration,
