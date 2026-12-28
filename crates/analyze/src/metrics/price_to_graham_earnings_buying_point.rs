@@ -32,12 +32,19 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
     entry: Entry {
         name: "price_to_graham_earnings_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's earnings buying point \
                   for a year. At 1 or below, the price is at or under the point.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

@@ -16,11 +16,19 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::declined;
 use super::reading::Reads;
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// The average capital employed a metric divides by is zero, and no ratio to
 /// zero is defined. Every metric over capital employed is undefined under
 /// this one condition.
 pub(super) const ZERO_CAPITAL_EMPLOYED: &str = "zero_capital_employed";
+
+pub(super) const ZERO_CAPITAL_EMPLOYED_SAID: Sentence = Sentence {
+    name: ZERO_CAPITAL_EMPLOYED,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The average capital employed a metric divides by is below zero. A return
 /// over it is profit for no unit of capital, and its sign is the capital's and
@@ -29,10 +37,24 @@ pub(super) const ZERO_CAPITAL_EMPLOYED: &str = "zero_capital_employed";
 /// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`'s.
 pub(super) const NEGATIVE_CAPITAL_EMPLOYED: &str = "negative_capital_employed";
 
+pub(super) const NEGATIVE_CAPITAL_EMPLOYED_SAID: Sentence = Sentence {
+    name: NEGATIVE_CAPITAL_EMPLOYED,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The average invested capital a metric divides by is zero, and no ratio to
 /// zero is defined. Every metric over invested capital is undefined under
 /// this one condition.
 pub(super) const ZERO_INVESTED_CAPITAL: &str = "zero_invested_capital";
+
+pub(super) const ZERO_INVESTED_CAPITAL_SAID: Sentence = Sentence {
+    name: ZERO_INVESTED_CAPITAL,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The average invested capital a metric divides by is below zero. A return
 /// over it is profit for no unit of capital, and its sign is the capital's and
@@ -41,13 +63,34 @@ pub(super) const ZERO_INVESTED_CAPITAL: &str = "zero_invested_capital";
 /// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`'s.
 pub(super) const NEGATIVE_INVESTED_CAPITAL: &str = "negative_invested_capital";
 
+pub(super) const NEGATIVE_INVESTED_CAPITAL_SAID: Sentence = Sentence {
+    name: NEGATIVE_INVESTED_CAPITAL,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// Pretax income is zero or negative: there is no profit for the effective
 /// tax rate to be a share of.
 pub(super) const NON_POSITIVE_PRETAX_INCOME: &str = "non_positive_pretax_income";
 
+pub(super) const NON_POSITIVE_PRETAX_INCOME_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_PRETAX_INCOME,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// Pretax income is positive and the effective tax rate is below zero or
 /// above one, so the period's charge is not a share of its profit.
 pub(super) const TAX_RATE_OUTSIDE_ZERO_TO_ONE: &str = "tax_rate_outside_zero_to_one";
+
+pub(super) const TAX_RATE_OUTSIDE_ZERO_TO_ONE_SAID: Sentence = Sentence {
+    name: TAX_RATE_OUTSIDE_ZERO_TO_ONE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The one concept a `NotApplicable` lets contribute nothing, and only inside
 /// net debt: short-term investments, which apply to `operating` filers alone.

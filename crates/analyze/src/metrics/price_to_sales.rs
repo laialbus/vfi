@@ -78,6 +78,7 @@ use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// Revenue over the year is below zero. No source states the multiple at a
 /// negative denominator. Page 1 of the chapter cited above says of the other
@@ -90,12 +91,25 @@ use crate::date::START_NOT_A_DATE;
 /// a figure it would sort below every real multiple.
 const NEGATIVE_REVENUE: &str = "negative_revenue";
 
+pub(super) const NEGATIVE_REVENUE_SAID: Sentence = Sentence {
+    name: NEGATIVE_REVENUE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const PRICE_TO_SALES: Derivation = Derivation {
     entry: Entry {
         name: "price_to_sales",
         meaning: "Market capitalisation, the unadjusted close at the valuation date times the \
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over revenue for the year.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

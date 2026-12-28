@@ -19,15 +19,29 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Net income is zero, and no fraction of zero is defined.
 const ZERO_NET_INCOME: &str = "zero_net_income";
+
+pub(super) const ZERO_NET_INCOME_SAID: Sentence = Sentence {
+    name: ZERO_NET_INCOME,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
     entry: Entry {
         name: "dividend_payout_on_earnings",
         meaning: "Dividends paid over net income for the period: the fraction of the \
                   period's profit paid out in cash to shareholders of every class.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

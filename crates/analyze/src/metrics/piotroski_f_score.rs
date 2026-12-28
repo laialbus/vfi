@@ -79,12 +79,19 @@ use super::{
 };
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
     entry: Entry {
         name: "piotroski_f_score",
         meaning: "The count of Piotroski's nine signals that are one for a year and the year \
                   before it, from zero to nine.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

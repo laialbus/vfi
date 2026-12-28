@@ -14,6 +14,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
     entry: Entry {
@@ -21,6 +22,12 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
         meaning: "One where the diluted weighted average share count over a year is not above \
                   the same over the year before it; zero otherwise. It stands for 'did not \
                   issue common equity' and cannot see an issue offset by a repurchase.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

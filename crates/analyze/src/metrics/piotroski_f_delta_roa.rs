@@ -21,6 +21,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const PIOTROSKI_F_DELTA_ROA: Derivation = Derivation {
     entry: Entry {
@@ -28,6 +29,12 @@ pub(super) const PIOTROSKI_F_DELTA_ROA: Derivation = Derivation {
         meaning: "One where net income over a year divided by total assets at the instant it \
                   opens at, less the same over the year before it, is above zero; zero \
                   otherwise.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

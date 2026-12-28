@@ -25,6 +25,7 @@ use super::declined;
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::reading::Reads;
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// A count of shares outstanding that was read is zero or below, and where a
 /// reader averages, either count is. A zero count makes the market value
@@ -35,6 +36,13 @@ use crate::arithmetic::Number;
 /// defined over zero shares, and over a negative count the amount's sign
 /// would be the count's.
 pub(super) const NON_POSITIVE_SHARES_OUTSTANDING: &str = "non_positive_shares_outstanding";
+
+pub(super) const NON_POSITIVE_SHARES_OUTSTANDING_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_SHARES_OUTSTANDING,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Market capitalisation: `close`, the close at the valuation date, times
 /// `shares_outstanding` at each instant the count was read at; or the first
@@ -82,6 +90,7 @@ mod tests {
     use crate::metrics::reading::{Computing, Reading, reads};
     use crate::metrics::{DERIVATIONS, Derivation, Entry, Shape, Unit};
     use crate::settings::Settings;
+    use crate::words::Part;
 
     const OPENING: &str = "2023-12-31";
 
@@ -96,6 +105,12 @@ mod tests {
         entry: Entry {
             name: "averaged_market_capitalisation",
             meaning: "The close times the count at each of the year's two instants, averaged.",
+            plain_name: Part::NotYetWritten,
+            measures: Part::NotYetWritten,
+            high: Part::NotYetWritten,
+            low: Part::NotYetWritten,
+            misleads: Part::NotYetWritten,
+            source: Part::NotYetWritten,
             unit: Unit::Multiple,
             read_as: None,
             stated_at: Shape::Duration,

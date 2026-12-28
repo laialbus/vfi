@@ -18,12 +18,19 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS: Derivation = Derivation {
     entry: Entry {
         name: "altman_retained_earnings_to_total_assets",
         meaning: "Altman's second ratio, as a fraction of one: retained earnings over total \
                   assets, each at the instant the year closes at.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

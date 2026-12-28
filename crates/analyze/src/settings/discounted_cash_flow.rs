@@ -8,8 +8,12 @@
 
 use std::num::NonZeroUsize;
 
-use super::{Refused, Settings, Written, read_above_minus_one, read_above_zero};
+use super::{
+    ABOVE_MINUS_ONE, ABOVE_ZERO, Refused, Says, Settings, Written, read_above_minus_one,
+    read_above_zero,
+};
 use crate::arithmetic::Number;
+use crate::words::{Described, Part};
 
 /// `discounted_cash_flow_discount_rate`: the annual rate each year's flow and
 /// the terminal value are discounted at, the return required of the capital
@@ -96,6 +100,50 @@ pub(crate) struct TerminalGrowthRate(Number);
 
 /// The values `discounted_cash_flow_years` admits.
 const POSITIVE_INTEGERS: &str = "the positive integers";
+
+impl Says for DiscountRate {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: ABOVE_ZERO,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
+
+impl Says for GrowthRate {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: ABOVE_MINUS_ONE,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
+
+impl Says for ForecastYears {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: POSITIVE_INTEGERS,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
+
+impl Says for TerminalGrowthRate {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: ABOVE_MINUS_ONE,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
 
 impl DiscountRate {
     const PRESET: &'static str = "0.0772";

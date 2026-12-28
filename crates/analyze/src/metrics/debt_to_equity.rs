@@ -22,9 +22,17 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Shareholders' equity is zero, and no ratio to zero is defined.
 const ZERO_SHAREHOLDERS_EQUITY: &str = "zero_shareholders_equity";
+
+pub(super) const ZERO_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
+    name: ZERO_SHAREHOLDERS_EQUITY,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
     entry: Entry {
@@ -32,6 +40,12 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
         meaning: "Short-term and long-term debt together over shareholders' equity at the \
                   period's end: the borrowing the business carries for each unit of its \
                   owners' claim.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,

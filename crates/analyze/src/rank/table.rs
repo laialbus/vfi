@@ -10,6 +10,7 @@
 use std::cmp::Ordering;
 
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// What a ranking or a screen may do with a metric.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,7 +41,41 @@ pub enum Range {
     AboveZero,
 }
 
+const ANY: Sentence = Sentence {
+    name: "any",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const AT_ZERO_OR_ABOVE: Sentence = Sentence {
+    name: "at_zero_or_above",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const ABOVE_ZERO: Sentence = Sentence {
+    name: "above_zero",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 impl Range {
+    /// Every range, each once.
+    pub(crate) const ALL: &[Range] = &[Range::Any, Range::AtZeroOrAbove, Range::AboveZero];
+
+    /// What a reader is told of the range, where a figure outside it has no
+    /// place.
+    pub(crate) fn told(self) -> &'static Sentence {
+        match self {
+            Range::Any => &ANY,
+            Range::AtZeroOrAbove => &AT_ZERO_OR_ABOVE,
+            Range::AboveZero => &ABOVE_ZERO,
+        }
+    }
+
     pub(crate) fn holds(self, figure: &Number) -> bool {
         match self {
             Range::Any => true,

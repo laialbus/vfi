@@ -45,6 +45,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::Part;
 
 pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
     entry: Entry {
@@ -52,6 +53,12 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
         meaning: "One less dividends declared per share over diluted earnings per share for \
                   the period, the complement of the per-share payout: the fraction of each \
                   common share's earnings kept rather than declared to it as dividends.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

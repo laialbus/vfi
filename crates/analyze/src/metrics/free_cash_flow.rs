@@ -8,11 +8,19 @@
 //! every duration a reader computes at, and no year test is made here.
 
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// The free cash flow a metric divides by is zero, and no fraction of zero is
 /// defined. Every metric over free cash flow is undefined under this one
 /// condition.
 pub(super) const ZERO_FREE_CASH_FLOW: &str = "zero_free_cash_flow";
+
+pub(super) const ZERO_FREE_CASH_FLOW_SAID: Sentence = Sentence {
+    name: ZERO_FREE_CASH_FLOW,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Free cash flow: operating cash flow less capital expenditure, over one
 /// duration. Capital expenditure is a magnitude, positive when cash was
@@ -43,6 +51,7 @@ mod tests {
     use crate::metrics::reading::{Computing, read};
     use crate::metrics::{Derivation, Entry, Shape, Unit};
     use crate::settings::Settings;
+    use crate::words::Part;
 
     /// Free cash flow as a reader forms it at one duration, its two inputs in
     /// the record's order.
@@ -50,6 +59,12 @@ mod tests {
         entry: Entry {
             name: "free_cash_flow",
             meaning: "Operating cash flow less capital expenditure for the period.",
+            plain_name: Part::NotYetWritten,
+            measures: Part::NotYetWritten,
+            high: Part::NotYetWritten,
+            low: Part::NotYetWritten,
+            misleads: Part::NotYetWritten,
+            source: Part::NotYetWritten,
             unit: Unit::Multiple,
             read_as: None,
             stated_at: Shape::Duration,

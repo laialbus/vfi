@@ -21,6 +21,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// Dividends declared per share are zero at the period the metric is stated
 /// at. Nothing is a multiple of zero, and a year that declared nothing shows
@@ -28,12 +29,25 @@ use crate::arithmetic::Number;
 /// this one definition.
 pub(super) const ZERO_DIVIDENDS_DECLARED_PER_SHARE: &str = "zero_dividends_declared_per_share";
 
+pub(super) const ZERO_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence {
+    name: ZERO_DIVIDENDS_DECLARED_PER_SHARE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
     entry: Entry {
         name: "dividend_coverage_per_share",
         meaning: "Diluted earnings per share over dividends declared per share for the \
                   period: the times each common share's earnings cover the dividend \
                   declared to it.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

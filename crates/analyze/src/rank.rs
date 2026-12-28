@@ -11,6 +11,11 @@
 //! its grammar, metric names, its reason names, its note names, periods and
 //! premises. A figure's notes are handed on with it and decide nothing:
 //! `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`.
+//!
+//! What a reader is told of a score, of a share and of each reason a company
+//! is listed apart stands here too, beside the type it is of. Why is
+//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s. Nothing a
+//! ranking is made from reads a word.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -20,10 +25,15 @@ use vfi_contracts::analyze_store::{Names, Premises};
 use vfi_contracts::canonical_concepts::Period;
 
 use crate::arithmetic::Number;
+use crate::catalogue;
 use crate::constants::altman::ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND;
 use crate::constants::ranking::RANKING_VERSION;
 use crate::date::Date;
 use crate::metrics;
+use crate::words::{
+    Entries, Fault, Filling, HELD, Of, Part, Parts, Place, Sentence, Words, carried_in, said_in,
+    told,
+};
 use read::Reading;
 
 mod read;
@@ -32,7 +42,7 @@ mod table;
 
 pub use table::{Range, Use, table};
 
-const VERSION: NonZeroU32 =
+pub(crate) const VERSION: NonZeroU32 =
     NonZeroU32::new(RANKING_VERSION).expect("the ranking version is a positive integer");
 
 /// What a caller read from store and hands [`rank`].
@@ -388,6 +398,26 @@ pub struct Placed {
     pub share: Box<str>,
 }
 
+/// What a reader is told of [`Scored::score`].
+const SCORE: Parts = Parts {
+    plain_name: Part::NotYetWritten,
+    measures: Part::NotYetWritten,
+    high: Part::NotYetWritten,
+    low: Part::NotYetWritten,
+    misleads: Part::NotYetWritten,
+    source: Part::NotYetWritten,
+};
+
+/// What a reader is told of [`Placed::share`].
+const SHARE: Parts = Parts {
+    plain_name: Part::NotYetWritten,
+    measures: Part::NotYetWritten,
+    high: Part::NotYetWritten,
+    low: Part::NotYetWritten,
+    misleads: Part::NotYetWritten,
+    source: Part::NotYetWritten,
+};
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Only {
     pub company: Company,
@@ -449,6 +479,175 @@ pub enum Struck {
     OtherValuationDate {
         valuation_date: Option<Box<str>>,
     },
+}
+
+/// What a reader is told of [`Why::NoYear`]. The durations passed over are
+/// a list, which no sentence has a place for.
+const NO_YEAR: Sentence = Sentence {
+    name: "no_year",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const OUT_OF_DATE: Sentence = Sentence {
+    name: "out_of_date",
+    carries: &[Place::YearEnd],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const STRUCK: Sentence = Sentence {
+    name: "struck",
+    carries: &[Place::Metric, Place::Struck],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+/// What a reader is told of [`Struck::Absent`]. The absence's reasons are
+/// handed on by name alone, and each has its own sentence where the metric's
+/// outcome is shown.
+const ABSENT: Sentence = Sentence {
+    name: "absent",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const NOT_HELD: Sentence = Sentence {
+    name: "not_held",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const NO_INSTANT: Sentence = Sentence {
+    name: "no_instant",
+    carries: &[Place::At],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const OUTSIDE_RANGE: Sentence = Sentence {
+    name: "outside_range",
+    carries: &[Place::Range],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+const NOT_A_FIGURE: Sentence = Sentence {
+    name: "not_a_figure",
+    carries: &[Place::Figure],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+/// What a reader is told of [`Struck::OtherValuationDate`] at a filer priced
+/// at another valuation date.
+const OTHER_VALUATION_DATE: Sentence = Sentence {
+    name: "other_valuation_date",
+    carries: &[Place::ValuationDate],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+/// What a reader is told of [`Struck::OtherValuationDate`] at a filer never
+/// priced, which carries no date.
+const NEVER_PRICED: Sentence = Sentence {
+    name: "never_priced",
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
+/// Every reason a company is listed apart, each once, with the ways a
+/// metric's figure cannot be placed under the one that names a metric.
+const APART: &[(&Sentence, &[&Sentence])] = &[
+    (&NO_YEAR, &[]),
+    (&OUT_OF_DATE, &[]),
+    (
+        &STRUCK,
+        &[
+            &ABSENT,
+            &NOT_HELD,
+            &NO_INSTANT,
+            &OUTSIDE_RANGE,
+            &NOT_A_FIGURE,
+            &OTHER_VALUATION_DATE,
+            &NEVER_PRICED,
+        ],
+    ),
+];
+
+pub(crate) fn why(why: &Why) -> &'static Sentence {
+    match why {
+        Why::NoYear { .. } => &NO_YEAR,
+        Why::OutOfDate { .. } => &OUT_OF_DATE,
+        Why::Struck { .. } => &STRUCK,
+    }
+}
+
+pub(crate) fn struck(struck: &Struck) -> &'static Sentence {
+    match struck {
+        Struck::Absent { .. } => &ABSENT,
+        Struck::NotHeld => &NOT_HELD,
+        Struck::NoInstant { .. } => &NO_INSTANT,
+        Struck::OutsideRange { .. } => &OUTSIDE_RANGE,
+        Struck::NotAFigure { .. } => &NOT_A_FIGURE,
+        Struck::OtherValuationDate {
+            valuation_date: Some(_),
+        } => &OTHER_VALUATION_DATE,
+        Struck::OtherValuationDate {
+            valuation_date: None,
+        } => &NEVER_PRICED,
+    }
+}
+
+/// What a reader is told by `why`, whole: each thing it carries filled into
+/// its sentence, from the words `kept` gives.
+pub(crate) fn said(why: &Why, kept: Entries<'_>) -> Result<Words, Fault> {
+    let carried = match why {
+        Why::NoYear { .. } => Vec::new(),
+        Why::OutOfDate { year_end } => vec![carried_in(Place::YearEnd, year_end)],
+        Why::Struck { metric, struck } => vec![
+            said_in(Place::Metric, Of::Metric(metric), kept)?,
+            (Place::Struck, Filling::Words(struck_said(struck, kept)?)),
+        ],
+    };
+    told(Of::Why(why), &carried, kept)
+}
+
+fn struck_said(struck: &Struck, kept: Entries<'_>) -> Result<Words, Fault> {
+    let carried = match struck {
+        Struck::Absent { .. }
+        | Struck::NotHeld
+        | Struck::OtherValuationDate {
+            valuation_date: None,
+        } => Vec::new(),
+        Struck::NoInstant { at } => vec![carried_in(Place::At, at)],
+        Struck::OutsideRange { range } => vec![said_in(Place::Range, Of::Range(*range), kept)?],
+        Struck::NotAFigure { figure } => vec![carried_in(Place::Figure, figure)],
+        Struck::OtherValuationDate {
+            valuation_date: Some(valuation_date),
+        } => vec![carried_in(Place::ValuationDate, valuation_date)],
+    };
+    told(Of::Struck(struck), &carried, kept)
+}
+
+/// What the catalogue states of a ranking.
+pub(crate) fn told_of_a_ranking() -> catalogue::Ranking {
+    catalogue::Ranking {
+        score: catalogue::Explained::of(SCORE).expect(HELD),
+        share: catalogue::Explained::of(SHARE).expect(HELD),
+        apart: APART
+            .iter()
+            .map(|(why, struck)| catalogue::Shaped::of(why, struck).expect(HELD))
+            .collect(),
+        ranges: Range::ALL
+            .iter()
+            .map(|range| catalogue::Told::of(range.told()).expect(HELD))
+            .collect(),
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

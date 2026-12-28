@@ -19,6 +19,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_CURRENT_LIABILITIES, declined, read};
 use crate::arithmetic::Number;
+use crate::words::Part;
 
 pub(super) const QUICK_RATIO: Derivation = Derivation {
     entry: Entry {
@@ -26,6 +27,12 @@ pub(super) const QUICK_RATIO: Derivation = Derivation {
         meaning: "Current assets less inventory over current liabilities at the period's \
                   end: what the business could turn into cash within a year without \
                   selling its stock, for each unit it owes within one.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Instant,

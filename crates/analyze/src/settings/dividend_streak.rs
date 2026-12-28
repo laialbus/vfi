@@ -4,8 +4,9 @@
 
 use std::num::NonZeroUsize;
 
-use super::{Refused, Settings, Written};
+use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
+use crate::words::{Described, Part};
 
 /// `dividend_streak_years`: how many consecutive paying years, ending at the
 /// year the streak is computed at, the dividend streak counts to at most. A
@@ -22,6 +23,17 @@ pub(crate) struct DividendStreakYears(NonZeroUsize);
 
 /// The values `dividend_streak_years` admits.
 const DOMAIN: &str = "the positive integers";
+
+impl Says for DividendStreakYears {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: DOMAIN,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
 
 impl DividendStreakYears {
     pub(super) const PRESET: DividendStreakYears =

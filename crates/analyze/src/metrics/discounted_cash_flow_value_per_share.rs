@@ -73,11 +73,19 @@ use super::reading::{read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// Free cash flow over the year is zero or below. Grown at a positive rate an
 /// outflow is a larger outflow for ever, and a zero flow is worth nothing, so
 /// neither is a valuation.
 pub(super) const NON_POSITIVE_FREE_CASH_FLOW: &str = "non_positive_free_cash_flow";
+
+pub(super) const NON_POSITIVE_FREE_CASH_FLOW_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_FREE_CASH_FLOW,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The discount rate less the terminal growth rate is zero or below. At zero
 /// the perpetuity divides by zero, and below it the perpetuity has no finite
@@ -85,10 +93,24 @@ pub(super) const NON_POSITIVE_FREE_CASH_FLOW: &str = "non_positive_free_cash_flo
 pub(super) const DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH: &str =
     "discount_rate_not_above_terminal_growth";
 
+pub(super) const DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH_SAID: Sentence = Sentence {
+    name: DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// The diluted shares weighted over the year are zero or below. Zero is a
 /// zero divisor, and a negative count is no count and would turn the value's
 /// sign.
 pub(super) const NON_POSITIVE_DILUTED_SHARES: &str = "non_positive_diluted_shares";
+
+pub(super) const NON_POSITIVE_DILUTED_SHARES_SAID: Sentence = Sentence {
+    name: NON_POSITIVE_DILUTED_SHARES,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
     entry: Entry {
@@ -102,6 +124,12 @@ pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
                   settings it is computed under: discounted_cash_flow_discount_rate, \
                   discounted_cash_flow_growth_rate, discounted_cash_flow_years and \
                   discounted_cash_flow_terminal_growth_rate.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Duration,

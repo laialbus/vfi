@@ -44,6 +44,7 @@ use super::reading::{read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const RETURN_ON_INVESTED_CAPITAL: Derivation = Derivation {
     entry: Entry {
@@ -55,6 +56,12 @@ pub(super) const RETURN_ON_INVESTED_CAPITAL: Derivation = Derivation {
                   the business earned after tax for each unit of the capital its owners and \
                   lenders invested in it, the preferred claim included and cash and \
                   short-term investments netted.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

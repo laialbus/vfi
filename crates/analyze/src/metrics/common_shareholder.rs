@@ -9,11 +9,19 @@
 
 use super::reading::Reads;
 use crate::arithmetic::Number;
+use crate::words::{Part, Sentence};
 
 /// The common equity a metric divides by is zero, and no ratio to zero is
 /// defined. Every metric over common equity is undefined under this one
 /// condition.
 pub(super) const ZERO_COMMON_EQUITY: &str = "zero_common_equity";
+
+pub(super) const ZERO_COMMON_EQUITY_SAID: Sentence = Sentence {
+    name: ZERO_COMMON_EQUITY,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Common equity: shareholders' equity less preferred equity, at each instant
 /// both were read at.

@@ -18,6 +18,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::Part;
 
 pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
     entry: Entry {
@@ -25,6 +26,12 @@ pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
         meaning: "Altman's third ratio, as a fraction of one: operating income for the year, \
                   which is earnings before interest and tax, over total assets at the instant \
                   the year closes at.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

@@ -89,6 +89,7 @@ use crate::constants::altman::{
     ALTMAN_RETAINED_EARNINGS_COEFFICIENT, ALTMAN_SALES_COEFFICIENT,
     ALTMAN_WORKING_CAPITAL_COEFFICIENT,
 };
+use crate::words::{Part, Sentence};
 
 /// Total assets at the instant the year closes at are below zero.
 ///
@@ -102,9 +103,23 @@ use crate::constants::altman::{
 /// signed figure there, and keeps doing so."
 pub(super) const NEGATIVE_TOTAL_ASSETS: &str = "negative_total_assets";
 
+pub(super) const NEGATIVE_TOTAL_ASSETS_SAID: Sentence = Sentence {
+    name: NEGATIVE_TOTAL_ASSETS,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 /// Total liabilities at the instant the year closes at are zero, and no ratio
 /// to zero is defined.
 pub(super) const ZERO_TOTAL_LIABILITIES: &str = "zero_total_liabilities";
+
+pub(super) const ZERO_TOTAL_LIABILITIES_SAID: Sentence = Sentence {
+    name: ZERO_TOTAL_LIABILITIES,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// Total liabilities at the instant the year closes at are below zero.
 ///
@@ -112,6 +127,13 @@ pub(super) const ZERO_TOTAL_LIABILITIES: &str = "zero_total_liabilities";
 /// total, and X4 over it would be a market value over no claim, with the
 /// divisor's sign."
 pub(super) const NEGATIVE_TOTAL_LIABILITIES: &str = "negative_total_liabilities";
+
+pub(super) const NEGATIVE_TOTAL_LIABILITIES_SAID: Sentence = Sentence {
+    name: NEGATIVE_TOTAL_LIABILITIES,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 /// The numbers `derivation`'s inputs state at the year `computing` is at, each
 /// read as the derivation names; or the year test's one reason, and no read

@@ -94,6 +94,7 @@ use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// Free cash flow over the year is below zero. No source states the multiple
 /// at a negative denominator. Page 1 of the chapter cited above says of the
@@ -110,6 +111,13 @@ use crate::date::START_NOT_A_DATE;
 /// metric reaches [`ZERO_FREE_CASH_FLOW`].
 const NEGATIVE_FREE_CASH_FLOW: &str = "negative_free_cash_flow";
 
+pub(super) const NEGATIVE_FREE_CASH_FLOW_SAID: Sentence = Sentence {
+    name: NEGATIVE_FREE_CASH_FLOW,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
+
 pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
     entry: Entry {
         name: "price_to_free_cash_flow",
@@ -117,6 +125,12 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over free cash flow for the year, operating cash flow less capital \
                   expenditure.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

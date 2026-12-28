@@ -9,8 +9,12 @@
 
 use std::num::NonZeroU16;
 
-use super::{Refused, Settings, Written, read_above_minus_one, read_above_zero};
+use super::{
+    ABOVE_MINUS_ONE, ABOVE_ZERO, Refused, Says, Settings, Written, read_above_minus_one,
+    read_above_zero,
+};
 use crate::arithmetic::Number;
+use crate::words::{Described, Part};
 
 /// `dividend_discount_required_return`: the annual rate equity investors
 /// require of the share, which the perpetuity is divided by after the growth
@@ -111,6 +115,39 @@ pub(crate) struct BaseYears(NonZeroU16);
 
 /// The values `dividend_discount_base_years` admits.
 const FROM_TWO: &str = "the integers from two up";
+
+impl Says for RequiredReturn {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: ABOVE_ZERO,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
+
+impl Says for PerpetualGrowthRate {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: ABOVE_MINUS_ONE,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
+
+impl Says for BaseYears {
+    const SAID: Described = Described {
+        plain_name: Part::NotYetWritten,
+        meaning: Part::NotYetWritten,
+        unit: Part::NotYetWritten,
+        domain: FROM_TWO,
+        reason: Part::NotYetWritten,
+        source: Some(Part::NotYetWritten),
+    };
+}
 
 /// The fewest years `dividend_discount_base_years` admits.
 const FEWEST_BASE_YEARS: u16 = 2;

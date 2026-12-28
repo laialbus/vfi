@@ -52,6 +52,7 @@ use super::reading::{first_and_last, first_and_last_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::words::{Part, Sentence};
 
 /// The base year declared no dividend per common share, and no rate of growth
 /// from nothing is defined. It names a zero at the year
@@ -59,6 +60,13 @@ use crate::date::START_NOT_A_DATE;
 /// year.
 const ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE: &str =
     "zero_base_year_dividends_declared_per_share";
+
+pub(super) const ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence {
+    name: ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
+    carries: &[],
+    said: Part::NotYetWritten,
+    account: Some(Part::NotYetWritten),
+};
 
 pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
     entry: Entry {
@@ -69,6 +77,12 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                   it, to the root of dividend_growth_years, less one. It is stated over a \
                   year, and reads this year and that year, finding each year between and \
                   reading none of them.",
+        plain_name: Part::NotYetWritten,
+        measures: Part::NotYetWritten,
+        high: Part::NotYetWritten,
+        low: Part::NotYetWritten,
+        misleads: Part::NotYetWritten,
+        source: Part::NotYetWritten,
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
