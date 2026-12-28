@@ -1,10 +1,14 @@
 //! The one reader of a date in the derivation. It reads a date, steps it back
-//! one day and writes it in the grammar it was read in. Why a metric reads a
-//! date, and only so, is `docs/adr/which-other-period-a-metric-reads.md`'s,
-//! under the method version. Whether a date ends its month and whether two
-//! dates are a year apart in one month are
-//! `docs/adr/which-duration-precedes-a-duration.md`'s, for the test of whether
-//! a duration is a year and for nothing else. Whether one date is on or before
+//! one day, counts the days between two and writes it in the grammar it was
+//! read in. Why a metric reads a date, and only so, is
+//! `docs/adr/which-other-period-a-metric-reads.md`'s, under the method
+//! version. Whether a date ends its month and whether two dates are a year
+//! apart in one month are `docs/adr/which-duration-precedes-a-duration.md`'s,
+//! for the test of whether a duration is a year and for nothing else. The
+//! count of days is
+//! `docs/adr/what-a-ranking-over-the-whole-corpus-costs-and-what-the-landing-view-is-handed.md`'s,
+//! for the two lengths in weeks of that same test and for nothing else: no
+//! rule reads a window of days through it. Whether one date is on or before
 //! another is that record's and `docs/adr/share-basis-rule-dates.md`'s: the
 //! ordering is used by that record's alone clause and by the share-basis rule
 //! with its covered range. `docs/adr/how-a-ranking-scores-and-orders-companies.md`
@@ -122,6 +126,28 @@ impl Date {
         self.month == later.month && self.year.checked_add(1) == Some(later.year)
     }
 
+    /// How many days after this date `later` is, or none where it is before
+    /// it: stepping `later` back that many days gives this date.
+    ///
+    /// Read by the year test for the two lengths in weeks and by nothing
+    /// else, as
+    /// `docs/adr/what-a-ranking-over-the-whole-corpus-costs-and-what-the-landing-view-is-handed.md`
+    /// has it.
+    pub(crate) fn days_to(self, later: Date) -> Option<usize> {
+        let days = later.day_number().checked_sub(self.day_number())?;
+        Some(usize::try_from(days).expect("a count of days in the grammar is an index"))
+    }
+
+    /// Which day this is, the first day of year zero being the first.
+    fn day_number(self) -> u32 {
+        let leap_years = leap_years_before(self.year);
+        let common_years = self.year - leap_years;
+        let in_common: u32 = MONTH_LENGTHS.iter().map(|(common, _)| common).sum();
+        let in_leap: u32 = MONTH_LENGTHS.iter().map(|(_, leap)| leap).sum();
+        let in_months: u32 = (1..self.month).map(|month| days_in(self.year, month)).sum();
+        common_years * in_common + leap_years * in_leap + in_months + self.day
+    }
+
     /// Whether this date is on or before `other`: an earlier year, or the
     /// same year and an earlier month, or the same month and an earlier or
     /// the same day.
@@ -181,6 +207,14 @@ fn days_in(year: u32, month: u32) -> u32 {
 fn is_leap(year: u32) -> bool {
     year.is_multiple_of(LEAP_DIVISOR)
         && (!year.is_multiple_of(CENTURY_DIVISOR) || year.is_multiple_of(LEAP_CENTURY_DIVISOR))
+}
+
+/// How many of the years from zero to the one before `year` are leap years, as
+/// `is_leap` has them. Year zero is a multiple of every divisor, so the
+/// multiples of a divisor before `year` are `year` divided by it, rounded up.
+fn leap_years_before(year: u32) -> u32 {
+    year.div_ceil(LEAP_DIVISOR) - year.div_ceil(CENTURY_DIVISOR)
+        + year.div_ceil(LEAP_CENTURY_DIVISOR)
 }
 
 #[cfg(test)]
@@ -292,6 +326,28 @@ mod tests {
                 "{later} {earlier}"
             );
         }
+    }
+
+    #[test]
+    fn the_days_to_a_later_date_are_counted_across_months_and_leap_years() {
+        for (earlier, later, days) in [
+            ("2024-01-15", "2024-01-15", 0),
+            ("2023-12-31", "2024-01-01", 1),
+            ("2024-02-28", "2024-03-01", 2),
+            ("2023-02-28", "2023-03-01", 1),
+            ("1899-12-31", "1900-12-31", 365),
+            ("1999-12-31", "2000-12-31", 366),
+            ("2099-12-31", "2100-12-31", 365),
+            ("0000-01-01", "0001-01-01", 366),
+            ("0000-01-01", "9999-12-31", 3_652_424),
+        ] {
+            assert_eq!(
+                date(earlier).days_to(date(later)),
+                Some(days),
+                "{earlier} {later}"
+            );
+        }
+        assert_eq!(date("2024-01-01").days_to(date("2023-12-31")), None);
     }
 
     #[test]
