@@ -1,12 +1,13 @@
 # A ranking counts the days of a duration instead of stepping through them, and asks store only for the rows it reads; nothing is kept between rankings, the answer keeps its shape, and the benchmark takes a real filer's spread of periods
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, for the new question the storage interface can be
   asked, the function analyze gains beside `rank`, the benchmark, and the
   superseded sentences. The change to the year test is Routine (see "The tier,
   part by part")
 - **Proposed:** 2026-12-28, by `M7-13`
-- **Decided:** YYYY-MM-DD, by `<decider or person>`
+- **Decided:** 2026-12-28, by the decider, with the form of the new read held
+  for the owner's reading of anchor 2 (see the Decision review)
 - **Touches:** the storage interface, by one read added to `Reads`; the
   benchmark's workload and baseline for `corpus`; and sentences of three
   accepted records. No anchor, contract, schema, registry file, setting, gate,
@@ -627,7 +628,122 @@ It touches no anchor's words. What holds it:
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** Structural, and within reach, for all but one point. It adds
+  one read to the storage interface, changes a benchmark's workload and
+  baseline, and supersedes in part sentences of three Structural records,
+  each named. No contract, schema, registry file, setting, gate, multiple or
+  protected path moves. **One point is the owner's:** whether store may be
+  handed a function that analyze defines is a reading of anchor 2, and the
+  decider does not read an anchor for the owner. It is put to the owner
+  below, and nothing waits on the answer. The review is merged by the
+  decider on the owner's word of 2026-12-28 that the decider merge its
+  reviews of Routine and Structural records, and the owner is told it in
+  plain words.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - **The cause, in the code.** `whole_weeks` in
+    `crates/analyze/src/metrics/reading/year.rs` steps back from a
+    duration's end a day at a time, 364 times and then 371, and `test` works
+    out the length of every other duration of the filer again for each year
+    it tries. It is as the record says.
+  - **Every sentence it supersedes or leaves standing** is in the record
+    named. "It counts no days between two dates" stands in the close-age
+    record's Context as a description of `date.rs`; nothing that record
+    decides rests on it.
+  - **The count and the times the record asks for, taken from a copy of the
+    second pass's store,** by a program outside the repository that calls
+    `rank_stored` and the calls it is made of, reading only. The copy is
+    removed. Main's code at `b3169e0`, a release build, `default_composite()`
+    with no screen, as of 2026-12-28, the machine's load 1.8 to 2.2:
+
+    | | |
+    | :--- | ---: |
+    | Filers held | 5,028 |
+    | Sets of premises | 1 |
+    | Rows the query hands back | 633,658 |
+    | Scored, and listed apart | 3,158 and 1,870 |
+    | Listed apart and read at a year | 1,717 |
+    | **Different dates the 4,875 years read end on** | **115** |
+    | One ranking, the copy just made | 18.4 s |
+    | One ranking straight after, and a third | 12.8 s and 11.2 s |
+    | of it, `Reads::held` | 0.02 to 0.04 s |
+    | of it, `Reads::query` | 2.7 to 2.8 s |
+    | of it, the copy into analyze's types | 0.06 s |
+    | of it, **`rank::rank`** | **9.5 to 9.6 s** |
+
+    As of a year earlier the years read end on 112 dates, `rank` takes 9.5 s
+    and the query 1.4 s.
+  - **So the invented store stands for the real one where it matters.** In
+    memory the record has 11.6 to 11.7 s with `rank` at 10.0 to 10.2; the
+    real store has 11.2 to 12.8 s with `rank` at 9.5 to 9.6. The time is the
+    year test in both.
+  - **And the closest rival is worse on the real store than the record could
+    know.** It asks one query for each date a year ends on. The invented
+    filers' years end on 20 dates and the real ones on 115.
+  - **The first pass's 33 s stays unexplained.** The second pass's store
+    takes 18.4 s on a copy just made. What the machine was doing on
+    2026-12-24 was not recorded.
+- **Verdict and why:** Accepted. The year test counts days; a ranking asks
+  store for the rows it reads, in one read and one transaction; nothing is
+  kept between rankings; `rank_stored` keeps its signature and its answer;
+  and the benchmark takes a real filer's spread of periods.
+  - **Why.** The cause is one function doing by steps what a subtraction
+    does, and it is 9.5 of 12 seconds on the owner's own data. Mending it
+    moves no rule and no answer. The narrower read takes the first list of a
+    day from about twelve seconds to about three by the record's
+    measurement, changes nothing stored, and puts the filers and their rows
+    in one transaction, which matters once a pass can run while a list is
+    shown. Keeping an answer or a row between rankings is refused for what
+    it would cost: a second copy of a rule, or state the engine holds.
+  - **The form of the new read is held for the owner.** The record has
+    `Reads` handed a function that is given one filer's durations and names
+    the periods wanted; `vfi-corpus` passes analyze's. Store gains no edge
+    to analyze, and the `deps` gate would stay green. But anchor 2 says "A
+    later stage never calls an earlier one", and here store's code would run
+    a function analyze wrote. The decider reads that as within the anchor:
+    its enforcement is the dependency graph, store names only its own types,
+    and the same choice of periods flows back into store in every other
+    form. That is a reading, and it is the owner's to make. **If the owner
+    says no,** the read takes the periods wanted as a list, after a first
+    read of the durations: two transactions, as `held` and `query` are
+    today. Either form is this Decision, and task 2 is queued only once the
+    owner has answered.
+  - **The bound, 5 s for a first list and 2 s after a change, is taken as a
+    target and not a gate.** The decider times one ranking over a copy of
+    the owner's store once task 2 merges and enters it. If the owner finds
+    the wait too long with a window to try, the exact arithmetic is where
+    to look, as the record says.
+  - **Conditions on task 1.**
+    1. Its test compares the count with the stepping, kept in the test
+       alone, over every pair of dates whose length is 360 to 375 days and
+       whose end falls in a span of years the test states, leap years and
+       the years 1900, 2000 and 2100 among them.
+    2. No `expected` under `fixtures/` moves and `METHOD_VERSION` stays. If
+       either would move, the task ends as an escalation.
+    3. Its pull request gives the benchmark's numbers over the new workload
+       for the code before and after, and the code before fails the new
+       baseline.
+    4. Before it merges, the decider ranks a copy of the second pass's store
+       by the code after it, as of 2026-12-28 and as of 2025-12-28, and
+       compares each whole answer with main's by a fingerprint and its
+       length, taken today. Counts and times only are entered.
+  - **Conditions on task 2.** It compares whole answers with main's outside
+    the tree with no fall back to main's read, since 22,111 of the record's
+    60,000 requests took one; and the decider repeats condition 4 above.
+  - **The order stands as the record gives it.** Task 1 goes before the tags
+    record's task 2, so that each later baseline is recorded once. Task 2
+    goes after the tags record's tasks 2 and 3.
+- **What would have changed it:** a real store whose time lay somewhere
+  other than the year test, which the copy rules out; years ending on a
+  handful of dates, which would have let the rival stand with no change to
+  the interface, and they end on 115; or any answer differing from main's.
+- **Not checked:** the record's measurements and its comparison over 60,014
+  requests were made outside the tree and are removed, so none was made
+  again. No ranking of a real store was timed with none of its file in
+  memory; this machine's cache could not be emptied.
+- **For the planner:**
+  - Task 1 may be queued now. Task 2 waits for the owner's answer and for
+    the tags record's tasks 2 and 3.
+  - **A row has no name.** The answer holds a CIK, and neither it nor
+    `held` holds a company's name or ticker. A list of numbers is no list
+    for the owner. Where a row's name comes from is put to M7-16's record,
+    or to one of its own, before a view is built.
