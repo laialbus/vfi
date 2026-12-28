@@ -13,14 +13,16 @@ use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
 
 use vfi_analyze::rank::{
-    Answer, Apart, Better, Bound, Company, Condition, Criterion, Order, Range, Ranking, Refusal,
-    Request, Scored, Struck, Why,
+    Answer, Apart, Better, Bound, Company, Condition, Criterion, Only, Order, Placed, Range,
+    Ranking, Refusal, Request, Scored, Struck, Unplaced, Why,
 };
+use vfi_analyze::{Settings, analyze};
 use vfi_contracts::analyze_store::{
-    HandOver, Metric, Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
+    HandOver, Metric, Note, Notes, Outcome, Premises, Prices, Reason, Reasons, Results, Setting,
 };
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
+    Attempt, Attempted, Attempts, Concept, History, KeptBeside, Kind, Period, Resolution, Row,
+    Rule, SetBy, SourceTag,
 };
 use vfi_contracts::fetch_analyze::{self, CloseCurrency, Crossing, Splits};
 use vfi_corpus::{Unranked, rank_stored};
@@ -192,8 +194,80 @@ fn cik_of(name: &str) -> String {
 /// The `at`th worked company, under `premises`: its year, the instant the
 /// year ends at, and a later quarter and its instant, which no ranking reads.
 fn worked_handover(at: usize, premises: Premises) -> HandOver {
+    worked_handover_stating(at, premises, &[])
+}
+
+/// A value of `amount` read from one invented fact, with each of `kept` kept
+/// beside it as the stand-in the same filing states.
+fn read_beside(amount: &str, kept: &[&str]) -> Resolution {
+    let tag = |element: &str| SourceTag {
+        taxonomy: "us-gaap".into(),
+        tag: element.into(),
+        currency: Some("USD".into()),
+    };
+    let rule = |id: &str| Rule {
+        registry: "1".into(),
+        id: id.into(),
+    };
+    Resolution::Value {
+        amount: amount.into(),
+        set_by: SetBy::Read {
+            source_tags: vec![tag("ExactForTheCase")],
+            filing: "0009999999-26-000001".into(),
+            rule: rule("exact"),
+            kept_beside: kept
+                .iter()
+                .map(|amount| KeptBeside {
+                    amount: (*amount).into(),
+                    source_tags: vec![tag("StandInForTheCase")],
+                    rule: rule("stand_in"),
+                })
+                .collect(),
+        },
+    }
+}
+
+/// A row at `period` where each of `given` is as stated and every other
+/// concept is unknown.
+fn stating(period: Period, given: &[(Concept, Resolution)]) -> Row {
+    let unknown = witness(period.clone(), None);
+    Row::at(
+        period,
+        std::array::from_fn(|at| {
+            let concept = Concept::ALL[at];
+            given
+                .iter()
+                .find(|(stated, _)| *stated == concept)
+                .map_or_else(|| unknown.of(concept).clone(), |(_, state)| state.clone())
+        }),
+    )
+}
+
+/// The `at`th worked company as [`worked_handover`] gives it, its return on
+/// assets carrying a note of each of `shapes`: the year's net income is then
+/// a value in its history with a figure of each shape kept beside it.
+fn worked_handover_stating(at: usize, premises: Premises, shapes: &[Shape]) -> HandOver {
     let cik = cik(at + 1);
     let (roa, debt, current) = WORKED[at];
+    let stated: Vec<&str> = shapes.iter().map(|shape| shape.kept_beside_100()).collect();
+    let year = stating(
+        duration(YEAR.0, YEAR.1),
+        &[(Concept::NetIncome, read_beside("100", &stated))],
+    );
+    let notes = Notes::of(
+        shapes
+            .iter()
+            .map(|shape| shape.note(&year, Concept::NetIncome))
+            .collect(),
+    )
+    .expect("each shape once");
+    let return_on_assets = Metric {
+        name: RETURN_ON_ASSETS.into(),
+        outcome: Outcome::Value {
+            figure: roa.into(),
+            notes,
+        },
+    };
     let year_end = || {
         let row = witness(
             instant(YEAR_END),
@@ -216,13 +290,18 @@ fn worked_handover(at: usize, premises: Premises) -> HandOver {
         (row, metrics)
     };
     let (witnessed, at_year_end) = year_end();
+    let history = if shapes.is_empty() {
+        vec![witnessed]
+    } else {
+        vec![witnessed, year]
+    };
     handover(
         &cik,
-        vec![witnessed],
+        history,
         Prices::NotAsked {},
         premises,
         vec![
-            (duration(YEAR.0, YEAR.1), vec![value(RETURN_ON_ASSETS, roa)]),
+            (duration(YEAR.0, YEAR.1), vec![return_on_assets]),
             (instant(YEAR_END), at_year_end),
             (
                 duration(QUARTER.0, QUARTER.1),
@@ -640,6 +719,247 @@ fn a_screen_alone_comes_back_in_cik_order() {
         .collect();
     assert_eq!(out, names(&["Dune", "Elm", "Gorse", "Ivy", "Juniper"]));
     assert!(answer.apart.is_empty());
+}
+
+// Notes: kept with the cell, handed on beside the figure, read by nothing.
+
+/// One of the two shapes of the note `stated_otherwise`.
+#[derive(Clone, Copy)]
+enum Shape {
+    OtherSign,
+    OtherSize,
+}
+
+impl Shape {
+    /// A figure that is of this shape beside a value of 100.
+    fn kept_beside_100(self) -> &'static str {
+        match self {
+            Shape::OtherSign => "-100",
+            Shape::OtherSize => "250",
+        }
+    }
+
+    fn note(self, row: &Row, concept: Concept) -> Note {
+        match self {
+            Shape::OtherSign => Note::other_sign(row, concept),
+            Shape::OtherSize => Note::other_size(row, concept),
+        }
+        .expect("the value was read with a figure beside it")
+    }
+
+    /// The note's name and this shape, as store keeps them.
+    fn kept(self) -> &'static str {
+        match self {
+            Shape::OtherSign => "stated_otherwise.other_sign",
+            Shape::OtherSize => "stated_otherwise.other_size",
+        }
+    }
+}
+
+/// A figure's notes as store keeps them where it carries a note of each of
+/// `shapes`: the note's name, then the name and each shape.
+fn kept_notes(shapes: &[Shape]) -> Vec<Box<str>> {
+    shapes
+        .first()
+        .map(|_| "stated_otherwise")
+        .into_iter()
+        .chain(shapes.iter().map(|shape| shape.kept()))
+        .map(Box::from)
+        .collect()
+}
+
+/// The shapes each worked company's return on assets is written with: each
+/// shape and both, on the first and the last of the order, on one of the two
+/// that tie, and on one listed apart.
+fn shapes_of(name: &str) -> &'static [Shape] {
+    match name {
+        "Alder" | "Dune" => &[Shape::OtherSign],
+        "Cedar" | "Juniper" => &[Shape::OtherSize],
+        "Ivy" => &[Shape::OtherSign, Shape::OtherSize],
+        _ => &[],
+    }
+}
+
+/// `answer` with every note taken off the figures of its order.
+fn without_notes(answer: Answer) -> Answer {
+    let order = match answer.order {
+        Order::Scored(scored) => Order::Scored(
+            scored
+                .into_iter()
+                .map(|scored| Scored {
+                    criteria: scored
+                        .criteria
+                        .into_iter()
+                        .map(|placed| Placed {
+                            notes: Vec::new(),
+                            ..placed
+                        })
+                        .collect(),
+                    ..scored
+                })
+                .collect(),
+        ),
+        Order::Only(only) => Order::Only(Only {
+            figures: only
+                .figures
+                .into_iter()
+                .map(|figure| Unplaced {
+                    notes: Vec::new(),
+                    ..figure
+                })
+                .collect(),
+            ..only
+        }),
+        passing @ Order::Passing(_) => passing,
+    };
+    Answer { order, ..answer }
+}
+
+#[test]
+fn the_worked_set_written_with_notes_keeps_every_place_and_share_and_hands_each_note_on() {
+    let plain = worked("rank_notes_without", |_| premises());
+    let mut noted = World::new("rank_notes_with", Edgar::default());
+    for at in (0..NAMES.len()).rev() {
+        write(
+            &mut noted.store,
+            &worked_handover_stating(at, premises(), shapes_of(NAMES[at])),
+            &written(at + 1),
+        );
+    }
+
+    let without = ranked(&plain.store, &worked_request());
+    let with = ranked(&noted.store, &worked_request());
+
+    let places: Vec<(usize, &str)> = scored(&with)
+        .iter()
+        .map(|scored| (scored.place, &*scored.company.cik))
+        .collect();
+    let ciks: Vec<String> = SHARES.iter().map(|(_, name, ..)| cik_of(name)).collect();
+    let expected: Vec<(usize, &str)> = SHARES
+        .iter()
+        .zip(&ciks)
+        .map(|((place, ..), cik)| (*place, &**cik))
+        .collect();
+    assert_eq!(places, expected);
+    assert_eq!(without_notes(with.clone()), without);
+
+    for scored in scored(&with) {
+        let name = NAMES
+            .iter()
+            .find(|name| *cik_of(name) == *scored.company.cik)
+            .expect("a worked company");
+        for placed in &scored.criteria {
+            let kept = if *placed.metric == *RETURN_ON_ASSETS {
+                kept_notes(shapes_of(name))
+            } else {
+                Vec::new()
+            };
+            assert_eq!(placed.notes, kept, "{name} {}", placed.metric);
+        }
+    }
+    let carried = |answer: &Answer| {
+        scored(answer)
+            .iter()
+            .flat_map(|scored| &scored.criteria)
+            .filter(|placed| !placed.notes.is_empty())
+            .count()
+    };
+    assert_eq!(carried(&with), 4, "Alder's, Cedar's, Ivy's and Juniper's");
+    assert_eq!(carried(&without), 0);
+    assert_eq!(
+        apart(&with, &cik_of("Dune")),
+        apart(&without, &cik_of("Dune"))
+    );
+}
+
+/// One invented annual report as analyze hands it over: net income of
+/// `amount` over the year with each of `kept` beside it, total assets of
+/// 1,000,000 at the instants the year opens and closes at, and every other
+/// concept unknown.
+fn analyzed(cik: &str, amount: &str, kept: &[&str]) -> HandOver {
+    let total_assets = |at: &str| {
+        stating(
+            instant(at),
+            &[(Concept::TotalAssets, read_beside("1000000", &[]))],
+        )
+    };
+    let history = History::of(
+        cik.into(),
+        vec![
+            stating(
+                duration(YEAR.0, YEAR.1),
+                &[(Concept::NetIncome, read_beside(amount, kept))],
+            ),
+            total_assets("2024-12-31"),
+            total_assets(YEAR_END),
+        ],
+    );
+    analyze(history, None, &Settings::preset()).expect("no crossing is handed")
+}
+
+#[test]
+fn a_note_analyze_writes_is_kept_by_store_and_handed_on_beside_the_figure_it_scored() {
+    const OTHER_SIGN: [&str; 2] = ["stated_otherwise", "stated_otherwise.other_sign"];
+    const OTHER_SIZE: [&str; 2] = ["stated_otherwise", "stated_otherwise.other_size"];
+    // The record's Example Ash, Example Bay and Example Cob.
+    let reports = [
+        ("60000", "-45000"),
+        ("900000", "90000"),
+        ("-700000", "-720000"),
+    ];
+
+    let mut noted = World::new("rank_analyzed_with", Edgar::default());
+    let mut plain = World::new("rank_analyzed_without", Edgar::default());
+    for (at, (amount, kept)) in reports.iter().enumerate() {
+        let cik = cik(at + 1);
+        write(
+            &mut noted.store,
+            &analyzed(&cik, amount, &[kept]),
+            &written(at + 1),
+        );
+        write(
+            &mut plain.store,
+            &analyzed(&cik, amount, &[]),
+            &written(at + 1),
+        );
+    }
+
+    let asked = Request {
+        as_of: AS_OF.into(),
+        premises: analyzed(&cik(1), "60000", &[]).premises().clone(),
+        screen: Vec::new(),
+        ranking: Some(Ranking {
+            criteria: vec![criterion(RETURN_ON_ASSETS, Better::Higher, "1")],
+            valuation_date: None,
+        }),
+    };
+    let with = ranked(&noted.store, &asked);
+
+    let got: Vec<(usize, &str, &str, &str, Vec<&str>)> = scored(&with)
+        .iter()
+        .map(|scored| {
+            let [placed] = scored.criteria.as_slice() else {
+                panic!("one criterion is asked: {scored:?}");
+            };
+            (
+                scored.place,
+                &*scored.company.cik,
+                &*placed.figure,
+                &*placed.share,
+                placed.notes.iter().map(|note| &**note).collect(),
+            )
+        })
+        .collect();
+    let (ash, bay, cob) = (cik(1), cik(2), cik(3));
+    assert_eq!(
+        got,
+        [
+            (1, &*bay, "0.9", "1", OTHER_SIZE.to_vec()),
+            (2, &*ash, "0.06", "0.5", OTHER_SIGN.to_vec()),
+            (3, &*cob, "-0.7", "0", OTHER_SIZE.to_vec()),
+        ]
+    );
+    assert_eq!(without_notes(with), ranked(&plain.store, &asked));
 }
 
 /// A crossing for `cik` answering a close at `valuation_date`.

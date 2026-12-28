@@ -96,11 +96,14 @@ fn query(request: &Request) -> Query {
 }
 
 /// Store's cell in `rank`'s terms. An absence's shapes are already the names
-/// `rank` reads: each reason's name, or its name and shape joined by `.`.
+/// `rank` reads: each reason's name, or its name and shape joined by `.`. A
+/// figure's notes are handed on as store keeps them, for the answer to carry
+/// beside the figure.
 fn found_of(found: &vfi_store::Found) -> Found {
     match found {
-        vfi_store::Found::Value { figure, .. } => Found::Value {
+        vfi_store::Found::Value { figure, notes } => Found::Value {
             figure: figure.clone(),
+            notes: notes.clone(),
         },
         vfi_store::Found::Absent { shapes } => Found::Absent {
             reasons: shapes.clone(),

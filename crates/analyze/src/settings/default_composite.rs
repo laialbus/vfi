@@ -226,6 +226,7 @@ mod tests {
                 },
                 None => Found::Value {
                     figure: figure.into(),
+                    notes: Vec::new(),
                 },
             },
         }

@@ -8,7 +8,9 @@
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`'s, under
 //! [`RANKING_VERSION`], and none of that argument is repeated here.
 //! Everything handed in is written in `analyze-store` v6's terms: figures in
-//! its grammar, metric names, its reason names, periods and premises.
+//! its grammar, metric names, its reason names, its note names, periods and
+//! premises. A figure's notes are handed on with it and decide nothing:
+//! `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -73,8 +75,13 @@ pub struct Cell {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Found {
-    /// The figure's characters, as analyze wrote them.
-    Value { figure: Box<str> },
+    /// The figure's characters, as analyze wrote them, and its notes: each
+    /// note's name, and the name and shape joined by `.`, as store keeps
+    /// them. No note is read: the answer hands each on beside its figure.
+    Value {
+        figure: Box<str>,
+        notes: Vec<Box<str>>,
+    },
     /// Each reason's name, and for a reason with a shape of its own the name
     /// and shape joined by `.`, as store keeps them.
     Absent { reasons: Vec<Box<str>> },
@@ -374,6 +381,8 @@ pub struct Placed {
     pub metric: Box<str>,
     /// As stored.
     pub figure: Box<str>,
+    /// The figure's notes, as stored. They move no share.
+    pub notes: Vec<Box<str>>,
     /// The share of the other companies scored this one beats, a tie
     /// counting half, as analyze writes a figure.
     pub share: Box<str>,
@@ -382,8 +391,18 @@ pub struct Placed {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Only {
     pub company: Company,
-    /// One per criterion, in the request's order: its metric and figure.
-    pub figures: Vec<(Box<str>, Box<str>)>,
+    /// One per criterion, in the request's order.
+    pub figures: Vec<Unplaced>,
+}
+
+/// A criterion's figure at the one company, which has no share.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Unplaced {
+    pub metric: Box<str>,
+    /// As stored.
+    pub figure: Box<str>,
+    /// The figure's notes, as stored.
+    pub notes: Vec<Box<str>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -748,9 +767,16 @@ fn unheld(stored: &Stored, asked: &Asked) -> Result<(), Refusal> {
 }
 
 /// A company passing the screen and placed on every criterion, with each
-/// criterion's figure as a number placed higher the better it is, and as
-/// stored.
-type Kept = (Company, Vec<(Number, Box<str>)>);
+/// criterion's figure.
+type Kept = (Company, Vec<Figure>);
+
+/// A criterion's figure at a company: as a number placed higher the better
+/// it is, and as stored, with its notes as stored.
+struct Figure {
+    placed: Number,
+    stored: Box<str>,
+    notes: Vec<Box<str>>,
+}
 
 enum Outcome {
     Kept(Kept),
@@ -792,7 +818,7 @@ fn outcome(filer: &Filer, rows: &[&Row], asked: &Asked) -> Outcome {
     let out_of_date = reading.out_of_date(asked.as_of).then(|| Why::OutOfDate {
         year_end: company.year_end().into(),
     });
-    let placed: Vec<Result<(Number, Box<str>), Why>> = asked
+    let placed: Vec<Result<Figure, Why>> = asked
         .criteria
         .iter()
         .flatten()
@@ -833,7 +859,7 @@ fn holds(test: &Test, reading: &Reading) -> Result<bool, Struck> {
                 upper,
                 range,
             },
-            Found::Value { figure },
+            Found::Value { figure, .. },
         ) => {
             let figure = in_range(figure, *range)?;
             let above = |(bound, inclusive): &(Number, bool)| {
@@ -861,26 +887,30 @@ fn holds(test: &Test, reading: &Reading) -> Result<bool, Struck> {
 }
 
 /// `criterion`'s figure at `reading` as a number placed as it says, and as
-/// stored; or why it has none that can be placed.
+/// stored with its notes; or why it has none that can be placed.
 fn place(
     criterion: &Weighed,
     filer: &Filer,
     reading: &Reading,
     valuation_date: Option<&str>,
-) -> Result<(Number, Box<str>), Struck> {
+) -> Result<Figure, Struck> {
     if criterion.priced && filer.valuation_date.as_deref() != valuation_date {
         return Err(Struck::OtherValuationDate {
             valuation_date: filer.valuation_date.clone(),
         });
     }
     match reading.found(criterion.metric, criterion.instant)? {
-        Found::Value { figure } => {
+        Found::Value { figure, notes } => {
             let number = in_range(figure, criterion.range)?;
             let placed = match criterion.better {
                 Better::Higher => number,
                 Better::Lower => number.negated(),
             };
-            Ok((placed, figure.clone()))
+            Ok(Figure {
+                placed,
+                stored: figure.clone(),
+                notes: notes.clone(),
+            })
         }
         Found::Absent { reasons } => Err(Struck::Absent {
             reasons: reasons.clone(),

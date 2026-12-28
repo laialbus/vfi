@@ -9,7 +9,7 @@
 # SQLite allocates through its own, which this does not count. Both numbers
 # are the same on every machine.
 allocations 12152544
-bytes 406707610
+bytes 427043562
 
 # How many times one measurement runs the ranking: the count every number in
 # this file was taken at, so changing it restates them all. One ranking is
