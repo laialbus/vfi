@@ -19,5 +19,22 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
 
+      # What the shell's gates need and the machine does not promise. The
+      # gates themselves install the shell's package, from its lock, exactly
+      # as a run on a person's machine does.
+      - name: install a python the shell's package supports
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Qt's libraries in the package name these beside the C library, and the
+      # package carries none of them. No screen is among them: the tests run
+      # on Qt's offscreen platform.
+      - name: install the system libraries qt loads
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libegl1 libgl1 libx11-6 libxkbcommon0 libfontconfig1 libfreetype6
+
       - name: run every gate
         run: scripts/gates.sh

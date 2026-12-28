@@ -1,6 +1,6 @@
 ---
 paths:
-  - "shell/**/*"
+  - "shell/**/*.py"
 ---
 
 # Python

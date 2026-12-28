@@ -29,7 +29,7 @@ Nothing else.
 | `crates/store/schema/` | The storage format, private to `vfi-store`: `v<N>.sql`, every table and index of a store at schema version N, which creating a store runs byte for byte; and `v<N>.handover`, an invented hand-over in the encoding a store keeps one in, which its tests decode and encode again byte for byte. Protected. Why is `docs/adr/what-store-keeps-and-its-interface.md`. |
 | `contracts/` | The typed, versioned contracts between stages (anchor 3), as data. Protected. One directory per contract and nothing else — see below. |
 | `registry/` | The mapping from filing tags to canonical concepts, as data. `registry/concepts/` holds the general mapping, one file per published concept; `registry/filers/` holds the per-company half, one file per filer — its overrides, its assertions, and the kind it is assigned. `registry/filings.toml` lists the forms whose facts may answer a period, each with its source; why is `docs/adr/which-filings-may-set-a-value.md`. Not protected, deliberately — see below. |
-| `shell/` | The Python presentation shell, including its `pyproject.toml`. |
+| `shell/` | The Python presentation shell: its manifest and lock, its Python, its QML and its tests. See below. |
 | `scripts/` | Every operational script. See below. |
 | `scripts/tests/` | What those scripts must do, as data: one directory per script under test, named for it, holding one file per case. The harness that runs a corpus is code and lives with the gate that reads it, exactly as the fixture harness lives with the crate it exercises. Nothing here is a script, so nothing here is an exception to the rule below. A guard subsumed by a wider rule may stay uncovered when the property it protected is still pinned by a case and the guard says so in place. |
 | `fixtures/` | Golden fixture inputs and their expected results, as data. The harness that runs them is code and lives with the crate it exercises. |
@@ -197,10 +197,90 @@ holds no analysis logic (anchor 1), so nothing under `shell/` reads a filing,
 computes a metric, or reaches storage directly. Secrets are the shell's job and
 are read here, never in the engine.
 
-`shell/` is also the path the Python style rules scope to, and `crates/` is the
-path the Rust rules scope to. `.claude/rules/rust.md` names `contracts/` as well,
-left from when that directory was a crate; it now matches no Rust, and correcting
-it belongs to a run that owns `.claude/rules/`.
+| Path | What lives there |
+| :--- | :--- |
+| `shell/pyproject.toml` | The manifest: the one package the shell requires, at one exact version, and the versions of Python it runs under. Why that package is `docs/adr/gui-toolkit.md`. |
+| `shell/requirements.lock` | The lock: every package an install brings, each at one exact version, with the digest of every file the index offers for it, whatever the system. Generated from the manifest and never edited by hand. |
+| `shell/vfi_shell/` | The Python, one package: it starts the application, and it is where every model and every call to the engine will live. `python -m vfi_shell` runs its `__main__.py`. |
+| `shell/vfi_shell/qml/` | The views, one QML file apiece. |
+| `shell/tests/` | The tests, in files named `test_*.py`. Each runs with no screen, in a process of its own. The `shell_tests` gate finds them by that name and place, so a test is added with no change to the gates, and a file of that name anywhere else under `shell/` is refused. |
+| `shell/.venv/` | The environment the lock is installed into. Made by the gates or by a person, ignored by git, and never committed. |
+
+The views are QML, and QML is held to what the review of
+`docs/adr/gui-toolkit.md` allows it: "for how things look and never for working
+anything out". In its words, "Python holds every model and every call to the
+engine, and QML holds layout, look and motion alone." So no QML file holds a
+function, and `shell/` holds no JavaScript file.
+
+What the shell may install, what its Python may import and what its QML may
+import are three lists in `scripts/gates.sh`, which is the only place any of
+them is written down. Adding to one is a change to a protected file.
+
+To make the environment and start the shell, from the repository's root, where
+`python3` is a Python the manifest allows:
+
+```sh
+python3 -m venv --without-pip shell/.venv
+python3 -m pip --python shell/.venv/bin/python install \
+    --use-deprecated=legacy-certs --no-cache-dir --require-hashes \
+    --only-binary=:all: -r shell/requirements.lock
+(cd shell && .venv/bin/python -m vfi_shell)
+```
+
+Those are the commands the `shell_tests` gate itself runs where the environment
+is not there or no longer holds what the lock states, so a whole run of
+`scripts/gates.sh` makes it as well. The environment holds no `pip` of its own:
+what stands in it is what the lock names. `--use-deprecated=legacy-certs` has
+`pip` check the index against the certificates it carries, which is the one way
+that works inside an agent's run, and it works outside one too. The tests alone
+are `(cd shell && .venv/bin/python -m unittest discover -s tests)`.
+
+The lock is made again whenever the manifest changes, by these commands and no
+other way, with a `python3` of 3.11 or later. The systems named are those the
+index offers a file for at the pinned version:
+
+```sh
+work="$(mktemp -d)"
+python3 -c 'import sys, tomllib
+print(*tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"], sep="\n")' \
+    shell/pyproject.toml >"$work/requires.txt"
+for platform in macosx_14_0_universal2 manylinux_2_34_x86_64 \
+    manylinux_2_39_aarch64 win_amd64 win_arm64; do
+    python3 -m pip install --use-deprecated=legacy-certs --no-cache-dir \
+        --dry-run --ignore-installed --quiet --only-binary=:all: \
+        --python-version 3.12 --platform "$platform" --target "$work/unused" \
+        --report "$work/$platform.json" -r "$work/requires.txt"
+done
+python3 - "$work"/*.json >shell/requirements.lock <<'EOF'
+import json, re, sys
+
+held = {}
+for report in sys.argv[1:]:
+    for item in json.load(open(report))["install"]:
+        name = re.sub(r"[-_.]+", "-", item["metadata"]["name"]).lower()
+        version, digests = held.setdefault(name, (item["metadata"]["version"], set()))
+        if version != item["metadata"]["version"]:
+            sys.exit(f"{name} resolves to two versions")
+        digests.add(item["download_info"]["archive_info"]["hashes"]["sha256"])
+print("# Generated from shell/pyproject.toml, and never edited by hand: docs/layout.md")
+print("# has the commands. Every package an install brings, each at one version, with")
+print("# the sha256 of every file the index offers for it.")
+for name in sorted(held):
+    version, digests = held[name]
+    print(" \\\n    ".join([f"{name}=={version}"] + [f"--hash=sha256:{digest}" for digest in sorted(digests)]))
+EOF
+```
+
+`pip` resolves the manifest once for each system and downloads no package to
+do it; what is written is every package it would install and the digest the
+index gives for each file. The `shell_packages` gate then holds the result to
+the manifest and to its list.
+
+The Python style rules scope to the `.py` files under `shell/`, the QML rules to
+its `.qml` files, and `crates/` is the path the Rust rules scope to.
+`.claude/rules/rust.md` names `contracts/` as well, left from when that
+directory was a crate; it now matches no Rust, and correcting it belongs to a
+run that owns `.claude/rules/`.
 
 ## One file per item
 

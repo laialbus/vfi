@@ -92,6 +92,14 @@ at_once="$(machine_lanes)"
 # docs/adr/no-key-read-by-the-engine.md decides it. It runs right after egress,
 # since both read fetch's source and it reads egress's chokepoint by name.
 #
+# The four shell_ names are not a fifth either: they are anchor 1's "the shell
+# has no dependency path to filings or computation code", read the three ways
+# docs/adr/gui-toolkit.md names under Enforcement, the packages the shell may
+# install, the imports of its Python and what its QML may hold, and then the
+# test that record has start the shell with no screen. They run last and in
+# that order: the lock is held to its list before anything is installed from
+# it, and the Python is held to its list before any of it is run.
+#
 # This is the only place the set is written down, and it is checked against the
 # gates the file actually defines before any of them runs. Both loops below read
 # it — the one that runs the gates and the one that proves them — so a name
@@ -114,6 +122,10 @@ expected_gates() {
 	contracts
 	registry
 	benchmark
+	shell_packages
+	shell_imports
+	shell_qml
+	shell_tests
 	EOF
 }
 
@@ -3497,6 +3509,841 @@ gate_benchmark() {
 	fi
 }
 
+# Anchor 1: the engine computes and the shell presents, enforced by "the shell
+# has no dependency path to filings or computation code". Until the first file
+# under shell/ nothing here read the shell at all. docs/adr/gui-toolkit.md
+# (ADR-001) decides what a gate reads there, under Enforcement, and the four
+# gates below are that record built: the packages the shell may install, the
+# imports of its Python, what its QML may hold, and its tests run with no
+# screen. Each of the first three reads against one list. The lists and their
+# readers are here and nowhere under shell/, so that widening one is a change
+# to this file.
+#
+# What none of the four sees, said here rather than left to be found:
+#   - arithmetic written in plain Python or in a QML expression. Nothing here
+#     reads for it, and ANCHORS.md leaves it to the reviewer;
+#   - a file under shell/ that is not the manifest, the lock, a .py, a .qml or
+#     a JavaScript file by its name: a compiled module, a qmldir, a file of
+#     data. None is read, and Python or Qt would load some of them;
+#   - what the package does once it is imported, and whether what stands
+#     installed is still, byte for byte, what the lock's digests named;
+#   - the look, whether the words are plain, and smoothness, which are the
+#     owner's by the same record.
+shell_root="shell"
+shell_manifest="$shell_root/pyproject.toml"
+shell_lock="$shell_root/requirements.lock"
+shell_tests_dir="$shell_root/tests"
+
+# Where the packages are installed, by this runner or by a person. git ignores
+# it and no gate reads under it: what stands there is the package's own, Qt's
+# QML and JavaScript among it, and none of it is the shell's.
+shell_environment="$shell_root/.venv"
+
+# A package's name as the index compares it: case, and runs of -, _ and .,
+# alike. An awk function, written once and given to each program that needs it.
+index_name='function index_name(name) { name = tolower(name); gsub(/[-_.]+/, "-", name); return name }'
+
+# Every file under shell/ whose name matches $1, the environment apart. Links
+# are followed, since Python and Qt would follow them.
+shell_files() {
+	find -L "$shell_root" -path "$shell_environment" -prune -o -name "$1" ! -type d -print | sort
+}
+
+# The packages the shell may install, which is the whole of what may stand in
+# the manifest or the lock. docs/adr/gui-toolkit.md: "It installs
+# `PySide6_Essentials`, pinned to one version, and not `PySide6` whole. So Qt
+# Graphs and every other GPL-only module stay out", and under Enforcement,
+# "`PySide6`, `PySide6_Addons` and any numeric library are refused." So this is
+# a list of what is let in, and everything else is refused by not being on it.
+# A new entry here loosens a gate.
+shell_packages_allowed() {
+	sed 's/#.*//' <<-'EOF' | awk 'NF'
+	# The one package the record names.
+	PySide6_Essentials
+	# What that package itself requires, and nothing more: the runtime of the
+	# binding generator, which every module of it links.
+	shiboken6
+	EOF
+}
+
+# The manifest, in a form narrow enough for this to read whole: a comment, the
+# one table [project], a field written key = "value", and the requirements as
+# a list with one quoted requirement to a line, each ending in its comma.
+# Anything else is refused rather than passed over, since a table or a form
+# this does not read is a place a package could be named unseen. A requirement
+# is one package at one exact version and nothing more.
+#
+# Prints a line for each thing read, and a line starting with two spaces for
+# each thing wrong:
+#   requires <name as the index compares it> <version> <name as written>
+#   python <N> <M>, for requires-python = ">=3.N,<3.M"
+shell_manifest_reads() {
+	awk -v file="$shell_manifest" "$index_name"'
+		function say(message) { printf "  %s line %d: %s\n", file, NR, message }
+
+		/^[ \t]*$/ || /^[ \t]*#/ { next }
+
+		listing {
+			line = $0
+			sub(/^[ \t]+/, "", line)
+			sub(/[ \t]+$/, "", line)
+			if (line == "]") {
+				listing = 0
+				next
+			}
+			if (line !~ /^"[^"]*",$/) {
+				say("is neither one quoted requirement ending in its comma nor the end of the list")
+				next
+			}
+			requirement = substr(line, 2, length(line) - 3)
+			if (requirement !~ /^[A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!]*$/) {
+				say("requires \"" requirement "\", which is not one package at one exact version")
+				next
+			}
+			name = requirement
+			sub(/==.*$/, "", name)
+			version = requirement
+			sub(/^.*==/, "", version)
+			print "requires", index_name(name), version, name
+			next
+		}
+
+		/^\[/ {
+			table = $0
+			if (table != "[project]") {
+				say("opens the table " table ", which this gate does not read")
+			} else if (opened++) {
+				say("opens [project] twice")
+			}
+			next
+		}
+
+		table != "[project]" {
+			if (table == "") {
+				say("writes a field above any table")
+			}
+			next
+		}
+
+		{
+			if ($0 !~ /^[a-z-]+ = /) {
+				say("is neither a comment, a table nor a field")
+				next
+			}
+			key = $0
+			sub(/ = .*$/, "", key)
+			value = $0
+			sub(/^[a-z-]+ = /, "", value)
+			if (key in stated) {
+				say("states " key " twice")
+				next
+			}
+			stated[key] = 1
+
+			if (key == "dependencies") {
+				if (value != "[") {
+					say("opens the list of requirements on a line that holds more than the bracket")
+				} else {
+					listing = 1
+				}
+				next
+			}
+			if (value !~ /^"[^"]*"$/) {
+				say("states " key " as something other than one quoted string")
+				next
+			}
+			value = substr(value, 2, length(value) - 2)
+			if (key == "requires-python") {
+				if (value !~ /^>=3\.[0-9]+,<3\.[0-9]+$/) {
+					say("states the versions of Python as \"" value "\", and this gate reads >=3.N,<3.M")
+					next
+				}
+				floor = value
+				sub(/^>=3\./, "", floor)
+				sub(/,.*$/, "", floor)
+				ceiling = value
+				sub(/^.*<3\./, "", ceiling)
+				print "python", floor, ceiling
+				next
+			}
+			if (key != "name" && key != "version" && key != "description") {
+				say("writes the field " key ", which this gate does not read")
+			}
+		}
+
+		END {
+			if (listing) {
+				printf "  %s: leaves the list of requirements open\n", file
+			}
+		}
+	' "$shell_manifest"
+}
+
+# The lock, in pip's requirements form with every digest required, read as
+# narrowly: a comment, or one package at one exact version followed by its
+# sha256 digests, one logical line apiece, carried over physical lines by a
+# closing backslash. An option, an address, a marker or a second file named is
+# refused, since each is a way to install what this never read.
+#
+# Prints, as the manifest's reader does:
+#   holds <name as the index compares it> <version> <name as written> <digests>
+shell_lock_reads() {
+	awk -v file="$shell_lock" "$index_name"'
+		function say(message) { printf "  %s line %d: %s\n", file, began, message }
+
+		function entry(text,   count, part, i, name, version) {
+			count = split(text, part, " ")
+			if (part[1] !~ /^[A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!]*$/) {
+				say("is neither a comment nor one package at one exact version with its digests")
+				return
+			}
+			name = part[1]
+			sub(/==.*$/, "", name)
+			version = part[1]
+			sub(/^.*==/, "", version)
+			for (i = 2; i <= count; i++) {
+				# --hash=sha256: and the 64 characters of the digest.
+				if (part[i] !~ /^--hash=sha256:[0-9a-f]+$/ || length(part[i]) != 78) {
+					say("holds " name " with \"" part[i] "\", which is not a sha256 digest")
+					return
+				}
+			}
+			if (count < 2) {
+				say("holds " name " with no digest")
+				return
+			}
+			if (index_name(name) in seen) {
+				say("holds " index_name(name) " twice")
+				return
+			}
+			seen[index_name(name)] = 1
+			print "holds", index_name(name), version, name, count - 1
+		}
+
+		{
+			line = $0
+			if (!carried) {
+				if (line ~ /^[ \t]*$/ || line ~ /^[ \t]*#/) {
+					next
+				}
+				logical = ""
+				began = NR
+			}
+			if (line ~ /\\$/) {
+				sub(/\\$/, "", line)
+				logical = logical line " "
+				carried = 1
+				next
+			}
+			carried = 0
+			entry(logical line)
+		}
+
+		END {
+			if (carried) {
+				printf "  %s line %d: ends on a line that carries on\n", file, began
+			}
+		}
+	' "$shell_lock"
+}
+
+# The manifest and the lock against the list and against each other: a line
+# for each thing wrong, and the tally on the last line. A return of 1 means the
+# reading could not be made at all.
+#
+# The lock is generated from the manifest, by the commands docs/layout.md
+# gives, and ANCHORS.md has the build fail where a generated copy drifts from
+# its source. What this holds of that, without asking the index, is that the
+# lock holds every package the manifest requires at the version it requires.
+# That the lock holds all an install brings is held where it is installed: pip,
+# told to require digests, refuses a package the lock does not name.
+read_shell_packages() {
+	local allowed absent
+
+	absent=no
+	if [ ! -f "$shell_manifest" ]; then
+		echo "  $shell_manifest is not there, so nothing says what the shell requires"
+		absent=yes
+	fi
+	if [ ! -f "$shell_lock" ]; then
+		echo "  $shell_lock is not there, so nothing says what an install brings"
+		absent=yes
+	fi
+	if [ "$absent" = yes ]; then
+		echo "nothing read"
+		return 0
+	fi
+
+	allowed="$(shell_packages_allowed | awk "$index_name"'{ print index_name($1) }' | tr '\n' ' ')" || return 1
+	{ shell_manifest_reads && shell_lock_reads; } |
+		awk -v allowed="$allowed" -v manifest="$shell_manifest" -v lock="$shell_lock" '
+			BEGIN {
+				count = split(allowed, list, " ")
+				for (i = 1; i <= count; i++) {
+					ok[list[i]] = 1
+				}
+			}
+
+			/^  / { print; next }
+
+			$1 == "requires" {
+				required++
+				if (!($2 in ok)) {
+					print "  " manifest ": requires " $2 ", written " $4 ", which is not a package the shell may install"
+				}
+				if ($2 in wanted) {
+					print "  " manifest ": requires " $2 " twice"
+				}
+				wanted[$2] = $3
+			}
+
+			$1 == "holds" {
+				held++
+				digests += $5
+				if (!($2 in ok)) {
+					print "  " lock ": holds " $2 ", written " $4 ", which is not a package the shell may install"
+				}
+				has[$2] = $3
+			}
+
+			$1 == "python" { python = 1 }
+
+			END {
+				for (name in wanted) {
+					# Compared as text: 1.0 and 1.00 are two versions.
+					if (!(name in has)) {
+						print "  the manifest requires " name "==" wanted[name] ", and the lock does not hold it"
+					} else if ((has[name] "") != (wanted[name] "")) {
+						print "  the manifest requires " name "==" wanted[name] ", and the lock holds it at " has[name]
+					}
+				}
+				if (required == 0) {
+					print "  " manifest ": requires no package, so there is nothing the lock is generated from"
+				}
+				if (!python) {
+					print "  " manifest ": states no versions of Python for the shell to run under"
+				}
+				printf "%d required by the manifest, %d in the lock under %d digests, each on the list of %d\n", required, held, digests, count
+			}
+		'
+}
+
+gate_shell_packages() {
+	local output tally problems
+
+	output="$(read_shell_packages)" || return 1
+	tally="$(printf '%s\n' "$output" | tail -1)"
+	problems="$(printf '%s\n' "$output" | sed '$d')"
+
+	if [ -n "$problems" ]; then
+		echo "$prog: the shell's manifest and lock are not what its record allows:" >&2
+		printf '%s\n' "$problems" >&2
+		return 1
+	fi
+
+	echo "shell_packages: $tally"
+}
+
+# A Python the manifest has the shell run under, as the path the interpreter
+# gives for itself. A launcher standing in front of several interpreters is
+# read past that way, so what is run is the interpreter, and nothing that
+# rewrites its own launchers after an install. The names are tried as a person
+# would type them, then one for each version the manifest allows, newest first.
+shell_python() {
+	local range floor ceiling minor candidates candidate found
+
+	if [ ! -f "$shell_manifest" ]; then
+		echo "$prog: $shell_manifest is not there, so nothing says which Python the shell runs under" >&2
+		return 1
+	fi
+	range="$(shell_manifest_reads | awk '$1 == "python" { print $2, $3; exit }')" || return 1
+	if [ -z "$range" ]; then
+		echo "$prog: $shell_manifest states no versions of Python to look for one of" >&2
+		return 1
+	fi
+	floor="${range% *}"
+	ceiling="${range#* }"
+
+	candidates="python3 python"
+	minor=$((ceiling - 1))
+	while [ "$minor" -ge "$floor" ]; do
+		candidates="$candidates python3.$minor"
+		minor=$((minor - 1))
+	done
+
+	for candidate in $candidates; do
+		command -v "$candidate" >/dev/null 2>&1 || continue
+		found="$("$candidate" -c 'import sys
+if sys.version_info[0] == 3 and int(sys.argv[1]) <= sys.version_info[1] < int(sys.argv[2]):
+    print(sys.executable)' "$floor" "$ceiling" 2>/dev/null)" || continue
+		if [ -n "$found" ]; then
+			printf '%s\n' "$found"
+			return 0
+		fi
+	done
+
+	echo "$prog: no Python from 3.$floor up to and not 3.$ceiling on this machine, which is what $shell_manifest has the shell run under" >&2
+	return 1
+}
+
+# What the shell's Python may import, which is the whole of it. ADR-001's
+# Decision has "Qt Quick views in QML, over models and a timer in Python", and
+# its Enforcement, "No database, no network, no `PySide6.QtSql` or
+# `PySide6.QtNetwork`, both of which Essentials contains; and no engine crate
+# but the one interface." So this is a list of what is let in. The word beside
+# a module is whose it is. An entry lets in the module and what stands under
+# it, and nothing above it: PySide6 itself is not here, so each of its modules
+# is on the list or refused. A module that is the shell's own must also be a
+# file this gate read.
+#
+# None opens a database, a network connection or another process. No engine
+# module is here: the one interface is a later task's, under a record of its
+# own. A new entry here loosens a gate.
+shell_imports_allowed() {
+	sed 's/#.*//' <<-'EOF' | awk 'NF'
+	# The four the Decision needs: the timer, a model's base classes and the
+	# address of a file; the application; what a model is registered with; and
+	# the view.
+	PySide6.QtCore   qt
+	PySide6.QtGui    qt
+	PySide6.QtQml    qt
+	PySide6.QtQuick  qt
+
+	# The arguments the application is started with, and its exit status.
+	sys              python
+	# The clock a trial says how long its rows took to make by.
+	time             python
+	# Python's own test runner, which is what runs the shell's tests.
+	unittest         python
+
+	# The shell's own package.
+	vfi_shell        shell
+	EOF
+}
+
+# Every import in the files named after $1, the Python that reads them: a line
+# for each thing wrong, and the tally on the last line.
+#
+# Read by Python's own parser, so an import statement is read wherever it
+# stands: at the top of a file, inside a function or a class, under a
+# condition. `from a import b` is let in where a is, or where a.b is. A
+# relative import is read as the module it names from where its file stands.
+#
+# An import made from a string cannot be read, so the ways to make one are
+# refused by name wherever they stand: __import__; exec, eval and compile,
+# which run source this never parsed; and __builtins__, which holds all four.
+# importlib needs no name here, since importing it is refused by the list. A
+# file the parser cannot read is refused whole.
+#
+# What this cannot see, said here rather than left to be found: a module
+# reached as an attribute of one that is let in, such as sys.modules; and one
+# of the names above reached through a string, such as getattr with
+# "__import__". Each is the kind of thing a reader sees in a diff.
+shell_imports_reads() {
+	local python="$1"
+	shift
+	"$python" -I - "$shell_root" "$(shell_imports_allowed)" "$@" <<'EOF'
+import ast
+import sys
+
+root, listed, files = sys.argv[1], sys.argv[2], sys.argv[3:]
+allowed = dict(line.split() for line in listed.splitlines())
+# exec is refused as a name and never as an attribute: the event loop of a Qt
+# application is started by a method of that name.
+names_by_string = {
+    "__import__": "imports by a string",
+    "exec": "runs source this gate never read",
+    "eval": "runs source this gate never read",
+    "compile": "runs source this gate never read",
+    "__builtins__": "holds __import__",
+}
+attributes_by_string = {
+    "__import__": "imports by a string",
+    "__builtins__": "holds __import__",
+}
+problems = []
+imports = 0
+
+
+def refusal(module):
+    """Why a module may not be imported, or None where it may."""
+    parts = module.split(".")
+    for size in range(len(parts), 0, -1):
+        whose = allowed.get(".".join(parts[:size]))
+        if whose is None:
+            continue
+        path = root + "/" + module.replace(".", "/")
+        if whose == "shell" and path + ".py" not in files and path + "/__init__.py" not in files:
+            return "is the shell's own by its name and no file this gate read"
+        return None
+    return "is not on the list"
+
+
+for file in files:
+    try:
+        with open(file, "rb") as source:
+            tree = ast.parse(source.read(), file)
+    except (SyntaxError, ValueError) as error:
+        why = getattr(error, "msg", None) or str(error)
+        problems.append((file, getattr(error, "lineno", None) or 1, "cannot be read as Python: " + why))
+        continue
+
+    package = file[len(root) + 1:].split("/")[:-1]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imports += 1
+                why = refusal(alias.name)
+                if why:
+                    problems.append((file, node.lineno, "imports " + alias.name + ", which " + why))
+        elif isinstance(node, ast.ImportFrom):
+            above = max(node.level - 1, 0)
+            if above > len(package):
+                imports += len(node.names)
+                problems.append((file, node.lineno, "imports from above " + root + ", where no module of the shell stands"))
+                continue
+            base = package[:len(package) - above] if node.level else []
+            module = ".".join(base + ([node.module] if node.module else []))
+            for alias in node.names:
+                imports += 1
+                if module and refusal(module) is None:
+                    continue
+                if alias.name == "*":
+                    named = module
+                else:
+                    named = module + "." + alias.name if module else alias.name
+                why = refusal(named)
+                if why:
+                    problems.append((file, node.lineno, "imports " + named + ", which " + why))
+        elif isinstance(node, ast.Name) and node.id in names_by_string:
+            problems.append((file, node.lineno, "names " + node.id + ", which " + names_by_string[node.id]))
+        elif isinstance(node, ast.Attribute) and node.attr in attributes_by_string:
+            problems.append((file, node.lineno, "names " + node.attr + ", which " + attributes_by_string[node.attr]))
+
+for file, line, what in sorted(problems):
+    print("  " + file + ":" + str(line) + ": " + what)
+print(str(len(files)) + " Python files under " + root + ", " + str(imports) + " imports, each on the list of " + str(len(allowed)))
+EOF
+}
+
+gate_shell_imports() {
+	local sources file python output tally problems
+	local -a files
+
+	sources="$(shell_files '*.py')"
+	if [ -z "$sources" ]; then
+		echo "$prog: $shell_root holds no Python file, so this gate reads nothing" >&2
+		return 1
+	fi
+	while IFS= read -r file; do
+		files+=("$file")
+	done <<<"$sources"
+
+	python="$(shell_python)" || return 1
+	if ! output="$(shell_imports_reads "$python" "${files[@]}")"; then
+		echo "$prog: the import reader could not run over $shell_root" >&2
+		return 1
+	fi
+	tally="$(printf '%s\n' "$output" | tail -1)"
+	problems="$(printf '%s\n' "$output" | sed '$d')"
+
+	if [ -n "$problems" ]; then
+		echo "$prog: the shell's Python imports what its record keeps out of the shell:" >&2
+		printf '%s\n' "$problems" >&2
+		return 1
+	fi
+
+	echo "shell_imports: $tally"
+}
+
+# What the shell's QML may import, which is the whole of it. The owner's second
+# answer to ADR-001 has QML "for how things look and never for working
+# anything out", and the record's Enforcement, "In QML: no `.js` file, no
+# `function`, no import outside a list." A new entry here loosens a gate.
+shell_qml_allowed() {
+	sed 's/#.*//' <<-'EOF' | awk 'NF'
+	# Items, text, views and motion.
+	QtQuick
+	# The Decision: "a trend is drawn with Qt Quick's own shapes".
+	QtQuick.Shapes
+	EOF
+}
+
+# The QML files named, read line by line as text: a line for each thing wrong,
+# and the tally on the last line. Three things are refused:
+#   - the word function, and =>, since a function written as an arrow is a
+#     function. QML needs neither: a binding and a handler are written without
+#     one, and => is no comparison;
+#   - an import of a module off the list;
+#   - an import by a quoted path, which is a file or a folder and no module.
+# A line naming import in any other form is refused as one this cannot read.
+#
+# A word is matched as ambient matches a name: as text wherever it stands, a
+# comment or a string as much as code, and never as the middle of a longer
+# word. So "functional" passes, and a label that says "function" is reworded.
+#
+# What this cannot see, said here rather than left to be found: QML or
+# JavaScript made from a string as the application runs, as Qt.createQmlObject,
+# Qt.createComponent and Loader load it and Function builds it; what the
+# engine hands every QML file with no import, XMLHttpRequest among it; and a
+# module a qmldir file imports.
+shell_qml_reads() {
+	awk -v allowed="$(shell_qml_allowed | tr '\n' ' ')" '
+		function word(c) { return c ~ /[A-Za-z0-9_$]/ }
+
+		function names(line, name,   from, at, before) {
+			from = 0
+			while ((at = index(substr(line, from + 1), name)) > 0) {
+				at += from
+				# Not substr at 0: one awk reads that as the first character.
+				before = at > 1 ? substr(line, at - 1, 1) : ""
+				if (!word(before) && !word(substr(line, at + length(name), 1))) {
+					return 1
+				}
+				from = at
+			}
+			return 0
+		}
+
+		function say(message) { printf "  %s:%d: %s\n", FILENAME, FNR, message }
+
+		BEGIN {
+			count = split(allowed, list, " ")
+			for (i = 1; i <= count; i++) {
+				ok[list[i]] = 1
+			}
+		}
+
+		{
+			if (names($0, "function")) {
+				say("writes function, and QML holds layout, look and motion alone")
+			}
+			if (index($0, "=>") > 0) {
+				say("writes =>, and a function written as an arrow is a function")
+			}
+			if (!names($0, "import")) {
+				next
+			}
+
+			line = $0
+			sub(/^[ \t]+/, "", line)
+			sub(/[ \t]*;?[ \t\r]*$/, "", line)
+			if (line ~ /^import[ \t]+"/) {
+				say("imports by a quoted path, which is a file or a folder and no module on the list")
+			} else if (line ~ /^import[ \t]+[A-Za-z][A-Za-z0-9_.]*([ \t]+[0-9]+(\.[0-9]+)?)?([ \t]+as[ \t]+[A-Za-z_][A-Za-z0-9_]*)?$/) {
+				split(line, part, /[ \t]+/)
+				imports++
+				if (!(part[2] in ok)) {
+					say("imports " part[2] ", which is not on the list")
+				}
+			} else {
+				say("names import in a form this gate does not read")
+			}
+		}
+
+		END { printf "%d imports, each on the list of %d\n", imports, count }
+	' "$@"
+}
+
+gate_shell_qml() {
+	local sources scripts file output tally problems
+	local -a files
+
+	sources="$(shell_files '*.qml')"
+	if [ -z "$sources" ]; then
+		echo "$prog: $shell_root holds no QML file, so this gate reads nothing" >&2
+		return 1
+	fi
+	while IFS= read -r file; do
+		files+=("$file")
+	done <<<"$sources"
+
+	output="$(shell_qml_reads "${files[@]}")" || return 1
+	tally="$(printf '%s\n' "$output" | tail -1)"
+	problems="$(printf '%s\n' "$output" | sed '$d')"
+
+	# By its name alone: a module file of JavaScript is one as much as a script.
+	scripts="$(
+		shell_files '*.js'
+		shell_files '*.mjs'
+	)"
+	if [ -n "$scripts" ]; then
+		problems="$(printf '%s\n' "$scripts" | sed 's/^/  /; s/$/: is a JavaScript file, and the shell holds none/')${problems:+
+$problems}"
+	fi
+
+	if [ -n "$problems" ]; then
+		echo "$prog: the shell's QML holds what its record keeps out of it:" >&2
+		printf '%s\n' "$problems" >&2
+		return 1
+	fi
+
+	echo "shell_qml: ${#files[@]} QML files under $shell_root, $tally; no JavaScript file, no function"
+}
+
+# The shell's tests run against the package itself, installed from the lock
+# alone into $shell_environment: by pip with every digest required, so a file
+# the lock does not name is refused, and with no cache, so nothing is written
+# outside the workspace. --use-deprecated=legacy-certs has pip check the index
+# against the certificates it carries: an agent's run cannot reach the
+# system's trust store, by sessions/2026-12-28-decider-2.md, and the option
+# holds as well where it can. The environment holds no pip of its own. The
+# Python that made it installs into it, so what stands there is what the lock
+# names and nothing else.
+#
+# It is made once and kept. Where it stands, runs, and holds exactly the
+# packages and versions the lock states, nothing is downloaded. A copy of the
+# tree holds none, since copy_tree leaves it out, and makes none: a whole run
+# hands every copy the environment of the tree it copied, by
+# VFI_SHELL_ENVIRONMENT, and a copy handed one that does not agree with its
+# own lock fails rather than writing into another tree's.
+
+# $1 stands, its Python runs and is one the manifest allows, and its packages
+# are exactly the lock's, by name and version.
+shell_environment_agrees() {
+	local dir="$1" range info name installed locked
+
+	[ -x "$dir/bin/python" ] || return 1
+	[ -f "$shell_manifest" ] && [ -f "$shell_lock" ] || return 1
+	range="$(shell_manifest_reads | awk '$1 == "python" { print $2, $3; exit }')" || return 1
+	[ -n "$range" ] || return 1
+	"$dir/bin/python" -I -c 'import sys
+raise SystemExit(not int(sys.argv[1]) <= sys.version_info[1] < int(sys.argv[2]))' $range 2>/dev/null || return 1
+
+	installed="$(
+		for info in "$dir"/lib/python*/site-packages/*.dist-info; do
+			[ -d "$info" ] || continue
+			name="${info##*/}"
+			printf '%s\n' "${name%.dist-info}"
+		done | awk "$index_name"'{
+			version = $0
+			sub(/^.*-/, "", version)
+			sub(/-[^-]*$/, "")
+			print index_name($0) "==" version
+		}' | sort
+	)"
+	locked="$(shell_lock_reads | awk '$1 == "holds" { print $2 "==" $3 }' | sort)" || return 1
+	[ -n "$locked" ] && [ "$installed" = "$locked" ]
+}
+
+# The environment made afresh at $2 by the Python $1. What pip says goes to
+# stderr, since the caller reads stdout for a path.
+shell_environment_make() {
+	local base="$1" dir="$2" refused
+
+	# A run of shell_tests alone must not install what shell_packages exists
+	# to keep out.
+	refused="$(read_shell_packages | sed '$d')" || return 1
+	if [ -n "$refused" ]; then
+		echo "$prog: no environment is made from a manifest and lock shell_packages refuses:" >&2
+		printf '%s\n' "$refused" >&2
+		return 1
+	fi
+	if ! "$base" -m pip --version >/dev/null 2>&1; then
+		echo "$prog: $base has no pip to install the shell's packages with" >&2
+		return 1
+	fi
+
+	rm -rf "$dir"
+	if ! "$base" -m venv --without-pip "$dir" >&2; then
+		echo "$prog: $base could not make an environment at $dir" >&2
+		return 1
+	fi
+	if ! "$base" -m pip --python "$dir/bin/python" install \
+		--use-deprecated=legacy-certs --no-cache-dir --require-hashes --only-binary=:all: \
+		--disable-pip-version-check --quiet --progress-bar off \
+		-r "$shell_lock" >&2; then
+		rm -rf "$dir"
+		echo "$prog: pip could not install what $shell_lock states into $dir" >&2
+		return 1
+	fi
+}
+
+# The Python of the environment the tests run under, as a whole path.
+shell_environment_python() {
+	local dir base
+
+	if [ -n "${VFI_SHELL_ENVIRONMENT:-}" ]; then
+		dir="$VFI_SHELL_ENVIRONMENT"
+		if ! shell_environment_agrees "$dir"; then
+			echo "$prog: the environment handed over at $dir does not hold what $shell_lock states, and none is made in its place" >&2
+			return 1
+		fi
+	else
+		dir="$(pwd -P)/$shell_environment"
+		if ! shell_environment_agrees "$dir"; then
+			base="$(shell_python)" || return 1
+			shell_environment_make "$base" "$dir" || return 1
+			if ! shell_environment_agrees "$dir"; then
+				echo "$prog: the environment made at $dir does not hold what $shell_lock states" >&2
+				return 1
+			fi
+		fi
+	fi
+
+	printf '%s\n' "$dir/bin/python"
+}
+
+# Which tests run is read off shell/ rather than listed here, for the reason
+# fixtures gives. A test is a file named test_*.py standing in
+# $shell_tests_dir, and each is run in a process of its own by Python's own
+# runner, since one process holds one Qt application. A file of that name
+# anywhere else under shell/ is refused rather than passed over: the runner
+# would never look there.
+#
+# A run counts only where it ends plainly OK. A test skipped, or marked as
+# expected to fail, is one that did not hold, on this machine or any other.
+#
+# No screen is asked of the machine: Qt is told to draw nowhere and to render
+# in software, whatever a test names for itself, and Python is kept from the
+# caller's own paths.
+gate_shell_tests() {
+	local sources file python under output last ran files tests
+
+	sources="$(shell_files 'test_*.py')"
+	if [ -z "$sources" ]; then
+		echo "$prog: $shell_root holds no test, so this gate runs nothing" >&2
+		return 1
+	fi
+	for file in $sources; do
+		case "$file" in
+		"$shell_tests_dir"/*/*) ;;
+		"$shell_tests_dir"/*) continue ;;
+		esac
+		echo "$prog: $file is a test where the runner does not look: the shell's tests stand in $shell_tests_dir" >&2
+		return 1
+	done
+
+	python="$(shell_environment_python)" || return 1
+	under="$("$python" -I -c 'import platform, sys
+print("Python", platform.python_version(), "on", sys.platform)')" || return 1
+
+	files=0
+	tests=0
+	for file in $sources; do
+		if ! output="$(
+			cd "$shell_root" &&
+				env -u PYTHONPATH -u PYTHONHOME QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+					"$python" -B -m unittest discover -s "${shell_tests_dir#"$shell_root"/}" -p "${file##*/}" -v 2>&1
+		)"; then
+			echo "$prog: $file does not pass:" >&2
+			printf '%s\n' "$output" | sed 's/^/  /' >&2
+			return 1
+		fi
+		last="$(printf '%s\n' "$output" | awk 'NF { last = $0 } END { print last }')"
+		ran="$(printf '%s\n' "$output" | sed -n 's/^Ran \([0-9][0-9]*\) tests* in .*/\1/p' | tail -1)"
+		if [ "$last" != OK ] || [ -z "$ran" ] || [ "$ran" -eq 0 ]; then
+			echo "$prog: $file did not end plainly OK with a test run, and a test skipped or expected to fail is one that did not hold:" >&2
+			printf '%s\n' "$output" | sed 's/^/  /' >&2
+			return 1
+		fi
+		files=$((files + 1))
+		tests=$((tests + ran))
+	done
+
+	echo "shell_tests: $files test files under $shell_tests_dir, $tests tests ran with no screen, under $under"
+}
+
 # The cases the syntax half must get right, one apiece, each a file differing in
 # one way, and what the checker must say about it. They run in-band with the
 # gate, for the reason the contract cases do: a checker that has quietly stopped
@@ -5236,6 +6083,362 @@ violate_benchmark() {
 	return 1
 }
 
+# $1 rewritten in place by the sed expression $2. A rewrite that changes
+# nothing is a plant that was never made, which is a different answer from a
+# gate that failed to catch.
+plant_rewrite() {
+	local file="$1" rewritten="$1.rewritten"
+
+	if ! sed "$2" "$file" >"$rewritten"; then
+		rm -f "$rewritten"
+		return 1
+	fi
+	if cmp -s "$file" "$rewritten"; then
+		rm -f "$rewritten"
+		echo "$prog: ${file##*/} holds nothing for $2 to change" >&2
+		return 1
+	fi
+	cat "$rewritten" >"$file"
+	rm -f "$rewritten"
+}
+
+# A digest of the right shape that names no file. The gate reads the lock and
+# installs nothing, so no proof below asks the index for anything.
+planted_digest="--hash=sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+# The same manifest and lock with the same packages spelled as the index also
+# reads them, and a comment after an empty line in the lock. A gate that
+# compared names as written would refuse this, and one that refused every lock
+# would catch each violation below just as well.
+accept_shell_packages() {
+	plant_rewrite "$1/$shell_manifest" 's/^  "PySide6_Essentials==/  "pyside6.ESSENTIALS==/' || return 1
+	plant_rewrite "$1/$shell_lock" 's/^shiboken6==/Shiboken6==/' || return 1
+	printf '\n# A comment, after an empty line.\n' >>"$1/$shell_lock"
+}
+
+# One proof per way a package off the list could come to be installed, each in
+# a copy of its own and pinned to what only its own failure prints. The first
+# four are the record's: PySide6 whole in the manifest, PySide6_Addons in the
+# lock under another spelling, a numeric library in the lock alone, and a lock
+# that no longer says what the manifest does.
+violate_shell_packages_manifest() {
+	plant_rewrite "$1/$shell_manifest" 's/^dependencies = \[$/&\
+  "PySide6==0",/' || return 1
+	must_name="$shell_manifest: requires pyside6, written PySide6, which is not a package the shell may install"
+}
+
+violate_shell_packages_spelling() {
+	printf '%s\n' "PySide6.ADDONS==0 $planted_digest" >>"$1/$shell_lock"
+	must_name="$shell_lock: holds pyside6-addons, written PySide6.ADDONS, which is not a package the shell may install"
+}
+
+violate_shell_packages_numeric() {
+	printf '%s\n' "numpy==0 $planted_digest" >>"$1/$shell_lock"
+	must_name="$shell_lock: holds numpy, written numpy, which is not a package the shell may install"
+}
+
+violate_shell_packages_drift() {
+	plant_rewrite "$1/$shell_manifest" 's/^\(  "[^"=]*==\)[^"]*",$/\10+planted",/' || return 1
+	must_name="==0+planted, and the lock holds it at"
+}
+
+violate_shell_packages_no_manifest() {
+	rm "$1/$shell_manifest" || return 1
+	must_name="$shell_manifest is not there"
+}
+
+violate_shell_packages_no_lock() {
+	rm "$1/$shell_lock" || return 1
+	must_name="$shell_lock is not there"
+}
+
+# A package named where the narrow form does not read: the table a build would
+# install from before anything else.
+violate_shell_packages_table() {
+	printf '\n[build-system]\nrequires = ["setuptools"]\n' >>"$1/$shell_manifest"
+	must_name="opens the table [build-system], which this gate does not read"
+}
+
+# A second index, from which a file the lock never names could be installed.
+violate_shell_packages_option() {
+	printf '%s\n' '--extra-index-url https://packages.invalid/simple' >>"$1/$shell_lock"
+	must_name="is neither a comment nor one package at one exact version with its digests"
+}
+
+violate_shell_packages_no_digest() {
+	plant_rewrite "$1/$shell_lock" '/--hash=/d; s/ \\$//' || return 1
+	must_name="with no digest"
+}
+
+# One file of Python at $2 under the copy $1, its lines the arguments after
+# $3, and what the failure must then name: that file, its last line, and $3.
+plant_python() {
+	local copy="$1" file="$2" what="$3"
+	shift 3
+	mkdir -p "$(dirname "$copy/$file")"
+	printf '%s\n' "$@" >"$copy/$file"
+	must_name="$file:$#: $what"
+}
+
+# Every form the gate lets in, and what stands beside the forms it refuses: an
+# import inside a function and under a condition, each `from` form, a relative
+# import, the event loop's exec as an attribute, and the refused names as
+# words in a string. A gate that refused these would catch every plant below
+# just as well while refusing the shell its own modules.
+accept_shell_imports() {
+	cat >"$1/$shell_root/vfi_shell/planted.py" <<'EOF'
+"""Planted by the shell_imports proof: every form the gate lets in.
+
+A string that names an import is no import: import sqlite3, __import__ and
+exec are words here.
+"""
+
+import sys, time
+import unittest.mock
+import PySide6.QtCore as core
+from PySide6 import QtGui, QtQml
+from PySide6.QtQuick import QQuickView
+from vfi_shell import window
+from . import window as beside
+from .window import load
+
+if sys.argv:
+    import vfi_shell.window
+
+
+def planted():
+    from unittest import mock
+    import time as clock
+
+    executable = "exec"
+    started = core.QCoreApplication.exec
+    return (executable, started, clock, mock, time, unittest, QtGui, QtQml,
+            QQuickView, window, beside, load, vfi_shell)
+EOF
+}
+
+# One plant per way the record names, each in a copy of its own and pinned to
+# the planted file, line and module. They are spread over the package and the
+# tests, because the gate claims to read every Python file under shell/.
+violate_shell_imports_database() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "imports sqlite3, which is not on the list" \
+		'import sqlite3'
+}
+
+violate_shell_imports_network() {
+	plant_python "$1" "$shell_tests_dir/planted.py" "imports urllib.request, which is not on the list" \
+		'import sys' \
+		'import urllib.request'
+}
+
+violate_shell_imports_qtsql() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "imports PySide6.QtSql, which is not on the list" \
+		'import PySide6.QtSql'
+}
+
+# As a name from PySide6, beside one that is let in.
+violate_shell_imports_qtnetwork() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "imports PySide6.QtNetwork, which is not on the list" \
+		'from PySide6 import QtCore, QtNetwork'
+}
+
+violate_shell_imports_numeric() {
+	plant_python "$1" "$shell_tests_dir/planted.py" "imports numpy, which is not on the list" \
+		'import numpy'
+}
+
+violate_shell_imports_in_function() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "imports socket, which is not on the list" \
+		'def planted():' \
+		'    import socket'
+}
+
+# By a string, through importlib: caught where importlib itself is imported.
+violate_shell_imports_importlib() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "imports importlib, which is not on the list" \
+		'import importlib; planted = importlib.import_module("sqlite3")'
+}
+
+# By a string, through the builtin that needs no import to be named.
+violate_shell_imports_by_string() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "names __import__, which imports by a string" \
+		'planted = __import__("sqlite3")'
+}
+
+# The import above the line that cannot be read is never reached: the file is
+# refused whole.
+violate_shell_imports_unreadable() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "cannot be read as Python" \
+		'import sqlite3' \
+		'def planted(:'
+}
+
+violate_shell_imports_no_python() {
+	find "$1/$shell_root" -name '*.py' ! -type d -exec rm -f {} + || return 1
+	must_name="$shell_root holds no Python file"
+}
+
+# One QML file under the copy $1, its lines the arguments after $2, and what
+# the failure must then name: that file, and $2, a line and what stands on it.
+plant_qml() {
+	local copy="$1" file="$shell_root/vfi_shell/qml/Planted.qml" what="$2"
+	shift 2
+	mkdir -p "$(dirname "$copy/$file")"
+	printf '%s\n' "$@" >"$copy/$file"
+	must_name="$file:$what"
+}
+
+# What stands beside the three refusals and is none of them: a version and a
+# name on an import, the second module on the list, words that hold a refused
+# one inside a longer one, a comparison that is no arrow, and a handler
+# written without a function.
+accept_shell_qml() {
+	mkdir -p "$1/$shell_root/vfi_shell/qml"
+	cat >"$1/$shell_root/vfi_shell/qml/Planted.qml" <<'EOF'
+import QtQuick 2.15
+import QtQuick.Shapes as Shapes;
+
+// Planted by the shell_qml proof: functional and importer are longer words.
+Item {
+    id: functional
+
+    property bool importer: width >= height
+
+    onWidthChanged: {
+        height = width
+    }
+
+    Shapes.Shape {
+        Shapes.ShapePath {
+            startX: 0
+            startY: 0
+
+            PathLine {
+                x: functional.width
+                y: functional.height
+            }
+        }
+    }
+}
+EOF
+}
+
+violate_shell_qml_script() {
+	mkdir -p "$1/$shell_root/vfi_shell/qml"
+	printf 'var planted = 1\n' >"$1/$shell_root/vfi_shell/qml/planted.js"
+	must_name="$shell_root/vfi_shell/qml/planted.js: is a JavaScript file"
+}
+
+violate_shell_qml_function() {
+	plant_qml "$1" "3: writes function" \
+		'import QtQuick' \
+		'Item {' \
+		'    function planted() { return 1 }' \
+		'}'
+}
+
+violate_shell_qml_arrow() {
+	plant_qml "$1" "3: writes =>" \
+		'import QtQuick' \
+		'Item {' \
+		'    property var planted: () => 1' \
+		'}'
+}
+
+# A database reached from QML, which the package carries beside Qt Quick.
+violate_shell_qml_import() {
+	plant_qml "$1" "2: imports QtQuick.LocalStorage, which is not on the list" \
+		'import QtQuick' \
+		'import QtQuick.LocalStorage' \
+		'Item {}'
+}
+
+violate_shell_qml_path() {
+	plant_qml "$1" "2: imports by a quoted path" \
+		'import QtQuick' \
+		'import "planted"' \
+		'Item {}'
+}
+
+violate_shell_qml_no_qml() {
+	find "$1/$shell_root" -name '*.qml' ! -type d -exec rm -f {} + || return 1
+	must_name="$shell_root holds no QML file"
+}
+
+# A failing test among the shell's own, found by the gate because of where it
+# stands and what it is named. The failure must name it, since a red for any
+# other reason, an environment that could not be found among them, would end
+# on the same line.
+violate_shell_tests() {
+	cat >"$1/$shell_tests_dir/test_planted.py" <<'EOF'
+import unittest
+
+
+class PlantedTest(unittest.TestCase):
+
+    def test_fails_on_purpose(self):
+        self.fail("injected to prove the shell_tests gate catches a failing test")
+EOF
+	must_name="FAIL: test_fails_on_purpose (test_planted.PlantedTest"
+}
+
+# The shell's own QML made unloadable, with its tests untouched: what goes red
+# is a test the tree already holds, which is what shows that test bites. A
+# second object after the first is one Qt cannot read, and it says where.
+violate_shell_tests_qml() {
+	local file
+	for file in "$1/$shell_root"/vfi_shell/qml/*.qml; do
+		if [ -f "$file" ]; then
+			printf '\nPlanted {}\n' >>"$file"
+			must_name="${file#"$1"/}:$(awk 'END { print NR }' "$file"):1: Syntax error"
+			return 0
+		fi
+	done
+	echo "$prog: no QML file of the shell to make unloadable" >&2
+	return 1
+}
+
+violate_shell_tests_skipped() {
+	cat >"$1/$shell_tests_dir/test_planted.py" <<'EOF'
+import unittest
+
+
+class PlantedTest(unittest.TestCase):
+
+    @unittest.skip("planted to prove a skipped test is refused")
+    def test_is_skipped(self):
+        pass
+EOF
+	must_name="$shell_tests_dir/test_planted.py did not end plainly OK"
+}
+
+# A passing test where the runner never looks.
+violate_shell_tests_misplaced() {
+	cat >"$1/$shell_root/vfi_shell/test_planted.py" <<'EOF'
+import unittest
+
+
+class PlantedTest(unittest.TestCase):
+
+    def test_passes(self):
+        pass
+EOF
+	must_name="$shell_root/vfi_shell/test_planted.py is a test where the runner does not look"
+}
+
+# A lock that states another version than the environment holds. The copy is
+# handed an environment and may make none, so the tests are not run at all
+# rather than run against packages the lock does not state.
+violate_shell_tests_environment() {
+	plant_rewrite "$1/$shell_lock" 's/^shiboken6==[^ ]*/shiboken6==0/' || return 1
+	must_name="does not hold what $shell_lock states"
+}
+
+violate_shell_tests_none() {
+	find "$1/$shell_root" -name 'test_*.py' ! -type d -exec rm -f {} + || return 1
+	must_name="$shell_root holds no test"
+}
+
 # The one violation that is against the runner rather than the tree: a gate
 # deleted from the list, which is what the gate loop and the proof loop both
 # read. Before the expectation this was the blind spot — the copy would build,
@@ -5368,9 +6571,12 @@ run_gates() {
 	echo "gates: $ran passed in $(since "$started")"
 }
 
+# The shell's environment is left out with what a build leaves: it is hundreds
+# of megabytes, every proof takes a copy, and a copy is handed the one that
+# stands in the tree it was copied from.
 copy_tree() {
 	mkdir -p "$1"
-	tar -cf - --exclude=./.git --exclude=./target . | (cd "$1" && tar -xf -)
+	tar -cf - --exclude=./.git --exclude=./target --exclude="./$shell_environment" . | (cd "$1" && tar -xf -)
 }
 
 # A copy that fails for a reason of its own — a file the copy missed, a
@@ -5444,8 +6650,32 @@ prove() {
 # literals, which goes red on a literal, the constructor's name, a settings/ that
 # lost the constructor, and a file it cannot read, each its own reason. And for
 # secrets, which claims fourteen ways a key could arrive, for ambient's reason.
+# And for the four over the shell, each of which refuses for several reasons
+# docs/adr/gui-toolkit.md or its task names one by one: a package off the list
+# by each way it could be written, an import by each way it could be made, each
+# of the three things QML may not hold, and a test that fails, is skipped,
+# stands where it is never run, or would run against packages the lock does
+# not state.
 violations() {
 	case "$1" in
+	shell_packages)
+		echo shell_packages_manifest shell_packages_spelling shell_packages_numeric shell_packages_drift \
+			shell_packages_no_manifest shell_packages_no_lock shell_packages_table shell_packages_option \
+			shell_packages_no_digest
+		;;
+	shell_imports)
+		echo shell_imports_database shell_imports_network shell_imports_qtsql shell_imports_qtnetwork \
+			shell_imports_numeric shell_imports_in_function shell_imports_importlib shell_imports_by_string \
+			shell_imports_unreadable shell_imports_no_python
+		;;
+	shell_qml)
+		echo shell_qml_script shell_qml_function shell_qml_arrow shell_qml_import shell_qml_path \
+			shell_qml_no_qml
+		;;
+	shell_tests)
+		echo shell_tests shell_tests_qml shell_tests_skipped shell_tests_misplaced shell_tests_environment \
+			shell_tests_none
+		;;
 	fixtures) echo fixtures fixtures_claims ;;
 	ambient) echo ambient_filesystem ambient_environment ambient_clock ambient_clock_grouped ambient_clock_glob ambient_process ambient_hasher ;;
 	literals) echo literals literals_preset literals_preset_gone literals_unreadable ;;
@@ -5513,6 +6743,9 @@ case "${1:-}" in
 	;;
 "")
 	run_gates || exit 1
+	# Every copy below is handed the environment the gates above ran under, so
+	# no copy downloads the package or carries it.
+	export VFI_SHELL_ENVIRONMENT="${VFI_SHELL_ENVIRONMENT:-$(pwd -P)/$shell_environment}"
 	scratch="$(mktemp -d "${TMPDIR:-/tmp}/vfi-gates.XXXXXX")"
 	trap cleanup EXIT
 	control || exit 3
