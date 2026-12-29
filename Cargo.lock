@@ -500,7 +500,12 @@ version = "0.1.0"
 dependencies = [
  "pyo3",
  "pyo3-build-config",
+ "vfi-analyze",
+ "vfi-contracts",
+ "vfi-corpus",
+ "vfi-fetch",
  "vfi-jobs",
+ "vfi-store",
 ]
 
 [[package]]

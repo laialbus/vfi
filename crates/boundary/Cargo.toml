@@ -12,12 +12,20 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
-# `docs/adr/how-the-shell-reaches-the-engine.md` admits six edges, onto
-# `vfi-corpus`, `vfi-jobs`, `vfi-store`, `vfi-analyze`, `vfi-contracts` and
-# `vfi-fetch`. Listed here are the ones this crate uses today. No stage depends
-# on this crate.
+# `docs/adr/how-the-shell-reaches-the-engine.md` admits six edges, and this
+# crate uses each: `vfi-corpus` to rank and to read the premises held,
+# `vfi-store` to open the store they read, `vfi-analyze` for the answer, the
+# shorter forms and the sentences, `vfi-contracts` for the premises and the
+# periods an answer is made of, `vfi-fetch` for the filer ledger a name is
+# read from, and `vfi-jobs` for the thread each runs on. No stage depends on
+# this crate.
 [dependencies]
+vfi-analyze = { path = "../analyze" }
+vfi-contracts = { path = "../contracts" }
+vfi-corpus = { path = "../corpus" }
+vfi-fetch = { path = "../fetch" }
 vfi-jobs = { path = "../jobs" }
+vfi-store = { path = "../store" }
 pyo3 = { version = "=0.30.1", features = ["abi3-py310"] }
 
 [build-dependencies]

@@ -2,16 +2,32 @@
 //! reads them, and the three ways a job ends, each handed back as a value.
 
 use std::any::Any;
+use std::fmt::Display;
 use std::panic::{self, AssertUnwindSafe};
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use vfi_jobs::Running;
 
-use crate::stand_in::{Invented, Refusal, Row};
+use crate::plain::Plain;
 
-/// What a job's own thread returns: its result, or the engine's refusal.
-pub(crate) type Answer = Result<Invented, Refusal>;
+/// What a job's own thread returns: its result, as the names and values of
+/// the record `take` hands over under "done", or the engine's refusal.
+pub(crate) type Answer = Result<Vec<(&'static str, Plain)>, Refusal>;
+
+/// An end the engine refused, with the cause it names.
+pub(crate) struct Refusal {
+    cause: Box<str>,
+}
+
+impl Refusal {
+    /// The refusal, in the words `cause` is written in.
+    pub(crate) fn of(cause: impl Display) -> Self {
+        Refusal {
+            cause: cause.to_string().into(),
+        }
+    }
+}
 
 /// A job that is already running. The shell holds it, reads it from a timer,
 /// and takes its result once it has finished. No call here waits.
@@ -62,7 +78,7 @@ impl Job {
     /// again once the result has been taken. Both are errors of the caller.
     /// How the job ended is never one: an end the engine refused and a job
     /// that panicked each come back as a value, as a result does.
-    fn take(&mut self) -> PyResult<Ended> {
+    fn take<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let Some(running) = self.running.take_if(|running| running.is_finished()) else {
             return Err(PyRuntimeError::new_err(match self.running {
                 Some(_) => "the job is still running, and its result is taken once it has finished",
@@ -74,21 +90,14 @@ impl Job {
         // `Running::wait` panics its caller where the job panicked. Left to
         // reach Python, that would be an exception made to end the interpreter.
         let ended = match panic::catch_unwind(AssertUnwindSafe(|| running.wait())) {
-            Ok(Ok(invented)) => Ended::Done {
-                state: "done",
-                steps: invented.steps,
-                rows: invented.rows,
-            },
-            Ok(Err(refusal)) => Ended::Refused {
-                state: "refused",
-                cause: refusal.cause,
-            },
-            Err(panic) => Ended::Failed {
-                state: "failed",
-                words: words(panic.as_ref()),
-            },
+            Ok(Ok(result)) => ended("done", result),
+            Ok(Err(refusal)) => ended("refused", vec![("cause", Plain::Text(refusal.cause))]),
+            Err(panic) => ended(
+                "failed",
+                vec![("words", Plain::Text(words(panic.as_ref()).into()))],
+            ),
         };
-        Ok(ended)
+        ended.handed(py)
     }
 }
 
@@ -101,21 +110,12 @@ impl Drop for Job {
 
 /// How a job ended, as the named record Python is handed. `state` says which
 /// of the three it is, and the other names are that state's own.
-#[derive(IntoPyObject)]
-pub(crate) enum Ended {
-    Done {
-        state: &'static str,
-        steps: u64,
-        rows: Vec<Row>,
-    },
-    Refused {
-        state: &'static str,
-        cause: String,
-    },
-    Failed {
-        state: &'static str,
-        words: String,
-    },
+fn ended(state: &'static str, own: Vec<(&'static str, Plain)>) -> Plain {
+    Plain::Record(
+        std::iter::once(("state", Plain::text(state)))
+            .chain(own)
+            .collect(),
+    )
 }
 
 /// The words a panic was raised with, where it was raised with words.

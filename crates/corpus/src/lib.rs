@@ -1,7 +1,7 @@
 //! The corpus pass: every filer EDGAR publishes, through the funnel, normalize
 //! and analyze, into store, with a verdict on the ledger for every write made
 //! or declined; the priced shortlist, valued from what store holds; and the
-//! ranking of what store holds.
+//! ranking of what store holds, under premises its caller reads from store.
 //!
 //! This is not a pipeline stage. It sits above the pipeline beside
 //! `vfi-valuation`, calls the stages in their order, and no stage depends on
@@ -9,14 +9,17 @@
 //! It is the one crate that writes to store. Why, and everything it does for a
 //! filer, is `docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md`.
 //!
-//! [`pass`], [`value_shortlist`] and [`rank_stored`] are the entry points.
-//! Each is handed everything it reads and keeps nothing between calls. A pass
-//! is handed no price transport, key or spent record, so it cannot ask a price.
-//! A shortlist asks prices only through the price request it is handed, which
-//! holds the key, and through `vfi-valuation`. A ranking is handed a store it
-//! can only read, and no ledger, transport or key.
+//! [`pass`], [`value_shortlist`], [`rank_stored`] and [`premises_held`] are
+//! the entry points. Each is handed everything it reads and keeps nothing
+//! between calls. A pass is handed no price transport, key or spent record, so
+//! it cannot ask a price. A shortlist asks prices only through the price
+//! request it is handed, which holds the key, and through `vfi-valuation`. A
+//! ranking is handed a store it can only read, and no ledger, transport or
+//! key. So is [`premises_held`], which gives each set of premises store's
+//! filers are held under, for a ranking's caller to name one in its request.
 
 mod ledger;
+mod premises;
 mod ranking;
 mod resume;
 mod shortlist;
@@ -41,6 +44,7 @@ use vfi_normalize::history::{self, Likeness};
 use vfi_normalize::registry::{Refusal, Registry};
 use vfi_store::{Reads, Unread, Unwritten, Writes};
 
+pub use premises::premises_held;
 pub use ranking::Unranked;
 pub use shortlist::{
     NoPrice, SHORTLIST_MOST, Shortlist, Shortlisted, Unshortlisted, Unstored, value_shortlist,
