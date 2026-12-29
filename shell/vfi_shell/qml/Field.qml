@@ -7,6 +7,8 @@ Item {
 
     required property Look look
     property string hint
+    // Whether dots stand where each character typed would.
+    property bool hidesTyped: false
     property alias typed: input.text
 
     signal entered(string typed)
@@ -38,6 +40,10 @@ Item {
         selectedTextColor: field.look.ground
         font.family: field.look.family
         font.pixelSize: field.look.typeBody
+        echoMode: field.hidesTyped ? TextInput.Password : TextInput.Normal
+        // A dot stands at once: Qt would else show a character typed for
+        // as long as the platform's theme says, before its dot.
+        passwordMaskDelay: 0
         onAccepted: field.entered(text)
     }
 
