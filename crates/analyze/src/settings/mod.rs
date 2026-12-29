@@ -13,7 +13,8 @@
 //!
 //! What a reader is shown about a setting stands beside it, in its own file,
 //! as `Says`. Why is
-//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s. The catalogue
+//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s. A source that
+//! more than one of those files cites is named in `sources`. The catalogue
 //! reads the presets here, through `catalogued`, `preset_written` and
 //! `examples_under`, and nothing a figure is worked out from calls one of
 //! them.
@@ -44,6 +45,7 @@ mod dividend_streak;
 mod graham;
 mod relative_dividend_yield;
 mod shown_digits;
+mod sources;
 
 /// A setting's value as the characters analyze writes it, which is how the
 /// premises carry it. How a value is written is under the method version, so
