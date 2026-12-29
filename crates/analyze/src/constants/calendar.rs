@@ -1,6 +1,8 @@
 //! The numbers the reading of a date cannot do without: the width of each
 //! field, the count of months, each month's length and the leap year. Why a
 //! date is read at all is `docs/adr/which-other-period-a-metric-reads.md`'s.
+//! And each month's name, by which a sentence says a month, under
+//! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`.
 //!
 //! Source for every constant here: Klyne, G., and Newman, C., *Date and Time
 //! on the Internet: Timestamps*, RFC 3339, IETF, 2002.
@@ -46,6 +48,30 @@ pub(crate) const MONTH_LENGTHS: [(u32, u32); MONTHS as usize] = [
     (31, 31),
     (30, 30),
     (31, 31),
+];
+
+/// Each month's name, January first, so that a sentence names the month at a
+/// place in the year from here.
+///
+/// Source: RFC 3339 §5.7, the table headed "Month Number", "Month/Year" and
+/// "Maximum value of date-mday", at
+/// <https://www.rfc-editor.org/rfc/rfc3339.html>, opened on 2026-12-30.
+/// Beside each month number, "01" to "12", it gives the month's name, as
+/// "06" and "June". February stands on two rows, "February, normal" and
+/// "February, leap year", and is named once here.
+pub(crate) const MONTH_NAMES: [&str; MONTHS as usize] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ];
 
 /// A year this divides is a leap year, unless `CENTURY_DIVISOR` divides it
