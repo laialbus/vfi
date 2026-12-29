@@ -32,8 +32,32 @@ use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::graham::{
     GRAHAM_WORKING_CAPITAL_DENOMINATOR, GRAHAM_WORKING_CAPITAL_NUMERATOR,
+    GRAHAM_WORKING_CAPITAL_RULE_CITED,
 };
-use crate::words::{Part, Sentence};
+use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Stated, Told};
+
+/// The instant an example of the working capital pair is worked at.
+pub(super) const INVENTED_INSTANT: Dated = Dated::At("2024-12-31");
+
+/// What an example of the working capital pair invents of a balance sheet:
+/// working capital of 50 a share, as the source's own case has it.
+pub(super) const INVENTED_CURRENT_ASSETS: Invented = Invented::Amount {
+    of: Concept::CurrentAssets,
+    at: INVENTED_INSTANT,
+    amount: "900",
+};
+
+pub(super) const INVENTED_CURRENT_LIABILITIES: Invented = Invented::Amount {
+    of: Concept::CurrentLiabilities,
+    at: INVENTED_INSTANT,
+    amount: "400",
+};
+
+pub(super) const INVENTED_SHARES_OUTSTANDING: Invented = Invented::Amount {
+    of: Concept::SharesOutstanding,
+    at: INVENTED_INSTANT,
+    amount: "10",
+};
 
 /// Working capital is zero. A buying point of zero is a price no seller
 /// takes.
@@ -42,8 +66,14 @@ pub(super) const ZERO_WORKING_CAPITAL: &str = "zero_working_capital";
 pub(super) const ZERO_WORKING_CAPITAL_SAID: Sentence = Sentence {
     name: ZERO_WORKING_CAPITAL,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which filer the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Current assets equal current liabilities, so working capital is zero.",
+    )]),
+    // The record, "Conditions, periods and the share-basis rule".
+    account: Some(Part::Written(&[Piece::Said(
+        "A buying point of zero is a price no seller takes.",
+    )])),
 };
 
 /// Working capital is below zero. A buying point below zero is a price no
@@ -55,8 +85,18 @@ pub(super) const NEGATIVE_WORKING_CAPITAL: &str = "negative_working_capital";
 pub(super) const NEGATIVE_WORKING_CAPITAL_SAID: Sentence = Sentence {
     name: NEGATIVE_WORKING_CAPITAL,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which filer the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Current liabilities exceed current assets, so working capital is below zero.",
+    )]),
+    // The record, "Conditions, periods and the share-basis rule", the close
+    // said as G says it.
+    account: Some(Part::Written(&[Piece::Said(
+        "A buying point below zero is a price no seller takes. A price over a negative point \
+         is a negative ratio, which would sort below every real one, so a screen for low \
+         ratios would pass the filer whose current liabilities exceed its current assets by \
+         most.",
+    )])),
 };
 
 pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
@@ -65,12 +105,57 @@ pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
         meaning: "Graham's working capital buying point: two-thirds of current assets less \
                   current liabilities, per common share outstanding, at one instant. No other \
                   liability is subtracted.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The catalogue entries' meanings".
+        plain_name: Part::Written(&[Piece::Said("Graham's working capital buying point")]),
+        measures: Part::Written(&[
+            // G, "Measures".
+            Piece::Constant(Stated::Decimal(GRAHAM_WORKING_CAPITAL_NUMERATOR)),
+            Piece::Said("/"),
+            Piece::Constant(Stated::Decimal(GRAHAM_WORKING_CAPITAL_DENOMINATOR)),
+            Piece::Said(
+                " of what the filer would have left per share if its current assets became \
+                 cash and paid its current liabilities. ",
+            ),
+            // G, "Measures": its worked case, given over what the figure
+            // reads and worked.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented filer with current assets of $"),
+                    Told::Shown(INVENTED_CURRENT_ASSETS),
+                    Told::Said(", current liabilities of $"),
+                    Told::Shown(INVENTED_CURRENT_LIABILITIES),
+                    Told::Said(" and "),
+                    Told::Shown(INVENTED_SHARES_OUTSTANDING),
+                    Told::Said(" shares has a buying point of $"),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_INSTANT,
+            }),
+        ]),
+        // G, "High and low", its first sentence.
+        high: Part::Written(&[Piece::Said(
+            "Higher means more current assets per share beyond what is due within a year.",
+        )]),
+        // G, "High and low", its second sentence.
+        low: Part::Written(&[Piece::Said(
+            "Per share, so it compares only with the filer's own price.",
+        )]),
+        // G, "Misleads".
+        misleads: Part::Written(&[Piece::Said(
+            "Long-term debt and preferred stock are not subtracted, so a filer whose lenders \
+             are owed more than its working capital can show a high point. Current assets are \
+             at book: inventory and receivables may fetch less. A quarter's balance sheet can \
+             differ from the year's, with seasonal inventory. A filer losing money spends its \
+             working capital down. There is no figure for banks, insurers, investment companies \
+             and REITs, for which the tool reads no current subtotals.",
+        )]),
+        // The constants' own citation, cited as they name the origin.
+        source: Part::Written(&[Piece::Quoted {
+            words: "if you buy stocks at two-thirds of the working capital value",
+            cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
+        }]),
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Instant,
