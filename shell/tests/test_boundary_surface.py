@@ -16,7 +16,10 @@ _OFFERED = (
     "Job.steps",
     "Job.stop",
     "Job.take",
+    "premises_held",
+    "ranked_list",
     "stand_in",
+    "stand_in_corpus",
 )
 
 

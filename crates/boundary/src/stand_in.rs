@@ -1,33 +1,14 @@
-//! The one operation the module offers today: a stand-in for the long
-//! operations to come. It reads no store, journal, registry or network, and
-//! every result it hands back is invented.
+//! A stand-in for a long operation, which ends the way it is asked to. It
+//! reads no store, journal, registry or network, and every result it hands
+//! back is invented.
 
 use std::thread;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-use crate::job::{Answer, Job};
-
-/// What the stand-in hands back where it ends with a result.
-pub(crate) struct Invented {
-    /// How many steps `slow_job` got through.
-    pub(crate) steps: u64,
-    pub(crate) rows: Vec<Row>,
-}
-
-/// One invented row. The figure is text, as a figure analyze wrote would be.
-#[derive(IntoPyObject)]
-pub(crate) struct Row {
-    place: u64,
-    name: &'static str,
-    figure: &'static str,
-}
-
-/// An end the engine refused, with the cause it names.
-pub(crate) struct Refusal {
-    pub(crate) cause: String,
-}
+use crate::job::{Answer, Job, Refusal};
+use crate::plain::Plain;
 
 /// The way a caller asks the stand-in to end.
 #[derive(Clone, Copy)]
@@ -49,37 +30,46 @@ impl Ending {
 
     fn end(self, steps: u64) -> Answer {
         match self {
-            Ending::Done => Ok(Invented {
-                steps,
-                rows: invented_rows(),
-            }),
-            Ending::Refused => Err(Refusal {
-                cause: "the stand-in was asked to refuse".to_owned(),
-            }),
+            // `steps` is how many steps `slow_job` got through.
+            Ending::Done => Ok(vec![
+                ("steps", Plain::Whole(steps)),
+                ("rows", invented_rows()),
+            ]),
+            Ending::Refused => Err(Refusal::of("the stand-in was asked to refuse")),
             Ending::Failed => panic!("the stand-in was asked to fail"),
         }
     }
 }
 
-/// No company, and no figure anything worked out.
-fn invented_rows() -> Vec<Row> {
-    vec![
-        Row {
-            place: 1,
-            name: "Invented Alder Works",
-            figure: "0.1250000000000000000000000000000000",
+/// No company, and no figure anything worked out. Each figure is text, as a
+/// figure analyze wrote would be.
+fn invented_rows() -> Plain {
+    Plain::list(
+        [
+            (
+                1,
+                "Invented Alder Works",
+                "0.1250000000000000000000000000000000",
+            ),
+            (
+                2,
+                "Invented Brindle Quay",
+                "-3.500000000000000000000000000000000",
+            ),
+            (
+                3,
+                "Invented Cinder Vale",
+                "1204.000000000000000000000000000000",
+            ),
+        ],
+        |(place, name, figure)| {
+            Plain::Record(vec![
+                ("place", Plain::Whole(place)),
+                ("name", Plain::text(name)),
+                ("figure", Plain::text(figure)),
+            ])
         },
-        Row {
-            place: 2,
-            name: "Invented Brindle Quay",
-            figure: "-3.500000000000000000000000000000000",
-        },
-        Row {
-            place: 3,
-            name: "Invented Cinder Vale",
-            figure: "1204.000000000000000000000000000000",
-        },
-    ]
+    )
 }
 
 /// Starts the stand-in and hands back its job at once.
