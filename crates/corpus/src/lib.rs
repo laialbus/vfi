@@ -17,8 +17,15 @@
 //! ranking is handed a store it can only read, and no ledger, transport or
 //! key. So is [`premises_held`], which gives each set of premises store's
 //! filers are held under, for a ranking's caller to name one in its request.
+//!
+//! Two rules a caller on either side of the shell's door needs stand here
+//! once: [`Repository`], which says whether a path's real place is outside
+//! the repository the engine was built from, and [`day_of`], the day a
+//! moment falls on. Neither is handed a store, a ledger or a key.
 
 mod ledger;
+mod moment;
+mod place;
 mod premises;
 mod ranking;
 mod resume;
@@ -44,6 +51,8 @@ use vfi_normalize::history::{self, Likeness};
 use vfi_normalize::registry::{Refusal, Registry};
 use vfi_store::{Reads, Unread, Unwritten, Writes};
 
+pub use moment::{day_of, moment_of};
+pub use place::{Misplaced, Repository};
 pub use premises::premises_held;
 pub use ranking::Unranked;
 pub use shortlist::{

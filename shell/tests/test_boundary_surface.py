@@ -20,6 +20,7 @@ _OFFERED = (
     "ranked_list",
     "stand_in",
     "stand_in_corpus",
+    "today",
 )
 
 
