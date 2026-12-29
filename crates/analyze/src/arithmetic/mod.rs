@@ -10,7 +10,9 @@
 //!
 //! Beside the one writer, [`shorter`] writes what a reader is shown in place
 //! of a figure's full characters. It rounds by the writer's own helper, and
-//! nothing here reads what it writes.
+//! nothing here reads what it writes. [`places`] says how many whole steps
+//! from a zero line each figure of a series is drawn, rounding by the same
+//! helper, and nothing here reads a place.
 
 #![expect(dead_code, reason = "no metric reads every operation yet")]
 
@@ -22,6 +24,7 @@ use crate::constants::figure::{RADIX, SIGNIFICANT_DIGITS};
 use crate::words::{Part, Sentence};
 
 mod natural;
+pub(crate) mod places;
 pub(crate) mod shorter;
 
 /// The `declined` condition of a metric that reads an amount or a close whose
