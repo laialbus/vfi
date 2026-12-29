@@ -6,18 +6,13 @@ use std::num::NonZeroUsize;
 
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
-use crate::words::{Described, Part};
+use crate::words::{Described, Part, Piece};
 
-/// `dividend_streak_years`: how many consecutive paying years, ending at the
-/// year the streak is computed at, the dividend streak counts to at most. A
-/// run longer than this reads as this.
+/// `dividend_streak_years`. Its meaning, its unit and its preset's reason are
+/// what it says of itself below.
 ///
-/// Unit: years. Domain: [`DOMAIN`].
-///
-/// Preset: [`DividendStreakYears::PRESET`], ten. Ten years spans a business
-/// cycle with its downturn, which is when a dividend is cut. And ten fiscal
-/// years are inside the structured history of any filer that has filed XBRL
-/// since 2011, so most filers are measured rather than absent.
+/// Domain: [`DOMAIN`]. Preset: [`DividendStreakYears::PRESET`]. The phase-in
+/// its reason names is the record's "since 2011".
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct DividendStreakYears(NonZeroUsize);
 
@@ -26,12 +21,36 @@ const DOMAIN: &str = "the positive integers";
 
 impl Says for DividendStreakYears {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "A series of years": "The dividend streak", whose N "is
+        // a setting".
+        plain_name: Part::Written(&[Piece::Said("Dividend streak years")]),
+        // The record, "A series of years", the streak's count and "A run
+        // longer than N".
+        meaning: Part::Written(&[Piece::Said(
+            "How many consecutive paying years, ending at the year the streak is computed at, \
+             the dividend streak counts to at most. A run longer than this reads as this.",
+        )]),
+        // The record, "A series of years": the count is of years.
+        unit: Part::Written(&[Piece::Said("Years.")]),
         domain: DOMAIN,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "A series of years", "The preset's reason", with the
+        // preset filled in and the year of the phase-in left out.
+        reason: Part::Written(&[
+            Piece::Preset("dividend_streak_years"),
+            Piece::Said(
+                " years spans a business cycle with its downturn, which is when a dividend is \
+                 cut. And ",
+            ),
+            Piece::Preset("dividend_streak_years"),
+            Piece::Said(
+                " fiscal years are inside the structured history of any filer that has filed \
+                 XBRL since its phase-in, so most filers are measured rather than absent.",
+            ),
+        ]),
+        // The record gives the reason as its own and cites no source for it.
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 

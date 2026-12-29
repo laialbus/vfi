@@ -347,6 +347,59 @@ pub fn apart_said(why: &Why) -> Result<Words, Unheld> {
     whole(rank::said(why, &kept))
 }
 
+/// The name of the entry the catalogue holds for `why`, a reason a company
+/// is listed apart: the name a hand-over carries the reason by.
+pub fn apart_named(why: &Why) -> &'static str {
+    rank::why(why).name
+}
+
+/// The name of the entry the catalogue holds for `struck`, a way a metric's
+/// figure cannot be placed. A filer never priced has an entry of its own,
+/// and so a name of its own.
+pub fn struck_named(struck: &rank::Struck) -> &'static str {
+    rank::struck(struck).name
+}
+
+/// The name of the entry the catalogue holds for `range`, a range a figure
+/// reads the right way in.
+pub fn range_named(range: rank::Range) -> &'static str {
+    range.told().name
+}
+
+/// The name a hand-over carries `place` by, spelled as an entry's name is.
+pub fn place_named(place: Place) -> &'static str {
+    // No catch-all: a place added does not build until it is named here.
+    match place {
+        Place::Concept => "concept",
+        Place::Period => "period",
+        Place::ComputingAt => "computing_at",
+        Place::SoughtBy => "sought_by",
+        Place::Shape => "shape",
+        Place::Condition => "condition",
+        Place::Date => "date",
+        Place::DateAsked => "date_asked",
+        Place::CoveredFrom => "covered_from",
+        Place::CoveredThrough => "covered_through",
+        Place::PeriodEnd => "period_end",
+        Place::TradingDate => "trading_date",
+        Place::SplitDate => "split_date",
+        Place::SplitFactor => "split_factor",
+        Place::Allowance => "allowance",
+        Place::Status => "status",
+        Place::Why => "why",
+        Place::LastTraded => "last_traded",
+        Place::At => "at",
+        Place::Start => "start",
+        Place::End => "end",
+        Place::YearEnd => "year_end",
+        Place::Metric => "metric",
+        Place::Struck => "struck",
+        Place::Range => "range",
+        Place::Figure => "figure",
+        Place::ValuationDate => "valuation_date",
+    }
+}
+
 /// Why a sentence that names no condition, rule or metric is always held.
 const NAMES_NOTHING: &str = "the sentence names nothing by a name the catalogue might not hold";
 
@@ -867,6 +920,114 @@ mod tests {
         let ranges: Vec<&str> = Range::ALL.iter().map(|range| range.told().name).collect();
         assert_eq!(ranges, names_of(&ranking.ranges));
         assert_eq!(ranges, ["any", "at_zero_or_above", "above_zero"]);
+    }
+
+    /// Every place a sentence may hold.
+    fn places() -> Vec<Place> {
+        let cases = vec![
+            Place::Concept,
+            Place::Period,
+            Place::ComputingAt,
+            Place::SoughtBy,
+            Place::Shape,
+            Place::Condition,
+            Place::Date,
+            Place::DateAsked,
+            Place::CoveredFrom,
+            Place::CoveredThrough,
+            Place::PeriodEnd,
+            Place::TradingDate,
+            Place::SplitDate,
+            Place::SplitFactor,
+            Place::Allowance,
+            Place::Status,
+            Place::Why,
+            Place::LastTraded,
+            Place::At,
+            Place::Start,
+            Place::End,
+            Place::YearEnd,
+            Place::Metric,
+            Place::Struck,
+            Place::Range,
+            Place::Figure,
+            Place::ValuationDate,
+        ];
+        // No catch-all: a place the type gains does not build here until it
+        // is added to the cases above.
+        for case in &cases {
+            match case {
+                Place::Concept
+                | Place::Period
+                | Place::ComputingAt
+                | Place::SoughtBy
+                | Place::Shape
+                | Place::Condition
+                | Place::Date
+                | Place::DateAsked
+                | Place::CoveredFrom
+                | Place::CoveredThrough
+                | Place::PeriodEnd
+                | Place::TradingDate
+                | Place::SplitDate
+                | Place::SplitFactor
+                | Place::Allowance
+                | Place::Status
+                | Place::Why
+                | Place::LastTraded
+                | Place::At
+                | Place::Start
+                | Place::End
+                | Place::YearEnd
+                | Place::Metric
+                | Place::Struck
+                | Place::Range
+                | Place::Figure
+                | Place::ValuationDate => {}
+            }
+        }
+        cases
+    }
+
+    #[test]
+    fn the_name_offered_for_a_reason_apart_a_way_struck_and_a_range_is_its_entrys() {
+        let ranking = catalogue().ranking;
+
+        let mut reasons: Vec<&str> = apart().iter().map(super::apart_named).collect();
+        reasons.dedup();
+        let listed: Vec<&str> = ranking.apart.iter().map(|why| why.told.name).collect();
+        assert_eq!(reasons, listed);
+
+        let names_a_metric = Why::Struck {
+            metric: "gross_margin".into(),
+            struck: Struck::NotHeld,
+        };
+        let ways: Vec<&str> = struck().iter().map(super::struck_named).collect();
+        assert_eq!(
+            ways,
+            names_of(shapes_of(
+                &ranking.apart,
+                super::apart_named(&names_a_metric)
+            ))
+        );
+
+        let ranges: Vec<&str> = Range::ALL
+            .iter()
+            .map(|range| super::range_named(*range))
+            .collect();
+        assert_eq!(ranges, names_of(&ranking.ranges));
+    }
+
+    #[test]
+    fn every_place_has_a_name_of_its_own_spelled_as_an_entrys_is() {
+        let names: Vec<&str> = places().into_iter().map(super::place_named).collect();
+        for (at, name) in names.iter().enumerate() {
+            let spelled = name
+                .chars()
+                .all(|character| character.is_ascii_lowercase() || character == '_');
+            assert!(!name.is_empty() && spelled, "{name:?}");
+            assert!(!names[..at].contains(name), "{name} names two places");
+        }
     }
 
     #[test]
