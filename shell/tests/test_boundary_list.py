@@ -323,8 +323,8 @@ class ValuesTest(unittest.TestCase):
                 # The catalogue holds the reason, so it is never said unheld.
                 self.assertIn(
                     reason["said"]["state"], ("written", "not_yet_written"))
-        names = set(_leaves(listed["apart"]))
-        self.assertFalse(names & set(_FIGURE_NAMES))
+        for name in _FIGURE_NAMES:
+            self.assertEqual(list(_under(listed["apart"], name)), [], name)
 
     def test_every_sentence_says_whether_it_is_written(self):
         listed = _listed()
