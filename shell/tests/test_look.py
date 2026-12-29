@@ -7,11 +7,17 @@ comment is reworded as one in a binding is moved to the look.
 What this reader cannot see, said here rather than left to be found: a colour
 named in a string that is bound to anything but a colour's property, a colour
 or a number handed in by a model, and a number worked out from the look's.
+
+The look has two modes, and each text can be read on its ground in each. The
+ratio that says so is worked out here, from the look's own colours as Qt hands
+them, and in no file of the shell's package.
 """
 
 import unittest
 
-from PySide6.QtCore import QDir, QDirIterator
+from PySide6.QtCore import QDir, QDirIterator, Qt, QUrl
+from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 from vfi_shell import window
 
@@ -30,6 +36,70 @@ _SHORTEST_HEX_COLOUR = 3
 # What makes a colour from numbers or from another colour.
 _COLOUR_MAKERS = ("rgba", "hsla", "hsva", "color", "darker", "lighter",
                   "tint", "alpha")
+
+
+# The one property of the look that may be set, whole: which mode, bound to
+# what the system states.
+_MODE = "property int mode: Application.styleHints.colorScheme"
+
+_MODES = (Qt.ColorScheme.Light, Qt.ColorScheme.Dark)
+
+# The measure, each number of it named once. Every passage quoted is from "Web
+# Content Accessibility Guidelines (WCAG) 2.2", W3C Recommendation 12 December
+# 2024, https://www.w3.org/TR/WCAG22/, opened on 2026-12-30.
+#
+# Success Criterion 1.4.3, Contrast (Minimum): "The visual presentation of
+# text and images of text has a contrast ratio of at least 4.5:1". It asks
+# less of "Large-scale text", which is "with at least 18 point or 14 point
+# bold". The look sets its sizes in pixels and that page does not say how many
+# make a point, so no size is taken to be large and every text is held to
+# this.
+_LEAST_FOR_A_TEXT = 4.5
+# Success Criterion 1.4.11, Non-text Contrast: "The visual presentation of the
+# following have a contrast ratio of at least 3:1 against adjacent color(s)",
+# which are "Visual information required to identify user interface components
+# and states" and "Parts of graphics required to understand the content".
+_LEAST_FOR_A_THING = 3
+# "contrast ratio": "(L1 + 0.05) / (L2 + 0.05), where L1 is the relative
+# luminance of the lighter of the colors, and L2 is the relative luminance of
+# the darker of the colors."
+_ADDED_TO_EACH = 0.05
+# "relative luminance": "L = 0.2126 * R + 0.7152 * G + 0.0722 * B".
+_OF_RED = 0.2126
+_OF_GREEN = 0.7152
+_OF_BLUE = 0.0722
+# "if RsRGB <= 0.04045 then R = RsRGB/12.92 else R = ((RsRGB+0.055)/1.055) ^
+# 2.4", and the same of green and of blue, where "RsRGB = R8bit/255".
+_LOW = 0.04045
+_LOW_OVER = 12.92
+_HIGH_ADDED = 0.055
+_HIGH_OVER = 1.055
+_HIGH_POWER = 2.4
+_EIGHT_BIT = 255
+# "Contrast ratios can range from 1 to 21", and a relative luminance is
+# "normalized to 0 for darkest black and 1 for lightest white".
+_GREATEST = 21
+
+
+def _part(eight_bit):
+    """What one of a colour's three parts adds to its relative luminance."""
+    part = eight_bit / _EIGHT_BIT
+    if part <= _LOW:
+        return part / _LOW_OVER
+    return ((part + _HIGH_ADDED) / _HIGH_OVER) ** _HIGH_POWER
+
+
+def _luminance(colour):
+    return (_OF_RED * _part(colour.red())
+            + _OF_GREEN * _part(colour.green())
+            + _OF_BLUE * _part(colour.blue()))
+
+
+def _ratio(one, other):
+    """The contrast ratio of two colours, as the measure gives it."""
+    lighter, darker = sorted(
+        (_luminance(one), _luminance(other)), reverse=True)
+    return (lighter + _ADDED_TO_EACH) / (darker + _ADDED_TO_EACH)
 
 
 def _in_a_name(letter):
@@ -99,6 +169,45 @@ def _holds_a_string(value):
     return value is not None and ('"' in value or "'" in value)
 
 
+def _names(text):
+    """Each name a text writes, a dotted path as its parts."""
+    names = []
+    name = ""
+    for letter in text + " ":
+        if _in_a_name(letter):
+            name += letter
+        elif name:
+            names.append(name)
+            name = ""
+    return names
+
+
+def _code(text):
+    """The lines of a QML file that are no comment."""
+    return [line for line in text.splitlines()
+            if not line.strip().startswith("//")]
+
+
+def _colours_read(text, colours):
+    """Each colour a QML file binds: the kind of thing that binds it, whether
+    that thing is the file's outermost, the property bound, and each colour
+    of the look the binding names."""
+    read = []
+    kinds = []
+    lines = _code(text)
+    for at, line in enumerate(lines):
+        value = _bound_to(lines, at, "olor")
+        if value is not None:
+            bound = _names(line.partition(":")[0])[-1]
+            read.append((kinds[-1], len(kinds) == 1, bound,
+                         [name for name in _names(value) if name in colours]))
+        if line.strip().endswith("{"):
+            kinds.append(_names(line)[-1])
+        elif line.strip().startswith("}"):
+            kinds.pop()
+    return read
+
+
 def _stated(text):
     """Each colour, family and number a QML file states, with its line."""
     found = []
@@ -127,6 +236,35 @@ class LookTest(unittest.TestCase):
         cls.files = _qml_files()
         cls.views = {name: text for name, text in cls.files.items()
                      if name not in (_LOOK, _LEFT_OUT)}
+        cls.app = QGuiApplication.instance() or QGuiApplication(
+            ["vfi-shell-test", "-platform", "offscreen"])
+        cls.engine = QQmlEngine()
+        cls.component = QQmlComponent(
+            cls.engine, window.QML.resolved(QUrl(_LOOK)))
+
+    @classmethod
+    def tearDownClass(cls):
+        del cls.component
+        del cls.engine
+
+    def setUp(self):
+        # A look of the test's own, as Qt makes it from the look's file, so
+        # that a mode one test sets is not the mode another finds.
+        self.look = self.component.create()
+        errors = [error.toString() for error in self.component.errors()]
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def colour_lines(self):
+        """The line of each colour of the look, as its words, by its name."""
+        lines = [line.split() for line in self.files[_LOOK].splitlines()
+                 if line.strip().startswith("readonly property color ")]
+        return {words[3].rstrip(":"): words for words in lines}
+
+    def in_mode(self, mode):
+        """Each colour of the look in a mode, by its name, as Qt hands it."""
+        self.assertTrue(self.look.setProperty("mode", mode.value))
+        return {name: self.look.property(name)
+                for name in self.colour_lines()}
 
     def planted(self, *lines):
         """What is found in a file that is not the look's, once the lines
@@ -238,16 +376,21 @@ class LookTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.planted(line), [])
 
-    def test_every_property_of_the_look_is_named_and_read_only(self):
+    def test_every_property_of_the_look_is_named_and_one_may_be_set(self):
         properties = [line.strip()
                       for line in self.files[_LOOK].splitlines()
                       if " property " in " " + line.strip()
                       and not line.strip().startswith("//")]
 
         self.assertGreater(len(properties), 0)
-        for line in properties:
-            self.assertTrue(line.startswith("readonly property "), line)
-        named = [line.split()[3].rstrip(":") for line in properties]
+        # The one that may be set says which mode, and is no colour, size or
+        # family.
+        self.assertEqual(
+            [line for line in properties
+             if not line.startswith("readonly property ")],
+            [_MODE])
+        named = [line.removeprefix("readonly ").split()[2].rstrip(":")
+                 for line in properties]
         self.assertEqual(len(set(named)), len(named))
         # Each number and colour stands on the line of a property that
         # names it, and nowhere else outside a comment.
@@ -257,16 +400,150 @@ class LookTest(unittest.TestCase):
                     not _numbers_and_hex_colours(line)
                     or line.strip().startswith("readonly property "), line)
 
-    def test_the_look_has_four_colours_and_one_family(self):
+    def test_the_page_of_samples_alone_sets_the_mode_and_none_reads_it(self):
+        sets = {}
+        for name, text in self.files.items():
+            if name == _LOOK:
+                continue
+            for line in _code(text):
+                names = _names(line)
+                # A colour is read by its one name, whatever the mode.
+                for of_the_mode in ("dark", "colorScheme", "ColorScheme",
+                                    "styleHints"):
+                    self.assertNotIn(of_the_mode, names, name)
+                if "mode" in names or "otherMode" in names:
+                    sets.setdefault(name, []).append(line.strip())
+
+        self.assertEqual(
+            sets,
+            {"Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
+
+    def test_the_look_has_nine_colours_in_each_mode_and_one_family(self):
         properties = [line.split() for line in self.files[_LOOK].splitlines()
                       if line.strip().startswith("readonly property ")]
 
         colours = [words[3] for words in properties if words[2] == "color"]
         self.assertEqual(
-            colours, ["ground:", "ink:", "quietInk:", "furtherInk:"])
+            colours,
+            ["ground:", "ink:", "quietInk:", "absentInk:", "notedInk:",
+             "pressInk:", "chosenInk:", "ruleInk:", "columnInk:"])
         self.assertEqual(
             [words[3] for words in properties if "amily" in words[3]],
             ["family:"])
+        # The two modes name the same colours: each colour's one line gives
+        # the dark mode's value and then the light mode's, and no third.
+        written = {}
+        for name, words in self.colour_lines().items():
+            choice = words[4:]
+            self.assertEqual(
+                [word for word in choice if not word.startswith('"')],
+                ["dark", "?", ":"], name)
+            self.assertEqual(
+                [word.startswith('"') for word in choice],
+                [False, False, True, False, True], name)
+            dark, light = choice[2], choice[4]
+            for value in (dark, light):
+                self.assertEqual(
+                    _numbers_and_hex_colours(value),
+                    ["the colour " + value.strip('"')], name)
+                self.assertEqual(len(value), len('"#rrggbb"'), name)
+            self.assertNotEqual(dark, light, name)
+            written[name] = {Qt.ColorScheme.Dark: dark.strip('"'),
+                             Qt.ColorScheme.Light: light.strip('"')}
+        self.assertEqual(len(written), len(colours))
+        for mode in _MODES:
+            with self.subTest(mode=mode):
+                handed = self.in_mode(mode)
+                self.assertEqual(
+                    {name: colour.name() for name, colour in handed.items()},
+                    {name: values[mode] for name, values in written.items()})
+                # One colour to a job: no two jobs share a value.
+                self.assertEqual(
+                    len({colour.name() for colour in handed.values()}),
+                    len(colours))
+                self.assertIs(
+                    self.look.property("dark"), mode is Qt.ColorScheme.Dark)
+
+    def test_the_look_opens_in_the_mode_the_system_states(self):
+        stated = self.app.styleHints().colorScheme()
+
+        self.assertEqual(self.look.property("mode"), stated.value)
+        self.assertIs(
+            self.look.property("dark"), stated is Qt.ColorScheme.Dark)
+        self.assertEqual(
+            self.look.property("otherMode"),
+            (Qt.ColorScheme.Light if stated is Qt.ColorScheme.Dark
+             else Qt.ColorScheme.Dark).value)
+
+    def test_where_the_system_states_no_mode_the_look_is_the_light_one(self):
+        light = self.in_mode(Qt.ColorScheme.Light)
+        dark = self.in_mode(Qt.ColorScheme.Dark)
+
+        unknown = self.in_mode(Qt.ColorScheme.Unknown)
+
+        self.assertIs(self.look.property("dark"), False)
+        self.assertEqual(unknown, light)
+        self.assertNotEqual(unknown, dark)
+        self.assertEqual(
+            self.look.property("otherMode"), Qt.ColorScheme.Dark.value)
+
+    def test_each_text_can_be_read_on_its_ground_in_each_mode(self):
+        colours = list(self.colour_lines())
+        texts, selected, selections, grounds, things = (
+            set(), set(), set(), set(), set())
+        for name, text in self.views.items():
+            for kind, outermost, bound, names in _colours_read(text, colours):
+                reads = (name, kind, bound)
+                # Read from the look, and nowhere else.
+                self.assertGreater(len(names), 0, reads)
+                if kind in ("Text", "TextInput") and bound == "color":
+                    texts.update(names)
+                elif kind == "TextInput" and bound == "selectedTextColor":
+                    selected.update(names)
+                elif kind == "TextInput" and bound == "selectionColor":
+                    selections.update(names)
+                elif kind == "Rectangle" and bound == "color" and outermost:
+                    grounds.update(names)
+                elif kind == "Rectangle" and bound == "color":
+                    things.update(names)
+                else:
+                    self.fail(
+                        "a colour bound where none is read: %s" % (reads,))
+
+        self.assertEqual(grounds, {"ground"})
+        self.assertEqual(
+            texts, {"ink", "quietInk", "absentInk", "notedInk", "pressInk"})
+        # A selection in a field: its text, on the selection's own ground.
+        self.assertEqual((selected, selections), ({"ground"}, {"quietInk"}))
+        self.assertEqual(
+            things, {"chosenInk", "ruleInk", "columnInk", "absentInk"})
+        # No colour of the look is left unread, and so none unmeasured.
+        self.assertEqual(
+            texts | selected | selections | grounds | things, set(colours))
+        pairs = (
+            [(text, ground, _LEAST_FOR_A_TEXT)
+             for text in texts for ground in grounds]
+            + [(text, ground, _LEAST_FOR_A_TEXT)
+               for text in selected for ground in selections]
+            + [(thing, ground, _LEAST_FOR_A_THING)
+               for thing in things for ground in grounds])
+        for mode in _MODES:
+            handed = self.in_mode(mode)
+            for stands, ground, least in pairs:
+                with self.subTest(mode=mode, stands=stands, on=ground):
+                    self.assertGreaterEqual(
+                        _ratio(handed[stands], handed[ground]), least)
+
+    def test_the_measure_is_worked_out_as_its_page_gives_it(self):
+        white = QColor(_EIGHT_BIT, _EIGHT_BIT, _EIGHT_BIT)
+        black = QColor(0, 0, 0)
+
+        self.assertEqual(_luminance(black), 0)
+        self.assertAlmostEqual(_luminance(white), 1)
+        self.assertAlmostEqual(_ratio(white, black), _GREATEST)
+        self.assertAlmostEqual(_ratio(black, white), _GREATEST)
+        self.assertEqual(_ratio(white, white), 1)
+        self.assertEqual(_ratio(black, black), 1)
 
     def test_each_window_makes_the_look_once_and_no_view_makes_one(self):
         makes = {name: text.count("Look {")

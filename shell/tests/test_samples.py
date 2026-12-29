@@ -7,6 +7,9 @@ Run by the tests' runner, this file opens nothing a person must watch. Started
 by a person, from `shell/`, it opens the page:
 
     .venv/bin/python -m tests.test_samples
+
+The page opens in the mode the system states, light or dark, and a press on
+its second line shows it in the other for as long as it is open.
 """
 
 import sys
@@ -21,7 +24,7 @@ from PySide6.QtCore import (
     QTimer,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
+from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent, QMouseEvent
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
@@ -71,6 +74,7 @@ SAMPLES = {
         "A page of samples of the look. Every company, name, ticker, date, "
         "figure and sentence on it is invented. Nothing here is read from a "
         "filing, a store or the engine."),
+    "lightOrDark": "Show this invented page in the other mode, light or dark",
     "type": {
         "heading": "Each size of type, over invented words",
         "large": "An invented heading, at the largest size",
@@ -226,6 +230,14 @@ def _asked(item, question):
     return None if undefined else answer
 
 
+def _colours(look):
+    """Each colour of the look, by its name, as Qt hands it."""
+    properties = [look.metaObject().property(at)
+                  for at in range(look.metaObject().propertyCount())]
+    return {found.name(): look.property(found.name())
+            for found in properties if found.typeName() == "QColor"}
+
+
 def _holds_a_digit(text):
     return any(letter.isdigit() for letter in text)
 
@@ -274,8 +286,13 @@ class _Heard(QObject):
 
 
 class SamplesTest(unittest.TestCase):
+    """The page in the light mode. Every test sets the mode it is of, and
+    none rests on what the machine it runs on states."""
 
     maxDiff = None
+
+    MODE = Qt.ColorScheme.Light
+    OTHER_MODE = Qt.ColorScheme.Dark
 
     @classmethod
     def setUpClass(cls):
@@ -300,6 +317,7 @@ class SamplesTest(unittest.TestCase):
         self.assertEqual(self.view.status(), QQuickView.Status.Ready)
         self.page = self.view.rootObject()
         self.look = self.page.findChild(QObject, "look")
+        self.assertTrue(self.look.setProperty("mode", self.MODE.value))
         self.view.show()
         self.settle()
 
@@ -360,7 +378,8 @@ class SamplesTest(unittest.TestCase):
         """Every text the page was handed, in the order handed, with the
         look's own sign wherever a cell, a note or the line on the digits
         shown is handed one."""
-        texts = [SAMPLES["notice"], *SAMPLES["type"].values()]
+        texts = [SAMPLES["notice"], SAMPLES["lightOrDark"],
+                 *SAMPLES["type"].values()]
         titles = SAMPLES["rows"]["titles"]
         for group in SAMPLES["rows"]["groups"]:
             texts.append(group["heading"])
@@ -391,8 +410,95 @@ class SamplesTest(unittest.TestCase):
         texts += [SAMPLES["field"]["heading"], SAMPLES["field"]["hint"]]
         return texts
 
+    def in_mode(self, mode):
+        """Each colour of the look in a mode, the look left as it was."""
+        was = self.look.property("mode")
+        self.assertTrue(self.look.setProperty("mode", mode.value))
+        colours = _colours(self.look)
+        self.assertTrue(self.look.setProperty("mode", was))
+        return colours
+
+    def colours_shown(self):
+        """Each colour the page shows, in the order it is laid out: its
+        ground's, each text's and each drawn thing's, and a selection's."""
+        shown = []
+        for item in _under(self.page):
+            for bound in ("color", "selectionColor", "selectedTextColor"):
+                colour = item.property(bound)
+                if isinstance(colour, QColor):
+                    shown.append(colour.name())
+        return shown
+
     def test_the_page_loads_with_no_complaint(self):
         self.assertIsNotNone(self.look)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_page_is_in_the_mode_this_test_set(self):
+        self.assertEqual(self.look.property("mode"), self.MODE.value)
+        self.assertIs(
+            self.look.property("dark"), self.MODE is Qt.ColorScheme.Dark)
+        self.assertEqual(
+            self.page.property("color"), self.look.property("ground"))
+        self.assertEqual(_colours(self.look), self.in_mode(self.MODE))
+        self.assertNotEqual(
+            _colours(self.look), self.in_mode(self.OTHER_MODE))
+
+    def test_a_press_shows_the_other_mode_and_a_second_the_first_again(self):
+        (to_other,) = _named(self.page, "toOtherMode")
+        here = self.in_mode(self.MODE)
+        there = self.in_mode(self.OTHER_MODE)
+        self.assertGreater(len(here), 0)
+        self.assertEqual(sorted(here), sorted(there))
+        for name in here:
+            self.assertNotEqual(here[name], there[name], name)
+        # In one mode no two colours share a value, so a colour shown is
+        # told by its name in the look.
+        named = {colour.name(): name for name, colour in here.items()}
+        self.assertEqual(len(named), len(here))
+        shown = self.colours_shown()
+        self.assertGreater(len(shown), len(here))
+        for colour in shown:
+            self.assertIn(colour, named)
+        was = [named[colour] for colour in shown]
+        self.assertEqual(self.page.property("color"), here["ground"])
+        self.assertIn(SAMPLES["lightOrDark"], self.shown())
+
+        _press(self.view, to_other)
+        self.settle()
+
+        self.assertEqual(self.look.property("mode"), self.OTHER_MODE.value)
+        self.assertEqual(
+            self.colours_shown(), [there[name].name() for name in was])
+        self.assertEqual(self.page.property("color"), there["ground"])
+        self.assertEqual(self.shown(), self.handed())
+
+        _press(self.view, to_other)
+        self.settle()
+
+        self.assertEqual(self.look.property("mode"), self.MODE.value)
+        self.assertEqual(self.colours_shown(), shown)
+        self.assertEqual(self.shown(), self.handed())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_what_is_chosen_is_told_by_its_mark_and_by_no_colour(self):
+        (to_other,) = _named(self.page, "toOtherMode")
+        (mark,) = [found for found in _under(to_other)
+                   if found.inherits("QQuickRectangle")]
+        (words,) = _texts(to_other)
+        self.assertIs(to_other.property("chosen"), False)
+        self.assertEqual(mark.opacity(), 0)
+        self.assertGreater(mark.width(), 0)
+        self.assertGreater(mark.height(), 0)
+        colours = (mark.property("color"), words.property("color"))
+        self.assertEqual(
+            colours,
+            (self.look.property("chosenInk"), self.look.property("pressInk")))
+
+        self.assertTrue(to_other.setProperty("chosen", True))
+
+        self.assertEqual(mark.opacity(), 1)
+        self.assertEqual(
+            (mark.property("color"), words.property("color")), colours)
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_every_text_is_what_the_page_was_handed_in_the_order_handed(self):
@@ -913,6 +1019,13 @@ class SamplesTest(unittest.TestCase):
         _type(self.view, Qt.Key.Key_Return, "\r")
         self.assertEqual(heard.entered, [odd])
         self.assertEqual(self.said_by_the_qml(), [])
+
+
+class SamplesInTheDarkTest(SamplesTest):
+    """The page in the dark mode: every test above, run again."""
+
+    MODE = Qt.ColorScheme.Dark
+    OTHER_MODE = Qt.ColorScheme.Light
 
 
 def main() -> int:
