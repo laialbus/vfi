@@ -153,6 +153,27 @@ impl Natural {
         (Natural::of_digits(quotient), remainder)
     }
 
+    /// The quotient of `self` by a divisor that is not zero, is not above
+    /// `RADIX` and divides it, by short division: one pass from the most
+    /// significant place, carrying what is left into the next.
+    pub(super) fn divided_by_digit(&self, divisor: u32) -> Natural {
+        debug_assert!(
+            divisor > 0 && divisor <= RADIX,
+            "short division is by a divisor of one place's size"
+        );
+        let (mut quotient, left) = self.digits.iter().rev().fold(
+            (Vec::with_capacity(self.places()), 0),
+            |(mut quotient, left), digit| {
+                let held = left * RADIX + digit;
+                quotient.push(held / divisor);
+                (quotient, held % divisor)
+            },
+        );
+        debug_assert!(left == 0, "the divisor divides the number");
+        quotient.reverse();
+        Natural::of_digits(quotient)
+    }
+
     /// The greatest common divisor, by Euclid's algorithm. That of zero and a
     /// number is the number.
     pub(super) fn common_divisor(&self, other: &Natural) -> Natural {
@@ -161,6 +182,18 @@ impl Natural {
             let (_, remainder) = larger.divided(&smaller);
             larger = smaller;
             smaller = remainder;
+        }
+        larger
+    }
+
+    /// The greatest common divisor of `self` and `RADIX`. `RADIX` divides
+    /// every place above the last, so the last digit is the remainder of
+    /// `self` by it, and Euclid's algorithm goes on from `RADIX` and that
+    /// digit.
+    pub(super) fn common_with_radix(&self) -> u32 {
+        let (mut larger, mut smaller) = (RADIX, self.at(0));
+        while smaller > 0 {
+            (larger, smaller) = (smaller, larger % smaller);
         }
         larger
     }
