@@ -31,6 +31,10 @@ _SETTLE_MS = 200
 _LOOK_EVERY_MS = 10
 _GIVE_UP_AFTER_MS = 10_000
 
+# Qt sets a thing that is centred on a whole pixel, so its centre may stand
+# this far from the centre it was given.
+_HALF_A_PIXEL = 0.5
+
 
 def _figure(text, rounded=True, noted_sign=False, noted_size=False):
     """A cell that holds a figure: its form, and what stands beside it."""
@@ -81,9 +85,13 @@ SAMPLES = {
             "score": "Score",
             "figures": ["First measure", "Second measure", "Third measure"],
         },
+        "digits": (
+            "Invented: a figure followed by this mark is shown rounded, to "
+            "three digits."),
         "groups": [
             {
                 "heading": "A row, invented, and one with the longest forms",
+                "titled": True,
                 "rows": [
                     {
                         "place": _figure("17", rounded=False),
@@ -92,6 +100,7 @@ SAMPLES = {
                         "score": _figure("0.622"),
                         "figures": [_figure("8.41%"), _figure("0.433"),
                                     _figure("1.52")],
+                        "notes": [],
                     },
                     {
                         "place": _figure("4,902", rounded=False),
@@ -101,12 +110,13 @@ SAMPLES = {
                         "figures": [_figure(_LONGEST_FORM, rounded=False),
                                     _figure("-0.00000312"),
                                     _figure("12,345.6%")],
+                        "notes": [],
                     },
                 ],
-                "notes": [],
             },
             {
                 "heading": "An absence, invented",
+                "titled": False,
                 "rows": [
                     {
                         "place": _absence("Listed apart."),
@@ -116,12 +126,13 @@ SAMPLES = {
                         "figures": [_figure("3.10%"),
                                     _absence("No year was read."),
                                     _absence("Nothing to divide by.")],
+                        "notes": [],
                     },
                 ],
-                "notes": [],
             },
             {
                 "heading": "A noted figure, invented",
+                "titled": False,
                 "rows": [
                     {
                         "place": _figure("203", rounded=False),
@@ -131,20 +142,21 @@ SAMPLES = {
                         "figures": [_figure("6.00%", noted_sign=True),
                                     _figure("90.0%", noted_size=True),
                                     _figure("2.75")],
-                    },
-                ],
-                "notes": [
-                    {
-                        "ofSign": True,
-                        "sentence": (
-                            "Invented: this report also gives a second "
-                            "profit figure, and one of the two is a loss."),
-                    },
-                    {
-                        "ofSign": False,
-                        "sentence": (
-                            "Invented: this report also gives a second "
-                            "profit figure, of another size."),
+                        "notes": [
+                            {
+                                "ofSign": True,
+                                "sentence": (
+                                    "Invented: this report also gives a "
+                                    "second profit figure, and one of the "
+                                    "two is a loss."),
+                            },
+                            {
+                                "ofSign": False,
+                                "sentence": (
+                                    "Invented: this report also gives a "
+                                    "second profit figure, of another size."),
+                            },
+                        ],
                     },
                 ],
             },
@@ -216,6 +228,20 @@ def _asked(item, question):
 
 def _holds_a_digit(text):
     return any(letter.isdigit() for letter in text)
+
+
+def _features(text):
+    """What a text asks of its family, by each tag it names."""
+    font = text.property("font")
+    return {bytes(tag.toString()).decode(): font.featureValue(tag)
+            for tag in font.featureTags()}
+
+
+def _laid_out(item):
+    """The things under an item that take room in it, in their order. What
+    makes its rows takes none, and is left out."""
+    return [child for child in item.childItems()
+            if child.isVisible() and child.height() > 0]
 
 
 def _press(view, item):
@@ -312,38 +338,46 @@ class SamplesTest(unittest.TestCase):
                 if text.isVisible()]
 
     def of_a_cell(self, cell):
-        """The texts a cell shows: a figure between its signs, or the words
-        of an absence."""
+        """The texts a cell shows: a figure and the signs after it, or the
+        words of an absence."""
         if cell["absent"]:
             return [cell["text"]]
         return [
-            *([self.look.property("signRounded")] if cell["rounded"] else []),
             cell["text"],
+            *([self.look.property("signRounded")] if cell["rounded"] else []),
             *([self.look.property("signOtherSign")]
               if cell["notedSign"] else []),
             *([self.look.property("signOtherSize")]
               if cell["notedSize"] else []),
         ]
 
+    def of_a_note(self, note):
+        """The sign a note's line begins with: the one its figure carries."""
+        return self.look.property(
+            "signOtherSign" if note["ofSign"] else "signOtherSize")
+
     def handed(self, turned=False):
         """Every text the page was handed, in the order handed, with the
-        look's own sign wherever a cell or a note is handed one."""
+        look's own sign wherever a cell, a note or the line on the digits
+        shown is handed one."""
         texts = [SAMPLES["notice"], *SAMPLES["type"].values()]
         titles = SAMPLES["rows"]["titles"]
-        texts += [titles["place"], titles["name"], titles["ticker"],
-                  titles["score"], *titles["figures"]]
         for group in SAMPLES["rows"]["groups"]:
             texts.append(group["heading"])
+            if group["titled"]:
+                texts += [titles["place"], titles["name"], titles["ticker"],
+                          titles["score"], *titles["figures"]]
             for row in group["rows"]:
                 texts += self.of_a_cell(row["place"])
                 texts += [row["name"], row["ticker"]]
                 texts += self.of_a_cell(row["score"])
                 for figure in row["figures"]:
                     texts += self.of_a_cell(figure)
-            for note in group["notes"]:
-                texts.append(self.look.property(
-                    "signOtherSign" if note["ofSign"] else "signOtherSize"))
-                texts.append(note["sentence"])
+                for note in row["notes"]:
+                    texts += [self.of_a_note(note), note["sentence"]]
+            if group["titled"]:
+                texts += [self.look.property("signRounded"),
+                          SAMPLES["rows"]["digits"]]
         trend = SAMPLES["trend"]
         texts.append(trend["heading"])
         for year in trend["years"]:
@@ -417,6 +451,7 @@ class SamplesTest(unittest.TestCase):
                    if figure.isVisible()]
         self.assertGreater(len(figures), 0)
         for figure in figures:
+            self.assertGreaterEqual(figure.x(), 0)
             self.assertLessEqual(
                 figure.width(), figure.parentItem().width())
 
@@ -461,6 +496,235 @@ class SamplesTest(unittest.TestCase):
                  if text.isVisible()]
         self.assertIn(signs[1], shown)
         self.assertIn(signs[2], shown)
+
+    def ends(self, item):
+        """Where an item ends, across its window, as Qt reports it."""
+        return item.mapToScene(QPointF(item.width(), 0)).x()
+
+    def begins(self, item):
+        """Where an item begins, across its window, as Qt reports it."""
+        return item.mapToScene(QPointF(0, 0)).x()
+
+    def rows_shown(self):
+        """Each row the page shows, beside the row it was handed."""
+        rows = _named(self.page, "row")
+        self.assertEqual(len(rows), len(_all_rows()))
+        return list(zip(rows, _all_rows()))
+
+    def test_the_figures_of_a_column_and_its_title_end_at_one_edge(self):
+        titles = SAMPLES["rows"]["titles"]
+        heads = [title for title in _named(self.page, "title")
+                 if title.isVisible()]
+        shown = {text.property("text"): text
+                 for text in _texts(self.page) if text.isVisible()}
+
+        self.assertEqual(
+            [head.property("text") for head in heads],
+            [titles["place"], titles["score"], *titles["figures"]])
+        edges = [self.ends(head) for head in heads]
+        self.assertEqual(edges, sorted(set(edges)))
+        figures = absences = 0
+        for row, handed in self.rows_shown():
+            cells = _named(row, "cell")
+            self.assertEqual(len(cells), len(heads))
+            for cell, head, edge, was in zip(
+                    cells, heads, edges, _cells(handed)):
+                (figure,) = _named(cell, "figure")
+                (absence,) = _named(cell, "absence")
+                self.assertIs(figure.isVisible(), not was["absent"])
+                self.assertIs(absence.isVisible(), was["absent"])
+                # The title stands within its column, over the cell.
+                self.assertGreaterEqual(self.begins(head), self.begins(cell))
+                if was["absent"]:
+                    absences += 1
+                    self.assertAlmostEqual(self.ends(absence), edge)
+                    self.assertIs(_asked(
+                        absence, "horizontalAlignment === Text.AlignRight"),
+                        True)
+                    continue
+                figures += 1
+                # A figure's item is as wide as what it shows, so where
+                # the item ends is where its last character does.
+                self.assertAlmostEqual(
+                    figure.width(), figure.property("contentWidth"))
+                self.assertAlmostEqual(self.ends(figure), edge, msg=was)
+            # A name and a ticker begin at the left, under their titles.
+            for words in ("name", "ticker"):
+                self.assertAlmostEqual(
+                    self.begins(shown[handed[words]]),
+                    self.begins(shown[titles[words]]))
+        for head in heads:
+            self.assertAlmostEqual(
+                head.width(), head.property("contentWidth"))
+        self.assertGreater(figures, len(heads))
+        self.assertGreater(absences, 0)
+
+    def test_a_figure_asks_its_family_for_digits_of_one_width(self):
+        asked = self.look.property("figureFeatures").toVariant()
+        figures = [figure for figure in (
+            _named(self.page, "figure") + _named(self.page, "form"))
+            if figure.isVisible()]
+
+        self.assertTrue(asked)
+        self.assertEqual(
+            sorted(figure.property("text") for figure in figures),
+            sorted([cell["text"] for row in _all_rows()
+                    for cell in _cells(row) if not cell["absent"]]
+                   + [year["form"] for year in SAMPLES["trend"]["years"]
+                      if not year["absent"]]))
+        for figure in figures:
+            self.assertEqual(
+                _features(figure), asked, figure.property("text"))
+
+    def test_the_mark_of_a_rounded_form_is_quiet_and_after_the_edge(self):
+        rounded = self.look.property("signRounded")
+        quiet = self.look.property("quietInk")
+        marked = 0
+        for row, handed in self.rows_shown():
+            for cell, was in zip(_named(row, "cell"), _cells(handed)):
+                (figure,) = _named(cell, "figure")
+                signs = [sign for sign in _named(cell, "sign")
+                         if sign.isVisible()]
+                marks = [sign for sign in signs
+                         if sign.property("text") == rounded]
+                self.assertEqual(len(marks), 1 if was["rounded"] else 0, was)
+                if was["absent"]:
+                    self.assertEqual(signs, [])
+                    continue
+                # Each sign stands after the figure and after the sign
+                # before it, within the cell.
+                reached = self.ends(figure)
+                for sign in signs:
+                    self.assertGreaterEqual(self.begins(sign), reached, was)
+                    reached = self.ends(sign)
+                self.assertLessEqual(reached, self.ends(cell), was)
+                # No sign's room is left empty between two signs.
+                for before, after in zip(signs, signs[1:]):
+                    self.assertLess(
+                        self.begins(after) - self.ends(before),
+                        self.look.property("signWidth"), was)
+                for mark in marks:
+                    marked += 1
+                    self.assertIs(mark, signs[0])
+                    self.assertLess(
+                        mark.property("font").pixelSize(),
+                        figure.property("font").pixelSize())
+                    self.assertEqual(mark.property("color"), quiet)
+                    self.assertNotEqual(figure.property("color"), quiet)
+        self.assertGreater(marked, 0)
+        self.assertTrue(any(
+            not cell["absent"] and not cell["rounded"]
+            for row in _all_rows() for cell in _cells(row)))
+        # The page says once how many digits it shows, beside the mark.
+        digits = SAMPLES["rows"]["digits"]
+        shown = self.shown()
+        self.assertEqual(shown.count(digits), 1)
+        self.assertEqual(shown[shown.index(digits) - 1], rounded)
+        self.assertIn("Invented", digits)
+        self.assertFalse(_holds_a_digit(digits), digits)
+
+    def test_a_figure_with_every_sign_carries_them_one_after_another(self):
+        # No figure of the page carries all three, so the page is handed
+        # again with one that does, and no text it was not handed before.
+        last = SAMPLES["rows"]["groups"][-1]
+        row = last["rows"][0]
+        every = {**row["figures"][0], "notedSign": True, "notedSize": True}
+        self.assertTrue(every["rounded"])
+        view = window.load_samples({**SAMPLES, "rows": {
+            **SAMPLES["rows"],
+            "groups": [*SAMPLES["rows"]["groups"][:-1], {**last, "rows": [
+                {**row, "figures": [every, *row["figures"][1:]]}]}]}})
+        self.assertEqual(view.status(), QQuickView.Status.Ready)
+        view.show()
+        self.settle()
+        self.assertFalse(view.grabWindow().isNull())
+
+        cell = _named(_named(view.rootObject(), "row")[-1], "cell")[
+            _cells(row).index(row["figures"][0])]
+        (figure,) = _named(cell, "figure")
+        signs = [sign for sign in _named(cell, "sign") if sign.isVisible()]
+        self.assertEqual(figure.property("text"), every["text"])
+        self.assertEqual(
+            [sign.property("text") for sign in signs],
+            [self.look.property(name) for name in (
+                "signRounded", "signOtherSign", "signOtherSize")])
+        reached = self.ends(figure)
+        for sign in signs:
+            self.assertGreaterEqual(self.begins(sign), reached)
+            reached = self.ends(sign)
+        self.assertLessEqual(reached, self.ends(cell))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_two_samples_stand_further_apart_than_a_heading_and_its_own(self):
+        scale = [self.look.property(step) for step in (
+            "spaceClose", "spaceNear", "spaceApart", "spaceFar")]
+        samples = _named(self.page, "sample")
+
+        others = [SAMPLES[name]["heading"] for name in (
+            "type", "trend", "change", "field")]
+        self.assertEqual(
+            len(samples), len(SAMPLES["rows"]["groups"]) + len(others))
+        self.assertEqual(scale, sorted(set(scale)))
+        within = []
+        for sample in samples:
+            heading, headed = _laid_out(sample)[:2]
+            self.assertEqual(heading.objectName(), "heading")
+            self.assertEqual(len(_named(sample, "heading")), 1)
+            # A heading begins at the left edge of what it heads.
+            self.assertEqual(heading.x(), 0)
+            self.assertEqual(headed.x(), 0)
+            within.append(headed.y() - (heading.y() + heading.height()))
+        between = [below.y() - (above.y() + above.height())
+                   for above, below in zip(samples, samples[1:])]
+        for gap in within + between:
+            self.assertAlmostEqual(gap, round(gap))
+            self.assertIn(round(gap), scale)
+        self.assertGreater(min(between), max(within))
+
+    def test_two_rows_are_told_apart_by_a_rule(self):
+        told = 0
+        rows = [row for row, _ in self.rows_shown()]
+        for row in rows:
+            (cells,) = _named(row, "cells")
+            (rule,) = _named(row, "rule")
+            self.assertTrue(rule.isVisible())
+            self.assertEqual(rule.height(), self.look.property("rule"))
+            self.assertEqual(rule.width(), cells.width())
+            self.assertGreater(rule.width(), 0)
+            # The rule closes its row: all of the row stands above it.
+            self.assertIs(_laid_out(row)[-1], rule)
+            self.assertAlmostEqual(rule.y() + rule.height(), row.height())
+        for above, below in zip(rows, rows[1:]):
+            if above.parentItem() is not below.parentItem():
+                continue
+            told += 1
+            self.assertAlmostEqual(below.y(), above.y() + above.height())
+        self.assertGreater(told, 0)
+
+    def test_a_note_s_line_stands_close_under_the_row_it_belongs_to(self):
+        noted = 0
+        for row, handed in self.rows_shown():
+            (cells,) = _named(row, "cells")
+            (rule,) = _named(row, "rule")
+            notes = _named(row, "note")
+            self.assertEqual(len(notes), len(handed["notes"]))
+            carried = [sign.property("text")
+                       for sign in _named(cells, "sign") if sign.isVisible()]
+            under = cells.y() + cells.height()
+            for note, was in zip(notes, handed["notes"]):
+                noted += 1
+                # Nothing stands between a row and its note.
+                self.assertAlmostEqual(note.y(), under)
+                under = note.y() + note.height()
+                sign, sentence = _texts(note)
+                self.assertEqual(sign.property("text"), self.of_a_note(was))
+                self.assertEqual(sentence.property("text"), was["sentence"])
+                self.assertIn(sign.property("text"), carried)
+                self.assertLessEqual(self.ends(sign), self.begins(sentence))
+                # A note is a remark, and is not taken for a row.
+                self.assertLess(note.height(), cells.height())
+            self.assertLessEqual(under, rule.y())
+        self.assertGreater(noted, 1)
 
     def test_each_column_stands_the_steps_handed_from_the_zero_line(self):
         trend = SAMPLES["trend"]
@@ -521,6 +785,31 @@ class SamplesTest(unittest.TestCase):
                 year.width(), self.look.property("trendYearWidth"))
         self.assertNotIn("form", _absent_year(""))
         self.assertNotIn("steps", _absent_year(""))
+
+    def test_a_year_s_figure_column_and_date_stand_on_one_centre(self):
+        trend = SAMPLES["trend"]
+        years = _named(self.page, "year")
+
+        self.assertEqual(len(years), len(trend["years"]))
+        for year, handed in zip(years, trend["years"]):
+            (form,) = _named(year, "form")
+            (column,) = _named(year, "column")
+            (mark,) = _named(year, "mark")
+            (closes,) = _named(year, "closes")
+            self.assertEqual(closes.property("text"), handed["closes"])
+            parts = [mark, closes] if handed["absent"] else [
+                form, column, closes]
+            centre = year.boundingRect().center().x()
+            for part in parts:
+                self.assertTrue(part.isVisible())
+                self.assertAlmostEqual(
+                    part.mapToItem(year, part.boundingRect().center()).x(),
+                    centre, delta=_HALF_A_PIXEL, msg=handed)
+                # Narrower than its year, so that two years never touch.
+                self.assertLess(part.width(), year.width())
+            for text in (form, closes):
+                self.assertAlmostEqual(
+                    text.width(), text.property("contentWidth"))
 
     def test_the_trend_is_made_to_the_look_s_count_of_steps(self):
         trend = SAMPLES["trend"]
