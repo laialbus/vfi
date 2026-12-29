@@ -22,6 +22,16 @@
 //! anything, and nothing analyze computes reads what either writes: a rank, a
 //! score and every comparison is made on the figure as written.
 //!
+//! Beside those two stands [`places`], for a trend. It is handed the written
+//! figures of one thing in order, each a figure or an absence, what they are
+//! figures of, and a count of steps, and hands back how many whole steps
+//! from a zero line each figure is drawn, the range, which always holds
+//! zero, where the line stands and how many steps tall the plot is. A series
+//! of a whole number that counts, or in more than one currency, is handed
+//! back as that and not placed. Why is
+//! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`. It keeps
+//! nothing, and nothing analyze computes reads a place.
+//!
 //! Analyze also says, for a reader, what each figure, setting and reason
 //! is. [`catalogue()`] makes the catalogue from the definitions each time it
 //! is asked: every metric with its parts, every setting, unit, shape of
@@ -55,6 +65,7 @@ mod reasons;
 pub mod settings;
 mod words;
 
+pub use arithmetic::places::{End, Place, Places, Plot, RefusedSeries, SeriesOf, Written, places};
 pub use arithmetic::shorter::{Figure, Grouped, NoShorterForm, Shorter, grouped, shorter};
 pub use catalogue::catalogue;
 pub use rank::rank;
