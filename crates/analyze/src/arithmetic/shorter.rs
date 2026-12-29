@@ -144,11 +144,17 @@ pub fn shorter(
     what: Figure<'_>,
     digits: ShownDigits,
 ) -> Result<Shorter, NoShorterForm> {
-    let kind = match what {
-        Figure::Metric(name) => metrics::kind(name).ok_or(NoShorterForm::NoSuchMetric)?,
-        Figure::Score | Figure::Share => Kind::Shorter,
-    };
+    let kind = kind_of(what).ok_or(NoShorterForm::NoSuchMetric)?;
     shown(figure, kind, digits).ok_or(NoShorterForm::NotANumber)
+}
+
+/// How a reader is shown a figure that is `what`, or none where it is a
+/// metric's and the catalogue holds no metric of that name.
+pub(super) fn kind_of(what: Figure<'_>) -> Option<Kind> {
+    match what {
+        Figure::Metric(name) => metrics::kind(name),
+        Figure::Score | Figure::Share => Some(Kind::Shorter),
+    }
 }
 
 /// `characters` with the whole part grouped as a shorter form's is, and no
