@@ -14,138 +14,249 @@ use super::{
     read_above_zero,
 };
 use crate::arithmetic::Number;
-use crate::words::{Described, Part};
+use crate::words::{Described, Part, Piece};
 
-/// `dividend_discount_required_return`: the annual rate equity investors
-/// require of the share, which the perpetuity is divided by after the growth
-/// rate is taken from it.
+/// `dividend_discount_required_return`. Its meaning, its unit, its preset's
+/// reason and the preset's source are what it says of itself below.
 ///
-/// Unit: a rate per year, a fraction of one. Domain: [`super::ABOVE_ZERO`].
-/// At zero or below, a later dividend is worth at least an earlier one, which
-/// is no required return.
+/// Domain: [`super::ABOVE_ZERO`]. At zero or below, a later dividend is worth
+/// at least an earlier one, which is no required return.
 ///
-/// Preset: [`RequiredReturn::PRESET`], `0.0802`, the cost of equity of the
-/// United States market, financial firms included. It is the market's rate,
-/// not the filer's: no filing carries the beta, riskless rate and risk premium
-/// a filer's own would be built from.
-///
-/// Source: Damodaran, A., *Cost of Equity and Capital (US)*, Stern School of
-/// Business, New York University,
-/// <https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html>:
-/// "Data used is as of January 2026" and "Last Updated in January 2026". The
-/// row "Total Market" gives "Cost of Equity" 8.02%, beside the row "Total
-/// Market (without financials)", whose 8.37% is not taken.
-///
-/// Why the column: the form discounts a flow to equity, so its rate is the
-/// cost of equity, and not the cost of capital the discounted cash flow's
-/// preset reads, which serves a flow to the firm.
-///
-/// Why the row: this metric is computed for every kind of filer, and the form
-/// is the one Damodaran says is widely used for financial firms, so the row
-/// holding them is the row of the filers valued. Damodaran, A., *Valuation
-/// Approaches and Metrics: A Survey of the Theory and Evidence*, Stern School
-/// of Business, New York University, November 2006,
-/// <https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf>, 77
-/// pages, sha256
-/// `9bb7f22c1a7a6b10e37421e126ff0c07b062425fe0b1f23d409516c3386897eb`, page
-/// 15: "There are two reasons why dividend discount model remain widely used
-/// to value financial service companies. The first is that estimating capital
-/// expenditures and working capital for a bank, an investment bank or an
-/// insurance company is difficult to do."
-///
-/// The source republishes each January, and moving the preset to a later
-/// figure is a preset change, not a version bump, since every result records
-/// the value it used.
+/// Preset: [`RequiredReturn::PRESET`], which the table prints as 8.02%, beside
+/// the row "Total Market (without financials)", whose 8.37% is not taken.
+/// Moving the preset to a later figure of the table's is a preset change, not
+/// a version bump, since every result records the value it used.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RequiredReturn(Number);
 
-/// `dividend_discount_growth_rate`: the annual rate the dividend grows at for
-/// ever, from the base.
+/// `dividend_discount_growth_rate`. Its meaning, its unit, its preset's
+/// reason and the preset's source are what it says of itself below.
 ///
-/// Unit: a rate per year, a fraction of one. Domain:
-/// [`super::ABOVE_MINUS_ONE`]. At minus one every later dividend is zero, and
-/// below it they alternate in sign. Neither is growth.
+/// Domain: [`super::ABOVE_MINUS_ONE`]. At minus one every later dividend is
+/// zero, and below it they alternate in sign. Neither is growth.
 ///
-/// Preset: [`PerpetualGrowthRate::PRESET`], `0.02`, the inflation the Federal
-/// Reserve takes as its goal. A dividend growing at expected inflation holds
-/// its purchasing power for ever and grows at no real rate, which is below the
-/// nominal growth of any economy that grows in real terms. That is the limit
-/// the survey above states of this rate on its page 11: "it cannot exceed the
-/// growth rate of the economy in which the firm operates". The required
-/// return's preset is nominal, so the growth beside it is too, and the preset
-/// credits no filer with growth it has not shown.
-///
-/// The preset is this setting's own value, and it is not read from
-/// `discounted_cash_flow_terminal_growth_rate`, which is the rate of a firm's
-/// flow after a forecast. Moving one does not move the other.
-///
-/// Source: Federal Open Market Committee, *Statement on Longer-Run Goals and
-/// Monetary Policy Strategy*,
-/// <https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf>,
-/// 2 pages, "Adopted effective January 24, 2012; as reaffirmed effective
-/// January 27, 2026": "The Committee reaffirms its judgment that inflation at
-/// the rate of 2 percent, as measured by the annual change in the price index
-/// for personal consumption expenditures, is most consistent over the longer
-/// run with the Federal Reserve’s statutory maximum employment and price
-/// stability mandates."
+/// Preset: [`PerpetualGrowthRate::PRESET`]. The rate its reason says it is
+/// not read from is `discounted_cash_flow_terminal_growth_rate`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PerpetualGrowthRate(Number);
 
-/// `dividend_discount_base_years`: how many years the base dividend is the
-/// mean of, ending at the year computed at.
+/// `dividend_discount_base_years`. Its meaning, its unit and its preset's
+/// reason are what it says of itself below.
 ///
-/// Unit: years. Domain: [`FROM_TWO`]. One year is the base the record
-/// forbids, one period's declared total taken as a perpetuity, and refusing it
-/// holds that against the settings as well as the preset.
+/// Domain: [`FROM_TWO`]. One year is the base the record forbids, one
+/// period's declared total taken as a perpetuity, and refusing it holds that
+/// against the settings as well as the preset.
 ///
 /// The type is the ceiling, and no literal stands for it. Past a gap each year
 /// read gives a reason, so a window's length is the length of an absence's
 /// list of reasons, and a value that list could not hold cannot be handed.
 ///
-/// Preset: [`BaseYears::PRESET`], five. No source fixes it, so this is the
-/// record's own decision, in the series record's words: "Five annual steps
-/// hold five dividend decisions", and "six fiscal years are inside the
-/// structured history of any filer that has filed XBRL since the 2011
-/// phase-in", so five are. One year's special dividend then moves the base by
-/// a fifth of itself. It is a setting of its own and not
-/// `dividend_growth_years`, "which counts n steps across n + 1 years and reads
-/// two of them".
+/// Preset: [`BaseYears::PRESET`]. The record reaches the years its reason
+/// says the history holds from "six fiscal years", one more than the preset,
+/// and the phase-in is the record's "the 2011 phase-in". The setting its
+/// reason says it is not is `dividend_growth_years`, "which counts n steps
+/// across n + 1 years and reads two of them".
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct BaseYears(NonZeroU16);
 
 /// The values `dividend_discount_base_years` admits.
 const FROM_TWO: &str = "the integers from two up";
 
+/// Where the table the required return's preset is read from stands.
+/// `discounted_cash_flow.rs` names the same table for its own preset.
+const COST_OF_EQUITY_CITED: &str = concat!(
+    "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New York ",
+    "University, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html",
+);
+
+/// Where a passage of Damodaran's survey stands: the survey, the copy read
+/// and the page.
+macro_rules! survey_cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., Valuation Approaches and Metrics: A Survey of the Theory and ",
+            "Evidence, Stern School of Business, New York University, November 2006, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf, 77 pages, ",
+            "sha256 9bb7f22c1a7a6b10e37421e126ff0c07b062425fe0b1f23d409516c3386897eb, page ",
+            $page,
+        )
+    };
+}
+
+/// Where the survey says why this form is used of financial firms.
+const SURVEY_FINANCIAL_FIRMS_CITED: &str = survey_cited!("15");
+
+/// Where the survey states the limit on a growth rate that lasts for ever.
+const SURVEY_GROWTH_LIMIT_CITED: &str = survey_cited!("11");
+
+/// Where the statement the growth rate's preset is read from stands.
+/// `discounted_cash_flow.rs` names the same statement for its own preset.
+const LONGER_RUN_GOALS_CITED: &str = concat!(
+    "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary Policy ",
+    "Strategy, https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf, ",
+    "2 pages, \"Adopted effective January 24, 2012; as reaffirmed effective January 27, 2026\"",
+);
+
 impl Says for RequiredReturn {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "r, the required
+        // return", after the method's name.
+        plain_name: Part::Written(&[Piece::Said("Dividend discount required return")]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "The annual rate equity investors require of the share, which the perpetuity is \
+             divided by after the growth rate is taken from it.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
         domain: ABOVE_ZERO,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", "What it is not",
+        // "Why the column" and "Why this row", with the preset filled in as
+        // analyze writes it and the row said as the market it is of.
+        reason: Part::Written(&[
+            Piece::Said("Its preset, "),
+            Piece::Preset("dividend_discount_required_return"),
+            Piece::Said(
+                ", is the cost of equity of the United States market, financial firms \
+                 included. It is the market's rate, not the filer's: no filing carries the \
+                 beta, riskless rate and risk premium a filer's own would be built from. The \
+                 dividend discount valuation discounts a flow to equity, so its rate is the \
+                 cost of equity, and not the cost of capital the discounted cash flow's preset \
+                 reads, which serves a flow to the firm. Financial firms are included because \
+                 the valuation is computed for every kind of filer, and its form is the one \
+                 Damodaran says is widely used for financial firms: ",
+            ),
+            Piece::Quoted {
+                words: "There are two reasons why dividend discount model remain widely used \
+                        to value financial service companies. The first is that estimating \
+                        capital expenditures and working capital for a bank, an investment \
+                        bank or an insurance company is difficult to do.",
+                cited: SURVEY_FINANCIAL_FIRMS_CITED,
+            },
+        ]),
+        // The record, "The presets and their reasons" and "Sources": the
+        // table by its name, its row and its column, and the two lines the
+        // page dates itself by.
+        source: Some(Part::Written(&[
+            Piece::Said(
+                "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New \
+                 York University. The preset is the ",
+            ),
+            Piece::Quoted {
+                words: "Cost of Equity",
+                cited: COST_OF_EQUITY_CITED,
+            },
+            Piece::Said(" of the row "),
+            Piece::Quoted {
+                words: "Total Market",
+                cited: COST_OF_EQUITY_CITED,
+            },
+            Piece::Said(", written as a fraction of one. The page says: "),
+            Piece::Quoted {
+                words: "Data used is as of January 2026",
+                cited: COST_OF_EQUITY_CITED,
+            },
+            Piece::Said(" and "),
+            Piece::Quoted {
+                words: "Last Updated in January 2026",
+                cited: COST_OF_EQUITY_CITED,
+            },
+            Piece::Said(". The source republishes each January."),
+        ])),
     };
 }
 
 impl Says for PerpetualGrowthRate {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "g, the growth
+        // rate", after the method's name.
+        plain_name: Part::Written(&[Piece::Said("Dividend discount growth rate")]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "The annual rate the dividend grows at for ever, from the base.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
         domain: ABOVE_MINUS_ONE,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", with the preset filled
+        // in as analyze writes it, the survey's page in its citation and the
+        // other setting said by its name for a reader.
+        reason: Part::Written(&[
+            Piece::Said("Its preset, "),
+            Piece::Preset("dividend_discount_growth_rate"),
+            Piece::Said(
+                ", is the inflation the Federal Reserve takes as its goal. A dividend growing \
+                 at expected inflation holds its purchasing power for ever and grows at no real \
+                 rate, which is below the nominal growth of any economy that grows in real \
+                 terms. That is the limit Damodaran states of this rate: ",
+            ),
+            Piece::Quoted {
+                words: "it cannot exceed the growth rate of the economy in which the firm \
+                        operates",
+                cited: SURVEY_GROWTH_LIMIT_CITED,
+            },
+            Piece::Said(
+                ". The required return's preset is nominal, so the growth beside it is too, and \
+                 the preset credits no filer with growth it has not shown. The preset is this \
+                 setting's own value, and it is not read from the discounted cash flow's \
+                 terminal growth rate, which is the rate of a firm's flow after a forecast. \
+                 Moving one does not move the other.",
+            ),
+        ]),
+        // The record, "The presets and their reasons": the statement by its
+        // name, and the sentence of it that states the goal.
+        source: Some(Part::Written(&[
+            Piece::Said(
+                "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary \
+                 Policy Strategy: ",
+            ),
+            Piece::Quoted {
+                words: "The Committee reaffirms its judgment that inflation at the rate of 2 \
+                        percent, as measured by the annual change in the price index for \
+                        personal consumption expenditures, is most consistent over the longer \
+                        run with the Federal Reserve’s statutory maximum employment and price \
+                        stability mandates.",
+                cited: LONGER_RUN_GOALS_CITED,
+            },
+        ])),
     };
 }
 
 impl Says for BaseYears {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "n, the base
+        // years", after the method's name.
+        plain_name: Part::Written(&[Piece::Said("Dividend discount base years")]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "How many years the base dividend is the mean of, ending at the year computed at.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("Years.")]),
         domain: FROM_TWO,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", with the preset filled
+        // in, the count that is one more than it and the year of the phase-in
+        // left out, and the other setting said by what it is of.
+        reason: Part::Written(&[
+            Piece::Preset("dividend_discount_base_years"),
+            Piece::Said(" annual steps hold "),
+            Piece::Preset("dividend_discount_base_years"),
+            Piece::Said(" dividend decisions, and "),
+            Piece::Preset("dividend_discount_base_years"),
+            Piece::Said(
+                " fiscal years are inside the structured history of any filer that has filed \
+                 XBRL since its phase-in. One year's special dividend then moves the base by 1/",
+            ),
+            Piece::Preset("dividend_discount_base_years"),
+            Piece::Said(
+                " of itself. It is a setting of its own, and not the years the dividend growth \
+                 rate compounds over.",
+            ),
+        ]),
+        // The record, "The presets and their reasons": "No source fixes it".
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 

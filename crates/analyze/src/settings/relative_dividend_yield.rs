@@ -5,58 +5,91 @@ use std::num::NonZeroU16;
 
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
-use crate::words::{Described, Part};
+use crate::words::{Described, Part, Piece};
 
-/// `relative_dividend_yield_years`: "How many years before the year stated at
-/// have their yields, each at its own year's end, taken into the mean the
-/// current yield is set over".
+/// `relative_dividend_yield_years`. Its meaning, its unit and its preset's
+/// reason are what it says of itself below.
 ///
-/// Unit: years. Domain: [`DOMAIN`]. Zero years have no mean. One is admitted:
-/// "the current yield over last year's is defined, and no record forbids it as
-/// answer 6 forbids a base of one year".
+/// Domain: [`DOMAIN`]. Zero years have no mean. One is admitted: "the current
+/// yield over last year's is defined, and no record forbids it as answer 6
+/// forbids a base of one year".
 ///
 /// It is a setting and no constant: "Two careful users could choose
 /// differently and the figure would still mean a current yield against the
 /// filer's own past yields."
 ///
-/// Preset: [`RelativeYieldYears::PRESET`], five. No source fixes the count, so
-/// the reason is the record's own decision, in three parts:
-///
-/// - The history holds it. The figure reads n + 1 years, six at the preset,
-///   and "six fiscal years are inside the structured history of any filer that
-///   has filed XBRL since the 2011 phase-in", the words
-///   `docs/adr/dividend-growth-rate.md` quotes for `dividend_growth_years`.
-/// - One year's excess is a fifth. A special dividend in one past year moves
-///   the mean by a fifth of itself.
-/// - Each further year widens the split exposure. "A split dated after the
-///   earliest past period end read makes the figure absent", so "A longer
-///   window makes more filers absent, for longer."
-///
-/// What the preset does not claim: Investment Quality Trends, "Dividend
-/// Increases & Yields to Watch",
-/// <https://www.iqtrends.com/dividends_yields.php>, live HTML with no stable
-/// digest, read on 2026-12-14: "The dividend yields indicating the Undervalue
-/// area have been established over multiple market cycles." Five year-ends are
-/// not shown to span that. "A user who wants a longer history sets it, and the
-/// result records the value used."
-///
-/// "It is a setting of its own, and not `dividend_growth_years` or
-/// `dividend_discount_base_years`. Moving one moves no other. A change to the
-/// preset is not a version bump."
+/// Preset: [`RelativeYieldYears::PRESET`]. The years its reason says the
+/// history holds are the record's "n + 1 years, six at the preset", and the
+/// phase-in is "the 2011 phase-in" of the words
+/// `docs/adr/dividend-growth-rate.md` quotes for `dividend_growth_years`. The
+/// two settings its reason says it is not are `dividend_growth_years` and
+/// `dividend_discount_base_years`. "A change to the preset is not a version
+/// bump."
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RelativeYieldYears(NonZeroU16);
 
 /// The values `relative_dividend_yield_years` admits.
 const DOMAIN: &str = "the positive integers";
 
+/// Where the publisher says over what its own areas of yield were
+/// established, which the preset is not shown to span.
+const MARKET_CYCLES_CITED: &str = concat!(
+    "Investment Quality Trends, \"Dividend Increases & Yields to Watch\", ",
+    "https://www.iqtrends.com/dividends_yields.php, live HTML with no stable digest, read on ",
+    "2026-12-14",
+);
+
 impl Says for RelativeYieldYears {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "One metric, one term, one setting": relative yield's
+        // n, after the figure's name.
+        plain_name: Part::Written(&[Piece::Said("Relative dividend yield years")]),
+        // The record, "The setting", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "How many years before the year stated at have their yields, each at its own \
+             year's end, taken into the mean the current yield is set over.",
+        )]),
+        // The record, "The setting", the table's unit.
+        unit: Part::Written(&[Piece::Said("Years.")]),
         domain: DOMAIN,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The setting", "The preset, 5, and its reason", "What
+        // the preset does not claim" and the bullet after it, with the preset
+        // filled in, the count that is one more than it said as the years
+        // read, the year of the phase-in left out and each other setting
+        // said by what it is of.
+        reason: Part::Written(&[
+            Piece::Said("The history holds it: the figure reads the year stated at and the "),
+            Piece::Preset("relative_dividend_yield_years"),
+            Piece::Said(
+                " years before it, and those are inside the structured history of any filer \
+                 that has filed XBRL since its phase-in. A special dividend in one past year \
+                 moves the mean by 1/",
+            ),
+            Piece::Preset("relative_dividend_yield_years"),
+            Piece::Said(
+                " of itself. Each further year widens the split exposure: a split dated after \
+                 the earliest past period end read makes the figure absent, so a longer window \
+                 makes more filers absent, for longer. What the preset does not claim: \
+                 Investment Quality Trends says ",
+            ),
+            Piece::Quoted {
+                words: "The dividend yields indicating the Undervalue area have been \
+                        established over multiple market cycles.",
+                cited: MARKET_CYCLES_CITED,
+            },
+            Piece::Said(" "),
+            Piece::Preset("relative_dividend_yield_years"),
+            Piece::Said(
+                " year-ends are not shown to span that. A user who wants a longer history sets \
+                 it, and the result records the value used. It is a setting of its own, and not \
+                 the years the dividend growth rate compounds over or the dividend discount's \
+                 base years. Moving one moves no other.",
+            ),
+        ]),
+        // The record, "The setting": "No source fixes it".
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 
