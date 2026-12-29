@@ -13,135 +13,245 @@ use super::{
     read_above_zero,
 };
 use crate::arithmetic::Number;
-use crate::words::{Described, Part};
+use crate::words::{Described, Part, Piece};
 
-/// `discounted_cash_flow_discount_rate`: the annual rate each year's flow and
-/// the terminal value are discounted at, the return required of the capital
-/// the flow serves.
+/// `discounted_cash_flow_discount_rate`. Its meaning, its unit, its preset's
+/// reason and the preset's source are what it says of itself below.
 ///
-/// Unit: a rate per year, a fraction of one. Domain: [`super::ABOVE_ZERO`].
-/// At zero or below, a later flow is worth at least as much as an earlier
-/// one, which is no required return.
+/// Domain: [`super::ABOVE_ZERO`]. At zero or below, a later flow is worth at
+/// least as much as an earlier one, which is no required return.
 ///
-/// Preset: [`DiscountRate::PRESET`], `0.0772`, the cost of capital of the
-/// United States market outside financial firms. A filer valued at the preset
-/// is asked to earn what the average non-financial firm's capital costs.
-///
-/// Source: Damodaran, A., *Cost of Equity and Capital (US)*, Stern School of
-/// Business, New York University,
-/// <https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html>:
-/// "Date of Analysis: Data used is as of January 2026". The row "Total Market
-/// (without financials)" gives "Cost of Capital" 7.72%. The row without
-/// financials is taken because the discounted cash flow's form is the one
-/// Damodaran says is hard to apply to financial firms, in *Valuation
-/// Approaches and Metrics: A Survey of the Theory and Evidence*, Stern School
-/// of Business, New York University, November 2006, as the record reads it;
-/// not read from the workspace. The source republishes each January, and
-/// moving the preset to a later figure is a preset change, not a version bump,
-/// since every result records the value it used.
+/// Preset: [`DiscountRate::PRESET`], which the table prints as 7.72%. The
+/// survey its reason quotes is quoted as the record read it, and is not read
+/// from the workspace. Moving the preset to a later figure of the table's is
+/// a preset change, not a version bump, since every result records the value
+/// it used.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct DiscountRate(Number);
 
-/// `discounted_cash_flow_growth_rate`: the annual rate the base flow grows at
-/// in each forecast year.
+/// `discounted_cash_flow_growth_rate`. Its meaning, its unit and its preset's
+/// reason are what it says of itself below.
 ///
-/// Unit: a rate per year, a fraction of one. Domain:
-/// [`super::ABOVE_MINUS_ONE`]. At minus one every later flow is zero, and
-/// below it the flows alternate in sign. Neither is a rate of growth.
+/// Domain: [`super::ABOVE_MINUS_ONE`]. At minus one every later flow is zero,
+/// and below it the flows alternate in sign. Neither is a rate of growth.
 ///
-/// Preset: [`GrowthRate::PRESET`], `0.02`, the terminal growth rate's preset.
-/// No source fixes it, so this is the record's own decision: "No source fixes
-/// a filer's excess growth, and the filings state a past, not a forecast". A
-/// preset above the terminal rate would credit every filer with growth it has
-/// not shown, so the preset assumes none, and the forecast grows at the rate
-/// the perpetuity does. A user who expects more growth sets it, and the
-/// result records it.
+/// Preset: [`GrowthRate::PRESET`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GrowthRate(Number);
 
-/// `discounted_cash_flow_years`: how many years the forecast runs before the
-/// perpetuity.
+/// `discounted_cash_flow_years`. Its meaning, its unit and its preset's
+/// reason are what it says of itself below.
 ///
-/// Unit: years. Domain: [`POSITIVE_INTEGERS`]. Zero years would leave the
-/// forecast rate unread.
+/// Domain: [`POSITIVE_INTEGERS`]. Zero years would leave the forecast rate
+/// unread.
 ///
-/// Preset: [`ForecastYears::PRESET`], five. No source fixes it, so this is
-/// the record's own decision: a forecast of five years looks as far ahead as
-/// `dividend_growth_years` looks back at its preset, so the forecast span a
-/// user starts from is the span over which the history shows growth at its
-/// preset. At the growth rate's preset the years change nothing. They matter
-/// only once a user sets an excess growth.
+/// Preset: [`ForecastYears::PRESET`]. The looking back its reason sets it
+/// beside is `dividend_growth_years`. The years change nothing wherever
+/// `discounted_cash_flow_growth_rate` is the terminal growth rate, which the
+/// record states of the growth rate's preset.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ForecastYears(NonZeroUsize);
 
-/// `discounted_cash_flow_terminal_growth_rate`: the annual rate the flow grows
-/// at for ever after the forecast.
+/// `discounted_cash_flow_terminal_growth_rate`. Its meaning, its unit, its
+/// preset's reason and the preset's source are what it says of itself below.
 ///
-/// Unit: a rate per year, a fraction of one. Domain:
-/// [`super::ABOVE_MINUS_ONE`], for the growth rate's reason.
+/// Domain: [`super::ABOVE_MINUS_ONE`], for the growth rate's reason.
 ///
-/// Preset: [`TerminalGrowthRate::PRESET`], `0.02`, the inflation the Federal
-/// Reserve takes as its goal. A perpetuity growing at expected inflation grows
-/// at no real rate for ever, which is below the nominal growth of any economy
-/// that grows in real terms. The discount rate's preset is nominal, so the
-/// growth beside it is nominal too.
-///
-/// Source: Federal Open Market Committee, *Statement on Longer-Run Goals and
-/// Monetary Policy Strategy*,
-/// <https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf>,
-/// "Adopted effective January 24, 2012; as reaffirmed effective January 27,
-/// 2026": "The Committee reaffirms its judgment that inflation at the
-/// rate of 2 percent, as measured by the annual change in the price index for
-/// personal consumption expenditures, is most consistent over the longer run
-/// with the Federal Reserve’s statutory maximum employment and price stability
-/// mandates."
+/// Preset: [`TerminalGrowthRate::PRESET`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TerminalGrowthRate(Number);
 
 /// The values `discounted_cash_flow_years` admits.
 const POSITIVE_INTEGERS: &str = "the positive integers";
 
+/// Where the table the discount rate's preset is read from stands.
+/// `dividend_discount.rs` names the same table for its own preset.
+const COST_OF_CAPITAL_CITED: &str = concat!(
+    "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New York ",
+    "University, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html",
+);
+
+/// Where Damodaran says what makes this form hard to apply to a financial
+/// firm, as `docs/adr/discounted-cash-flow-and-margin-of-safety.md` names the
+/// survey and gives the page.
+const SURVEY_FINANCIAL_FIRMS_CITED: &str = concat!(
+    "Damodaran, A., Valuation Approaches and Metrics: A Survey of the Theory and Evidence, ",
+    "Stern School of Business, New York University, November 2006, page 15, ",
+    "https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf",
+);
+
+/// Where the statement the terminal growth rate's preset is read from
+/// stands. `dividend_discount.rs` names the same statement for its own
+/// preset.
+const LONGER_RUN_GOALS_CITED: &str = concat!(
+    "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary Policy ",
+    "Strategy, \"Adopted effective January 24, 2012; as reaffirmed effective January 27, ",
+    "2026\", https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf",
+);
+
 impl Says for DiscountRate {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "r, the discount
+        // rate", after the method's name.
+        plain_name: Part::Written(&[Piece::Said("Discounted cash flow discount rate")]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "The annual rate each year's flow and the terminal value are discounted at, the \
+             return required of the capital the flow serves.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
         domain: ABOVE_ZERO,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", with the preset filled
+        // in as analyze writes it, and "By kind" for the survey's own words.
+        reason: Part::Written(&[
+            Piece::Said("Its preset, "),
+            Piece::Preset("discounted_cash_flow_discount_rate"),
+            Piece::Said(
+                ", is the cost of capital of the United States market outside financial firms. \
+                 A filer valued at the preset is asked to earn what the average non-financial \
+                 firm's capital costs. Financial firms are left out because the discounted \
+                 cash flow's form is the one Damodaran says is hard to apply to them: ",
+            ),
+            Piece::Quoted {
+                words: "estimating capital expenditures and working capital for a bank, an \
+                        investment bank or an insurance company is difficult to do.",
+                cited: SURVEY_FINANCIAL_FIRMS_CITED,
+            },
+        ]),
+        // The record, "The presets and their reasons": the table by its
+        // name, its row and its column, and the line the page dates itself
+        // by.
+        source: Some(Part::Written(&[
+            Piece::Said(
+                "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New \
+                 York University. The preset is the ",
+            ),
+            Piece::Quoted {
+                words: "Cost of Capital",
+                cited: COST_OF_CAPITAL_CITED,
+            },
+            Piece::Said(" of the row "),
+            Piece::Quoted {
+                words: "Total Market (without financials)",
+                cited: COST_OF_CAPITAL_CITED,
+            },
+            Piece::Said(", written as a fraction of one. The page says: "),
+            Piece::Quoted {
+                words: "Date of Analysis: Data used is as of January 2026",
+                cited: COST_OF_CAPITAL_CITED,
+            },
+            Piece::Said(". The source republishes each January."),
+        ])),
     };
 }
 
 impl Says for GrowthRate {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "g, the growth
+        // rate over the forecast", after the method's name.
+        plain_name: Part::Written(&[Piece::Said(
+            "Discounted cash flow growth rate over the forecast",
+        )]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "The annual rate the base flow grows at in each forecast year.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
         domain: ABOVE_MINUS_ONE,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", with the preset filled
+        // in as analyze writes it.
+        reason: Part::Written(&[
+            Piece::Said("Its preset, "),
+            Piece::Preset("discounted_cash_flow_growth_rate"),
+            Piece::Said(
+                ", is the terminal growth rate's preset. No source fixes a filer's excess \
+                 growth, and the filings state a past, not a forecast. A preset above the \
+                 terminal rate would credit every filer with growth it has not shown, so the \
+                 preset assumes none, and the forecast grows at the rate the perpetuity does. A \
+                 user who expects more growth sets it, and the result records it.",
+            ),
+        ]),
+        // The record, "The presets and their reasons": "No source fixes a
+        // filer's excess growth".
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 
 impl Says for ForecastYears {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "n, the forecast
+        // years", after the method's name.
+        plain_name: Part::Written(&[Piece::Said("Discounted cash flow forecast years")]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "How many years the forecast runs before the perpetuity.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("Years.")]),
         domain: POSITIVE_INTEGERS,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", with the preset filled
+        // in and the setting it is set beside said by the figure it is of.
+        reason: Part::Written(&[
+            Piece::Said("A forecast of "),
+            Piece::Preset("discounted_cash_flow_years"),
+            Piece::Said(
+                " years looks as far ahead as the dividend growth rate looks back at its \
+                 preset, so the forecast span a user starts from is the span over which the \
+                 history shows growth at its preset. At the presets the years change nothing. \
+                 They matter only once a user sets an excess growth.",
+            ),
+        ]),
+        // The record, "The presets and their reasons": "No source fixes it".
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 
 impl Says for TerminalGrowthRate {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The derivation, in formula order": "the terminal
+        // growth rate", after the method's name.
+        plain_name: Part::Written(&[Piece::Said("Discounted cash flow terminal growth rate")]),
+        // The record, "The settings", the table's meaning.
+        meaning: Part::Written(&[Piece::Said(
+            "The annual rate the flow grows at for ever after the forecast.",
+        )]),
+        // The record, "The settings", the table's unit.
+        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
         domain: ABOVE_MINUS_ONE,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The record, "The presets and their reasons", with the preset filled
+        // in as analyze writes it.
+        reason: Part::Written(&[
+            Piece::Said("Its preset, "),
+            Piece::Preset("discounted_cash_flow_terminal_growth_rate"),
+            Piece::Said(
+                ", is the inflation the Federal Reserve takes as its goal. A perpetuity growing \
+                 at expected inflation grows at no real rate for ever, which is below the \
+                 nominal growth of any economy that grows in real terms. The discount rate's \
+                 preset is nominal, so the growth beside it is nominal too.",
+            ),
+        ]),
+        // The record, "The presets and their reasons": the statement by its
+        // name, and the sentence of it that states the goal.
+        source: Some(Part::Written(&[
+            Piece::Said(
+                "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary \
+                 Policy Strategy: ",
+            ),
+            Piece::Quoted {
+                words: "The Committee reaffirms its judgment that inflation at the rate of 2 \
+                        percent, as measured by the annual change in the price index for \
+                        personal consumption expenditures, is most consistent over the longer \
+                        run with the Federal Reserve’s statutory maximum employment and price \
+                        stability mandates.",
+                cited: LONGER_RUN_GOALS_CITED,
+            },
+        ])),
     };
 }
 
