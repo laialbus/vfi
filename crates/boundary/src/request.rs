@@ -28,17 +28,6 @@ const WITHIN: &str = "within";
 const ABSENT: &str = "absent";
 const NOT_HELD: &str = "not_held";
 
-/// Every reason analyze names, for one to be found by the name it gives.
-const REASONS: [ReasonName; 7] = [
-    ReasonName::InputNotApplicable,
-    ReasonName::InputUnknown,
-    ReasonName::NoPeriod,
-    ReasonName::NoPrice,
-    ReasonName::BasisUnproven,
-    ReasonName::Declined,
-    ReasonName::CurrencyUnproven,
-];
-
 /// A named record as Python handed it in, read by its names.
 struct Record<'a, 'py> {
     what: &'static str,
@@ -170,12 +159,9 @@ fn condition_asked(asked: &Bound<'_, PyAny>) -> PyResult<Condition> {
             let reason = record
                 .text_if_named("reason")?
                 .map(|name| {
-                    REASONS
-                        .into_iter()
-                        .find(|reason| *reason.name() == *name)
-                        .ok_or_else(|| {
-                            PyValueError::new_err(format!("analyze names no reason {name:?}"))
-                        })
+                    ReasonName::named(&name).ok_or_else(|| {
+                        PyValueError::new_err(format!("analyze names no reason {name:?}"))
+                    })
                 })
                 .transpose()?;
             Ok(Condition::Absent { metric, reason })

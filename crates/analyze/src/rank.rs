@@ -32,6 +32,7 @@ use vfi_contracts::canonical_concepts::Period;
 use crate::arithmetic::Number;
 use crate::catalogue;
 use crate::constants::altman::ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND;
+use crate::constants::calendar::MONTHS;
 use crate::constants::ranking::{
     ALIGNMENT_MONTH, QUALITY_MINUS_JUNK_ALIGNMENT_CITED, QUALITY_MINUS_JUNK_RANKS_CITED,
     QUALITY_MINUS_JUNK_SAID, RANKING_VERSION,
@@ -209,6 +210,17 @@ pub enum ReasonName {
 }
 
 impl ReasonName {
+    /// Every reason, each once. A test holds that none is left out.
+    const ALL: &[ReasonName] = &[
+        ReasonName::InputNotApplicable,
+        ReasonName::InputUnknown,
+        ReasonName::NoPeriod,
+        ReasonName::NoPrice,
+        ReasonName::BasisUnproven,
+        ReasonName::Declined,
+        ReasonName::CurrencyUnproven,
+    ];
+
     /// The reason `names` is.
     pub fn of(names: &Names) -> ReasonName {
         match names {
@@ -233,6 +245,15 @@ impl ReasonName {
             ReasonName::Declined => "declined",
             ReasonName::CurrencyUnproven => "currency_unproven",
         }
+    }
+
+    /// The reason whose name `name` is, as [`ReasonName::name`] gives it,
+    /// or none where it is the name of none.
+    pub fn named(name: &str) -> Option<ReasonName> {
+        ReasonName::ALL
+            .iter()
+            .copied()
+            .find(|reason| reason.name() == name)
     }
 }
 
@@ -675,16 +696,20 @@ const OUT_OF_DATE: Sentence = Sentence {
         Piece::Said("."),
     ]),
     account: Some(Part::Written(&[
-        // C, the same item, each month said without its name: the first is
-        // the constant, and the second no number of the method's.
-        Piece::Said("From the first day of month "),
-        Piece::Constant(Stated::Whole(ALIGNMENT_MONTH)),
+        // C, the same item, each month filled in by its name. "Which row
+        // each company is read at" reads the first "as from its first day",
+        // and the second is the last a calendar year has.
+        Piece::Said("From the first day of "),
+        Piece::Constant(Stated::Month(ALIGNMENT_MONTH)),
         Piece::Said(
-            " of a calendar year, a company whose latest year ended before the previous \
-             calendar year is left out. Before that day, the cut-off is a year earlier, since \
-             the report of a year that ends with the calendar year may not be in yet. ",
+            ", a company whose latest year ended before the previous calendar year is left \
+             out. Before ",
         ),
-        // The constant's own citation, for the month's name.
+        Piece::Constant(Stated::Month(ALIGNMENT_MONTH)),
+        Piece::Said(", the cut-off is a year earlier, since a "),
+        Piece::Constant(Stated::Month(MONTHS)),
+        Piece::Said(" year's report may not be in yet. "),
+        // The constant's own citation.
         Piece::Said("The month comes from "),
         Piece::Said(QUALITY_MINUS_JUNK_SAID),
         Piece::Said(": "),
