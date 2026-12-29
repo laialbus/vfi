@@ -71,10 +71,10 @@ impl Number {
             .collect::<Option<Vec<u32>>>()?;
         digits.reverse();
 
-        Some(Number::of(
+        Some(Number::over_radix_to(
             negative,
             Natural::of_digits(digits),
-            Natural::one().shifted(fraction.len()),
+            fraction.len(),
         ))
     }
 
@@ -255,13 +255,43 @@ impl Number {
         }
     }
 
+    /// `digits` over `RADIX` to the power `places`, with the sign given, in
+    /// lowest terms.
+    ///
+    /// The denominator is `places` factors of `RADIX`, and each in turn is
+    /// reduced against the numerator: the two are divided by their greatest
+    /// common divisor, which leaves them sharing none, and a numerator divided
+    /// further still shares none with that factor. A numerator that shares no
+    /// divisor with `RADIX` shares none with the factors not yet reached, so
+    /// they stand whole.
+    fn over_radix_to(negative: bool, digits: Natural, places: usize) -> Number {
+        if digits.is_zero() {
+            return Number::zero();
+        }
+        let (mut numerator, mut denominator, mut unreached) = (digits, Natural::one(), places);
+        while unreached > 0 {
+            let common = numerator.common_with_radix();
+            if common == 1 {
+                break;
+            }
+            numerator = numerator.divided_by_digit(common);
+            denominator = denominator.times(&Natural::of(u64::from(RADIX / common)));
+            unreached -= 1;
+        }
+        Number {
+            negative,
+            numerator,
+            denominator: denominator.shifted(unreached),
+        }
+    }
+
     /// `digits` over `RADIX` to the power `scale`, with the sign given.
     fn scaled(negative: bool, digits: Natural, scale: i64) -> Number {
         let places = usize::try_from(scale.unsigned_abs()).expect("a figure fits in memory");
         if scale < 0 {
             Number::of(negative, digits.shifted(places), Natural::one())
         } else {
-            Number::of(negative, digits, Natural::one().shifted(places))
+            Number::over_radix_to(negative, digits, places)
         }
     }
 
@@ -343,7 +373,7 @@ impl PartialOrd for Number {
 mod tests {
     use std::cmp::Ordering;
 
-    use super::Number;
+    use super::{Number, RADIX, SIGNIFICANT_DIGITS};
 
     fn number(characters: &str) -> Number {
         Number::read(characters).expect("the characters are in the grammar")
@@ -640,5 +670,154 @@ mod tests {
         assert_eq!(number("-3").min(number("2")), number("-3"));
         assert_eq!(number("-3").max(number("2")), number("2"));
         assert_eq!(quotient("1", "3").max(number("0.3333")), quotient("1", "3"));
+    }
+
+    /// What the digits of `whole` and then `fraction` state over `RADIX` to
+    /// the power of the places `fraction` has. The operations form it from
+    /// one and zero, and the reader has no part in it.
+    fn digits_over_their_places(whole: &str, fraction: &str) -> Number {
+        let count = |count: u32| (0..count).fold(Number::zero(), |sum, _| sum.plus(&Number::one()));
+        let radix = count(RADIX);
+        let digits = whole
+            .chars()
+            .chain(fraction.chars())
+            .fold(Number::zero(), |digits, digit| {
+                let digit = digit.to_digit(RADIX).expect("a digit");
+                digits.times(&radix).plus(&count(digit))
+            });
+        let places = i64::try_from(fraction.len()).expect("a few places");
+        digits
+            .divided(&radix.power(places).expect("a power that is not negative"))
+            .expect("a power of the radix is not zero")
+    }
+
+    fn spelled(whole: &str, fraction: &str) -> String {
+        if fraction.is_empty() {
+            whole.into()
+        } else {
+            format!("{whole}.{fraction}")
+        }
+    }
+
+    fn assert_read_as_its_digits_over_its_places(whole: &str, fraction: &str) {
+        let stated = digits_over_their_places(whole, fraction);
+        let spelling = spelled(whole, fraction);
+        assert_eq!(number(&spelling), stated, "{spelling}");
+        assert_eq!(
+            number(&format!("-{spelling}")),
+            stated.negated(),
+            "-{spelling}"
+        );
+    }
+
+    #[test]
+    fn a_figure_of_any_length_is_read_as_its_digits_over_the_power_its_places_state() {
+        // Invented. The runs from its first digit end in every digit, a zero,
+        // a five and an even one among them.
+        let digits = "7052480136925517930864205791346802450075";
+        let longest = usize::try_from(SIGNIFICANT_DIGITS).expect("a few digits") + 3;
+        assert!(longest < digits.len());
+
+        for length in 1..=longest {
+            let run = &digits[..length];
+            for places in [0, 1, length / 3, length - 1] {
+                let (whole, fraction) = run.split_at(length - places.min(length - 1));
+                assert_read_as_its_digits_over_its_places(whole, fraction);
+            }
+            assert_read_as_its_digits_over_its_places("0", run);
+            assert_read_as_its_digits_over_its_places("0", &format!("00{run}"));
+        }
+    }
+
+    #[test]
+    fn a_figure_sharing_much_with_its_power_of_the_radix_is_read_as_its_digits_over_it() {
+        // Two to the hundredth, five to the fiftieth, and smaller numbers
+        // that share a divisor with the radix many times over.
+        let two_to_the_hundredth = "1267650600228229401496703205376";
+        let five_to_the_fiftieth = "88817841970012523233890533447265625";
+        for (whole, fraction) in [
+            ("0", two_to_the_hundredth),
+            ("12676506", "00228229401496703205376"),
+            ("0", five_to_the_fiftieth),
+            ("888178419700125232", "33890533447265625"),
+            ("0", "1024"),
+            ("1", "024"),
+            ("0", "0000003125"),
+            ("9", "765625000"),
+            ("13743895", "3472000"),
+            ("0", "5"),
+            ("0", "2"),
+            ("0", "12"),
+            ("0", "75"),
+        ] {
+            assert_read_as_its_digits_over_its_places(whole, fraction);
+        }
+    }
+
+    #[test]
+    fn zeros_leading_and_trailing_are_read_as_the_digits_they_are() {
+        for (whole, fraction) in [
+            ("007", ""),
+            ("6", "10"),
+            ("007", "500"),
+            ("0", "0004"),
+            ("120", "00"),
+            ("000120", "0340000"),
+            ("1000", ""),
+            ("0010", "0100"),
+            ("00000000000000000000000000000000000012", "5"),
+            ("3", "70000000000000000000000000000000000000"),
+        ] {
+            assert_read_as_its_digits_over_its_places(whole, fraction);
+        }
+    }
+
+    #[test]
+    fn zero_is_read_as_zero_each_way_the_grammar_writes_it() {
+        for (whole, fraction) in [
+            ("0", ""),
+            ("00", ""),
+            ("0", "0"),
+            ("0", "000"),
+            ("000", "0"),
+            ("0000000000000000000000000000000000000", ""),
+            ("0", "0000000000000000000000000000000000000"),
+        ] {
+            assert_read_as_its_digits_over_its_places(whole, fraction);
+            let spelling = spelled(whole, fraction);
+            assert_eq!(number(&spelling), Number::zero(), "{spelling}");
+            assert_eq!(
+                number(&format!("-{spelling}")),
+                Number::zero(),
+                "-{spelling}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_spellings_of_one_number_read_equal() {
+        for (one, another) in [
+            ("7", "007"),
+            ("7", "7.0"),
+            ("6.1", "6.10"),
+            ("-7.5", "-007.500"),
+            ("120", "120.00"),
+            ("0.5", "0.50"),
+            ("0.5", "00.5000000000000000000000000000000000000"),
+            ("-0.0004", "-0.00040"),
+            ("0.125", "000.1250"),
+            (
+                "1234567890123456789012345678901234567.5",
+                "01234567890123456789012345678901234567.50",
+            ),
+            ("0", "-0.0"),
+        ] {
+            assert_eq!(number(one), number(another), "{one} and {another}");
+            assert_eq!(
+                number(one).cmp(&number(another)),
+                Ordering::Equal,
+                "{one} and {another}"
+            );
+        }
     }
 }
