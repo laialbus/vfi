@@ -125,7 +125,9 @@ use vfi_analyze::rank::{Answer, Company, Order, ReasonName, Request, Scored, Str
 use vfi_analyze::settings::default_composite;
 use vfi_contracts::analyze_store::{HandOver, Names, Outcome};
 use vfi_contracts::canonical_concepts::{self as concepts, Concept, Period};
-use vfi_corpus::{Ended, Halt, Pass, Run, Unpassed, pass, rank_stored};
+use vfi_corpus::{
+    Ended, Halt, Pass, Repository, Run, Unpassed, day_of, moment_of, pass, rank_stored,
+};
 use vfi_fetch::funnel::{Calendar, SystemCalendar};
 use vfi_fetch::kept::{self, Keeping, Rereading};
 use vfi_fetch::ledger::{FilerKey, FilerLedger, Journal, Record, Step, Unkept, Verdict};
@@ -178,10 +180,6 @@ const CURRENT_RATIO: &str = "current_ratio";
 /// the note's name, and the name and each shape joined by `.`.
 const STATED_OTHERWISE: &str = "stated_otherwise";
 const STATED_OTHERWISE_SHAPES: [&str; 2] = ["other_sign", "other_size"];
-
-const SECONDS_PER_DAY: i64 = 86_400;
-const SECONDS_PER_HOUR: i64 = 3_600;
-const SECONDS_PER_MINUTE: i64 = 60;
 
 fn main() -> ExitCode {
     let (mut out, mut err) = (io::stdout(), io::stderr());
@@ -248,7 +246,7 @@ where
             return ExitCode::from(2);
         }
     };
-    let placed = match repository().and_then(|repository| placed(&asked, &repository)) {
+    let placed = match placed(&asked) {
         Ok(placed) => placed,
         Err(why) => return refused(err, &why),
     };
@@ -1368,55 +1366,6 @@ fn year(company: &Company) -> String {
     }
 }
 
-/// The day `moment` falls on in UTC, as RFC 3339 §5.6's `full-date`.
-///
-/// `crates/corpus/src/written.rs` holds the same arithmetic privately, so
-/// this is a second copy of it in the crate.
-fn day_of(moment: SystemTime) -> String {
-    let (year, month, day) = civil(seconds_of(moment).div_euclid(SECONDS_PER_DAY));
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
-/// `moment` in UTC to the second, as RFC 3339 §5.6's `date-time`.
-fn moment_of(moment: SystemTime) -> String {
-    let seconds = seconds_of(moment);
-    let (year, month, day) = civil(seconds.div_euclid(SECONDS_PER_DAY));
-    let of_day = seconds.rem_euclid(SECONDS_PER_DAY);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        of_day / SECONDS_PER_HOUR,
-        of_day % SECONDS_PER_HOUR / SECONDS_PER_MINUTE,
-        of_day % SECONDS_PER_MINUTE
-    )
-}
-
-/// The whole seconds from the epoch to `moment`, rounded down.
-fn seconds_of(moment: SystemTime) -> i64 {
-    match moment.duration_since(UNIX_EPOCH) {
-        Ok(after) => i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
-        Err(before) => {
-            let before = before.duration();
-            let whole = i64::try_from(before.as_secs()).unwrap_or(i64::MAX);
-            -whole - i64::from(before.subsec_nanos() > 0)
-        }
-    }
-}
-
-/// The proleptic Gregorian date `days` after 1970-01-01: `civil_from_days`
-/// from Howard Hinnant, "chrono-Compatible Low-Level Date Algorithms".
-fn civil(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
 /// What a pass that stopped prints: the run, why, that nothing was removed,
 /// and the command that carries it on.
 fn stopped(asked: &Asked, run: Run, by: &Halt, tally: &Tally) -> String {
@@ -1666,19 +1615,6 @@ fn once<V>(held: &mut Option<V>, what: &str, value: V) -> Result<(), String> {
     }
 }
 
-/// The repository this tool was built from, as the operating system resolves
-/// it.
-fn repository() -> Result<PathBuf, String> {
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-    fs::canonicalize(&built).map_err(|why| {
-        format!(
-            "the repository this tool was built from is not at {} ({why}), so no path can be \
-             checked against it",
-            built.display()
-        )
-    })
-}
-
 /// Where the store, the journal and the kept folder really are, once each is
 /// shown to be a place they may be.
 struct Placed {
@@ -1688,52 +1624,46 @@ struct Placed {
 }
 
 /// The checks that need nothing made or opened: each path's folder is there
-/// and outside `repository`, the two paths differ, the kept folder is there,
-/// outside `repository`, and holds neither, a resume's journal is there, and a
-/// store is where the arguments say one is or is not.
-fn placed(asked: &Asked, repository: &Path) -> Result<Placed, String> {
-    let store = resolved("store", &asked.store)?;
-    let journal = resolved("journal", &asked.journal)?;
+/// and outside the repository, the two paths differ, the kept folder is
+/// there, outside the repository, and holds neither, a resume's journal is
+/// there, and a store is where the arguments say one is or is not.
+///
+/// Whether a path's real place is outside the repository, and the words that
+/// refuse one inside it, are `vfi-corpus`'s library's.
+fn placed(asked: &Asked) -> Result<Placed, String> {
+    let repository = Repository::built_from().map_err(|why| why.to_string())?;
+    let outside = |what: &str, path: &Path| {
+        repository
+            .outside(what, path)
+            .map_err(|why| why.to_string())
+    };
 
-    for (what, real, given) in [
-        ("store", &store, &asked.store),
-        ("journal", &journal, &asked.journal),
-    ] {
-        if real.starts_with(repository) {
-            return Err(format!(
-                "the {what} at {} is inside the repository at {}. It is kept outside it, in a \
-                 folder beside it",
-                shown(given),
-                repository.display()
-            ));
-        }
-    }
+    stands("store", &asked.store)?;
+    stands("journal", &asked.journal)?;
+    let store = outside("store", &asked.store)?;
+    let journal = outside("journal", &asked.journal)?;
     if store == journal {
         return Err("the store and the journal were given one path, and each needs its own".into());
     }
 
     let folder = asked.documents.folder();
-    let kept = fs::canonicalize(folder).map_err(|why| {
-        format!(
-            "the kept folder, {}, is not there ({why}). The person makes it; the tool makes no \
-             folder",
-            shown(folder)
-        )
-    })?;
-    if !kept.is_dir() {
-        return Err(format!(
-            "the kept folder at {} is not a folder",
-            shown(folder)
-        ));
+    match fs::metadata(folder) {
+        Err(why) => {
+            return Err(format!(
+                "the kept folder, {}, is not there ({why}). The person makes it; the tool makes \
+                 no folder",
+                shown(folder)
+            ));
+        }
+        Ok(found) if !found.is_dir() => {
+            return Err(format!(
+                "the kept folder at {} is not a folder",
+                shown(folder)
+            ));
+        }
+        Ok(_) => {}
     }
-    if kept.starts_with(repository) {
-        return Err(format!(
-            "the kept folder at {} is inside the repository at {}. It is kept outside it, in a \
-             folder beside it",
-            shown(folder),
-            repository.display()
-        ));
-    }
+    let kept = outside("kept folder", folder)?;
     for (what, real, given) in [
         ("store", &store, &asked.store),
         ("journal", &journal, &asked.journal),
@@ -1774,27 +1704,27 @@ fn placed(asked: &Asked, repository: &Path) -> Result<Placed, String> {
     }
 }
 
-/// `path` with its folder resolved to its real place, and the file itself
-/// where it is a link.
-fn resolved(what: &str, path: &Path) -> Result<PathBuf, String> {
-    let Some(name) = path.file_name() else {
+/// The tool's own checks on where a file is to stand: `path` names a file,
+/// its folder is there, and the file is no link to nothing.
+fn stands(what: &str, path: &Path) -> Result<(), String> {
+    if path.file_name().is_none() {
         return Err(format!("the {what} path {} names no file", shown(path)));
-    };
+    }
     let folder = match path.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
         _ => Path::new("."),
     };
-    let real = fs::canonicalize(folder).map_err(|why| {
-        format!(
+    if let Err(why) = fs::metadata(folder) {
+        return Err(format!(
             "the {what}'s folder, {}, is not there ({why}). The tool makes no folder",
             shown(folder)
-        )
-    })?;
-    let full = real.join(name);
-    match fs::symlink_metadata(&full) {
-        Ok(found) if found.file_type().is_symlink() => fs::canonicalize(&full)
+        ));
+    }
+    match fs::symlink_metadata(path) {
+        Ok(found) if found.file_type().is_symlink() => fs::metadata(path)
+            .map(drop)
             .map_err(|why| format!("the {what} at {} is a link to nothing ({why})", shown(path))),
-        _ => Ok(full),
+        _ => Ok(()),
     }
 }
 

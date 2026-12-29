@@ -11,6 +11,7 @@
 //!
 //! The job's thread opens the store and the journal for the one call, holds
 //! no lock of Python's, and is never asked to stop: "A ranking never asks".
+//! It opens neither where either's real place is inside the repository.
 //! It says nothing of how far it has got, since a ranking is made whole.
 
 use std::path::Path;
@@ -29,6 +30,7 @@ use vfi_store::LocalStore;
 
 use crate::job::{self, Job, Refusal};
 use crate::names::Names;
+use crate::place;
 use crate::plain::Plain;
 use crate::request;
 use crate::said::{self, Sentences};
@@ -41,10 +43,12 @@ use crate::said::{self, Sentences};
 /// a figure's shorter form is shown to.
 ///
 /// The job ends "done" with the answer whole, or "refused" in the words of
-/// what refused: store, where it cannot be opened or read; analyze, for a
-/// request it refuses and for a count of digits it does not admit; the
-/// ledger, where a journal that is there cannot be read. Where no file is at
-/// `journal`, none is made, and every company says that no name is held.
+/// what refused: `vfi-corpus`, for a store or a journal inside the
+/// repository, before either is opened; store, where it cannot be opened or
+/// read; analyze, for a request it refuses and for a count of digits it does
+/// not admit; the ledger, where a journal that is there cannot be read.
+/// Where no file is at `journal`, none is made, and every company says that
+/// no name is held.
 #[pyfunction]
 pub(crate) fn ranked_list(
     store: String,
@@ -59,6 +63,8 @@ pub(crate) fn ranked_list(
 }
 
 fn listed(store: &Path, journal: &Path, request: &Request, digits: u32) -> job::Answer {
+    place::outside("store", store)?;
+    place::outside("journal", journal)?;
     let digits = ShownDigits::of(digits).map_err(Refusal::of)?;
     let store = LocalStore::open(store).map_err(Refusal::of)?;
     let answer = rank_stored(&store, request).map_err(Refusal::of)?;

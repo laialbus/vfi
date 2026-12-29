@@ -58,6 +58,7 @@ use vfi_jobs::Link;
 use vfi_store::{LocalStore, Writes};
 
 use crate::job::{self, Job, Refusal};
+use crate::place;
 use crate::plain::Plain;
 
 const STORE: &str = "invented-store";
@@ -97,8 +98,9 @@ const END_OF_LINE: u8 = b'\n';
 /// The job ends "done" with where each of three files stands, as text:
 /// `store`; `journal`; and `journal_cut_short`, the same journal with the
 /// start of one more record after it and no end of line, as a pass leaves
-/// one while it appends. It ends "refused" where a file is already there or
-/// cannot be written, and writes over nothing.
+/// one while it appends. It ends "refused" where `folder`'s real place is
+/// inside the repository, where a file is already there or where one cannot
+/// be written, and writes over nothing.
 #[pyfunction]
 pub(crate) fn stand_in_corpus(folder: String, filers: u32) -> Job {
     Job::over(vfi_jobs::start(move |link| {
@@ -107,6 +109,7 @@ pub(crate) fn stand_in_corpus(folder: String, filers: u32) -> Job {
 }
 
 fn written(folder: &Path, filers: u32, link: &Link) -> job::Answer {
+    place::outside("folder", folder)?;
     if filers > MOST {
         return Err(Refusal::of(format!(
             "the stand-in invents {MOST} filers at most, and was asked for {filers}"
