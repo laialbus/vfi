@@ -34,7 +34,7 @@ pub(crate) enum Part {
     not(test),
     expect(
         dead_code,
-        reason = "no part is written yet, so nothing but a test states one"
+        reason = "no sentence with a place in it is written yet, so only a test states a place"
     )
 )]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,7 +63,7 @@ pub(crate) enum Piece {
     not(test),
     expect(
         dead_code,
-        reason = "no part is written yet, so nothing but a test states one"
+        reason = "no part fills in a constant held as a `u32` yet, so only a test states one"
     )
 )]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

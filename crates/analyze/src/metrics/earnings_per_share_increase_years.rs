@@ -38,8 +38,15 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::select_blue_chip::{window, years_above_the_year_before};
 use super::{Computing, Derivation, Entry, Shape, Unit};
 use crate::arithmetic::Number;
+use crate::constants::select_blue_chip::{
+    SELECT_BLUE_CHIP_EARNINGS_CRITERION_CITED, SELECT_BLUE_CHIP_MANAGEMENT_CITED,
+    SELECT_BLUE_CHIP_YEARS,
+};
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece, Stated};
+
+/// The years of the window, as a sentence fills them in.
+const YEARS: Piece = Piece::Constant(Stated::Count(SELECT_BLUE_CHIP_YEARS));
 
 pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
     entry: Entry {
@@ -50,12 +57,81 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   year and the 12 years before it, and is absent unless every one of the 13 is \
                   read. It reads the criterion 'Earnings improved in at least 7 of the last 12 \
                   years' of Investment Quality Trends' Criteria for Select Blue Chips.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // D, here and below, is "Plain words for each figure" of
+        // `docs/adr/dividend-quality-heuristics.md`. D, the figure's heading.
+        plain_name: Part::Written(&[
+            Piece::Said("Earnings improvement in "),
+            YEARS,
+            Piece::Said(" years"),
+        ]),
+        // D, "What it measures".
+        measures: Part::Written(&[
+            Piece::Said("In how many of the last "),
+            YEARS,
+            Piece::Said(
+                " fiscal years diluted earnings per share, from continuing operations, were \
+                 higher than the year before. It runs from 0 to ",
+            ),
+            YEARS,
+            Piece::Said("."),
+        ]),
+        high: Part::Written(&[
+            // D, "A high figure", without its band, the page said as the
+            // source.
+            Piece::Said(
+                "A high figure means earnings per share rose in most years, including through \
+                 downturns. That is rare, and the source reads it as ",
+            ),
+            Piece::Quoted {
+                words: "evidence of strong and capable management",
+                cited: SELECT_BLUE_CHIP_MANAGEMENT_CITED,
+            },
+            Piece::Said("."),
+        ]),
+        // D, "A low figure", without its band.
+        low: Part::Written(&[Piece::Said(
+            "A low figure means earnings were flat, cyclical or falling. A mature business \
+             with steady, flat earnings scores low and may still pay a safe dividend.",
+        )]),
+        misleads: Part::Written(&[
+            // D, "Where it misleads", its first and second items.
+            Piece::Said(
+                "A one-off bad year followed by a normal one adds a rise. The recovery is \
+                 counted as improvement. A loss that narrows counts as improvement. ",
+            ),
+            // D, its third item, each size and each count of years said
+            // without its number.
+            Piece::Said(
+                "A small rise counts the same as a large one, and it says nothing of the \
+                 level: a company can rise in most years and fall far in the others. ",
+            ),
+            // D, its fourth and fifth items.
+            Piece::Said(
+                "Buying back shares raises earnings per share without the business earning \
+                 more. Splits and businesses discontinued are restated only for the years \
+                 later filings quote, so the comparison at that boundary can be wrong in \
+                 either direction. ",
+            ),
+            // The record, "The names, and what each catalogue entry says",
+            // for the years D's sixth item counts, and then that item.
+            Piece::Said("It reads this year and the "),
+            YEARS,
+            Piece::Said(
+                " years before it. With fewer years of history than that it is absent, not low.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // D, "Source", the criterion's place said as the record's table
+            // of the six lists it, and the criteria named whole.
+            Piece::Said(
+                "The last of the Criteria for Select Blue Chips, Investment Quality Trends: ",
+            ),
+            Piece::Quoted {
+                words: "Earnings improved in at least 7 of the last 12 years.",
+                cited: SELECT_BLUE_CHIP_EARNINGS_CRITERION_CITED,
+            },
+            Piece::Said(" Whether \"earnings\" means per share is the tool's reading."),
+        ]),
         unit: Unit::Years,
         read_as: None,
         stated_at: Shape::Duration,
