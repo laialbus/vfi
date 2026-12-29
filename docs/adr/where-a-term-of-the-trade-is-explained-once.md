@@ -141,7 +141,7 @@ So this record decides only what is left:
 - where a term that is none of the three is explained;
 - which terms the owner wants explained at all.
 
-### What main holds, read at `7183954`
+### What main holds, read at `1ec5fd1`
 
 - **`Catalogue` has no entry for a term.** It holds `method_version`,
   `ranking_version`, `shown`, `metrics`, `settings`, `units`, `shapes`,
@@ -159,9 +159,10 @@ So this record decides only what is left:
   placed and a range. Every other part says it is not yet written.
 - **Which tasks wrote them.** The plain-words record's task 1 is #621. Its
   task 12 is #627, part of its task 6 is #630, its task 13 is #637, and most
-  of its task 15 is #641. `sessions/2026-12-30-planner.md` has the rest:
-  "**The plain words' tasks 2 to 11, 14 and 16.**" are "the next batch's, with
-  the terms each leaves going to M7-52's table."
+  of its task 15 is #641, with one account reworded by #653.
+  `sessions/2026-12-30-planner.md` has the rest: "**The plain words' tasks 2
+  to 11, 14 and 16.**" are "the next batch's, with the terms each leaves
+  going to M7-52's table."
 - **No view shows a part yet.** View 3 is not built.
   `crates/boundary/src/said.rs` hands a sentence over run by run, and matches
   the three kinds of run with no catch-all.
@@ -282,7 +283,7 @@ is the owner's (question 2).
 ## Alternatives
 
 Six ways were weighed. The third is chosen. Where a count is given, it is of
-the 122 terms in the 131 parts written at `7183954`.
+the 122 terms in the 131 parts written at `1ec5fd1`.
 
 | Way | Where the explanation lives | How many times a term is explained | What holds two explanations of one term together | What a view must do that it does not do now | Does a part read whole when shown alone? | What it costs each family still unwritten |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -389,7 +390,7 @@ None is queued here. None is exclusive.
      changes no word a reader is shown.
    - **Follows:** this record's review, with the owner's picks. It is never
      in flight with a task that owns `words.rs` or `catalogue.rs`, which
-     M7-47 and M7-48 do today.
+     M7-48 does today.
 2. **The explanations,** one task for each group of terms that one origin
    serves, as the planner groups them by the copy it opened. Each owns the
    terms it writes. Each lists its explanations plainly at the top of its
@@ -401,7 +402,7 @@ None is queued here. None is exclusive.
    - the two counts of years of rises (#630);
    - the ten other settings (#637), after M7-50, which owns two of their
      files;
-   - the ranking's words (#641), after M7-47 and M7-48, which own `rank.rs`.
+   - the ranking's words (#641 and #653), after M7-48, which owns `rank.rs`.
 
    Each changes no word a reader is shown, but where the owner asked for a
    term to be replaced. Each such rewording is shown beside the old words and
@@ -423,8 +424,8 @@ None is queued here. None is exclusive.
 
 - **None of them waits for this record.** A family's task owns the files the
   planner gives it, and can run beside task 1 where none of them is
-  `words.rs` or `catalogue.rs`. Where one is, as for M7-47 and M7-48 and for
-  that record's task 17, which owns `crates/analyze/` whole, the planner
+  `words.rs` or `catalogue.rs`. Where one is, as for M7-48 and for that record's
+  task 17, which owns `crates/analyze/` whole, the planner
   orders the two.
 - **Until this is decided, a task that writes a family's words does as the
   merged ones did.** It moves or writes the words as their origin has them.
@@ -670,7 +671,7 @@ it with plainer words, or leave it because you know it.
 | price index for personal consumption expenditures; maximum employment and price stability mandates | `S5s` `S8s` | `S5s`, the passage quoted: “The Committee reaffirms its judgment that inflation at the rate of 2 percent, as measured by the annual change in the price index for personal consumption expenditures, is most consistent over the longer run with the Federal Reserve’s statutory maximum employment and price stability mandates.” | Yes, and only | this reading | No |
 | **Periods and filings** | | | | | |
 | fiscal year | `52w` `53w` `S1r` `S9r` `A2a` | `52w`: "In how many of the last 12 fiscal years the company declared more dividend per share than the year before." | Also, quoted in `A2a` | #630, #637 | No |
-| calendar year | `A2a` | `A2a`: "From the first day of month 6 of a calendar year, a company whose latest year ended before the previous calendar year is left out." | Also, quoted in `A2a` | #641 | No |
+| calendar year | `A2a` | `A2a`: "From the first day of June, a company whose latest year ended before the previous calendar year is left out." | Also, quoted in `A2a` | #641 | No |
 | quarter | `56m` `A1a` | `56m`: "A quarter's balance sheet can differ from the year's, with seasonal inventory." | No | this reading | No |
 | period end | `S10r` | `S10r`: "Each further year widens the split exposure: a split dated after the earliest past period end read makes the figure absent, so a longer window makes more filers absent, for longer." | No | #637 | No |
 | year-end; a year's end | `S10w` `S10r` | `S10w`: "How many years before the year stated at have their yields, each at its own year's end, taken into the mean the current yield is set over." | No | #637 | No |
@@ -925,6 +926,11 @@ unless it says otherwise. None exists yet.
 
 ## What was read and run
 
+- **Main moved while this was written,** from `7183954` to `1ec5fd1`, by
+  #652 and #653. Everything below was read at the first. The print, the
+  search for the terms and the check of every quotation were run again at
+  the second. #653 reworded one part, `A2a`, which now says a month by its
+  name. One row of the first table changed with it, and no count did.
 - **Read whole, on main at `7183954`:** `ANCHORS.md`, `AGENTS.md`,
   `WORKPLAN.md`, `GOALS.md`, the plain-words record, `docs/adr/TEMPLATE.md`,
   `docs/adr/README.md`, `sources-a-task-can-read.md`, the two entries of the
