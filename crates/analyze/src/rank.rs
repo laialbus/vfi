@@ -32,12 +32,15 @@ use vfi_contracts::canonical_concepts::Period;
 use crate::arithmetic::Number;
 use crate::catalogue;
 use crate::constants::altman::ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND;
-use crate::constants::ranking::RANKING_VERSION;
+use crate::constants::ranking::{
+    ALIGNMENT_MONTH, QUALITY_MINUS_JUNK_ALIGNMENT_CITED, QUALITY_MINUS_JUNK_RANKS_CITED,
+    QUALITY_MINUS_JUNK_SAID, RANKING_VERSION,
+};
 use crate::date::Date;
 use crate::metrics;
 use crate::words::{
-    Entries, Fault, Filling, HELD, Of, Part, Parts, Place, Sentence, Words, carried_in, said_in,
-    told,
+    Entries, Fault, Filling, HELD, Of, Part, Parts, Piece, Place, Sentence, Stated, Words,
+    carried_in, said_in, told,
 };
 use read::Reading;
 
@@ -409,24 +412,174 @@ pub struct Placed {
     pub share: Box<str>,
 }
 
+/// The paper's own words on ranking its figures before it scores them.
+const RANKS_FIRST: Piece = Piece::Quoted {
+    words: "we convert each variable into ranks and standardize to obtain a z-score",
+    cited: QUALITY_MINUS_JUNK_RANKS_CITED,
+};
+
 /// What a reader is told of [`Scored::score`].
+///
+/// K, here and below, is "In plain words" of
+/// `docs/adr/how-a-ranking-scores-and-orders-companies.md`, and C is "In
+/// plain words" of `docs/adr/which-criteria-the-default-composite-weighs.md`.
+/// A section named with neither letter is the ranking record's.
 const SCORE: Parts = Parts {
-    plain_name: Part::NotYetWritten,
-    measures: Part::NotYetWritten,
-    high: Part::NotYetWritten,
-    low: Part::NotYetWritten,
-    misleads: Part::NotYetWritten,
-    source: Part::NotYetWritten,
+    // K, "What a score says": its word for the figure.
+    plain_name: Part::Written(&[Piece::Said("Score")]),
+    measures: Part::Written(&[
+        // K, "What a score says", its first two sentences.
+        Piece::Said(
+            "A score says how a company compares with the other companies in the same list, \
+             on the measures you chose. For each measure, the tool counts how many of the \
+             others the company does better than, ",
+        ),
+        // K's third sentence, said with no number but the two ends "How
+        // figures of different units become one score" gives a share.
+        Piece::Said(
+            "as a share of them. 1 means it beats every one of them, and 0 means every one of \
+             them beats it. ",
+        ),
+        // K, the rest of the passage.
+        Piece::Said(
+            "The overall score is the average of those counts, with each measure counted as \
+             much as you weighted it. The figures come from each company's most recent annual \
+             report.",
+        ),
+    ]),
+    // K, "Reading a high and a low score", its first sentence.
+    high: Part::Written(&[Piece::Said(
+        "A high score means the company beat most of the other companies in the list on the \
+         measures you weighted most.",
+    )]),
+    // K, the same passage, its second sentence.
+    low: Part::Written(&[Piece::Said(
+        "A low score means most of the other companies in the list beat it.",
+    )]),
+    misleads: Part::Written(&[
+        // K, "What it does not say".
+        Piece::Said(
+            "A score does not say a company is good, only that it looks better than the \
+             others in this list on these measures. The best of a weak group still looks \
+             good. It is not a forecast, and it is not advice to buy or sell. The tool never \
+             gives that. ",
+        ),
+        // K, "Reading a high and a low score", from its third sentence, the
+        // count of companies said without its number.
+        Piece::Said(
+            "A middling score can hide very different companies. One is average on \
+             everything. Another is excellent on one measure and poor on another. Look at \
+             each measure's share beside the score. ",
+        ),
+        // K, "Why a weight is a judgement", each size said without its
+        // number.
+        Piece::Said(
+            "Giving debt more weight than profit says that debt matters more to you. No fact \
+             in a company's accounts says that. Careful people can weight differently and \
+             each be reasonable. The tool does what you choose and records it with the \
+             result. ",
+        ),
+        // K, "Where a ranking misleads", its six items in order.
+        Piece::Said(
+            "A ranking only compares. Add or remove one company and every other score can \
+             move. It hides distance. A company just ahead and one far ahead count the same. \
+             One year can be unusual. A one-off sale or loss moves that year's figures. \
+             Industries differ. A shop and a utility have different normal debt and \
+             liquidity. A ranking across industries rewards the industry as much as the \
+             company. You can screen to one kind of company first. Left out is not bad. A \
+             company listed apart, such as a bank on a measure banks do not have, has not \
+             been measured. It has not failed. Some figures read the wrong way. A company \
+             with debts larger than everything it owns shows a negative debt-to-equity \
+             figure. That looks like no debt at all. Such a figure is listed apart, never \
+             ranked. ",
+        ),
+        // "How figures of different units become one score": the one case
+        // the figure is blank in.
+        Piece::Said(
+            "With only one company in the list there is none to compare it with, and it is \
+             given no score.",
+        ),
+    ]),
+    source: Part::Written(&[
+        // "How figures of different units become one score": the method is
+        // the record's own choice where its sources disagree, and of the
+        // rivals it weighs the paper's is "the close second".
+        Piece::Said(
+            "No source fixes how a score is made, so this is the tool's own decision. \
+             Published methods disagree on how figures of different units become one score. \
+             The tool is nearest ",
+        ),
+        Piece::Said(QUALITY_MINUS_JUNK_SAID),
+        Piece::Said(", which ranks its figures before it scores them: "),
+        RANKS_FIRST,
+        Piece::Said(
+            ". The tool takes each measure's rank as the share of the other companies beaten, \
+             and averages the shares by the weights you set.",
+        ),
+    ]),
 };
 
 /// What a reader is told of [`Placed::share`].
 const SHARE: Parts = Parts {
-    plain_name: Part::NotYetWritten,
-    measures: Part::NotYetWritten,
-    high: Part::NotYetWritten,
-    low: Part::NotYetWritten,
-    misleads: Part::NotYetWritten,
-    source: Part::NotYetWritten,
+    // "How figures of different units become one score": "the share of the
+    // other companies it beats".
+    plain_name: Part::Written(&[Piece::Said("Share of the other companies beaten")]),
+    measures: Part::Written(&[
+        // K, "What a score says", its second sentence, of one measure, and
+        // its third said with no number but the two ends a share has.
+        Piece::Said(
+            "For one measure, the tool counts how many of the other companies in the list the \
+             company does better than, as a share of them. 1 means it beats every one of \
+             them, and 0 means every one of them beats it. ",
+        ),
+        // "How figures of different units become one score": "counting each
+        // one it ties as half", said without its number.
+        Piece::Said("Companies with the same figure tie, and a tie is split evenly between them."),
+    ]),
+    // K, "What a score says", its third sentence, said without its number.
+    high: Part::Written(&[Piece::Said(
+        "A high share means the company beats most of the other companies on that measure.",
+    )]),
+    // "How figures of different units become one score": a rank is "1 the
+    // worst", and the share is "the share of the other companies it beats".
+    low: Part::Written(&[Piece::Said(
+        "A low share means the company beats few of the other companies on that measure.",
+    )]),
+    misleads: Part::Written(&[
+        // K, "Where a ranking misleads", its first two items, said of the
+        // share: "Ties, order and the set a score is relative to" has
+        // "can move every other company's share".
+        Piece::Said(
+            "A share only compares. Add or remove one company and every other company's \
+             share can move. It hides distance. A company just ahead and one far ahead count \
+             the same. ",
+        ),
+        // "How figures of different units become one score": the figures
+        // are ordered "`higher` or `lower` first as the criterion says".
+        Piece::Said(
+            "A high share is not a high figure. Where you chose lower as better, the company \
+             with the lowest figure has the highest share. ",
+        ),
+        // The same section: the one case the figure is blank in.
+        Piece::Said(
+            "With only one company in the list there is none to compare it with, and it has \
+             no share.",
+        ),
+    ]),
+    source: Part::Written(&[
+        // "How figures of different units become one score", and under
+        // Alternatives "The share is the rank put on one scale."
+        Piece::Said(
+            "No source fixes it, so this is the tool's own decision. Ranking the figures \
+             first is the way of ",
+        ),
+        Piece::Said(QUALITY_MINUS_JUNK_SAID),
+        Piece::Said(": "),
+        RANKS_FIRST,
+        Piece::Said(
+            ". The share is a company's rank on one measure put on one scale, from 0 to 1.",
+        ),
+    ]),
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -497,22 +650,76 @@ pub enum Struck {
 const NO_YEAR: Sentence = Sentence {
     name: "no_year",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: which period the figures are read at.
+    said: Part::Written(&[Piece::Said(
+        "The tool found no full year of this company's figures that it can read, ending on or \
+         before the day the list is made.",
+    )]),
+    // "Which row each company is read at", and for a year passed over what
+    // follows from the definition: which period is read.
+    account: Some(Part::Written(&[Piece::Said(
+        "A company is read at its latest year. Quarters and parts of years are never read, \
+         and a year that overlaps another year the company reported is passed over.",
+    )])),
 };
 
 const OUT_OF_DATE: Sentence = Sentence {
     name: "out_of_date",
     carries: &[Place::YearEnd],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // C, "Who is not on the list, and why that is not a verdict", its second
+    // item's heading, with the year end "Which row each company is read at"
+    // lists the company with.
+    said: Part::Written(&[
+        Piece::Said("The company's latest annual report is too old: its latest year ended on "),
+        Piece::Place(Place::YearEnd),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[
+        // C, the same item, each month said without its name: the first is
+        // the constant, and the second no number of the method's.
+        Piece::Said("From the first day of month "),
+        Piece::Constant(Stated::Whole(ALIGNMENT_MONTH)),
+        Piece::Said(
+            " of a calendar year, a company whose latest year ended before the previous \
+             calendar year is left out. Before that day, the cut-off is a year earlier, since \
+             the report of a year that ends with the calendar year may not be in yet. ",
+        ),
+        // The constant's own citation, for the month's name.
+        Piece::Said("The month comes from "),
+        Piece::Said(QUALITY_MINUS_JUNK_SAID),
+        Piece::Said(": "),
+        Piece::Quoted {
+            words: "align accounting variables at the end of the firm’s fiscal year ending \
+                    anywhere in calendar year t-1 to June of calendar year t.",
+            cited: QUALITY_MINUS_JUNK_ALIGNMENT_CITED,
+        },
+        // C, the line that closes the list.
+        Piece::Said(" Being left out says nothing about whether a company is good or bad."),
+    ])),
 };
 
 const STRUCK: Sentence = Sentence {
     name: "struck",
     carries: &[Place::Metric, Place::Struck],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "Which metrics a ranking or a screen can use", for its word.
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(" could not be used for this company. "),
+        Piece::Place(Place::Struck),
+    ]),
+    account: Some(Part::Written(&[
+        // "A missing figure": "scored only where every criterion has a
+        // figure that can be placed", and "Averaging the rest is a guess".
+        Piece::Said(
+            "A company is scored only where every measure has a figure that can be used. The \
+             tool does not average the measures that are left, which would be a guess. ",
+        ),
+        // K, "Where a ranking misleads", its fifth item.
+        Piece::Said(
+            "Left out is not bad. A company listed apart, such as a bank on a measure banks \
+             do not have, has not been measured. It has not failed.",
+        ),
+    ])),
 };
 
 /// What a reader is told of [`Struck::Absent`]. The absence's reasons are
@@ -521,36 +728,83 @@ const STRUCK: Sentence = Sentence {
 const ABSENT: Sentence = Sentence {
     name: "absent",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "The figure is absent for the year read, and its own reasons say why.",
+    )]),
+    account: Some(Part::Written(&[
+        // "A missing figure", "What the user is told, by reason", its first
+        // two.
+        Piece::Said(
+            "An absence has its own reasons, such as a measure that does not apply to a \
+             company of this kind, or an amount the tool could not read from the company's \
+             filings. ",
+        ),
+        // C, "Who is not on the list, and why that is not a verdict", its
+        // third item.
+        Piece::Said("The tool leaves a company out rather than guess a number."),
+    ])),
 };
 
 const NOT_HELD: Sentence = Sentence {
     name: "not_held",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "The tool has not worked the figure out for the year read.",
+    )]),
+    account: None,
 };
 
 const NO_INSTANT: Sentence = Sentence {
     name: "no_instant",
     carries: &[Place::At],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "Which row each company is read at": "A balance is read at that
+    // year's end."
+    said: Part::Written(&[
+        Piece::Said("The figure is read on the last day of the company's latest year, "),
+        Piece::Place(Place::At),
+        Piece::Said(", and the tool holds nothing for that day."),
+    ]),
+    // The same section, with "No earlier year stands in." Which figures are
+    // of one day follows from the definition: which period each reads.
+    account: Some(Part::Written(&[Piece::Said(
+        "Some figures are of one day and not of a whole year, such as what a company owes. \
+         Such a figure is read on the last day of the company's latest year. Where the tool \
+         holds nothing for that day, no earlier day stands in.",
+    )])),
 };
 
 const OUTSIDE_RANGE: Sentence = Sentence {
     name: "outside_range",
     carries: &[Place::Range],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // K, "Where a ranking misleads", its sixth item's heading.
+    said: Part::Written(&[
+        Piece::Said("The figure reads the wrong way. "),
+        Piece::Place(Place::Range),
+    ]),
+    account: Some(Part::Written(&[
+        // K, the same item's heading.
+        Piece::Said("Some figures read the wrong way. "),
+        // "Which metrics a ranking or a screen can use".
+        Piece::Said(
+            "Outside its range a figure neither matches a screen's bound nor gets a place. ",
+        ),
+        // K, the item's last sentence.
+        Piece::Said("Such a figure is listed apart, never ranked."),
+    ])),
 };
 
 const NOT_A_FIGURE: Sentence = Sentence {
     name: "not_a_figure",
     carries: &[Place::Figure],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[
+        Piece::Said("The tool cannot read what is stored for the figure, "),
+        Piece::Place(Place::Figure),
+        Piece::Said(", as a number."),
+    ]),
+    account: None,
 };
 
 /// What a reader is told of [`Struck::OtherValuationDate`] at a filer priced
@@ -558,8 +812,22 @@ const NOT_A_FIGURE: Sentence = Sentence {
 const OTHER_VALUATION_DATE: Sentence = Sentence {
     name: "other_valuation_date",
     carries: &[Place::ValuationDate],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "A missing figure": "priced at a valuation date other than the one
+    // named".
+    said: Part::Written(&[
+        Piece::Said(
+            "The figure needs a share price, and this company's was looked up for another \
+             day, ",
+        ),
+        Piece::Place(Place::ValuationDate),
+        Piece::Said("."),
+    ]),
+    // "What a user hands in, and what comes back": "also names one valuation
+    // date"; and "A missing figure": "ranks the valued shortlist".
+    account: Some(Part::Written(&[Piece::Said(
+        "A list that ranks on a price names one day for prices, and ranks only the companies \
+         whose price was looked up for that day.",
+    )])),
 };
 
 /// What a reader is told of [`Struck::OtherValuationDate`] at a filer never
@@ -567,8 +835,16 @@ const OTHER_VALUATION_DATE: Sentence = Sentence {
 const NEVER_PRICED: Sentence = Sentence {
     name: "never_priced",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "The figure needs a share price, and none has been looked up for this company.",
+    )]),
+    // "A missing figure": "ranks the valued shortlist, since \"**Screening
+    // makes no price call.**\"".
+    account: Some(Part::Written(&[Piece::Said(
+        "Making a list looks up no price. A list that ranks on a price ranks only the \
+         companies whose price was already looked up, for the day it names.",
+    )])),
 };
 
 /// Every reason a company is listed apart, each once, with the ways a
