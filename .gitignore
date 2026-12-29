@@ -2,4 +2,5 @@
 .claude/worktrees/
 target/
 shell/.venv/
+shell/vfi_boundary.so
 __pycache__/

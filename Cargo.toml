@@ -9,7 +9,15 @@ members = [
     "crates/contracts",
     "crates/valuation",
     "crates/corpus",
+    "crates/boundary",
 ]
+
+# A release build strips a library unless told not to, and the library
+# `vfi-boundary` makes is one a Mac will not load once it is stripped: the
+# loader refuses it as misaligned. Nothing else of the profile is stated, so a
+# release build still unwinds, which the shell's tests of that crate hold.
+[profile.release]
+strip = "none"
 
 [workspace.package]
 version = "0.1.0"

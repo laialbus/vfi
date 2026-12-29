@@ -4,7 +4,8 @@
 //! ranking of what store holds.
 //!
 //! This is not a pipeline stage. It sits above the pipeline beside
-//! `vfi-valuation`, calls the stages in their order, and nothing depends on it.
+//! `vfi-valuation`, calls the stages in their order, and no stage depends on
+//! it. The one crate that may is `vfi-boundary`, the shell's door to the engine.
 //! It is the one crate that writes to store. Why, and everything it does for a
 //! filer, is `docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md`.
 //!
