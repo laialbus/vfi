@@ -7,7 +7,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Metric, Run, Words};
+use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy, Silence,
@@ -387,5 +388,207 @@ fn every_year_before_the_thirteenth_is_absent_and_never_a_shorter_count() {
             ),
             "{year}"
         );
+    }
+}
+
+/// The thirteen years with one total every year.
+fn flat() -> Vec<(u32, &'static str)> {
+    (2012..=2024).map(|year| (year, "1")).collect()
+}
+
+/// A flat history with each of `years` set to the amount beside it.
+fn flat_but(years: &[(u32, &'static str)]) -> Vec<Row> {
+    let amounts: Vec<(u32, &str)> = flat()
+        .into_iter()
+        .map(|(year, flat)| {
+            let stated = years.iter().find(|(but, _)| *but == year);
+            (year, stated.map_or(flat, |(_, amount)| *amount))
+        })
+        .collect();
+    history(&amounts)
+}
+
+/// One raise, made in the middle of 2021: that year's total holds half a year
+/// at the new rate and 2022's a whole one, so both are above the year before.
+#[test]
+fn a_raise_in_the_middle_of_a_year_lifts_two_totals_and_counts_in_both() {
+    assert_eq!(
+        count(flat_but(&[
+            (2021, "1.05"),
+            (2022, "1.1"),
+            (2023, "1.1"),
+            (2024, "1.1")
+        ])),
+        figure("2")
+    );
+}
+
+/// The count reads one total a year, so a year counts once at most, whatever
+/// raises made its total.
+#[test]
+fn a_year_above_the_year_before_counts_once_however_its_total_was_made() {
+    assert_eq!(
+        count(flat_but(&[(2022, "1.3"), (2023, "1.3"), (2024, "1.3")])),
+        figure("1")
+    );
+}
+
+/// The total of 2020 holds a special dividend beside the regular one, and
+/// 2021 is back at the regular one.
+#[test]
+fn a_special_dividend_counts_in_its_year_and_the_year_after_counts_nothing() {
+    assert_eq!(count(flat_but(&[])), figure("0"));
+    assert_eq!(count(flat_but(&[(2020, "1.5")])), figure("1"));
+}
+
+#[test]
+fn a_small_raise_counts_the_same_as_a_large_one() {
+    for raised_to in ["0.66", "0.7", "65"] {
+        assert_eq!(
+            count(worked_with_amounts(&[(2024, raised_to)])),
+            figure("6"),
+            "{raised_to}"
+        );
+    }
+}
+
+/// Earnings, cash flow and every other amount the worked history states,
+/// set to another figure in every year.
+#[test]
+fn nothing_but_the_dividend_declared_moves_the_count() {
+    for beside in ["7", "0", "-40", "1000000"] {
+        let rows: Vec<Row> = WORKED
+            .iter()
+            .map(|&(year, amount)| {
+                support::row_at(
+                    calendar(year),
+                    std::array::from_fn(|at| {
+                        if Concept::ALL[at] == Concept::DividendsDeclaredPerShare {
+                            value(amount)
+                        } else {
+                            value(beside)
+                        }
+                    }),
+                )
+            })
+            .collect();
+        assert_eq!(count(rows), figure("6"), "{beside}");
+    }
+}
+
+/// Nothing declared through 2016, and the same dividend every year from 2017.
+#[test]
+fn a_dividend_that_starts_is_not_counted_as_a_raise() {
+    let started: Vec<(u32, &str)> = (2012..=2024)
+        .map(|year| (year, if year < 2017 { "0" } else { "1" }))
+        .collect();
+    assert_eq!(count(history(&started)), figure("0"));
+}
+
+/// The count's entry in the catalogue.
+fn catalogued() -> Metric {
+    catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the count")
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// Each number the tool's own words in `words` hold, a source's own words
+/// left out.
+fn numbers_said(words: &Words) -> Vec<String> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .filter_map(|run| match run {
+            Run::Said(said) => Some(said),
+            Run::Quoted { .. } | Run::Place(_) => None,
+        })
+        .flat_map(|said| {
+            said.split(|character: char| !character.is_ascii_digit())
+                .filter(|digits| !digits.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn every_part_of_the_count_is_written() {
+    let metric = catalogued();
+    for part in [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ] {
+        assert!(shown(part).is_some());
+    }
+}
+
+/// A dividend above the year before's in every year gives the most the count
+/// can be, and a flat one the least. The name and the range a reader is shown
+/// hold that most, and no part's own words hold any other number but one.
+#[test]
+fn the_count_runs_from_nothing_to_the_years_its_words_fill_in() {
+    let rising = [
+        (2012, "1"),
+        (2013, "2"),
+        (2014, "3"),
+        (2015, "4"),
+        (2016, "5"),
+        (2017, "6"),
+        (2018, "7"),
+        (2019, "8"),
+        (2020, "9"),
+        (2021, "10"),
+        (2022, "11"),
+        (2023, "12"),
+        (2024, "13"),
+    ];
+    let Outcome::Value { figure: most, .. } = count(history(&rising)) else {
+        panic!("a dividend that rises every year is counted");
+    };
+    assert_eq!(count(history(&flat())), figure("0"));
+
+    let metric = catalogued();
+    let name = shown(&metric.plain_name).expect("the name is written");
+    assert!(name.contains(&format!(" {most} ")), "{name}");
+    let measures = shown(&metric.measures).expect("what it measures is written");
+    assert!(
+        measures.ends_with(&format!(" from 0 to {most}.")),
+        "{measures}"
+    );
+    for part in [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ] {
+        for number in numbers_said(part) {
+            assert!(["0", "1", &*most].contains(&&*number), "{number}");
+        }
     }
 }

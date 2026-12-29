@@ -24,8 +24,14 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::select_blue_chip::{window, years_above_the_year_before};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
+use crate::constants::select_blue_chip::{
+    SELECT_BLUE_CHIP_DIVIDEND_CRITERION_CITED, SELECT_BLUE_CHIP_YEARS,
+};
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece, Stated};
+
+/// The years of the window, as a sentence fills them in.
+const YEARS: Piece = Piece::Constant(Stated::Count(SELECT_BLUE_CHIP_YEARS));
 
 pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
     entry: Entry {
@@ -37,12 +43,87 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   of the 13 is read. It reads the criterion 'Dividend increases 5 times in the \
                   last 12 years' of Investment Quality Trends' Criteria for Select Blue Chips, \
                   and is not that criterion's count.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // D, here and below, is "Plain words for each figure" of
+        // `docs/adr/dividend-quality-heuristics.md`. D, the figure's heading.
+        plain_name: Part::Written(&[
+            Piece::Said("Dividend raises in "),
+            YEARS,
+            Piece::Said(" years"),
+        ]),
+        // D, "What it measures".
+        measures: Part::Written(&[
+            Piece::Said("In how many of the last "),
+            YEARS,
+            Piece::Said(
+                " fiscal years the company declared more dividend per share than the year \
+                 before. It runs from 0 to ",
+            ),
+            YEARS,
+            Piece::Said("."),
+        ]),
+        // D, "A high figure", without its band.
+        high: Part::Written(&[Piece::Said(
+            "A high figure means the board raised the dividend in most years, through good \
+             years and bad. A habit of raising is a policy, and boards are slow to break it.",
+        )]),
+        // D, "A low figure", without its band.
+        low: Part::Written(&[Piece::Said(
+            "A low figure means the dividend was flat, cut, irregular or new. A flat dividend \
+             is not a cut. A utility may hold its dividend flat for years and still pay it \
+             safely.",
+        )]),
+        misleads: Part::Written(&[
+            // D, "Where it misleads", its first item, each count of raises
+            // said with no number but one.
+            Piece::Said(
+                "It reads each year's total declared, not the raises announced. A raise in the \
+                 middle of a year shows in that year's total and again in the next, so one \
+                 raise can count more than once. More than one raise in one year counts once. \
+                 So it can run above the source's count of raises, and reaching the source's ",
+            ),
+            // D, "Source", for the first item's number of the source's: the
+            // source's own words.
+            Piece::Quoted {
+                words: "5 times in the last 12 years",
+                cited: SELECT_BLUE_CHIP_DIVIDEND_CRITERION_CITED,
+            },
+            // D, "Where it misleads", the end of its first item, and its
+            // second and third.
+            Piece::Said(
+                " here is not the source's pass. A special dividend counts as a raise in its \
+                 year, and the year after reads as a cut. A forward split can hide a raise, \
+                 and a reverse split can show one that never happened. ",
+            ),
+            // D, its fourth item, each size said without its number.
+            Piece::Said(
+                "A small raise counts the same as a large one. The growth rate shows size. ",
+            ),
+            // D, its fifth and sixth items.
+            Piece::Said(
+                "It says nothing of whether the dividend is affordable. Payout and coverage \
+                 do. A dividend that starts, or restarts after a year of nothing, is not \
+                 counted as a raise. ",
+            ),
+            // The record, "The names, and what each catalogue entry says",
+            // for the years D's seventh item counts, and then that item.
+            Piece::Said("It reads this year and the "),
+            YEARS,
+            Piece::Said(
+                " years before it. With fewer years of history than that it is absent, not low.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // D, "Source".
+            Piece::Said(
+                "Criterion 1 of the Criteria for Select Blue Chips, Investment Quality Trends. \
+                 The source asks for increases ",
+            ),
+            Piece::Quoted {
+                words: "5 times in the last 12 years",
+                cited: SELECT_BLUE_CHIP_DIVIDEND_CRITERION_CITED,
+            },
+            Piece::Said(". This figure is the tool's reading of it, not the source's count."),
+        ]),
         unit: Unit::Years,
         read_as: None,
         stated_at: Shape::Duration,
