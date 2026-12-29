@@ -1,6 +1,6 @@
 # The shell keeps nothing between runs in this version: the price key and the EDGAR declaration are typed into the window when an operation first needs one, held in its memory until it closes and handed over as arguments; the paths it hands the engine follow one convention, the folder `vfi-data` beside the repository, worked out at each start and stored nowhere; and the engine reads the day, makes every file and folder, and refuses a path inside the repository
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Routine for where the shell learns its paths and for the
   fields it shows. Structural for what `vfi-boundary` would gain: an operation
   that hands back the day, a refusal, and the making of two folders. Each
@@ -9,7 +9,8 @@
   system's store of secrets, which needs packages and an import the shell's
   lists do not hold (see "The tier, part by part")
 - **Proposed:** 2026-12-29, by `M7-32`
-- **Decided:**
+- **Decided:** 2026-12-29, by the owner for where the key is kept and for each
+  reading of `ANCHORS.md`, in the session; by the decider for the rest
 - **Touches:** the invariant "Secrets live in the shell, never the engine", by
   saying where in the shell; three readings of `ANCHORS.md`, each put to the
   owner; what the operations of `vfi-boundary` are handed, and one operation
@@ -841,7 +842,97 @@ names.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for where the owner's key, name and email are
+  kept and for the plain choices (questions 1 to 4), and for each reading of
+  `ANCHORS.md` (5 to 7); the decider's for the rest, which is Routine and
+  Structural. The owner answered the seven questions in the session on
+  2026-12-29, "accept all", to the decider's recommendation on each, which
+  was the record's. This review is merged by the owner, and that merge is
+  the signature on the readings.
+- **The owner's answers:**
+  1. **Typed.** The key is nowhere while the tool is closed. It is pasted
+     when prices are first asked after the window opens.
+  2. **Typed,** once after each opening, when an update is started or prices
+     are asked.
+  3. **Yes.** One fixed folder, `vfi-data` beside the repository.
+  4. **Still not in this version.** The tool opens on the preset each time.
+  5. **Yes, it forbids it, in this version.** "Local persistence, written
+     only by the engine" is read so that the shell writes no file of its
+     own, whatever the file would hold.
+  6. **Yes.** What the window holds while it is open is the window's. The
+     engine is handed it with each request and keeps none. "The engine holds
+     no per-user state" is read so.
+  7. **Yes.** A key kept by the system's store of secrets, which the shell
+     asks, is still "in the shell". Nothing is built on this reading now: it
+     keeps that way open as a later choice, which is then Constitutional for
+     the packages and the import it needs, and the owner's.
+- **The decider's answers:**
+  1. **Yes.** The day is the engine's to read, through one operation of
+     `vfi-boundary`, by the rule `vfi-corpus` already reads the clock under.
+     The shell reads no clock for it. Analyze is handed the day as text, as
+     it is today, and still reads none.
+  2. **Yes.** The operation that starts the first pass may make `vfi-data/`
+     and `kept/`, those two and no folder above them, and only at the places
+     the convention gives. The pass record's "The person makes the folder
+     once. The tool makes no folder." stands for the tool a person runs by
+     hand, which goes on making none. Nothing is superseded.
+  3. **Yes.** A path inside the repository is refused for reading as for
+     writing.
+  4. **Yes.** The spent record stands at `vfi-data/spent`.
+  5. **Yes.** The shell record's "no environment and no file" stands
+     untouched.
+  6. **Yes.** The names in Enforcement go to the task that next opens the
+     shell's gate, with those the views record, the shorter-form record and
+     the review of #608 name for it. That task opens a protected path and
+     waits for the owner's label.
+  7. **Yes.** The number of a run to carry on is left to the shell record's
+     task 5, with the one thing fixed: it is not kept in a file of the
+     shell's.
+  8. **For the planner:** M7-34 is merged, so task 1 here waits only on not
+     being in flight with a task that owns `crates/boundary/` or
+     `crates/corpus/src/`.
+- **Conditions on the tasks:**
+  - **Task 1.** The check on a path stands once, in `vfi-corpus`'s library,
+    and the pass tool calls it there. What the tool refuses and the words it
+    refuses in do not change, and its tests pass as they stand. Every test
+    of an operation hands it paths outside the repository, as those of
+    M7-34 do.
+  - **Task 3, and the shell record's task 5.** A test hands an invented key
+    and an invented declaration, and looks for each in everything the module
+    hands back, in every refusal's words and in what is printed. Neither is
+    found. A refusal names that a key or a declaration was refused, and
+    never repeats it.
+  - **The refusal of a path inside the repository** rests on where the
+    engine was built from. It is asked again by the record on packing the
+    tool, when the engine no longer stands in a repository.
 - **Checked:**
-- **Verdict and why:**
-- **What would have changed it:**
+  - **The Context, the three ways weighed, the Decision, the tier, the
+    tasks, both lists of questions and Consequences** were read whole, and
+    the head of Enforcement.
+  - **What it says of the shell's gates** was read against
+    `scripts/gates.sh`: the list of two packages, the list of imports, and
+    `QProcess` refused by name.
+  - **The five sentences of `ANCHORS.md`** the owner's questions quote stand
+    there as quoted.
+  - **Three facts the decider's answers rest on,** each in the file: the
+    pass tool's check on a path stands in `crates/corpus/src/bin/pass.rs`
+    and not yet in the library; `vfi-corpus`'s library reads the clock
+    today; the allowance record names no place for the spent record.
+  - **Not checked:** no outside page was opened, Qt's or Apple's, so what
+    the record says of the system's store of secrets rests on the worker's
+    reading. Nothing in what is accepted is built on it. No gate or test was
+    run, the record changing no code.
+- **Verdict and why:** accepted as proposed. It is the one way that adds no
+  package, no import and no file, so nothing is loosened to keep a secret,
+  and the key is nowhere the tool could leak it from while it is closed.
+  Each thing left out can be added later without undoing this: the system's
+  store by question 7's reading, a remembered choice by a later answer to
+  question 5. The cost is the owner's: the key is pasted each time prices
+  are wanted after opening, and the name and email typed.
+- **What would have changed it:** a way of typing the key that needed an
+  import off the shell's list, or a gate loosened; a finding that the shell
+  must keep something between runs for an operation to work, which the run
+  number came nearest to and does not need; the owner choosing the system's
+  store now, which would have made this Constitutional and put a task on the
+  gates before any other; or another reading of any of those sentences of
+  `ANCHORS.md`.
