@@ -209,3 +209,28 @@ fn a_sentence_the_catalogue_gives_names_a_place_for_each_thing_its_reason_carrie
     assert_eq!(dates(Shape::Instant), [Place::At]);
     assert_eq!(dates(Shape::Duration), [Place::Start, Place::End]);
 }
+
+#[test]
+fn a_refusals_sentence_names_a_place_for_each_thing_the_refusal_carries() {
+    let refusals = catalogue().ranking.refusals;
+    let carried = |name: &str| {
+        refusals
+            .iter()
+            .flat_map(|refusal| std::iter::once(&refusal.told).chain(&refusal.shapes))
+            .find(|told| told.name == name)
+            .map(|told| told.carries)
+            .expect("the catalogue holds the refusal")
+    };
+    assert_eq!(carried("as_of_not_a_date"), [Place::AsOf]);
+    assert_eq!(carried("no_criterion"), []);
+    assert_eq!(carried("not_in_catalogue"), [Place::MetricTyped]);
+    assert_eq!(carried("not_usable"), [Place::Metric, Place::Use]);
+    assert_eq!(carried("ranked"), [Place::Range]);
+    assert_eq!(
+        carried("weight_not_above_zero"),
+        [Place::Metric, Place::Weight]
+    );
+    assert_eq!(carried("bound_not_a_figure"), [Place::Metric, Place::Bound]);
+    assert_eq!(carried("filer_twice"), [Place::Company]);
+    assert_eq!(carried("unheld"), [Place::Metrics]);
+}
