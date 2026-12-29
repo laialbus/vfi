@@ -1,7 +1,9 @@
 # What one measurement of the workload benchmarks/store/workload names costs
-# the store stage: the ranking read and a screen, over the invented corpus the
-# workload sizes. Recorded deliberately, read by crates/store/tests/bench.rs,
-# and compared against the multiples in benchmarks/thresholds.
+# the store stage: a read at every period and a screen, over the invented
+# corpus the workload sizes. No ranking asks the first: a ranking reads through
+# Reads::chosen, which crates/corpus/tests/bench.rs measures. Recorded
+# deliberately, read by crates/store/tests/bench.rs, and compared against the
+# multiples in benchmarks/thresholds.
 #
 # allocations and bytes are counted, not timed: what the two queries ask of
 # Rust's allocator to read their rows into answers. SQLite allocates through
