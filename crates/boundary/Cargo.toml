@@ -1,0 +1,24 @@
+[package]
+name = "vfi-boundary"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# The library Python loads as the module `vfi_boundary`. A test target of this
+# crate would have to link a Python, and a build of the workspace asks for
+# none, so it has no Rust tests: its tests are Python's, under `shell/tests/`.
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+# `docs/adr/how-the-shell-reaches-the-engine.md` admits six edges, onto
+# `vfi-corpus`, `vfi-jobs`, `vfi-store`, `vfi-analyze`, `vfi-contracts` and
+# `vfi-fetch`. Listed here are the ones this crate uses today. No stage depends
+# on this crate.
+[dependencies]
+vfi-jobs = { path = "../jobs" }
+pyo3 = { version = "=0.30.1", features = ["abi3-py310"] }
+
+[build-dependencies]
+pyo3-build-config = "=0.30.1"

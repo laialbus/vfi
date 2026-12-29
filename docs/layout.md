@@ -29,7 +29,7 @@ Nothing else.
 | `crates/store/schema/` | The storage format, private to `vfi-store`: `v<N>.sql`, every table and index of a store at schema version N, which creating a store runs byte for byte; and `v<N>.handover`, an invented hand-over in the encoding a store keeps one in, which its tests decode and encode again byte for byte. Protected. Why is `docs/adr/what-store-keeps-and-its-interface.md`. |
 | `contracts/` | The typed, versioned contracts between stages (anchor 3), as data. Protected. One directory per contract and nothing else — see below. |
 | `registry/` | The mapping from filing tags to canonical concepts, as data. `registry/concepts/` holds the general mapping, one file per published concept; `registry/filers/` holds the per-company half, one file per filer — its overrides, its assertions, and the kind it is assigned. `registry/filings.toml` lists the forms whose facts may answer a period, each with its source; why is `docs/adr/which-filings-may-set-a-value.md`. Not protected, deliberately — see below. |
-| `shell/` | The Python presentation shell: its manifest and lock, its Python, its QML and its tests. See below. |
+| `shell/` | The Python presentation shell: its manifest and lock, its Python, its QML and its tests, and the engine's one module where a build puts it. See below. |
 | `scripts/` | Every operational script. See below. |
 | `scripts/tests/` | What those scripts must do, as data: one directory per script under test, named for it, holding one file per case. The harness that runs a corpus is code and lives with the gate that reads it, exactly as the fixture harness lives with the crate it exercises. Nothing here is a script, so nothing here is an exception to the rule below. A guard subsumed by a wider rule may stay uncovered when the property it protected is still pinned by a case and the guard says so in place. |
 | `fixtures/` | Golden fixture inputs and their expected results, as data. The harness that runs them is code and lives with the crate it exercises. |
@@ -80,7 +80,7 @@ own translation of the package name; do not set it by hand.
 The stages are `fetch`, `normalize`, `analyze`, and `store`.
 
 A crate that is not a pipeline stage still follows the pattern. Adding one is a
-layout change: amend this file in the same diff. There are four today, and
+layout change: amend this file in the same diff. There are five today, and
 none adds an edge between stages. `jobs`, package `vfi-jobs`, runs a long job
 without holding up whoever started it; it sits beside the pipeline rather than
 in it, since no stage depends on it and it depends on none. `contracts`,
@@ -95,8 +95,14 @@ package `vfi-corpus`, sits above the pipeline beside it: it runs the corpus
 pass, handing each filer from fetch through normalize and analyze into store,
 and is the one crate that writes to store, depending on fetch, normalize,
 analyze, store and `contracts`, and on `valuation` once it prices a
-shortlist, and nothing depends on it
-(`docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md`).
+shortlist, and no stage depends on it
+(`docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md`). `boundary`,
+package `vfi-boundary`, sits above `corpus`: it is the one door the shell
+reaches the engine through, built as the Python module `vfi_boundary`, and
+nothing depends on it but the shell. It may depend on `corpus`, `jobs`,
+store, analyze, `contracts` and fetch, and its manifest lists the ones it
+uses (`docs/adr/how-the-shell-reaches-the-engine.md`). It has no Rust tests,
+since a test target would have to link a Python; its tests are the shell's.
 `scripts/gates.sh` names those edges with the pipeline's own, and is the only
 place any of them is written down.
 
@@ -203,8 +209,9 @@ are read here, never in the engine.
 | `shell/requirements.lock` | The lock: every package an install brings, each at one exact version, with the digest of every file the index offers for it, whatever the system. Generated from the manifest and never edited by hand. |
 | `shell/vfi_shell/` | The Python, one package: it starts the application, and it is where every model and every call to the engine will live. `python -m vfi_shell` runs its `__main__.py`. |
 | `shell/vfi_shell/qml/` | The views, one QML file apiece. |
-| `shell/tests/` | The tests, in files named `test_*.py`. Each runs with no screen, in a process of its own. The `shell_tests` gate finds them by that name and place, so a test is added with no change to the gates, and a file of that name anywhere else under `shell/` is refused. |
+| `shell/tests/` | The tests, in files named `test_*.py`. Each runs with no screen, in a process of its own. The `shell_tests` gate finds them by that name and place, so a test is added with no change to the gates, and a file of that name anywhere else under `shell/` is refused. A test that loads the engine's module stands in a file that names it, `vfi_boundary`, apart from the tests that load none: the gate runs those files last and builds the module when it reaches them. |
 | `shell/.venv/` | The environment the lock is installed into. Made by the gates or by a person, ignored by git, and never committed. |
+| `shell/vfi_boundary.so` | The engine, as the one module the shell loads: the library `cargo` builds from `crates/boundary/`, copied here under the name Python looks for. Made by the gates or by a person, ignored by git, and never committed. No other compiled file stands under `shell/`. |
 
 The views are QML, and QML is held to what the review of
 `docs/adr/gui-toolkit.md` allows it: "for how things look and never for working
@@ -214,7 +221,9 @@ function, and `shell/` holds no JavaScript file.
 
 What the shell may install, what its Python may import and what its QML may
 import are three lists in `scripts/gates.sh`, which is the only place any of
-them is written down. Adding to one is a change to a protected file.
+them is written down. Adding to one is a change to a protected file. Of the
+engine the shell imports `vfi_boundary` and nothing else, and what that module
+offers is held to the list in `shell/tests/test_boundary_surface.py`.
 
 To make the environment and start the shell, from the repository's root, where
 `python3` is a Python the manifest allows:
@@ -224,6 +233,10 @@ python3 -m venv --without-pip shell/.venv
 python3 -m pip --python shell/.venv/bin/python install \
     --use-deprecated=legacy-certs --no-cache-dir --require-hashes \
     --only-binary=:all: -r shell/requirements.lock
+PYO3_NO_PYTHON=1 PYO3_BUILD_EXTENSION_MODULE=1 \
+    cargo build --release -p vfi-boundary
+rm -f shell/vfi_boundary.so
+cp target/release/libvfi_boundary.dylib shell/vfi_boundary.so
 (cd shell && .venv/bin/python -m vfi_shell)
 ```
 
@@ -234,6 +247,16 @@ what stands in it is what the lock names. `--use-deprecated=legacy-certs` has
 `pip` check the index against the certificates it carries, which is the one way
 that works inside an agent's run, and it works outside one too. The tests alone
 are `(cd shell && .venv/bin/python -m unittest discover -s tests)`.
+
+The engine's module is made again by every run of that gate, from the tree as
+it stands, since one built from older source would answer for what the engine
+no longer is. The two variables have the build ask for no Python and link
+none: the module is built for Python's stable interface, so one build loads
+into every Python the manifest allows. On a Mac the library is
+`libvfi_boundary.dylib`, as above, and on Linux `libvfi_boundary.so`; under
+`shell/` it is `vfi_boundary.so` on both. It is built under the release
+profile, which the workspace's manifest keeps from stripping a library, since
+a Mac refuses to load this one stripped.
 
 The lock is made again whenever the manifest changes, by these commands and no
 other way, with a `python3` of 3.11 or later. The systems named are those the

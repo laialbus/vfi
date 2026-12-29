@@ -154,11 +154,16 @@ gates="$(expected_gates | tr '\n' ' ')"
 # between them, and no stage depends on it, so no stage calls another through
 # it. Why is docs/adr/which-crate-asks-for-prices-and-calls-analyze.md.
 #
-# The last six are vfi-corpus's, which sits above the pipeline beside it. It
+# The next six are vfi-corpus's, which sits above the pipeline beside it. It
 # runs the corpus pass, calling each stage in its order and vfi-valuation for a
-# priced shortlist, and it is the one crate that writes to store. Nothing
+# priced shortlist, and it is the one crate that writes to store. No stage
 # depends on it, so no stage calls another through it. Why is
 # docs/adr/who-runs-the-corpus-pass-and-writes-to-store.md.
+#
+# The last six are vfi-boundary's, which sits above vfi-corpus. It is the one
+# door the shell reaches the engine through, and nothing depends on it but the
+# shell, so no stage calls another through it either. Why, and why these six,
+# is docs/adr/how-the-shell-reaches-the-engine.md.
 allowed_edges="
 	vfi-fetch>vfi-normalize
 	vfi-normalize>vfi-analyze
@@ -176,6 +181,12 @@ allowed_edges="
 	vfi-corpus>vfi-valuation
 	vfi-corpus>vfi-store
 	vfi-corpus>vfi-contracts
+	vfi-boundary>vfi-corpus
+	vfi-boundary>vfi-jobs
+	vfi-boundary>vfi-store
+	vfi-boundary>vfi-analyze
+	vfi-boundary>vfi-contracts
+	vfi-boundary>vfi-fetch
 "
 
 # Anchor 4: analyze takes data in and returns results out — no network, no disk,
@@ -1606,6 +1617,20 @@ gate_egress() {
 #   - source pulled in from outside the crate's directory by a #[path]
 #     attribute or a manifest key, since it reads files by where they sit;
 #   - a key passed in argv to a bin, which is not read, by decision.
+#
+# One more way in opened with the crate the shell loads, and it is read for
+# here. docs/adr/how-the-shell-reaches-the-engine.md: "Rust code can ask the
+# Python it sits in for `os.environ`, by names the gate does not read. The rule
+# is that the crate imports no Python module." So in every read crate that
+# lists PyO3 itself, each file is also read for secrets_python_names, the
+# names by which such code brings a module of Python's in, runs Python it
+# wrote itself, or calls Python's C interface directly. A crate that lists no
+# PyO3 has no such call to make, and may use those names for its own.
+#
+# What that reading cannot see: a Python object the shell hands in and the
+# crate then asks for an attribute or calls, by which Python's own builtins
+# can be reached with no module named; the matcher's blind spots above; and a
+# crate that reaches Python by a package other than PyO3.
 
 # This gate's own names, each beside the way it reaches. A runtime getter is
 # read for the call and not the variable, so a key stored under any name is
@@ -1633,6 +1658,31 @@ secrets_names() {
 	Command::new        keychain
 	EOF
 }
+
+# What a crate that lists PyO3 may not write, each beside what it does: bring
+# in a module of Python's by its name, run Python given as source, or reach
+# Python's C interface, where both can be done by names PyO3 never sees. The
+# first two are PyO3's own calls, read with the bracket or the path that
+# follows the name, so that a word in a comment is no call.
+secrets_python_names() {
+	sed 's/#.*//' <<-'EOF' | awk 'NF'
+	import(             python-module
+	import::            python-module
+	import_exception!   python-module
+	from_code(          python-source
+	py_run!             python-source
+	eval(               python-source
+	run(                python-source
+	compile(            python-source
+	pyo3::ffi           python-c-interface
+	ffi::               python-c-interface
+	pyo3_ffi            python-c-interface
+	EOF
+}
+
+# The packages by which a crate links Python: PyO3, and the C interface
+# beneath it.
+secrets_python_packages="pyo3 pyo3-ffi"
 
 # Engine-wide, ambient's compile-time forms join these: a key read through one
 # is baked into every engine built, wherever it is written.
@@ -1714,12 +1764,13 @@ member_directory() {
 
 gate_secrets() {
 	local members member dir sources named file deps package reason \
-		everywhere in_place unbaked found packages crates files
+		everywhere in_place linking unbaked found packages crates files
 
 	members="$(workspace_members)" || return 1
 
 	everywhere=""
 	in_place=""
+	linking=""
 	packages=""
 	crates=0
 	files=0
@@ -1765,6 +1816,14 @@ gate_secrets() {
 		done <<-EOF
 		$(denied_packages)
 		EOF
+		for package in $secrets_python_packages; do
+			case "$deps" in
+			*" $package "*)
+				linking="$linking $sources"
+				break
+				;;
+			esac
+		done
 	done
 
 	if [ "$files" -eq 0 ]; then
@@ -1787,6 +1846,9 @@ gate_secrets() {
 		if [ -n "$in_place" ]; then
 			ambient_reaches <(secrets_in_key_places) $in_place || exit 1
 		fi
+		if [ -n "$linking" ]; then
+			ambient_reaches <(secrets_python_names) $linking || exit 1
+		fi
 	)"; then
 		rm -rf "$unbaked"
 		echo "$prog: the matcher could not run over the crates this gate reads" >&2
@@ -1803,7 +1865,7 @@ gate_secrets() {
 		return 1
 	fi
 
-	echo "secrets: $files in $crates crates read, $(printf '%s\n' $in_place | awk 'NF { n++ } END { print n + 0 }') in the key's places, none reaches for a key"
+	echo "secrets: $files in $crates crates read, $(printf '%s\n' $in_place | awk 'NF { n++ } END { print n + 0 }') in the key's places, none reaches for a key; $(printf '%s\n' $linking | awk 'NF { n++ } END { print n + 0 }') where Python is linked, none brings a module of Python's in"
 }
 
 # Anchor 3: every boundary between stages is a typed, versioned contract, and a
@@ -2069,10 +2131,10 @@ gate_contracts() {
 # form's source says what it is cited for, or that the list names every form a
 # filer's own reports are filed under.
 #
-# registry/filers/ holds no file yet, and an absent directory is a registry with
-# no override in it rather than a fault. Asserting a company's accounting shape,
-# or a value on its behalf, is a reading of that company's filings and belongs to
-# the task whose fixture asks for it; the shape and the refusals land first.
+# registry/filers/ holds a file only for a filer some task has read, and an
+# absent directory is a registry with no override in it rather than a fault.
+# Asserting a company's accounting shape, or a value on its behalf, is a reading
+# of that company's filings and belongs to the task whose fixture asks for it.
 
 # The surface the vocabulary publishes: the highest version its own record names.
 # Read from the record rather than from whichever file is newest, because what is
@@ -3539,6 +3601,24 @@ shell_tests_dir="$shell_root/tests"
 # QML and JavaScript among it, and none of it is the shell's.
 shell_environment="$shell_root/.venv"
 
+# The engine as the shell loads it: the one Python module, built from the one
+# crate, by docs/adr/how-the-shell-reaches-the-engine.md. cargo makes the
+# library and shell_module_make copies it here under the name Python looks
+# for, beside the shell's own package, so no packaging tool and no package in
+# the lock is asked for. git ignores it, a copy of the tree leaves it out, and
+# it is the one compiled file under shell/.
+shell_module_name="vfi_boundary"
+shell_module_crate="vfi-boundary"
+shell_module="$shell_root/$shell_module_name.so"
+
+# PyO3 runs a Python to ask how to build unless it is told to ask none, and
+# links that Python's library unless it is told the library is one Python
+# loads. Both are said to every cargo this runner starts, the build and tests
+# gates among them, so that a build of the workspace needs no Python and no
+# two gates build PyO3 two ways.
+export PYO3_NO_PYTHON=1
+export PYO3_BUILD_EXTENSION_MODULE=1
+
 # A package's name as the index compares it: case, and runs of -, _ and .,
 # alike. An awk function, written once and given to each program that needs it.
 index_name='function index_name(name) { name = tolower(name); gsub(/[-_.]+/, "-", name); return name }'
@@ -3896,9 +3976,10 @@ if sys.version_info[0] == 3 and int(sys.argv[1]) <= sys.version_info[1] < int(sy
 # is on the list or refused. A module that is the shell's own must also be a
 # file this gate read.
 #
-# None opens a database, a network connection or another process. No engine
-# module is here: the one interface is a later task's, under a record of its
-# own. A new entry here loosens a gate.
+# None opens a database, a network connection or another process. The one
+# engine module here is the one interface, vfi_boundary, by
+# docs/adr/how-the-shell-reaches-the-engine.md: "Its list gains `vfi_boundary`
+# and nothing else of the engine". A new entry here loosens a gate.
 shell_imports_allowed() {
 	sed 's/#.*//' <<-'EOF' | awk 'NF'
 	# The four the Decision needs: the timer, a model's base classes and the
@@ -3918,6 +3999,10 @@ shell_imports_allowed() {
 
 	# The shell's own package.
 	vfi_shell        shell
+
+	# The engine, through its one door. It is compiled, so no file of it is
+	# read here: the shell_tests gate holds every name it offers to a list.
+	vfi_boundary     engine
 	EOF
 }
 
@@ -3934,6 +4019,12 @@ shell_imports_allowed() {
 # which run source this never parsed; and __builtins__, which holds all four.
 # importlib needs no name here, since importing it is refused by the list. A
 # file the parser cannot read is refused whole.
+#
+# One name is refused though the module that holds it is let in: QProcess,
+# which sits in PySide6.QtCore and starts another process. The record's
+# Enforcement has "An import list alone does not see it unless it reads the
+# names imported", so it is refused as a name imported and as a name written,
+# wherever it stands.
 #
 # What this cannot see, said here rather than left to be found: a module
 # reached as an attribute of one that is let in, such as sys.modules; and one
@@ -3960,6 +4051,10 @@ names_by_string = {
 attributes_by_string = {
     "__import__": "imports by a string",
     "__builtins__": "holds __import__",
+}
+# Refused by name inside a module that is let in.
+names_in_allowed = {
+    "QProcess": "starts another process",
 }
 problems = []
 imports = 0
@@ -4006,6 +4101,9 @@ for file in files:
             module = ".".join(base + ([node.module] if node.module else []))
             for alias in node.names:
                 imports += 1
+                if alias.name in names_in_allowed:
+                    problems.append((file, node.lineno, "imports " + alias.name + ", which " + names_in_allowed[alias.name]))
+                    continue
                 if module and refusal(module) is None:
                     continue
                 if alias.name == "*":
@@ -4019,6 +4117,10 @@ for file in files:
             problems.append((file, node.lineno, "names " + node.id + ", which " + names_by_string[node.id]))
         elif isinstance(node, ast.Attribute) and node.attr in attributes_by_string:
             problems.append((file, node.lineno, "names " + node.attr + ", which " + attributes_by_string[node.attr]))
+        elif isinstance(node, ast.Name) and node.id in names_in_allowed:
+            problems.append((file, node.lineno, "names " + node.id + ", which " + names_in_allowed[node.id]))
+        elif isinstance(node, ast.Attribute) and node.attr in names_in_allowed:
+            problems.append((file, node.lineno, "names " + node.attr + ", which " + names_in_allowed[node.attr]))
 
 for file, line, what in sorted(problems):
     print("  " + file + ":" + str(line) + ": " + what)
@@ -4284,6 +4386,38 @@ shell_environment_python() {
 	printf '%s\n' "$dir/bin/python"
 }
 
+# The engine's module made afresh from this tree and put where the shell loads
+# it from, in a worker's run and in CI alike. cargo builds the library, and it
+# is copied under the name Python looks for from the name it has on the
+# system: a Mac's linker writes .dylib where Linux writes .so.
+#
+# It is built under the release profile, as a person's own shell loads it. A
+# panic in a job comes back as a state only while that profile unwinds, so the
+# test that asks for one is what goes red where the profile is set to abort.
+#
+# Where cargo puts what it builds is read as cargo reads it. A copy of the tree
+# carries neither that folder nor the module, so a copy builds its own.
+shell_module_make() {
+	local built
+
+	case "$(uname -s)" in
+	Darwin) built="lib$shell_module_name.dylib" ;;
+	*) built="lib$shell_module_name.so" ;;
+	esac
+	built="${CARGO_TARGET_DIR:-target}/release/$built"
+
+	rm -f "$shell_module"
+	if ! cargo build --release -p "$shell_module_crate"; then
+		echo "$prog: $shell_module_crate does not build, so the shell has no engine to load" >&2
+		return 1
+	fi
+	if [ ! -f "$built" ]; then
+		echo "$prog: cargo built $shell_module_crate and left no library at $built" >&2
+		return 1
+	fi
+	cp "$built" "$shell_module"
+}
+
 # Which tests run is read off shell/ rather than listed here, for the reason
 # fixtures gives. A test is a file named test_*.py standing in
 # $shell_tests_dir, and each is run in a process of its own by Python's own
@@ -4297,8 +4431,15 @@ shell_environment_python() {
 # No screen is asked of the machine: Qt is told to draw nowhere and to render
 # in software, whatever a test names for itself, and Python is kept from the
 # caller's own paths.
+#
+# A test file that names the engine's module is one that loads it. Those run
+# after the others, and the module is built when the first of them is reached
+# and not before, so a run that goes red in a test that loads none, as most
+# proofs of this gate do, builds no engine. The others run with no module
+# standing, so a file that loads it and does not name it fails where it is
+# imported, on a person's machine as in a fresh checkout.
 gate_shell_tests() {
-	local sources file python under output last ran files tests
+	local sources file python under output last ran files tests plain loading built
 
 	sources="$(shell_files 'test_*.py')"
 	if [ -z "$sources" ]; then
@@ -4318,9 +4459,29 @@ gate_shell_tests() {
 	under="$("$python" -I -c 'import platform, sys
 print("Python", platform.python_version(), "on", sys.platform)')" || return 1
 
+	plain=""
+	loading=""
+	for file in $sources; do
+		if grep -Fq "$shell_module_name" "$file"; then
+			loading="$loading $file"
+		else
+			plain="$plain $file"
+		fi
+	done
+
+	rm -f "$shell_module"
+	built=no
 	files=0
 	tests=0
-	for file in $sources; do
+	for file in $plain $loading; do
+		case " $loading " in
+		*" $file "*)
+			if [ "$built" = no ]; then
+				shell_module_make || return 1
+				built=yes
+			fi
+			;;
+		esac
 		if ! output="$(
 			cd "$shell_root" &&
 				env -u PYTHONPATH -u PYTHONHOME QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
@@ -4341,7 +4502,7 @@ print("Python", platform.python_version(), "on", sys.platform)')" || return 1
 		tests=$((tests + ran))
 	done
 
-	echo "shell_tests: $files test files under $shell_tests_dir, $tests tests ran with no screen, under $under"
+	echo "shell_tests: $files test files under $shell_tests_dir, $(printf '%s\n' $loading | awk 'NF { n++ } END { print n + 0 }') of them over the engine's module, $tests tests ran with no screen, under $under"
 }
 
 # The cases the syntax half must get right, one apiece, each a file differing in
@@ -4971,6 +5132,29 @@ pub mod planted {
     }
 }
 EOF
+	cat >>"$1/crates/boundary/src/lib.rs" <<'EOF'
+
+/// Planted by the secrets proof: in the crate that links Python, the read
+/// names inside longer ones, and the words import, run and eval in a comment.
+pub mod planted {
+    pub mod effi {
+        pub fn count() -> usize { 0 }
+    }
+    pub fn reimport() -> usize { effi::count() }
+    pub fn rerun() -> usize { reimport() }
+    pub fn evaluate() -> usize { rerun() }
+}
+EOF
+	cat >>"$1/crates/valuation/src/lib.rs" <<'EOF'
+
+/// Planted by the secrets proof: a crate that links no Python names its own
+/// functions as it likes.
+pub mod planted {
+    pub fn run() -> usize { 0 }
+    pub fn compile() -> usize { run() }
+    pub fn eval() -> usize { compile() }
+}
+EOF
 }
 
 # A local package carrying a denied name, listed under $3 in the manifest of the
@@ -5070,6 +5254,24 @@ violate_secrets_command() {
 violate_secrets_command_grouped() {
 	plant_ambient "$1" "crates/jobs/src/lib.rs" "Command::new (keychain)" \
 		'pub fn planted() -> bool { use std::{process::{Command}}; Command::new("security").status().is_ok() }'
+}
+
+# The three ways the crate that links Python could ask it for the environment:
+# a module of Python's brought in by name, Python run from source, and Python's
+# C interface called past PyO3. Each is in a file of the crate the shell loads.
+violate_secrets_python_module() {
+	plant_ambient "$1" "crates/boundary/src/lib.rs" "import( (python-module)" \
+		"pub fn planted(py: pyo3::Python<'_>) -> bool { py.import(\"os\").is_ok() }"
+}
+
+violate_secrets_python_source() {
+	plant_ambient "$1" "crates/boundary/src/stand_in.rs" "eval( (python-source)" \
+		"pub fn planted(py: pyo3::Python<'_>) -> bool { py.eval(c\"__import__('os')\", None, None).is_ok() }"
+}
+
+violate_secrets_python_c_interface() {
+	plant_ambient "$1" "crates/boundary/src/job.rs" "pyo3::ffi (python-c-interface)" \
+		'pub fn planted() -> usize { pyo3::ffi::PyImport_ImportModule as usize }'
 }
 
 # The fixture contracts the contracts proof runs over. They live here, with the
@@ -6189,14 +6391,16 @@ accept_shell_imports() {
 	cat >"$1/$shell_root/vfi_shell/planted.py" <<'EOF'
 """Planted by the shell_imports proof: every form the gate lets in.
 
-A string that names an import is no import: import sqlite3, __import__ and
-exec are words here.
+A string that names an import is no import: import sqlite3, __import__, exec
+and QProcess are words here.
 """
 
 import sys, time
 import unittest.mock
 import PySide6.QtCore as core
+import vfi_boundary
 from PySide6 import QtGui, QtQml
+from PySide6.QtCore import QTimer
 from PySide6.QtQuick import QQuickView
 from vfi_shell import window
 from . import window as beside
@@ -6211,9 +6415,11 @@ def planted():
     import time as clock
 
     executable = "exec"
+    process = "QProcess"
     started = core.QCoreApplication.exec
-    return (executable, started, clock, mock, time, unittest, QtGui, QtQml,
-            QQuickView, window, beside, load, vfi_shell)
+    return (executable, process, started, clock, mock, time, unittest, QtGui,
+            QtQml, QTimer, QQuickView, window, beside, load, vfi_shell,
+            vfi_boundary)
 EOF
 }
 
@@ -6271,6 +6477,20 @@ violate_shell_imports_unreadable() {
 	plant_python "$1" "$shell_root/vfi_shell/planted.py" "cannot be read as Python" \
 		'import sqlite3' \
 		'def planted(:'
+}
+
+# QProcess, which starts another process and sits in a module the list lets
+# in: as a name imported from it beside one that is let in, and as a name
+# written on the module, where no import statement holds it.
+violate_shell_imports_qprocess() {
+	plant_python "$1" "$shell_root/vfi_shell/planted.py" "imports QProcess, which starts another process" \
+		'from PySide6.QtCore import QTimer, QProcess'
+}
+
+violate_shell_imports_qprocess_named() {
+	plant_python "$1" "$shell_tests_dir/planted.py" "names QProcess, which starts another process" \
+		'import PySide6.QtCore as core' \
+		'planted = core.QProcess()'
 }
 
 violate_shell_imports_no_python() {
@@ -6426,6 +6646,18 @@ EOF
 	must_name="$shell_root/vfi_shell/test_planted.py is a test where the runner does not look"
 }
 
+# A name the engine's module offers and the list beside the surface test does
+# not hold. The plant is in the crate, so the copy builds a module of its own
+# from it, and what goes red is a test the tree already holds: the failure
+# must name the planted name as the one unlisted.
+violate_shell_tests_surface() {
+	plant_rewrite "$1/crates/boundary/src/lib.rs" 's/^    use crate::stand_in::stand_in;$/&\
+\
+    #[pyo3::pyfunction]\
+    fn planted() {}/' || return 1
+	must_name="AssertionError: Lists differ: ['planted'] != []"
+}
+
 # A lock that states another version than the environment holds. The copy is
 # handed an environment and may make none, so the tests are not run at all
 # rather than run against packages the lock does not state.
@@ -6573,10 +6805,12 @@ run_gates() {
 
 # The shell's environment is left out with what a build leaves: it is hundreds
 # of megabytes, every proof takes a copy, and a copy is handed the one that
-# stands in the tree it was copied from.
+# stands in the tree it was copied from. The engine's module is left out as
+# what a build leaves too, and a copy that needs one builds its own, from its
+# own source.
 copy_tree() {
 	mkdir -p "$1"
-	tar -cf - --exclude=./.git --exclude=./target --exclude="./$shell_environment" . | (cd "$1" && tar -xf -)
+	tar -cf - --exclude=./.git --exclude=./target --exclude="./$shell_environment" --exclude="./$shell_module" . | (cd "$1" && tar -xf -)
 }
 
 # A copy that fails for a reason of its own — a file the copy missed, a
@@ -6649,13 +6883,16 @@ prove() {
 # with no plant of its own would be one it was never shown to catch. And for
 # literals, which goes red on a literal, the constructor's name, a settings/ that
 # lost the constructor, and a file it cannot read, each its own reason. And for
-# secrets, which claims fourteen ways a key could arrive, for ambient's reason.
+# secrets, which claims fourteen ways a key could arrive and three ways the
+# crate that links Python could ask it for one, for ambient's reason.
 # And for the four over the shell, each of which refuses for several reasons
 # docs/adr/gui-toolkit.md or its task names one by one: a package off the list
 # by each way it could be written, an import by each way it could be made, each
 # of the three things QML may not hold, and a test that fails, is skipped,
 # stands where it is never run, or would run against packages the lock does
-# not state.
+# not state. And for what docs/adr/how-the-shell-reaches-the-engine.md adds to
+# two of them: QProcess by each way it could be named, and a name the engine's
+# module offers that its list does not hold.
 violations() {
 	case "$1" in
 	shell_packages)
@@ -6666,7 +6903,8 @@ violations() {
 	shell_imports)
 		echo shell_imports_database shell_imports_network shell_imports_qtsql shell_imports_qtnetwork \
 			shell_imports_numeric shell_imports_in_function shell_imports_importlib shell_imports_by_string \
-			shell_imports_unreadable shell_imports_no_python
+			shell_imports_unreadable shell_imports_qprocess shell_imports_qprocess_named \
+			shell_imports_no_python
 		;;
 	shell_qml)
 		echo shell_qml_script shell_qml_function shell_qml_arrow shell_qml_import shell_qml_path \
@@ -6674,7 +6912,7 @@ violations() {
 		;;
 	shell_tests)
 		echo shell_tests shell_tests_qml shell_tests_skipped shell_tests_misplaced shell_tests_environment \
-			shell_tests_none
+			shell_tests_none shell_tests_surface
 		;;
 	fixtures) echo fixtures fixtures_claims ;;
 	ambient) echo ambient_filesystem ambient_environment ambient_clock ambient_clock_grouped ambient_clock_glob ambient_process ambient_hasher ;;
@@ -6682,7 +6920,8 @@ violations() {
 	secrets)
 		echo secrets_getter secrets_grouped secrets_option_env secrets_env secrets_environment_package \
 			secrets_price secrets_chokepoint secrets_named secrets_spent secrets_include secrets_home \
-			secrets_keychain_package secrets_command secrets_command_grouped
+			secrets_keychain_package secrets_command secrets_command_grouped \
+			secrets_python_module secrets_python_source secrets_python_c_interface
 		;;
 	*) echo "$1" ;;
 	esac
