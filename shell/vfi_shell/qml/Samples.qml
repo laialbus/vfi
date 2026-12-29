@@ -11,9 +11,12 @@ Rectangle {
     height: theLook.windowHeight
     color: theLook.ground
 
-    // One cell of a row: a figure with its signs, or the words of an absence.
-    // Which it shows is the kind of thing it is handed, never what a figure
-    // is worth.
+    // One cell of a column of figures: a figure with its signs after it, or
+    // the words of an absence. A figure ends where the room for its signs
+    // begins, whatever its length, and so do an absence's words. The sign
+    // that a form is rounded keeps the first room, and a note's sign the
+    // next one free. Which it shows, and where, is the kind of thing it is
+    // handed, never what a figure is worth.
     component Cell: Item {
         id: cell
 
@@ -24,72 +27,121 @@ Rectangle {
         width: look.columnFigure
         height: look.rowHeight
 
-        Row {
-            objectName: "figure"
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !cell.handed.absent
+        Item {
+            id: secondNoteRoom
 
-            Item {
-                width: cell.look.signRoom
-                height: rounded.height
+            anchors.right: parent.right
+            width: cell.look.signWidth
+            height: parent.height
+        }
 
-                Text {
-                    id: rounded
+        Item {
+            id: firstNoteRoom
 
-                    objectName: "sign"
-                    visible: cell.handed.rounded
-                    text: cell.look.signRounded
-                    textFormat: Text.PlainText
-                    color: cell.look.quietInk
-                    font.family: cell.look.family
-                    font.pixelSize: cell.look.typeBody
-                }
-            }
+            anchors.right: secondNoteRoom.left
+            width: cell.look.signWidth
+            height: parent.height
+        }
 
-            Text {
-                text: cell.handed.text
-                textFormat: Text.PlainText
-                color: cell.look.ink
-                font.family: cell.look.family
-                font.pixelSize: cell.look.typeBody
-            }
+        Item {
+            id: roundedRoom
 
-            Text {
-                objectName: "sign"
-                visible: cell.handed.notedSign
-                leftPadding: cell.look.spaceClose
-                text: cell.look.signOtherSign
-                textFormat: Text.PlainText
-                color: cell.look.furtherInk
-                font.family: cell.look.family
-                font.pixelSize: cell.look.typeBody
-            }
-
-            Text {
-                objectName: "sign"
-                visible: cell.handed.notedSize
-                leftPadding: cell.look.spaceClose
-                text: cell.look.signOtherSize
-                textFormat: Text.PlainText
-                color: cell.look.furtherInk
-                font.family: cell.look.family
-                font.pixelSize: cell.look.typeBody
-            }
+            anchors.right: firstNoteRoom.left
+            width: cell.look.signWidth
+            height: parent.height
         }
 
         Text {
-            anchors.left: parent.left
-            anchors.right: parent.right
+            id: figure
+
+            objectName: "figure"
+            anchors.right: roundedRoom.left
             anchors.verticalCenter: parent.verticalCenter
-            leftPadding: cell.look.signRoom
+            visible: !cell.handed.absent
+            text: cell.handed.text
+            textFormat: Text.PlainText
+            color: cell.look.ink
+            font.family: cell.look.family
+            font.pixelSize: cell.look.typeBody
+            font.features: cell.look.figureFeatures
+        }
+
+        Text {
+            objectName: "sign"
+            anchors.horizontalCenter: roundedRoom.horizontalCenter
+            anchors.baseline: figure.baseline
+            visible: cell.handed.rounded
+            text: cell.look.signRounded
+            textFormat: Text.PlainText
+            color: cell.look.quietInk
+            font.family: cell.look.family
+            font.pixelSize: cell.look.typeSmall
+        }
+
+        Text {
+            objectName: "sign"
+            anchors.horizontalCenter: firstNoteRoom.horizontalCenter
+            anchors.baseline: figure.baseline
+            visible: cell.handed.notedSign
+            text: cell.look.signOtherSign
+            textFormat: Text.PlainText
+            color: cell.look.furtherInk
+            font.family: cell.look.family
+            font.pixelSize: cell.look.typeSmall
+        }
+
+        Text {
+            objectName: "sign"
+            anchors.horizontalCenter: cell.handed.notedSign
+                ? secondNoteRoom.horizontalCenter
+                : firstNoteRoom.horizontalCenter
+            anchors.baseline: figure.baseline
+            visible: cell.handed.notedSize
+            text: cell.look.signOtherSize
+            textFormat: Text.PlainText
+            color: cell.look.furtherInk
+            font.family: cell.look.family
+            font.pixelSize: cell.look.typeSmall
+        }
+
+        Text {
+            objectName: "absence"
+            anchors.left: parent.left
+            anchors.right: roundedRoom.left
+            anchors.verticalCenter: parent.verticalCenter
             visible: cell.handed.absent
             text: cell.handed.text
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignRight
             color: cell.look.furtherInk
             font.family: cell.look.family
             font.pixelSize: cell.look.typeBody
             font.italic: true
+        }
+    }
+
+    // The title of a column of figures. It ends where the column's figures
+    // end, so that a title and its figures are read down one edge.
+    component Title: Item {
+        id: title
+
+        required property Look look
+        required property string says
+
+        width: look.columnFigure
+        height: look.rowHeight
+
+        Text {
+            objectName: "title"
+            anchors.right: parent.right
+            anchors.rightMargin: title.look.signRoom
+            anchors.verticalCenter: parent.verticalCenter
+            text: title.says
+            textFormat: Text.PlainText
+            color: title.look.quietInk
+            font.family: title.look.family
+            font.pixelSize: title.look.typeSmall
         }
     }
 
@@ -110,6 +162,8 @@ Rectangle {
         contentHeight: all.height
         boundsBehavior: Flickable.StopAtBounds
 
+        // Each sample is a heading and, close under it, what it heads. Two
+        // samples stand further apart than that.
         Column {
             id: all
 
@@ -129,9 +183,11 @@ Rectangle {
             }
 
             Column {
+                objectName: "sample"
                 spacing: theLook.spaceClose
 
                 Text {
+                    objectName: "heading"
                     text: page.samples.type.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
@@ -164,197 +220,224 @@ Rectangle {
                 }
             }
 
-            Column {
-                Row {
-                    id: titles
+            Repeater {
+                model: page.samples.rows.groups
 
-                    height: theLook.rowHeight
+                Column {
+                    id: group
+
+                    required property var modelData
+
+                    objectName: "sample"
+                    spacing: theLook.spaceClose
 
                     Text {
-                        width: theLook.columnPlace
-                        leftPadding: theLook.signRoom
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.samples.rows.titles.place
+                        objectName: "heading"
+                        text: group.modelData.heading
                         textFormat: Text.PlainText
                         color: theLook.quietInk
                         font.family: theLook.family
                         font.pixelSize: theLook.typeSmall
                     }
-
-                    Text {
-                        width: theLook.columnName
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.samples.rows.titles.name
-                        textFormat: Text.PlainText
-                        color: theLook.quietInk
-                        font.family: theLook.family
-                        font.pixelSize: theLook.typeSmall
-                    }
-
-                    Text {
-                        width: theLook.columnTicker
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.samples.rows.titles.ticker
-                        textFormat: Text.PlainText
-                        color: theLook.quietInk
-                        font.family: theLook.family
-                        font.pixelSize: theLook.typeSmall
-                    }
-
-                    Text {
-                        width: theLook.columnFigure
-                        leftPadding: theLook.signRoom
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.samples.rows.titles.score
-                        textFormat: Text.PlainText
-                        color: theLook.quietInk
-                        font.family: theLook.family
-                        font.pixelSize: theLook.typeSmall
-                    }
-
-                    Repeater {
-                        model: page.samples.rows.titles.figures
-
-                        Text {
-                            required property string modelData
-
-                            width: theLook.columnFigure
-                            leftPadding: theLook.signRoom
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData
-                            textFormat: Text.PlainText
-                            color: theLook.quietInk
-                            font.family: theLook.family
-                            font.pixelSize: theLook.typeSmall
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: titles.width
-                    height: theLook.rule
-                    color: theLook.quietInk
-                }
-
-                Repeater {
-                    model: page.samples.rows.groups
 
                     Column {
-                        id: group
+                        Row {
+                            id: titles
 
-                        required property var modelData
+                            visible: group.modelData.titled
 
-                        topPadding: theLook.spaceNear
+                            Title {
+                                width: theLook.columnPlace
+                                look: theLook
+                                says: page.samples.rows.titles.place
+                            }
 
-                        Text {
-                            text: group.modelData.heading
-                            textFormat: Text.PlainText
-                            color: theLook.quietInk
-                            font.family: theLook.family
-                            font.pixelSize: theLook.typeSmall
+                            Text {
+                                width: theLook.columnName
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: page.samples.rows.titles.name
+                                textFormat: Text.PlainText
+                                color: theLook.quietInk
+                                font.family: theLook.family
+                                font.pixelSize: theLook.typeSmall
+                            }
+
+                            Text {
+                                width: theLook.columnTicker
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: page.samples.rows.titles.ticker
+                                textFormat: Text.PlainText
+                                color: theLook.quietInk
+                                font.family: theLook.family
+                                font.pixelSize: theLook.typeSmall
+                            }
+
+                            Title {
+                                look: theLook
+                                says: page.samples.rows.titles.score
+                            }
+
+                            Repeater {
+                                model: page.samples.rows.titles.figures
+
+                                Title {
+                                    required property string modelData
+
+                                    look: theLook
+                                    says: modelData
+                                }
+                            }
                         }
 
+                        Rectangle {
+                            visible: group.modelData.titled
+                            width: titles.width
+                            height: theLook.rule
+                            color: theLook.quietInk
+                        }
+
+                        // A row, the notes of its figures close under it,
+                        // and the rule that tells it from the row below.
                         Repeater {
                             model: group.modelData.rows
 
-                            Row {
+                            Column {
                                 id: line
 
                                 required property var modelData
 
                                 objectName: "row"
 
-                                Cell {
-                                    width: theLook.columnPlace
-                                    look: theLook
-                                    handed: line.modelData.place
-                                }
+                                Row {
+                                    id: cells
 
-                                Text {
-                                    width: theLook.columnName
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
-                                    text: line.modelData.name
-                                    textFormat: Text.PlainText
-                                    color: theLook.ink
-                                    font.family: theLook.family
-                                    font.pixelSize: theLook.typeBody
-                                }
+                                    objectName: "cells"
 
-                                Text {
-                                    width: theLook.columnTicker
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
-                                    text: line.modelData.ticker
-                                    textFormat: Text.PlainText
-                                    color: theLook.quietInk
-                                    font.family: theLook.family
-                                    font.pixelSize: theLook.typeBody
-                                }
+                                    Cell {
+                                        width: theLook.columnPlace
+                                        look: theLook
+                                        handed: line.modelData.place
+                                    }
 
-                                Cell {
-                                    look: theLook
-                                    handed: line.modelData.score
+                                    Text {
+                                        width: theLook.columnName
+                                        anchors.verticalCenter:
+                                            parent.verticalCenter
+                                        text: line.modelData.name
+                                        textFormat: Text.PlainText
+                                        color: theLook.ink
+                                        font.family: theLook.family
+                                        font.pixelSize: theLook.typeBody
+                                    }
+
+                                    Text {
+                                        width: theLook.columnTicker
+                                        anchors.verticalCenter:
+                                            parent.verticalCenter
+                                        text: line.modelData.ticker
+                                        textFormat: Text.PlainText
+                                        color: theLook.quietInk
+                                        font.family: theLook.family
+                                        font.pixelSize: theLook.typeBody
+                                    }
+
+                                    Cell {
+                                        look: theLook
+                                        handed: line.modelData.score
+                                    }
+
+                                    Repeater {
+                                        model: line.modelData.figures
+
+                                        Cell {
+                                            required property var modelData
+
+                                            look: theLook
+                                            handed: modelData
+                                        }
+                                    }
                                 }
 
                                 Repeater {
-                                    model: line.modelData.figures
+                                    model: line.modelData.notes
 
-                                    Cell {
+                                    Row {
+                                        id: note
+
                                         required property var modelData
 
-                                        look: theLook
-                                        handed: modelData
+                                        objectName: "note"
+                                        leftPadding: theLook.columnPlace
+                                        bottomPadding: theLook.spaceClose
+
+                                        Text {
+                                            objectName: "sign"
+                                            width: theLook.signWidth
+                                            text: note.modelData.ofSign
+                                                ? theLook.signOtherSign
+                                                : theLook.signOtherSize
+                                            textFormat: Text.PlainText
+                                            color: theLook.furtherInk
+                                            font.family: theLook.family
+                                            font.pixelSize: theLook.typeSmall
+                                        }
+
+                                        Text {
+                                            width: theLook.measure
+                                            text: note.modelData.sentence
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.WordWrap
+                                            color: theLook.furtherInk
+                                            font.family: theLook.family
+                                            font.pixelSize: theLook.typeSmall
+                                        }
                                     }
+                                }
+
+                                Rectangle {
+                                    objectName: "rule"
+                                    width: cells.width
+                                    height: theLook.rule
+                                    color: theLook.quietInk
+                                    opacity: theLook.faded
                                 }
                             }
                         }
+                    }
 
-                        Repeater {
-                            model: group.modelData.notes
+                    Row {
+                        objectName: "digits"
+                        visible: group.modelData.titled
 
-                            Row {
-                                id: note
+                        Text {
+                            objectName: "sign"
+                            width: theLook.signWidth
+                            text: theLook.signRounded
+                            textFormat: Text.PlainText
+                            color: theLook.quietInk
+                            font.family: theLook.family
+                            font.pixelSize: theLook.typeSmall
+                        }
 
-                                required property var modelData
-
-                                height: theLook.rowHeight
-
-                                Text {
-                                    objectName: "sign"
-                                    width: theLook.signRoom
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
-                                    text: note.modelData.ofSign
-                                        ? theLook.signOtherSign
-                                        : theLook.signOtherSize
-                                    textFormat: Text.PlainText
-                                    color: theLook.furtherInk
-                                    font.family: theLook.family
-                                    font.pixelSize: theLook.typeBody
-                                }
-
-                                Text {
-                                    width: theLook.measure
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
-                                    text: note.modelData.sentence
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.WordWrap
-                                    color: theLook.furtherInk
-                                    font.family: theLook.family
-                                    font.pixelSize: theLook.typeBody
-                                }
-                            }
+                        Text {
+                            width: theLook.measure
+                            text: page.samples.rows.digits
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WordWrap
+                            color: theLook.quietInk
+                            font.family: theLook.family
+                            font.pixelSize: theLook.typeSmall
                         }
                     }
                 }
             }
 
             Column {
+                objectName: "sample"
                 spacing: theLook.spaceClose
 
                 Text {
+                    objectName: "heading"
                     text: page.samples.trend.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
@@ -365,7 +448,8 @@ Rectangle {
                 // The plot's height is shared out by the steps it is handed
                 // as tall, and the zero line stands the steps handed from its
                 // foot. A column's height is its year's steps, and nothing
-                // here reads a figure.
+                // here reads a figure. A year's figure, its column and its
+                // closing date stand on the year's one centre.
                 Row {
                     id: trend
 
@@ -392,6 +476,9 @@ Rectangle {
                                 height: theLook.rowHeight
 
                                 Text {
+                                    objectName: "form"
+                                    anchors.horizontalCenter:
+                                        parent.horizontalCenter
                                     anchors.verticalCenter:
                                         parent.verticalCenter
                                     visible: !year.modelData.absent
@@ -401,6 +488,7 @@ Rectangle {
                                     color: theLook.ink
                                     font.family: theLook.family
                                     font.pixelSize: theLook.typeBody
+                                    font.features: theLook.figureFeatures
                                 }
                             }
 
@@ -411,6 +499,8 @@ Rectangle {
 
                                 Rectangle {
                                     objectName: "column"
+                                    anchors.horizontalCenter:
+                                        parent.horizontalCenter
                                     visible: !year.modelData.absent
                                     width: theLook.trendColumnWidth
                                     height: year.modelData.absent
@@ -433,6 +523,8 @@ Rectangle {
 
                                 Rectangle {
                                     objectName: "mark"
+                                    anchors.horizontalCenter:
+                                        parent.horizontalCenter
                                     anchors.verticalCenter: zero.verticalCenter
                                     visible: year.modelData.absent
                                     width: theLook.trendMark
@@ -447,6 +539,9 @@ Rectangle {
                                 height: theLook.rowHeight
 
                                 Text {
+                                    objectName: "closes"
+                                    anchors.horizontalCenter:
+                                        parent.horizontalCenter
                                     anchors.verticalCenter:
                                         parent.verticalCenter
                                     text: year.modelData.closes
@@ -477,9 +572,11 @@ Rectangle {
 
                 property bool turned: false
 
+                objectName: "sample"
                 spacing: theLook.spaceClose
 
                 Text {
+                    objectName: "heading"
                     text: page.samples.change.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
@@ -533,9 +630,11 @@ Rectangle {
             }
 
             Column {
+                objectName: "sample"
                 spacing: theLook.spaceClose
 
                 Text {
+                    objectName: "heading"
                     text: page.samples.field.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
