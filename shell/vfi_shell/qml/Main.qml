@@ -118,6 +118,7 @@ Rectangle {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
+                look: theLook
                 rows: frame.trialRows
             }
         }

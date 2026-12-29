@@ -23,9 +23,9 @@ from vfi_shell import window
 
 _LOOK = "Look.qml"
 
-# The trial list states sizes and colours of its own. It settles nothing of
-# the look and goes with the trial, in the task that builds the list. No other
-# file is left out.
+# The trial list states sizes of its own and reads its colours from the look.
+# It settles nothing of the look and goes with the trial, in the task that
+# builds the list. No other file is left out.
 _LEFT_OUT = "TrialList.qml"
 
 _FOLDER = window.QML.toLocalFile()
@@ -284,13 +284,17 @@ class LookTest(unittest.TestCase):
         for name, text in self.views.items():
             self.assertEqual(_stated(text), [], name)
 
-    def test_the_file_left_out_is_the_trial_s_and_does_state_them(self):
+    def test_the_file_left_out_is_the_trial_s_and_states_no_colour(self):
         self.assertIn(_LEFT_OUT, self.files)
 
-        stated = " ".join(_stated(self.files[_LEFT_OUT]))
+        stated = _stated(self.files[_LEFT_OUT])
 
-        self.assertIn("the colour #", stated)
-        self.assertIn("the number ", stated)
+        self.assertIn("the number ", " ".join(stated))
+        # None by its digits, none by its name and none made in place.
+        self.assertEqual([found for found in stated if "colour" in found], [])
+        # Nor a colour's property of its own: one named as a colour of the
+        # look's is named would be read here as that colour, whatever it held.
+        self.assertNotIn("property color ", self.files[_LEFT_OUT])
         self.assertEqual(
             sorted(set(self.files) - set(self.views)),
             sorted([_LOOK, _LEFT_OUT]))
@@ -487,11 +491,13 @@ class LookTest(unittest.TestCase):
         self.assertEqual(
             self.look.property("otherMode"), Qt.ColorScheme.Dark.value)
 
-    def test_each_text_can_be_read_on_its_ground_in_each_mode(self):
-        colours = list(self.colour_lines())
+    def read_by_kind(self, files, colours):
+        """The colours of the look that files read, by the kind of thing
+        that reads each: a text, a selection's text, a selection, a ground,
+        and a thing that is no text."""
         texts, selected, selections, grounds, things = (
             set(), set(), set(), set(), set())
-        for name, text in self.views.items():
+        for name, text in files.items():
             for kind, outermost, bound, names in _colours_read(text, colours):
                 reads = (name, kind, bound)
                 # Read from the look, and nowhere else.
@@ -509,6 +515,12 @@ class LookTest(unittest.TestCase):
                 else:
                     self.fail(
                         "a colour bound where none is read: %s" % (reads,))
+        return texts, selected, selections, grounds, things
+
+    def test_each_text_can_be_read_on_its_ground_in_each_mode(self):
+        colours = list(self.colour_lines())
+        texts, selected, selections, grounds, things = self.read_by_kind(
+            self.views, colours)
 
         self.assertEqual(grounds, {"ground"})
         self.assertEqual(
@@ -533,6 +545,26 @@ class LookTest(unittest.TestCase):
                 with self.subTest(mode=mode, stands=stands, on=ground):
                     self.assertGreaterEqual(
                         _ratio(handed[stands], handed[ground]), least)
+
+    def test_each_colour_the_trial_binds_is_one_measured_for_its_kind(self):
+        colours = list(self.colour_lines())
+        measured_texts, _, _, _, measured_things = self.read_by_kind(
+            self.views, colours)
+
+        texts, selected, selections, grounds, things = self.read_by_kind(
+            {_LEFT_OUT: self.files[_LEFT_OUT]}, colours)
+
+        # What is read first, a heading and a remark, and what is absent.
+        self.assertEqual(texts, {"ink", "quietInk", "absentInk"})
+        # A rule and a scroll track.
+        self.assertEqual(things, {"ruleInk"})
+        # It stands on the frame's ground and holds no field.
+        self.assertEqual(
+            (selected, selections, grounds), (set(), set(), set()))
+        # So each is measured on the ground where the views' are, a text's
+        # among the texts and a thing's among the things.
+        self.assertLessEqual(texts, measured_texts)
+        self.assertLessEqual(things, measured_things)
 
     def test_the_measure_is_worked_out_as_its_page_gives_it(self):
         white = QColor(_EIGHT_BIT, _EIGHT_BIT, _EIGHT_BIT)
