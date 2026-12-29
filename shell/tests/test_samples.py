@@ -1,0 +1,644 @@
+"""The page of samples of the look: what it is handed, and what holds it.
+
+Every company, name, ticker, date, figure and sentence below is invented, to
+show the look alone. Nothing here is read from a filing, a store or the engine.
+
+Run by the tests' runner, this file opens nothing a person must watch. Started
+by a person, from `shell/`, it opens the page:
+
+    .venv/bin/python -m tests.test_samples
+"""
+
+import sys
+import unittest
+
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QPointF,
+    Qt,
+    QTimer,
+    qInstallMessageHandler,
+)
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
+from PySide6.QtQml import QQmlExpression, qmlContext
+from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
+
+from vfi_shell import window
+
+_SETTLE_MS = 200
+_LOOK_EVERY_MS = 10
+_GIVE_UP_AFTER_MS = 10_000
+
+
+def _figure(text, rounded=True, noted_sign=False, noted_size=False):
+    """A cell that holds a figure: its form, and what stands beside it."""
+    return {"text": text, "absent": False, "rounded": rounded,
+            "notedSign": noted_sign, "notedSize": noted_size}
+
+
+def _absence(sentence):
+    """A cell whose figure is absent: the reason, in words."""
+    return {"text": sentence, "absent": True, "rounded": False,
+            "notedSign": False, "notedSize": False}
+
+
+def _year(closes, form, steps, below=False):
+    """A year of a trend that has a figure: its form and its place."""
+    return {"closes": closes, "absent": False, "form": form, "steps": steps,
+            "below": below}
+
+
+def _absent_year(closes):
+    """A year of a trend with no figure, and so no form and no place."""
+    return {"closes": closes, "absent": True}
+
+
+# The count of steps the trend's places below were made to: the farthest
+# figure from the zero line stands this many steps from it.
+_TREND_STEPS = 24
+
+# The longest form the page is handed. The engine writes a large number whole.
+_LONGEST_FORM = "-1,234,567,890"
+
+SAMPLES = {
+    "notice": (
+        "A page of samples of the look. Every company, name, ticker, date, "
+        "figure and sentence on it is invented. Nothing here is read from a "
+        "filing, a store or the engine."),
+    "type": {
+        "heading": "Each size of type, over invented words",
+        "large": "An invented heading, at the largest size",
+        "body": "An invented row's words, at the size of a row",
+        "small": "An invented remark, at the smallest size",
+    },
+    "rows": {
+        "titles": {
+            "place": "Place",
+            "name": "Invented company",
+            "ticker": "Invented ticker",
+            "score": "Score",
+            "figures": ["First measure", "Second measure", "Third measure"],
+        },
+        "groups": [
+            {
+                "heading": "A row, invented, and one with the longest forms",
+                "rows": [
+                    {
+                        "place": _figure("17", rounded=False),
+                        "name": "Invented Alder Works",
+                        "ticker": "INVENTED-A",
+                        "score": _figure("0.622"),
+                        "figures": [_figure("8.41%"), _figure("0.433"),
+                                    _figure("1.52")],
+                    },
+                    {
+                        "place": _figure("4,902", rounded=False),
+                        "name": "Invented Birch and Cedar Holdings",
+                        "ticker": "INVENTED-B",
+                        "score": _figure("0.000184"),
+                        "figures": [_figure(_LONGEST_FORM, rounded=False),
+                                    _figure("-0.00000312"),
+                                    _figure("12,345.6%")],
+                    },
+                ],
+                "notes": [],
+            },
+            {
+                "heading": "An absence, invented",
+                "rows": [
+                    {
+                        "place": _absence("Listed apart."),
+                        "name": "Invented Dogwood Mills",
+                        "ticker": "INVENTED-D",
+                        "score": _absence("Not scored."),
+                        "figures": [_figure("3.10%"),
+                                    _absence("No year was read."),
+                                    _absence("Nothing to divide by.")],
+                    },
+                ],
+                "notes": [],
+            },
+            {
+                "heading": "A noted figure, invented",
+                "rows": [
+                    {
+                        "place": _figure("203", rounded=False),
+                        "name": "Invented Elm Stores",
+                        "ticker": "INVENTED-E",
+                        "score": _figure("0.471"),
+                        "figures": [_figure("6.00%", noted_sign=True),
+                                    _figure("90.0%", noted_size=True),
+                                    _figure("2.75")],
+                    },
+                ],
+                "notes": [
+                    {
+                        "ofSign": True,
+                        "sentence": (
+                            "Invented: this report also gives a second "
+                            "profit figure, and one of the two is a loss."),
+                    },
+                    {
+                        "ofSign": False,
+                        "sentence": (
+                            "Invented: this report also gives a second "
+                            "profit figure, of another size."),
+                    },
+                ],
+            },
+        ],
+    },
+    "trend": {
+        "heading": "A trend, invented: a column for each year, from a zero "
+                   "line",
+        # How many steps tall the plot is, and how many of them the zero line
+        # stands from its foot.
+        "tall": 30,
+        "line": 6,
+        "years": [
+            _year("2001-12-31", "0.0312", 9),
+            _year("2002-12-31", "0.0518", 15),
+            _year("2003-12-31", "-0.0207", 6, below=True),
+            _absent_year("2004-12-31"),
+            _year("2005-12-31", "0.0829", _TREND_STEPS),
+            _year("2006-12-31", "0.0774", 22),
+        ],
+        "reason": (
+            "Invented: the year marked on the line has no figure, because "
+            "its invented report states none."),
+    },
+    "change": {
+        "heading": "A change of view, invented",
+        "press": "Change the invented view",
+        "first": "The first invented view stands here.",
+        "second": "The second invented view stands here.",
+    },
+    "field": {
+        "heading": "A field, which checks nothing typed in it",
+        "hint": "Type an invented word here",
+    },
+}
+
+
+def _cells(row):
+    return [row["place"], row["score"], *row["figures"]]
+
+
+def _all_rows():
+    return [row for group in SAMPLES["rows"]["groups"]
+            for row in group["rows"]]
+
+
+def _under(item):
+    """An item and every item under it, in the order they are laid out."""
+    yield item
+    for child in item.childItems():
+        yield from _under(child)
+
+
+def _named(item, name):
+    return [found for found in _under(item) if found.objectName() == name]
+
+
+def _texts(item):
+    return [found for found in _under(item) if found.inherits("QQuickText")]
+
+
+def _asked(item, question):
+    """What QML answers of an item: PySide6 hands back no enumeration of
+    Qt Quick's, so a property that holds one is asked about there."""
+    answer, undefined = QQmlExpression(
+        qmlContext(item), item, question).evaluate()
+    return None if undefined else answer
+
+
+def _holds_a_digit(text):
+    return any(letter.isdigit() for letter in text)
+
+
+def _press(view, item):
+    """Presses and lets go in the middle of an item, as a pointer does."""
+    at = item.mapToScene(item.boundingRect().center())
+    for kind, held in (
+            (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+            (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QCoreApplication.sendEvent(view, QMouseEvent(
+            kind, at, QPointF(view.mapToGlobal(at.toPoint())),
+            Qt.MouseButton.LeftButton, held,
+            Qt.KeyboardModifier.NoModifier))
+
+
+def _type(view, key, text=""):
+    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        QCoreApplication.sendEvent(view, QKeyEvent(
+            kind, key, Qt.KeyboardModifier.NoModifier, text))
+
+
+class _Heard(QObject):
+    """Keeps what a field says was entered."""
+
+    def __init__(self):
+        super().__init__()
+        self.entered = []
+
+    def hear(self, typed):
+        self.entered.append(typed)
+
+
+class SamplesTest(unittest.TestCase):
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.messages = []
+        qInstallMessageHandler(
+            lambda kind, context, text: cls.messages.append(
+                (context.category or "", text)))
+        QQuickWindow.setSceneGraphBackend("software")
+        cls.app = QGuiApplication.instance() or QGuiApplication(
+            ["vfi-shell-test", "-platform", "offscreen"])
+
+    @classmethod
+    def tearDownClass(cls):
+        qInstallMessageHandler(None)
+
+    def setUp(self):
+        self.messages.clear()
+        self.view = window.load_samples(SAMPLES)
+        # Each of Qt's errors names the file it is in, and is said whole.
+        errors = [error.toString() for error in self.view.errors()]
+        self.assertEqual(errors, [], "\n".join(errors))
+        self.assertEqual(self.view.status(), QQuickView.Status.Ready)
+        self.page = self.view.rootObject()
+        self.look = self.page.findChild(QObject, "look")
+        self.view.show()
+        self.settle()
+
+    def settle(self):
+        """Turns the event loop, then draws: a view lays out as it draws."""
+        QTimer.singleShot(_SETTLE_MS, self.app.quit)
+        self.app.exec()
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def turn_until(self, holds, what):
+        """Turns the event loop until a thing holds, and fails if it never
+        does."""
+        looks = QTimer()
+        looks.setInterval(_LOOK_EVERY_MS)
+        looks.timeout.connect(lambda: holds() and self.app.quit())
+        gives_up = QTimer()
+        gives_up.setSingleShot(True)
+        gives_up.setInterval(_GIVE_UP_AFTER_MS)
+        gives_up.timeout.connect(self.app.quit)
+        looks.start()
+        gives_up.start()
+        self.app.exec()
+        looks.stop()
+        gives_up.stop()
+        self.assertTrue(holds(), what)
+
+    def said_by_the_qml(self):
+        # Qt's own notices, such as a font it looked up where no screen is,
+        # come under a category of Qt's. What a QML file gets wrong does not.
+        return [text for category, text in self.messages
+                if not category.startswith("qt.")]
+
+    def shown(self):
+        """Every text the page shows, in the order it is laid out."""
+        return [text.property("text") for text in _texts(self.page)
+                if text.isVisible()]
+
+    def of_a_cell(self, cell):
+        """The texts a cell shows: a figure between its signs, or the words
+        of an absence."""
+        if cell["absent"]:
+            return [cell["text"]]
+        return [
+            *([self.look.property("signRounded")] if cell["rounded"] else []),
+            cell["text"],
+            *([self.look.property("signOtherSign")]
+              if cell["notedSign"] else []),
+            *([self.look.property("signOtherSize")]
+              if cell["notedSize"] else []),
+        ]
+
+    def handed(self, turned=False):
+        """Every text the page was handed, in the order handed, with the
+        look's own sign wherever a cell or a note is handed one."""
+        texts = [SAMPLES["notice"], *SAMPLES["type"].values()]
+        titles = SAMPLES["rows"]["titles"]
+        texts += [titles["place"], titles["name"], titles["ticker"],
+                  titles["score"], *titles["figures"]]
+        for group in SAMPLES["rows"]["groups"]:
+            texts.append(group["heading"])
+            for row in group["rows"]:
+                texts += self.of_a_cell(row["place"])
+                texts += [row["name"], row["ticker"]]
+                texts += self.of_a_cell(row["score"])
+                for figure in row["figures"]:
+                    texts += self.of_a_cell(figure)
+            for note in group["notes"]:
+                texts.append(self.look.property(
+                    "signOtherSign" if note["ofSign"] else "signOtherSize"))
+                texts.append(note["sentence"])
+        trend = SAMPLES["trend"]
+        texts.append(trend["heading"])
+        for year in trend["years"]:
+            if not year["absent"]:
+                texts.append(year["form"])
+            texts.append(year["closes"])
+        texts.append(trend["reason"])
+        change = SAMPLES["change"]
+        texts += [change["heading"], change["press"],
+                  change["second"] if turned else change["first"]]
+        texts += [SAMPLES["field"]["heading"], SAMPLES["field"]["hint"]]
+        return texts
+
+    def test_the_page_loads_with_no_complaint(self):
+        self.assertIsNotNone(self.look)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_every_text_is_what_the_page_was_handed_in_the_order_handed(self):
+        self.assertEqual(self.shown(), self.handed())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_page_says_that_everything_on_it_is_invented(self):
+        self.assertIn("invented", SAMPLES["notice"])
+        self.assertIn(SAMPLES["notice"], self.shown())
+        for row in _all_rows():
+            self.assertTrue(row["name"].startswith("Invented "), row["name"])
+            self.assertTrue(
+                row["ticker"].startswith("INVENTED-"), row["ticker"])
+        names = [row["name"] for row in _all_rows()]
+        self.assertEqual(len(set(names)), len(names))
+
+    def test_every_text_is_plain_text(self):
+        texts = _texts(self.page)
+
+        self.assertGreater(len(texts), len(self.shown()))
+        for text in texts:
+            self.assertIs(
+                _asked(text, "textFormat === Text.PlainText"), True,
+                text.property("text"))
+
+    def test_no_number_is_cut_and_each_is_within_its_cell(self):
+        numbers = [text for text in _texts(self.page)
+                   if text.isVisible()
+                   and _holds_a_digit(text.property("text"))]
+
+        self.assertIn(
+            _LONGEST_FORM, [text.property("text") for text in numbers])
+        self.assertEqual(
+            max((cell["text"] for row in _all_rows() for cell in _cells(row)
+                 if not cell["absent"]), key=len),
+            _LONGEST_FORM)
+        for text in numbers:
+            shows = text.property("text")
+            self.assertIs(text.property("truncated"), False, shows)
+            self.assertEqual(text.property("lineCount"), 1, shows)
+            self.assertIs(
+                _asked(text, "elide === Text.ElideNone"
+                             " && wrapMode === Text.NoWrap && !clip"),
+                True, shows)
+            cell = text.parentItem()
+            while cell.objectName() != "cell":
+                cell = cell.parentItem()
+                self.assertIsNotNone(cell, shows)
+            self.assertIs(cell.property("clip"), False, shows)
+            begins = text.mapToItem(cell, QPointF(0, 0)).x()
+            self.assertGreaterEqual(begins, 0, shows)
+            self.assertGreater(text.property("contentWidth"), 0, shows)
+            self.assertLessEqual(
+                begins + text.property("contentWidth"), cell.width(), shows)
+        figures = [figure for figure in _named(self.page, "figure")
+                   if figure.isVisible()]
+        self.assertGreater(len(figures), 0)
+        for figure in figures:
+            self.assertLessEqual(
+                figure.width(), figure.parentItem().width())
+
+    def test_an_absence_is_a_sentence_and_never_a_zero_a_dash_or_a_blank(self):
+        absences = [cell["text"] for row in _all_rows()
+                    for cell in _cells(row) if cell["absent"]]
+        shown = {text.property("text"): text
+                 for text in _texts(self.page) if text.isVisible()}
+
+        self.assertGreater(len(absences), 0)
+        for sentence in absences:
+            self.assertTrue(sentence.strip(), repr(sentence))
+            self.assertTrue(sentence[0].isupper(), sentence)
+            self.assertTrue(sentence.endswith("."), sentence)
+            self.assertIn(" ", sentence)
+            self.assertFalse(_holds_a_digit(sentence), sentence)
+            self.assertNotIn("zero", sentence.lower())
+            self.assertFalse(
+                any(dash in sentence for dash in "-\u2010\u2012\u2013\u2014"),
+                sentence)
+            # Told from a figure by more than its colour.
+            self.assertTrue(shown[sentence].property("font").italic())
+        for row in _all_rows():
+            for cell in _cells(row):
+                if not cell["absent"]:
+                    self.assertFalse(
+                        shown[cell["text"]].property("font").italic())
+
+    def test_a_noted_figure_carries_a_sign_told_by_its_shape(self):
+        signs = [self.look.property(name) for name in (
+            "signRounded", "signOtherSign", "signOtherSize")]
+        noted = [cell for row in _all_rows() for cell in _cells(row)
+                 if cell["notedSign"] or cell["notedSize"]]
+
+        self.assertEqual(len(set(signs)), len(signs))
+        for sign in signs:
+            self.assertTrue(sign.strip(), repr(sign))
+            self.assertFalse(_holds_a_digit(sign), sign)
+        self.assertTrue(any(cell["notedSign"] for cell in noted))
+        self.assertTrue(any(cell["notedSize"] for cell in noted))
+        shown = [text.property("text") for text in _named(self.page, "sign")
+                 if text.isVisible()]
+        self.assertIn(signs[1], shown)
+        self.assertIn(signs[2], shown)
+
+    def test_each_column_stands_the_steps_handed_from_the_zero_line(self):
+        trend = SAMPLES["trend"]
+        years = _named(self.page, "year")
+
+        self.assertEqual(len(years), len(trend["years"]))
+        self.assertEqual(
+            [year.x() for year in years], sorted(year.x() for year in years))
+        drawn = 0
+        for year, handed in zip(years, trend["years"]):
+            (plot,) = _named(year, "plot")
+            (zero,) = _named(year, "zero")
+            self.assertEqual(
+                plot.height(), self.look.property("trendPlotHeight"))
+            self.assertAlmostEqual(
+                (plot.height() - zero.y()) * trend["tall"],
+                plot.height() * trend["line"])
+            if handed["absent"]:
+                continue
+            drawn += 1
+            (column,) = _named(year, "column")
+            (mark,) = _named(year, "mark")
+            self.assertTrue(column.isVisible())
+            self.assertFalse(mark.isVisible())
+            self.assertGreater(column.height(), 0)
+            self.assertAlmostEqual(
+                column.height() * trend["tall"],
+                plot.height() * handed["steps"])
+            if handed["below"]:
+                self.assertAlmostEqual(column.y(), zero.y())
+            else:
+                self.assertAlmostEqual(column.y() + column.height(), zero.y())
+            self.assertGreaterEqual(column.y(), 0)
+            self.assertLessEqual(column.y() + column.height(), plot.height())
+        self.assertGreater(drawn, 0)
+        self.assertTrue(any(year.get("below") for year in trend["years"]))
+
+    def test_an_absent_year_has_no_column_and_a_mark_on_the_zero_line(self):
+        trend = SAMPLES["trend"]
+        absent = [year for year, handed
+                  in zip(_named(self.page, "year"), trend["years"])
+                  if handed["absent"]]
+
+        self.assertEqual(len(absent), 1)
+        for year in absent:
+            (column,) = _named(year, "column")
+            (mark,) = _named(year, "mark")
+            (zero,) = _named(year, "zero")
+            self.assertFalse(column.isVisible())
+            self.assertEqual(column.height(), 0)
+            self.assertTrue(mark.isVisible())
+            self.assertGreater(mark.height(), zero.height())
+            top = mark.mapToItem(zero, QPointF(0, 0)).y()
+            self.assertLess(top, 0)
+            self.assertGreater(top + mark.height(), zero.height())
+            # Its place among the years is kept: it is as wide as the others.
+            self.assertEqual(
+                year.width(), self.look.property("trendYearWidth"))
+        self.assertNotIn("form", _absent_year(""))
+        self.assertNotIn("steps", _absent_year(""))
+
+    def test_the_trend_is_made_to_the_look_s_count_of_steps(self):
+        trend = SAMPLES["trend"]
+        places = [year["steps"] for year in trend["years"]
+                  if not year["absent"]]
+
+        self.assertEqual(self.look.property("trendSteps"), _TREND_STEPS)
+        self.assertIn(_TREND_STEPS, places)
+        for steps in places:
+            self.assertIsInstance(steps, int)
+            self.assertGreaterEqual(steps, 1)
+            self.assertLessEqual(steps, _TREND_STEPS)
+
+    def test_the_change_of_view_takes_the_look_s_one_length(self):
+        (first,) = _named(self.page, "first")
+        (second,) = _named(self.page, "second")
+        (to_change,) = _named(self.page, "toChange")
+        self.assertTrue(first.isVisible())
+        self.assertFalse(second.isVisible())
+        for place in (first, second):
+            # The motion is no item, and is reached from the behaviour that
+            # holds it, by the name its own file gives it.
+            (behaviour,) = [child for child in place.children()
+                            if child.inherits("QQuickBehavior")]
+            self.assertEqual(
+                _asked(behaviour, "change.duration"),
+                self.look.property("changeOfView"))
+            self.assertEqual(
+                _asked(behaviour, "change.easing.type"),
+                self.look.property("easing"))
+        self.assertGreater(self.look.property("changeOfView"), 0)
+        # The sample stands below what the window shows as it opens, and a
+        # pointer presses only what is in view.
+        (sheet,) = _named(self.page, "sheet")
+        sheet.setProperty(
+            "contentY", sheet.property("contentHeight") - sheet.height())
+        self.settle()
+
+        _press(self.view, to_change)
+
+        # The loop has not turned since the press, so the change has begun
+        # and is not over.
+        self.assertTrue(first.isVisible())
+        self.turn_until(
+            lambda: second.opacity() == 1 and not first.isVisible(),
+            "the second view never came to be the one shown")
+        self.assertEqual(self.shown(), self.handed(turned=True))
+
+        _press(self.view, to_change)
+        self.turn_until(
+            lambda: first.opacity() == 1 and not second.isVisible(),
+            "the first view never came back")
+        self.assertEqual(self.shown(), self.handed())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_track_moves_the_page_to_its_foot(self):
+        (sheet,) = _named(self.page, "sheet")
+        (track,) = _named(self.page, "track")
+        (thumb,) = _named(track, "thumb")
+        further = sheet.property("contentHeight") - sheet.height()
+        self.assertGreater(further, 0)
+        self.assertTrue(track.isVisible())
+        self.assertEqual(sheet.property("contentY"), 0)
+        self.assertEqual(thumb.y(), 0)
+
+        foot = track.mapToScene(QPointF(1, track.height() - 1))
+        QCoreApplication.sendEvent(self.view, QMouseEvent(
+            QEvent.Type.MouseButtonPress, foot,
+            QPointF(self.view.mapToGlobal(foot.toPoint())),
+            Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier))
+        QCoreApplication.sendEvent(self.view, QMouseEvent(
+            QEvent.Type.MouseButtonRelease, foot,
+            QPointF(self.view.mapToGlobal(foot.toPoint())),
+            Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier))
+        self.settle()
+
+        self.assertAlmostEqual(sheet.property("contentY"), further)
+        self.assertAlmostEqual(thumb.y() + thumb.height(), track.height())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_field_keeps_what_is_typed_and_checks_none_of_it(self):
+        (field,) = _named(self.page, "field")
+        (typed,) = _named(field, "typed")
+        heard = _Heard()
+        field.entered.connect(heard.hear)
+        self.assertIsNone(typed.property("validator"))
+        self.assertEqual(typed.property("inputMask"), "")
+        self.assertIn(SAMPLES["field"]["hint"], self.shown())
+
+        # Nothing a number's field would refuse is refused here.
+        odd = " 12abc,-3.5e9 ?<b>"
+        typed.forceActiveFocus()
+        for letter in odd:
+            _type(self.view, Qt.Key.Key_unknown, letter)
+
+        self.assertEqual(field.property("typed"), odd)
+        self.assertIs(typed.property("acceptableInput"), True)
+        self.assertNotIn(SAMPLES["field"]["hint"], self.shown())
+        _type(self.view, Qt.Key.Key_Return, "\r")
+        self.assertEqual(heard.entered, [odd])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+
+def main() -> int:
+    """Opens the page of samples and runs the event loop until it closes.
+
+    Returns:
+        The exit status: the event loop's, or 1 where the QML did not load.
+    """
+    app = QGuiApplication(sys.argv)
+    view = window.load_samples(SAMPLES)
+    if view.status() != QQuickView.Status.Ready:
+        return 1
+    view.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
