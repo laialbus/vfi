@@ -7,19 +7,15 @@ use std::num::NonZeroU32;
 
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
-use crate::words::{Described, Part};
+use crate::words::{Described, Part, Piece};
 
-/// `dividend_growth_years`: how many years the dividend growth rate compounds
-/// over, ending at the year it is computed at. The rate reads that year and
-/// the year this many years before it.
+/// `dividend_growth_years`. Its meaning, its unit and its preset's reason are
+/// what it says of itself below.
 ///
-/// Unit: years. Domain: [`DOMAIN`].
-///
-/// Preset: [`DividendGrowthYears::PRESET`], five. "Five annual steps hold
-/// five dividend decisions", so one year's special dividend or one skipped
-/// raise "moves the rate through one step of five rather than through the
-/// whole rate". And "six fiscal years are inside the structured history of
-/// any filer that has filed XBRL since the 2011 phase-in".
+/// Domain: [`DOMAIN`]. Preset: [`DividendGrowthYears::PRESET`]. The years its
+/// reason says the history holds are the record's "six fiscal years", one
+/// more than the preset, and the phase-in is the record's "the 2011
+/// phase-in".
 ///
 /// The value is the index of the root the rate takes, which is why its type
 /// is the root's.
@@ -31,12 +27,45 @@ const DOMAIN: &str = "the positive integers";
 
 impl Says for DividendGrowthYears {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The growth-rate record, "The setting": the rate's years.
+        plain_name: Part::Written(&[Piece::Said("Dividend growth years")]),
+        // The growth-rate record, "The setting", "the meaning", and "Which
+        // years are read".
+        meaning: Part::Written(&[Piece::Said(
+            "How many years the dividend growth rate compounds over, ending at the year it is \
+             computed at. The rate reads that year and the year this many years before it.",
+        )]),
+        // The growth-rate record, "The setting", "the unit".
+        unit: Part::Written(&[Piece::Said("Years.")]),
         domain: DOMAIN,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        // The series record, "A series of years", "The preset's reason", with
+        // the preset filled in, the count that is one more than it said as
+        // the years the rate reaches over, and the year of the phase-in left
+        // out.
+        reason: Part::Written(&[
+            Piece::Preset("dividend_growth_years"),
+            Piece::Said(" annual steps hold "),
+            Piece::Preset("dividend_growth_years"),
+            Piece::Said(
+                " dividend decisions, so one year's special dividend or one skipped raise moves \
+                 the rate through one step of ",
+            ),
+            Piece::Preset("dividend_growth_years"),
+            Piece::Said(
+                " rather than through the whole rate. And the year the rate is computed at and \
+                 the ",
+            ),
+            Piece::Preset("dividend_growth_years"),
+            Piece::Said(
+                " years before it are inside the structured history of any filer that has filed \
+                 XBRL since its phase-in.",
+            ),
+        ]),
+        // The series record, "A series of years": "No source fixes the
+        // window".
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 
