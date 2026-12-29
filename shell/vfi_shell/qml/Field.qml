@@ -46,6 +46,6 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: field.look.rule
-        color: field.look.quietInk
+        color: field.look.ruleInk
     }
 }

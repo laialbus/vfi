@@ -26,7 +26,7 @@ Item {
         Rectangle {
             width: press.look.rule
             height: label.height
-            color: press.look.ink
+            color: press.look.chosenInk
             opacity: press.chosen ? 1 : 0
         }
 
@@ -35,7 +35,7 @@ Item {
 
             text: press.words
             textFormat: Text.PlainText
-            color: press.look.ink
+            color: press.look.pressInk
             font.family: press.look.family
             font.pixelSize: press.look.typeBody
         }

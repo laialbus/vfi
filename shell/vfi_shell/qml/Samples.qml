@@ -85,7 +85,7 @@ Rectangle {
             visible: cell.handed.notedSign
             text: cell.look.signOtherSign
             textFormat: Text.PlainText
-            color: cell.look.furtherInk
+            color: cell.look.notedInk
             font.family: cell.look.family
             font.pixelSize: cell.look.typeSmall
         }
@@ -99,7 +99,7 @@ Rectangle {
             visible: cell.handed.notedSize
             text: cell.look.signOtherSize
             textFormat: Text.PlainText
-            color: cell.look.furtherInk
+            color: cell.look.notedInk
             font.family: cell.look.family
             font.pixelSize: cell.look.typeSmall
         }
@@ -114,7 +114,7 @@ Rectangle {
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignRight
-            color: cell.look.furtherInk
+            color: cell.look.absentInk
             font.family: cell.look.family
             font.pixelSize: cell.look.typeBody
             font.italic: true
@@ -180,6 +180,15 @@ Rectangle {
                 color: theLook.quietInk
                 font.family: theLook.family
                 font.pixelSize: theLook.typeBody
+            }
+
+            // The page in the other mode, for as long as it is open: the
+            // look is told, and nothing is kept.
+            Press {
+                objectName: "toOtherMode"
+                look: theLook
+                words: page.samples.lightOrDark
+                onPressed: theLook.mode = theLook.otherMode
             }
 
             Column {
@@ -293,7 +302,7 @@ Rectangle {
                             visible: group.modelData.titled
                             width: titles.width
                             height: theLook.rule
-                            color: theLook.quietInk
+                            color: theLook.ruleInk
                         }
 
                         // A row, the notes of its figures close under it,
@@ -377,7 +386,7 @@ Rectangle {
                                                 ? theLook.signOtherSign
                                                 : theLook.signOtherSize
                                             textFormat: Text.PlainText
-                                            color: theLook.furtherInk
+                                            color: theLook.notedInk
                                             font.family: theLook.family
                                             font.pixelSize: theLook.typeSmall
                                         }
@@ -387,7 +396,7 @@ Rectangle {
                                             text: note.modelData.sentence
                                             textFormat: Text.PlainText
                                             wrapMode: Text.WordWrap
-                                            color: theLook.furtherInk
+                                            color: theLook.notedInk
                                             font.family: theLook.family
                                             font.pixelSize: theLook.typeSmall
                                         }
@@ -398,7 +407,7 @@ Rectangle {
                                     objectName: "rule"
                                     width: cells.width
                                     height: theLook.rule
-                                    color: theLook.quietInk
+                                    color: theLook.ruleInk
                                     opacity: theLook.faded
                                 }
                             }
@@ -508,7 +517,7 @@ Rectangle {
                                     y: year.modelData.below
                                         ? trend.zeroLine
                                         : trend.zeroLine - height
-                                    color: theLook.quietInk
+                                    color: theLook.columnInk
                                 }
 
                                 Rectangle {
@@ -518,7 +527,7 @@ Rectangle {
                                     y: trend.zeroLine
                                     width: parent.width
                                     height: theLook.rule
-                                    color: theLook.ink
+                                    color: theLook.ruleInk
                                 }
 
                                 Rectangle {
@@ -529,7 +538,7 @@ Rectangle {
                                     visible: year.modelData.absent
                                     width: theLook.trendMark
                                     height: theLook.trendMark
-                                    color: theLook.furtherInk
+                                    color: theLook.absentInk
                                 }
                             }
 
@@ -560,7 +569,7 @@ Rectangle {
                     text: page.samples.trend.reason
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
-                    color: theLook.furtherInk
+                    color: theLook.absentInk
                     font.family: theLook.family
                     font.pixelSize: theLook.typeBody
                     font.italic: true

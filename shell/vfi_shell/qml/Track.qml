@@ -14,7 +14,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: track.look.quietInk
+        color: track.look.ruleInk
         opacity: track.look.faded
     }
 
@@ -32,7 +32,7 @@ Item {
             ? travel * track.over.visibleArea.yPosition
               / (1 - track.over.visibleArea.heightRatio)
             : 0
-        color: track.look.quietInk
+        color: track.look.ruleInk
 
         // The thumb's middle, found by an anchor, is where a press leads it.
         Item {
