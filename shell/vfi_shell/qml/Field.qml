@@ -1,0 +1,51 @@
+import QtQuick
+
+// A field a person types in. What is typed is handed on as typed: the field
+// checks none of it, and the engine refuses in words what it cannot take.
+Item {
+    id: field
+
+    required property Look look
+    property string hint
+    property alias typed: input.text
+
+    signal entered(string typed)
+
+    width: look.fieldWidth
+    height: look.rowHeight
+
+    Text {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        visible: input.length === 0
+        text: field.hint
+        textFormat: Text.PlainText
+        color: field.look.quietInk
+        font.family: field.look.family
+        font.pixelSize: field.look.typeBody
+    }
+
+    TextInput {
+        id: input
+
+        objectName: "typed"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        color: field.look.ink
+        selectionColor: field.look.quietInk
+        selectedTextColor: field.look.ground
+        font.family: field.look.family
+        font.pixelSize: field.look.typeBody
+        onAccepted: field.entered(text)
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: field.look.rule
+        color: field.look.quietInk
+    }
+}
