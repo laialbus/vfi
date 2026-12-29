@@ -32,6 +32,17 @@
 //! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`. It keeps
 //! nothing, and nothing analyze computes reads a place.
 //!
+//! With it stands [`years`], for a statement and a trend, which each show a
+//! company by year. Handed the periods one filer holds, it hands back each
+//! duration that is a year, earliest first by the day it ends, and with each
+//! the instant it closes at, whether or not the filer holds a period there.
+//! A year is what the one year test finds one: the test a metric stated over
+//! a year asks of the duration it computes at, and a ranking for each filer's
+//! latest year. Why is
+//! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`, under "A
+//! trend". It keeps nothing, and nothing analyze computes reads what it hands
+//! back.
+//!
 //! Analyze also says, for a reader, what each figure, setting and reason
 //! is. [`catalogue()`] makes the catalogue from the definitions each time it
 //! is asked: every metric with its parts, every setting, unit, shape of
@@ -64,12 +75,14 @@ pub mod rank;
 mod reasons;
 pub mod settings;
 mod words;
+mod years;
 
 pub use arithmetic::places::{End, Place, Places, Plot, RefusedSeries, SeriesOf, Written, places};
 pub use arithmetic::shorter::{Figure, Grouped, NoShorterForm, Shorter, grouped, shorter};
 pub use catalogue::catalogue;
 pub use rank::rank;
 pub use settings::Settings;
+pub use years::{HeldYear, years};
 
 const VERSION: NonZeroU32 =
     NonZeroU32::new(method::METHOD_VERSION).expect("the method version is a positive integer");

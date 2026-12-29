@@ -12,6 +12,11 @@ QtObject {
     // The system's own family, so that no font is installed or carried and
     // none is missing on a machine.
     readonly property string family: Qt.application.font.family
+    // What a figure's text asks of the family, by the tag a font names it
+    // with: digits of one width, so that the digits of two figures in a
+    // column stand under one another. A family with no such digits shows the
+    // digits it has.
+    readonly property var figureFeatures: ({ "tnum": 1 })
     // A row's text. The trial list, which the owner opened and scrolled, sets
     // its text at thirteen, and this is one more.
     readonly property int typeBody: 14
@@ -29,16 +34,18 @@ QtObject {
     readonly property color ink: "#33322e"
     readonly property color quietInk: "#77756e"
     readonly property color furtherInk: "#9a6f4e"
-    // How far the bed of a scroll track is faded, so that it is the quieter
-    // ink again and no fifth colour.
+    // How far the bed of a scroll track and the rule between two rows are
+    // faded, so that each is the quieter ink again and no fifth colour.
     readonly property real faded: 0.25
     // How far a thing to press fades while it is held, so that a press is
     // answered at once and by no second colour.
     readonly property real held: 0.5
 
-    // The signs beside a figure, each told by its shape so that colour is
+    // The signs after a figure, each told by its shape so that colour is
     // never the only sign: that the form shown is rounded, and the two shapes
     // of a note, a second amount of the other sign and one of another size.
+    // Each is set at the smallest size, and the first in the quieter ink,
+    // since nearly every figure carries it.
     readonly property string signRounded: "≈"
     readonly property string signOtherSign: "±"
     readonly property string signOtherSize: "≠"
@@ -69,13 +76,18 @@ QtObject {
 
     // The columns of a row. Each is wider than the longest text the page of
     // samples hands it, with room to spare where a machine's family is wider.
+    // A column of figures is that and the room for its signs.
     readonly property int columnPlace: 96
     readonly property int columnName: 256
     readonly property int columnTicker: 136
-    readonly property int columnFigure: 160
-    // The room kept before a figure for the sign that it is rounded, so that
-    // the figures of a column begin at one edge.
-    readonly property int signRoom: 16
+    readonly property int columnFigure: 168
+    // One sign's room: about twice as wide as a sign at the smallest size,
+    // so that a sign touches neither its figure nor the sign beside it.
+    readonly property int signWidth: 16
+    // The room kept after a figure for its signs, one of each of the three,
+    // so that the figures of a column end at one edge and the column's title
+    // ends there with them.
+    readonly property int signRoom: 3 * signWidth
 
     // A trend. The count of steps is how fine the drawing is: the engine is
     // handed it and places each figure a whole number of steps from the zero
