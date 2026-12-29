@@ -30,13 +30,6 @@ pub(crate) enum Part {
     Written(&'static [Piece]),
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no sentence with a place in it is written yet, so only a test states a place"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Piece {
     /// Words typed here. They hold no number but zero and one, and no name
@@ -59,13 +52,6 @@ pub(crate) enum Piece {
 }
 
 /// A constant, as its one definition states it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no part fills in a constant held as a `u32` yet, so only a test states one"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Stated {
     /// The characters of a decimal.
