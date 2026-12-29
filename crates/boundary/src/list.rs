@@ -17,9 +17,9 @@ use std::path::Path;
 
 use pyo3::prelude::*;
 use vfi_analyze::Figure;
-use vfi_analyze::catalogue::{apart_said, catalogue};
+use vfi_analyze::catalogue::{apart_named, apart_said, catalogue, range_named, struck_named};
 use vfi_analyze::rank::{
-    Answer, Apart, Company, Made, Only, Order, Placed, Range, Request, Scored, ScreenedOut, Struck,
+    Answer, Apart, Company, Made, Only, Order, Placed, Request, Scored, ScreenedOut, Struck,
     Unplaced, Why,
 };
 use vfi_analyze::settings::ShownDigits;
@@ -187,21 +187,20 @@ impl Handing {
         Ok(Plain::Record(record))
     }
 
+    /// A reason a company is listed apart, its kind the name analyze's
+    /// catalogue holds its entry under.
     fn why(&self, why: &Why) -> Plain {
+        let kind = ("kind", Plain::text(apart_named(why)));
         let said = ("said", said::finished(apart_said(why)));
         Plain::Record(match why {
             Why::NoYear { passed_over } => vec![
-                ("kind", Plain::text("no_year")),
+                kind,
                 said,
                 ("passed_over", Plain::list(passed_over, period)),
             ],
-            Why::OutOfDate { year_end } => vec![
-                ("kind", Plain::text("out_of_date")),
-                said,
-                ("year_end", Plain::text(year_end)),
-            ],
+            Why::OutOfDate { year_end } => vec![kind, said, ("year_end", Plain::text(year_end))],
             Why::Struck { metric, struck } => vec![
-                ("kind", Plain::text("struck")),
+                kind,
                 said,
                 ("metric", Plain::text(metric)),
                 ("struck", self.struck(struck)),
@@ -209,43 +208,30 @@ impl Handing {
         })
     }
 
+    /// A way a metric's figure cannot be placed, its kind and its range each
+    /// the name analyze's catalogue holds its entry under.
     fn struck(&self, struck: &Struck) -> Plain {
+        let kind = ("kind", Plain::text(struck_named(struck)));
         Plain::Record(match struck {
             Struck::Absent { reasons } => vec![
-                ("kind", Plain::text("absent")),
+                kind,
                 (
                     "reasons",
                     Plain::list(reasons, |reason| self.sentences.reason(reason)),
                 ),
             ],
-            Struck::NotHeld => vec![("kind", Plain::text("not_held"))],
-            Struck::NoInstant { at } => {
-                vec![("kind", Plain::text("no_instant")), ("at", Plain::text(at))]
+            Struck::NotHeld
+            | Struck::OtherValuationDate {
+                valuation_date: None,
+            } => vec![kind],
+            Struck::NoInstant { at } => vec![kind, ("at", Plain::text(at))],
+            Struck::OutsideRange { range } => {
+                vec![kind, ("range", Plain::text(range_named(*range)))]
             }
-            Struck::OutsideRange { range } => vec![
-                ("kind", Plain::text("outside_range")),
-                (
-                    "range",
-                    Plain::text(match range {
-                        Range::Any => "any",
-                        Range::AtZeroOrAbove => "at_zero_or_above",
-                        Range::AboveZero => "above_zero",
-                    }),
-                ),
-            ],
-            Struck::NotAFigure { figure } => vec![
-                ("kind", Plain::text("not_a_figure")),
-                ("characters", Plain::text(figure)),
-            ],
+            Struck::NotAFigure { figure } => vec![kind, ("characters", Plain::text(figure))],
             Struck::OtherValuationDate {
                 valuation_date: Some(valuation_date),
-            } => vec![
-                ("kind", Plain::text("other_valuation_date")),
-                ("valuation_date", Plain::text(valuation_date)),
-            ],
-            Struck::OtherValuationDate {
-                valuation_date: None,
-            } => vec![("kind", Plain::text("never_priced"))],
+            } => vec![kind, ("valuation_date", Plain::text(valuation_date))],
         })
     }
 

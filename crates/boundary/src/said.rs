@@ -11,7 +11,7 @@
 //! apart for is whole in the answer, and its sentence is the one analyze
 //! finishes for it.
 
-use vfi_analyze::catalogue::{Catalogue, Run, Shaped, Unheld, Words};
+use vfi_analyze::catalogue::{Catalogue, Run, Shaped, Unheld, Words, place_named};
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{Figure, NoShorterForm, shorter};
 
@@ -43,10 +43,9 @@ fn one_run(run: &Run) -> Plain {
             ("words", Plain::text(words)),
             ("cited", Plain::text(cited)),
         ],
-        // The place is named as analyze names it.
         Run::Place(place) => vec![
             ("kind", Plain::text("place")),
-            ("place", Plain::Text(format!("{place:?}").into())),
+            ("place", Plain::text(place_named(*place))),
         ],
     })
 }
