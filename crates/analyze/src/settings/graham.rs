@@ -3,7 +3,10 @@
 
 use super::{ABOVE_ZERO, Refused, Says, Settings, Written, read_above_zero};
 use crate::arithmetic::Number;
-use crate::words::{Described, Part};
+use crate::constants::graham::{
+    GRAHAM_MULTIPLE_CEILING, GRAHAM_MULTIPLE_FLOOR, GRAHAM_YIELD_MULTIPLE,
+};
+use crate::words::{Described, Part, Piece, Stated};
 
 /// `graham_aaa_bond_yield`: "the current yield on AAA-rated bonds, which the
 /// earnings rule doubles".
@@ -33,12 +36,45 @@ pub(crate) struct AaaBondYield(Number);
 
 impl Says for AaaBondYield {
     const SAID: Described = Described {
-        plain_name: Part::NotYetWritten,
-        meaning: Part::NotYetWritten,
-        unit: Part::NotYetWritten,
+        // The record, "The catalogue entries' meanings": "the set AAA bond
+        // yield".
+        plain_name: Part::Written(&[Piece::Said("AAA bond yield")]),
+        // G, the setting's paragraph, its first three sentences.
+        meaning: Part::Written(&[
+            Piece::Said(
+                "What the safest corporate bonds pay a year. Graham asks a stock to earn, for \
+                 each dollar of its price, ",
+            ),
+            Piece::Constant(Stated::Decimal(GRAHAM_YIELD_MULTIPLE)),
+            Piece::Said(
+                " times what such a bond pays. The higher the yield, the less he pays for a \
+                 dollar of earnings, never less than ",
+            ),
+            Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_FLOOR)),
+            Piece::Said(" dollars and never more than "),
+            Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_CEILING)),
+            Piece::Said("."),
+        ]),
+        // The record, "The setting `graham_aaa_bond_yield`", "Unit", without
+        // the preset said per hundred.
+        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
         domain: ABOVE_ZERO,
-        reason: Part::NotYetWritten,
-        source: Some(Part::NotYetWritten),
+        reason: Part::Written(&[
+            // G, the setting's paragraph, its last two sentences.
+            Piece::Said(
+                "Its preset is not today's yield: it is a yield high enough that the rule pays \
+                 its least. Replace it with the current one. ",
+            ),
+            // The record, "The setting `graham_aaa_bond_yield`", "Reason, as
+            // a user reads it".
+            Piece::Said(
+                "One series a user can look up is Moody's Seasoned Aaa Corporate Bond Yield.",
+            ),
+        ]),
+        // The record, "The setting `graham_aaa_bond_yield`", "Preset".
+        source: Some(Part::Written(&[Piece::Said(
+            "No source fixes it, so this is the tool's own decision.",
+        )])),
     };
 }
 

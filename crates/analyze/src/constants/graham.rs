@@ -11,17 +11,40 @@
 //! page's five and seven percent are where the ceiling and the floor meet the
 //! doubling, and enter nowhere.
 //!
-//! Source: Kahn, I. and Milne, R. D., *Benjamin Graham: The Father of
-//! Financial Analysis*, Occasional Paper Number 5, The Financial Analysts
-//! Research Foundation, 1977, its section "An Hour with Mr. Graham", Hartman
-//! L. Butler's conversation with Graham at La Jolla on March 6, 1976, read
-//! from
-//! <https://rpc.cfainstitute.org/sites/default/files/-/media/documents/book/rf-publication/1977/rf-v1977-n1-4731-pdf.pdf>,
-//! 58 sheets, 2,666,500 bytes, sha256
+//! Source: the origin and the copy `cited` names, once, for these comments
+//! and for the source a reader is shown. The copy is 58 sheets, 2,666,500
+//! bytes, sha256
 //! `47f459fc38e1418e7b998494eb08dc4250de1d976ae3aa88d27fe5a0adb02bc1`.
 //! Printed page *n* of the interview is sheet *n* + 8. The text layer is an
 //! old scan with errors, so each quotation was read on the page image and is
 //! given as printed.
+
+/// Where a passage of the interview stands: the origin as its record names
+/// it, the printed page, and the open copy it was read from.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Kahn, I. and Milne, R. D., Benjamin Graham: The Father of Financial Analysis, ",
+            "Occasional Paper Number 5, The Financial Analysts Research Foundation, 1977, its ",
+            "section \"An Hour with Mr. Graham\", Hartman L. Butler's conversation with Graham ",
+            "at La Jolla on March 6, 1976, printed page ",
+            $page,
+            ", read from ",
+            "https://rpc.cfainstitute.org/sites/default/files/-/media/documents/book/",
+            "rf-publication/1977/rf-v1977-n1-4731-pdf.pdf",
+        )
+    };
+}
+
+/// Where Graham says whom the rules are for: groups of stocks, and no one
+/// company.
+pub(crate) const GRAHAM_METHOD_CITED: &str = cited!("36");
+
+/// Where the earnings rule stands.
+pub(crate) const GRAHAM_EARNINGS_RULE_CITED: &str = cited!("37");
+
+/// Where the working capital rule stands.
+pub(crate) const GRAHAM_WORKING_CAPITAL_RULE_CITED: &str = cited!("38");
 
 /// How many times the AAA yield the earnings yield must be, so that the most
 /// the rule pays for a unit of earnings is one over this many times the

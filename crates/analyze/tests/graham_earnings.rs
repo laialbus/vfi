@@ -9,10 +9,11 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Prices, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row,
+    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy, SourceTag,
 };
 use vfi_contracts::fetch_analyze::{self, Answer, Crossing, SplitFactor, Splits};
 
@@ -503,4 +504,224 @@ fn adding_the_pair_keeps_the_version_and_records_the_yield_used() {
             .iter()
             .any(|setting| &*setting.name == "graham_aaa_bond_yield" && &*setting.value == "0.0625")
     );
+}
+
+/// The number an outcome's figure states, near enough to order figures by.
+fn number(outcome: &Outcome) -> f64 {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the outcome is a figure: {outcome:?}");
+    };
+    figure.parse().expect("a figure is a decimal")
+}
+
+/// The point at the year of `rows`, with no price asked, at the yield
+/// `aaa_bond_yield`.
+fn point(rows: Vec<Row>, aaa_bond_yield: &str) -> Outcome {
+    pair(rows, None, aaa_bond_yield).0
+}
+
+#[test]
+fn more_earnings_per_share_or_a_lower_yield_gives_a_higher_point() {
+    let at = |amount, aaa_bond_yield| number(&point(earning(amount), aaa_bond_yield));
+    assert!(at("3", "0.0625") > at("2", "0.0625"));
+    assert!(at("2", "0.0625") > at("2", "0.07"));
+    assert!(at("2", "0.07") > at("2", "0.08"));
+}
+
+/// Earnings of 2 a share: 7 times them is 14 and 10 times them is 20. The
+/// yields tried rise, and the point never does.
+#[test]
+fn the_point_is_never_under_seven_times_earnings_nor_over_ten_and_is_lowest_at_the_preset() {
+    let preset = outcome_at(&handed(worked(), &Settings::preset(), None), &year(), POINT)
+        .expect("stated at the year");
+    assert_eq!(preset, figure("14"));
+
+    let points: Vec<Outcome> = YIELDS
+        .iter()
+        .map(|aaa_bond_yield| point(worked(), aaa_bond_yield))
+        .collect();
+    assert_eq!(points.first(), Some(&figure("20")));
+    assert_eq!(points.last(), Some(&figure("14")));
+    for (aaa_bond_yield, at_the_yield) in YIELDS.iter().zip(&points) {
+        let at_the_yield = number(at_the_yield);
+        assert!((14.0..=20.0).contains(&at_the_yield), "{aaa_bond_yield}");
+        assert!(at_the_yield >= number(&preset), "{aaa_bond_yield}");
+    }
+    for rising in points.windows(2) {
+        assert!(number(&rising[0]) >= number(&rising[1]), "{rising:?}");
+    }
+}
+
+/// At the preset the point is 14.
+#[test]
+fn a_close_at_the_point_is_one_under_it_less_and_above_it_more() {
+    for (close, ratio) in [("14", "1"), ("7", "0.5"), ("21", "1.5")] {
+        let hand_over = handed(worked(), &Settings::preset(), Some(closing_at(close)));
+        assert_eq!(
+            outcome_at(&hand_over, &year(), RATIO),
+            Some(figure(ratio)),
+            "{close}"
+        );
+    }
+}
+
+/// 12 over 2 is 6. Over a multiple of 8 that is 0.75, and over 10 it is 0.6.
+#[test]
+fn the_ratio_is_price_earnings_over_the_multiple() {
+    for (aaa_bond_yield, ratio) in [("0.0625", "0.75"), ("0.04", "0.6")] {
+        let hand_over = handed(worked(), &under(aaa_bond_yield), Some(preset()));
+        let at = |name| outcome_at(&hand_over, &year(), name);
+        assert_eq!(at(PRICE_TO_EARNINGS), Some(figure("6")), "{aaa_bond_yield}");
+        assert_eq!(at(RATIO), Some(figure(ratio)), "{aaa_bond_yield}");
+    }
+}
+
+/// Five invented filers, two of them at one price/earnings ratio, set against
+/// one another at each yield: the ratio puts every two in the order
+/// price/earnings does.
+#[test]
+fn at_one_yield_the_ratio_orders_filers_as_price_earnings_does() {
+    let filers = [
+        ("2", "12"),
+        ("4", "12"),
+        ("1", "30"),
+        ("5", "20"),
+        ("0.5", "3"),
+    ];
+    for aaa_bond_yield in YIELDS {
+        let figures: Vec<(f64, f64)> = filers
+            .iter()
+            .map(|(earnings, close)| {
+                let hand_over = handed(
+                    earning(earnings),
+                    &under(aaa_bond_yield),
+                    Some(closing_at(close)),
+                );
+                let at = |name| {
+                    number(&outcome_at(&hand_over, &year(), name).expect("stated at the year"))
+                };
+                (at(RATIO), at(PRICE_TO_EARNINGS))
+            })
+            .collect();
+        for (ratio, price_to_earnings) in &figures {
+            for (other_ratio, other_price_to_earnings) in &figures {
+                assert_eq!(
+                    ratio.partial_cmp(other_ratio),
+                    price_to_earnings.partial_cmp(other_price_to_earnings),
+                    "{aaa_bond_yield}"
+                );
+            }
+        }
+    }
+}
+
+/// The yield is one number for every filer: a figure stated in another
+/// currency is multiplied as one in dollars is.
+#[test]
+fn a_filer_reporting_in_another_currency_is_set_against_the_one_yield() {
+    let in_another_currency = Resolution::Value {
+        amount: "2".into(),
+        set_by: SetBy::Read {
+            source_tags: vec![SourceTag {
+                taxonomy: "an-invented-taxonomy".into(),
+                tag: "AnInventedTag".into(),
+                currency: Some("invented".into()),
+            }],
+            filing: "an invented filing".into(),
+            rule: Rule {
+                registry: "1".into(),
+                id: "read".into(),
+            },
+            kept_beside: Vec::new(),
+        },
+    };
+    for aaa_bond_yield in YIELDS {
+        assert_eq!(
+            point(
+                vec![row(year(), in_another_currency.clone())],
+                aaa_bond_yield
+            ),
+            point(worked(), aaa_bond_yield),
+            "{aaa_bond_yield}"
+        );
+    }
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+#[test]
+fn every_part_of_the_pair_and_of_the_setting_is_written() {
+    let catalogue = catalogue();
+    for name in [POINT, RATIO] {
+        let metric = catalogue
+            .metrics
+            .iter()
+            .find(|metric| metric.name == name)
+            .expect("the catalogue holds the metric");
+        for part in [
+            &metric.plain_name,
+            &metric.measures,
+            &metric.high,
+            &metric.low,
+            &metric.misleads,
+            &metric.source,
+        ] {
+            assert!(shown(part).is_some(), "{name}");
+        }
+    }
+
+    let setting = catalogue
+        .settings
+        .iter()
+        .find(|setting| &*setting.name == "graham_aaa_bond_yield")
+        .expect("the catalogue holds the setting");
+    for part in [
+        Some(&setting.plain_name),
+        Some(&setting.meaning),
+        Some(&setting.unit),
+        Some(&setting.reason),
+        setting.source.as_ref(),
+    ] {
+        assert!(part.and_then(shown).is_some());
+    }
+}
+
+/// The amounts each example invents, handed to analyze under the presets:
+/// earnings of 2 a share, and a close of 12.
+#[test]
+fn each_example_of_the_pair_shows_the_figure_analyze_gives_at_the_preset() {
+    let catalogue = catalogue();
+    let hand_over = handed(worked(), &Settings::preset(), Some(preset()));
+    for name in [POINT, RATIO] {
+        let Some(Outcome::Value { figure, .. }) = outcome_at(&hand_over, &year(), name) else {
+            panic!("{name} is a figure at the year");
+        };
+        let as_shown = shorter(&figure, Figure::Metric(name), catalogue.shown.digits)
+            .expect("the catalogue holds the metric");
+        let measures = catalogue
+            .metrics
+            .iter()
+            .find(|metric| metric.name == name)
+            .and_then(|metric| shown(&metric.measures))
+            .expect("what the metric measures is written");
+        assert!(
+            measures.ends_with(&format!("{}.", as_shown.characters())),
+            "{name}: {measures}"
+        );
+    }
 }

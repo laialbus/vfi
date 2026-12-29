@@ -12,7 +12,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, HandOver, Names, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -535,4 +536,120 @@ fn it_reads_no_setting_and_keeps_the_version() {
     assert_eq!(at(POINT), Some(figure(WORKED_POINT)));
     assert_eq!(at(RATIO), Some(figure("0.96")));
     assert_eq!(hand_over.premises().method_version().get(), 8);
+}
+
+/// The preferred claim is no more subtracted than long-term debt is.
+#[test]
+fn preferred_equity_of_ten_thousand_changes_neither() {
+    let rows = vec![row(
+        instant(E),
+        &[
+            (COUNT, value("10")),
+            (ASSETS, value("900")),
+            (LIABILITIES, value("400")),
+            (Concept::PreferredEquity, value("10000")),
+        ],
+    )];
+    assert_eq!(
+        pair(rows, Some(preset())),
+        (figure(WORKED_POINT), figure("0.96"))
+    );
+}
+
+/// 1000 less 400 is 600, and two-thirds of it over 10 is 40, above the
+/// worked point; the same 600 over 20 shares is 20, below it.
+#[test]
+fn more_current_assets_per_share_beyond_current_liabilities_give_a_higher_point() {
+    assert_eq!(pair(balances("10", "1000", "400"), None).0, figure("40"));
+    assert_eq!(pair(balances("20", "1000", "400"), None).0, figure("20"));
+}
+
+/// Current assets of 1000 give a point of 40.
+#[test]
+fn a_close_at_the_point_is_one_under_it_less_and_above_it_more() {
+    for (close, ratio) in [("40", "1"), ("20", "0.5"), ("60", "1.5")] {
+        assert_eq!(
+            pair(balances("10", "1000", "400"), Some(closing_at(close))).1,
+            figure(ratio),
+            "{close}"
+        );
+    }
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+#[test]
+fn every_part_of_the_pair_and_of_its_two_conditions_is_written() {
+    let catalogue = catalogue();
+    for name in [POINT, RATIO] {
+        let metric = catalogue
+            .metrics
+            .iter()
+            .find(|metric| metric.name == name)
+            .expect("the catalogue holds the metric");
+        for part in [
+            &metric.plain_name,
+            &metric.measures,
+            &metric.high,
+            &metric.low,
+            &metric.misleads,
+            &metric.source,
+        ] {
+            assert!(shown(part).is_some(), "{name}");
+        }
+    }
+
+    for name in ["zero_working_capital", "negative_working_capital"] {
+        let condition = catalogue
+            .conditions
+            .iter()
+            .find(|condition| condition.name == name)
+            .expect("the catalogue holds the condition");
+        assert!(shown(&condition.said).is_some(), "{name}");
+        assert!(
+            condition.account.as_ref().and_then(shown).is_some(),
+            "{name}"
+        );
+    }
+}
+
+/// The amounts each example invents are the worked history's and the preset
+/// crossing's: current assets of 900, current liabilities of 400, 10 shares
+/// and a close of 32.
+#[test]
+fn each_example_of_the_pair_shows_the_figure_analyze_gives() {
+    let catalogue = catalogue();
+    let (point, ratio) = pair(worked(), Some(preset()));
+    for (name, outcome) in [(POINT, point), (RATIO, ratio)] {
+        let Outcome::Value { figure, .. } = outcome else {
+            panic!("{name} is a figure at the instant");
+        };
+        let as_shown = shorter(&figure, Figure::Metric(name), catalogue.shown.digits)
+            .expect("the catalogue holds the metric");
+        let measures = catalogue
+            .metrics
+            .iter()
+            .find(|metric| metric.name == name)
+            .and_then(|metric| shown(&metric.measures))
+            .expect("what the metric measures is written");
+        assert!(
+            measures.ends_with(&format!("{}.", as_shown.characters())),
+            "{name}: {measures}"
+        );
+    }
 }

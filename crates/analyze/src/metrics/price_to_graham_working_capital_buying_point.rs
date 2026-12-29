@@ -21,7 +21,8 @@ use vfi_contracts::analyze_store::Reasons;
 
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::graham_working_capital_buying_point::{
-    GRAHAM_WORKING_CAPITAL_BUYING_POINT, NEGATIVE_WORKING_CAPITAL, ZERO_WORKING_CAPITAL,
+    GRAHAM_WORKING_CAPITAL_BUYING_POINT, INVENTED_CURRENT_ASSETS, INVENTED_CURRENT_LIABILITIES,
+    INVENTED_INSTANT, INVENTED_SHARES_OUTSTANDING, NEGATIVE_WORKING_CAPITAL, ZERO_WORKING_CAPITAL,
     buying_point,
 };
 use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
@@ -29,19 +30,87 @@ use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
-use crate::words::Part;
+use crate::constants::graham::GRAHAM_WORKING_CAPITAL_RULE_CITED;
+use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
     entry: Entry {
         name: "price_to_graham_working_capital_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's working capital \
                   buying point at an instant. At 1 or below, the price is at or under the point.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The catalogue entries' meanings", the close said as G
+        // says it.
+        plain_name: Part::Written(&[Piece::Said(
+            "Price over Graham's working capital buying point",
+        )]),
+        measures: Part::Written(&[
+            // G, "Measures".
+            Piece::Said(
+                "Today's price as a multiple of Graham's working capital buying point. \
+                 Graham's own case was ",
+            ),
+            // G, "Measures": page 38's case in the source's own words, then
+            // worked over invented amounts that make the same case.
+            Piece::Quoted {
+                words: "a stock with $50 working capital sells at $32",
+                cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
+            },
+            Piece::Said(". "),
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented filer in that position, with current assets of $"),
+                    Told::Shown(INVENTED_CURRENT_ASSETS),
+                    Told::Said(", current liabilities of $"),
+                    Told::Shown(INVENTED_CURRENT_LIABILITIES),
+                    Told::Said(" and "),
+                    Told::Shown(INVENTED_SHARES_OUTSTANDING),
+                    Told::Said(" shares at a price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "32",
+                    }),
+                    Told::Said(", gives "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "31",
+                }],
+                at: INVENTED_INSTANT,
+            }),
+        ]),
+        // G, "High and low", its second sentence.
+        high: Part::Written(&[Piece::Said(
+            "Most filers are far above Graham's buying point, and a high figure does not mean \
+             overpriced: a business whose value is in its plant, brands or people holds little \
+             working capital.",
+        )]),
+        // G, "High and low", its first sentence.
+        low: Part::Written(&[Piece::Said(
+            "1 or below is at or under Graham's buying point.",
+        )]),
+        misleads: Part::Written(&[
+            // G, "Misleads".
+            Piece::Said("As Graham's working capital buying point does. Graham's claim was for "),
+            Piece::Quoted {
+                words: "30 companies of that sort",
+                cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
+            },
+            Piece::Said(", together: "),
+            Piece::Quoted {
+                words: "a dependable indication of group undervaluation",
+                cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
+            },
+            Piece::Said(
+                ". One stock this cheap may be cheap for a reason the figure cannot see; the \
+                 claim is about that many bought together.",
+            ),
+        ]),
+        // The point's: the ratio is the same rule's.
+        source: GRAHAM_WORKING_CAPITAL_BUYING_POINT.entry.source,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Instant,
