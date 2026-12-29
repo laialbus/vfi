@@ -10,7 +10,7 @@
 use std::cmp::Ordering;
 
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 
 /// What a ranking or a screen may do with a metric.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,25 +41,50 @@ pub enum Range {
     AboveZero,
 }
 
+// The words of the three are the record's, under the heading this file's
+// table stands under, but where another section is named. K is that
+// record's "In plain words".
+
 const ANY: Sentence = Sentence {
     name: "any",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The table's rows marked "yes", which state no range.
+    said: Part::Written(&[Piece::Said("The figure is used at any value.")]),
+    // Enforcement, "Every metric placed", its gap.
+    account: Some(Part::Written(&[Piece::Said(
+        "Being used at any value is no promise that every value reads the right way. A margin \
+         over a revenue below zero reads the wrong way, and nothing marks it.",
+    )])),
 };
 
 const AT_ZERO_OR_ABOVE: Sentence = Sentence {
     name: "at_zero_or_above",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The table's row "yes, at zero or above".
+    said: Part::Written(&[Piece::Said("The figure is used only at zero or above.")]),
+    account: Some(Part::Written(&[
+        // The same row's reason.
+        Piece::Said("Below zero the figure reads the wrong way. "),
+        // K, "Where a ranking misleads", its sixth item.
+        Piece::Said(
+            "A company with debts larger than everything it owns shows a negative \
+             debt-to-equity figure. That looks like no debt at all.",
+        ),
+    ])),
 };
 
 const ABOVE_ZERO: Sentence = Sentence {
     name: "above_zero",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The table's row "yes, above zero".
+    said: Part::Written(&[Piece::Said("The figure is used only above zero.")]),
+    // The same row's reason, its silence said as what the tool read.
+    account: Some(Part::Written(&[Piece::Said(
+        "At zero or below the figure reads the wrong way. Below zero is a dividend paid out of \
+         a loss or out of a negative free cash flow. Zero is a company that paid nothing, or \
+         one whose dividend the tool read as zero because its filings were silent on it. A \
+         list that rewards a low payout would rank such a company well.",
+    )])),
 };
 
 impl Range {
