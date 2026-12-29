@@ -5,15 +5,12 @@ import QtQuick
 Item {
     id: trial
 
+    required property Look look
     required property var rows
 
     readonly property int rowHeight: 34
     readonly property int cellPadding: 12
     readonly property int textSize: 13
-    readonly property color ink: "#33322e"
-    readonly property color quietInk: "#77756e"
-    readonly property color absentInk: "#9a6f4e"
-    readonly property color hairline: "#e2dfd7"
 
     readonly property int placeWidth: 80
     readonly property int nameWidth: 220
@@ -41,7 +38,7 @@ Item {
         anchors.right: parent.right
         anchors.margins: trial.cellPadding
         text: trial.rows.notice
-        color: trial.quietInk
+        color: trial.look.quietInk
         font.pixelSize: trial.textSize
         wrapMode: Text.WordWrap
     }
@@ -71,7 +68,7 @@ Item {
                     rightPadding: trial.cellPadding
                     verticalAlignment: Text.AlignVCenter
                     text: trial.rows.headerData(index, Qt.Horizontal)
-                    color: trial.quietInk
+                    color: trial.look.quietInk
                     font.pixelSize: trial.textSize
                     elide: Text.ElideRight
                 }
@@ -82,7 +79,7 @@ Item {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: trial.quietInk
+            color: trial.look.ruleInk
         }
     }
 
@@ -114,7 +111,7 @@ Item {
                 rightPadding: trial.cellPadding
                 verticalAlignment: Text.AlignVCenter
                 text: cell.display
-                color: cell.absent ? trial.absentInk : trial.ink
+                color: cell.absent ? trial.look.absentInk : trial.look.ink
                 font.pixelSize: trial.textSize
                 font.italic: cell.absent
                 elide: Text.ElideRight
@@ -124,21 +121,27 @@ Item {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: trial.hairline
+                color: trial.look.ruleInk
+                opacity: trial.look.faded
             }
         }
     }
 
     // Where the window stands in the list, and a way to move through it by
     // dragging: the one module the shell may use holds no scroll bar.
-    Rectangle {
+    Item {
         id: track
 
         anchors.top: table.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
         width: 14
-        color: trial.hairline
+
+        Rectangle {
+            anchors.fill: parent
+            color: trial.look.ruleInk
+            opacity: trial.look.faded
+        }
 
         Rectangle {
             id: thumb
@@ -152,7 +155,7 @@ Item {
                 ? travel * table.visibleArea.yPosition
                   / (1 - table.visibleArea.heightRatio)
                 : 0
-            color: trial.quietInk
+            color: trial.look.ruleInk
         }
 
         MouseArea {
