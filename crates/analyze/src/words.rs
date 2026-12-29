@@ -23,13 +23,6 @@ use crate::rank::{Range, Struck, Why};
 use crate::settings;
 
 /// A part of an entry: its words, or that they are not yet written.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no part is written yet, so nothing but a test states one"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Part {
     NotYetWritten,
@@ -94,13 +87,6 @@ pub(crate) struct Example {
     pub(crate) at: Dated,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no part is written yet, so nothing but a test states one"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Told {
     /// Words typed here, held as [`Piece::Said`] is.
@@ -112,13 +98,6 @@ pub(crate) enum Told {
     Result,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no part is written yet, so nothing but a test states one"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Invented {
     /// An amount of `of` at `at`.
@@ -161,13 +140,6 @@ impl Example {
 }
 
 /// An invented period, by its dates.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no part is written yet, so nothing but a test states one"
-    )
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Dated {
     At(&'static str),

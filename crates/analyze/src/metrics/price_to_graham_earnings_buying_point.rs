@@ -21,30 +21,89 @@
 use std::cmp::Ordering;
 
 use vfi_contracts::analyze_store::Reasons;
+use vfi_contracts::canonical_concepts::Concept;
 
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED;
-use super::graham_earnings_buying_point::{GRAHAM_EARNINGS_BUYING_POINT, buying_point};
+use super::graham_earnings_buying_point::{
+    GRAHAM_EARNINGS_BUYING_POINT, INVENTED_YEAR, buying_point,
+};
 use super::price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::constants::graham::GRAHAM_METHOD_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
     entry: Entry {
         name: "price_to_graham_earnings_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's earnings buying point \
                   for a year. At 1 or below, the price is at or under the point.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The catalogue entries' meanings", the close said as G
+        // says it.
+        plain_name: Part::Written(&[Piece::Said("Price over Graham's earnings buying point")]),
+        measures: Part::Written(&[
+            // G, "Measures".
+            Piece::Said(
+                "Today's price as a multiple of Graham's earnings buying point, which is the \
+                 price/earnings ratio over the most Graham pays. ",
+            ),
+            // G, "Measures": its worked case, given at the preset and worked.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("In an invented case, a $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "12",
+                    }),
+                    Told::Said(" price against the point that a year's earnings of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::EarningsPerShareDiluted,
+                        at: INVENTED_YEAR,
+                        amount: "2",
+                    }),
+                    Told::Said(" a share give at the preset yield is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "11",
+                }],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // G, "High and low", from its second sentence on.
+        high: Part::Written(&[Piece::Said(
+            "Above 1 is above Graham's buying point. At one yield it orders filers exactly as \
+             the price/earnings ratio does. Only the line at 1 is new.",
+        )]),
+        // G, "High and low", its first sentence.
+        low: Part::Written(&[Piece::Said(
+            "1 or below is at or under Graham's buying point.",
+        )]),
+        misleads: Part::Written(&[
+            // G, "Misleads".
+            Piece::Said(
+                "As Graham's earnings buying point does. Graham meant the rule for groups, ",
+            ),
+            Piece::Quoted {
+                words: "with very little attention to the individual company",
+                cited: GRAHAM_METHOD_CITED,
+            },
+            Piece::Said(
+                ". One filer under 1 is a member of the group he would buy, and no more. A \
+                 business whose earnings are about to fall passes on the year before.",
+            ),
+        ]),
+        // The point's: the ratio is the same rule's.
+        source: GRAHAM_EARNINGS_BUYING_POINT.entry.source,
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,
