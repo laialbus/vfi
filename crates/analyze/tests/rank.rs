@@ -2009,6 +2009,44 @@ fn the_seven_reasons_are_named_as_the_contract_names_them() {
 }
 
 #[test]
+fn a_reason_is_found_by_the_name_it_gives_and_by_no_other() {
+    let cases = [
+        ReasonName::InputNotApplicable,
+        ReasonName::InputUnknown,
+        ReasonName::NoPeriod,
+        ReasonName::NoPrice,
+        ReasonName::BasisUnproven,
+        ReasonName::Declined,
+        ReasonName::CurrencyUnproven,
+    ];
+    for case in cases {
+        // No catch-all: a reason the type gains does not build here until it
+        // is added to the cases above.
+        match case {
+            ReasonName::InputNotApplicable
+            | ReasonName::InputUnknown
+            | ReasonName::NoPeriod
+            | ReasonName::NoPrice
+            | ReasonName::BasisUnproven
+            | ReasonName::Declined
+            | ReasonName::CurrencyUnproven => {}
+        }
+        assert_eq!(ReasonName::named(case.name()), Some(case), "{case:?}");
+    }
+    for other in [
+        "",
+        "unlucky",
+        "NoPrice",
+        "No_Price",
+        "no_price ",
+        " no_price",
+        "no_price.not_asked",
+    ] {
+        assert_eq!(ReasonName::named(other), None, "{other:?}");
+    }
+}
+
+#[test]
 fn the_altman_cut_off_is_offered_as_a_bound_on_either_side() {
     let cut_off = Bound::altman_zone_of_ignorance_lower_bound(true).figure;
     let scores = ["1.8", &*cut_off, "1.82"];
@@ -2873,7 +2911,7 @@ fn every_part_of_a_ranking_is_written_and_none_is_not_yet_written() {
 }
 
 #[test]
-fn the_tools_own_words_of_a_ranking_hold_no_number_but_zero_one_and_the_month_filled_in() {
+fn the_tools_own_words_of_a_ranking_hold_no_number_but_zero_and_one() {
     let ranking = catalogue::catalogue().ranking;
     let parts = six(&ranking.score)
         .into_iter()
@@ -2888,37 +2926,64 @@ fn the_tools_own_words_of_a_ranking_hold_no_number_but_zero_one_and_the_month_fi
             std::iter::once((told.name, &told.said))
                 .chain(told.account.iter().map(|account| (told.name, account)))
         });
-    let mut filled_in = Vec::new();
     for (of, words) in parts.chain(sentences) {
         for number in numbers_said(words) {
-            if !matches!(&*number, "0" | "1") {
-                filled_in.push((of, number));
-            }
+            assert!(matches!(&*number, "0" | "1"), "{of}: {number}");
         }
     }
-    let [(of, _)] = filled_in.as_slice() else {
-        panic!("{filled_in:?}");
-    };
-    assert_eq!(*of, "out_of_date");
 }
 
-/// The month the account of a year out of date fills in: the one number the
-/// tool's own words hold there beyond zero and one.
-fn month_said() -> u32 {
+/// The twelve months as a reader names them, the first first. They are typed
+/// here apart from analyze's own, so that a name analyze fills in is held to
+/// the place in the year a reader takes it for.
+const MONTHS_OF_THE_YEAR: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// The place in the year of each month the tool's own words name in `words`,
+/// in the order they name them.
+fn months_said(words: &Words) -> Vec<usize> {
+    runs(words)
+        .iter()
+        .filter_map(|run| match run {
+            Run::Said(text) => Some(text),
+            Run::Quoted { .. } | Run::Place(_) => None,
+        })
+        .flat_map(|text| text.split(|character: char| !character.is_alphabetic()))
+        .filter_map(|word| MONTHS_OF_THE_YEAR.iter().position(|month| *month == word))
+        .map(|before| before + 1)
+        .collect()
+}
+
+/// The month the account of a year out of date says the limit moves at. It
+/// names that month twice, as the one the limit holds from and the one it
+/// does not hold before, and then the calendar year's last, of the year
+/// whose report may not be in yet.
+fn month_said() -> usize {
     let ranking = catalogue::catalogue().ranking;
     let account = apart_named(&ranking.apart, "out_of_date")
         .told
         .account
         .clone()
         .expect("the account is written");
-    let numbers: Vec<String> = numbers_said(&account)
-        .into_iter()
-        .filter(|number| !matches!(&**number, "0" | "1"))
-        .collect();
-    let [month] = numbers.as_slice() else {
-        panic!("{numbers:?}");
+    let months = months_said(&account);
+    let [from, before, year_ends] = months.as_slice() else {
+        panic!("{months:?}");
     };
-    month.parse().expect("a month's place in the year")
+    assert_eq!(from, before);
+    assert_eq!(*year_ends, MONTHS_OF_THE_YEAR.len());
+    *from
 }
 
 #[test]

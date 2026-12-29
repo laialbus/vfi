@@ -10,7 +10,7 @@
 //! in it is a piece of its own kind: a constant read from its one definition,
 //! a setting's preset, a source's own words given as the source's, or an
 //! example that says it is invented and whose result the metric's own
-//! derivation gives.
+//! derivation gives. A month is such a constant, and is said by its name.
 
 use vfi_contracts::analyze_store::{
     BasisUnproven, CurrencyUnproven, Names, NoPrice, Noted, StatedOtherwise,
@@ -19,6 +19,7 @@ use vfi_contracts::canonical_concepts::{Concept, Period};
 use vfi_contracts::fetch_analyze;
 
 use crate::arithmetic::shorter::grouped;
+use crate::constants::calendar::MONTH_NAMES;
 use crate::rank::{Range, Struck, Why};
 use crate::settings;
 
@@ -57,7 +58,9 @@ pub(crate) enum Stated {
     /// The characters of a decimal.
     Decimal(&'static str),
     Count(usize),
-    Whole(u32),
+    /// A month's place in the year, the first at one. It is said by the
+    /// month's name.
+    Month(u32),
 }
 
 /// An example. It says that it is invented, each thing it invents is typed
@@ -256,6 +259,8 @@ pub(crate) enum Fault {
     NoSuchSetting,
     /// A constant, an amount or a close whose characters state no number.
     NotANumber,
+    /// A month at no place the year has.
+    NoSuchMonth,
     /// An example where no metric's derivation can work it.
     ExampleOfNoMetric,
     /// An example that does not say it is invented.
@@ -409,7 +414,7 @@ pub(crate) fn finish(
     for piece in pieces {
         match piece {
             Piece::Said(text) => say(&mut runs, typed(text)?),
-            Piece::Constant(stated) => say(&mut runs, &number(&written(*stated))?),
+            Piece::Constant(stated) => say(&mut runs, &written(*stated)?),
             Piece::Preset(setting) => say(
                 &mut runs,
                 &number(&settings::preset_written(setting).ok_or(Fault::NoSuchSetting)?)?,
@@ -515,12 +520,20 @@ fn numbers(text: &str) -> Vec<&str> {
     found
 }
 
-fn written(stated: Stated) -> Box<str> {
+/// A constant as a reader is shown it: a number as [`number`] writes one,
+/// and a month by its name.
+fn written(stated: Stated) -> Result<Box<str>, Fault> {
     match stated {
-        Stated::Decimal(characters) => characters.into(),
-        Stated::Count(count) => count.to_string().into(),
-        Stated::Whole(whole) => whole.to_string().into(),
+        Stated::Decimal(characters) => number(characters),
+        Stated::Count(count) => number(&count.to_string()),
+        Stated::Month(place) => month_at(place).map(Into::into).ok_or(Fault::NoSuchMonth),
     }
+}
+
+/// The name of the month at `place` in the year, the first at one.
+fn month_at(place: u32) -> Option<&'static str> {
+    let before = usize::try_from(place.checked_sub(1)?).ok()?;
+    MONTH_NAMES.get(before).copied()
 }
 
 /// A number the tool fills in that has no shorter form, with its whole part
@@ -558,6 +571,7 @@ mod tests {
         Dated, Example, Fault, Filling, Invented, Part, Piece, Place, Places, Run, Stated, Told,
         Words, finish, numbers, plain,
     };
+    use crate::constants::calendar::{MONTH_NAMES, MONTHS};
     use crate::constants::select_blue_chip::SELECT_BLUE_CHIP_YEARS;
     use vfi_contracts::canonical_concepts::Concept;
 
@@ -662,7 +676,7 @@ mod tests {
             Piece::Said(" years, at "),
             Piece::Constant(Stated::Decimal("1234.50")),
             Piece::Said(" and "),
-            Piece::Constant(Stated::Whole(1_000_000)),
+            Piece::Constant(Stated::Count(1_000_000)),
             Piece::Said("."),
         ]);
         assert_eq!(
@@ -675,6 +689,25 @@ mod tests {
             plain(Part::Written(&[Piece::Constant(Stated::Decimal("a half"))])),
             Err(Fault::NotANumber)
         );
+    }
+
+    #[test]
+    fn a_month_is_said_by_the_name_of_its_place_in_the_year() {
+        let month = |place| plain(part(vec![Piece::Constant(Stated::Month(place))]));
+        let names: Vec<String> = (1..=MONTHS)
+            .map(|place| said(&month(place).expect("the year has the place")))
+            .collect();
+        assert_eq!(names, MONTH_NAMES);
+        for (at, name) in names.iter().enumerate() {
+            assert_eq!(
+                names.iter().position(|other| other == name),
+                Some(at),
+                "{name}"
+            );
+        }
+        for outside in [0, MONTHS + 1, u32::MAX] {
+            assert_eq!(month(outside), Err(Fault::NoSuchMonth), "{outside}");
+        }
     }
 
     #[test]
