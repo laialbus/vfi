@@ -20,6 +20,10 @@ _BETWEEN_READS_S = 0.001
 _AS_OF = "2026-12-17"
 _DIGITS = 3
 _FILERS = 16
+# The sixteen, and the two the stand-in prices, each at a date of its own.
+_PRICED_FILERS = 18
+_VALUED = "2026-12-01"
+_VALUED_EARLIER = "2026-11-02"
 # Enough filers that a list takes far longer than Python takes to be handed
 # its lock, so that a job holding it, or a handle that waits, shows.
 _MANY_FILERS = 1500
@@ -60,6 +64,7 @@ def _corpus(filers):
 def setUpModule():
     _made["few"] = _corpus(_FILERS)
     _made["many"] = _corpus(_MANY_FILERS)
+    _made["priced"] = _corpus(_PRICED_FILERS)
     held = _taken(vfi_boundary.premises_held(_made["few"]["store"]))
     _made["premises"] = held["premises"]
 
@@ -129,6 +134,15 @@ def _one_company_passing():
         {"kind": "within", "metric": "return_on_assets",
          "lower": {"figure": "0.06", "inclusive": True}},
     ])
+
+
+def _on_a_price(valuation_date):
+    """A ranking on the one figure of the stand-in's that reads a price."""
+    return _request(screen=[], ranking={
+        "criteria": [
+            {"metric": "price_to_sales", "better": "lower", "weight": "1"}],
+        "valuation_date": valuation_date,
+    })
 
 
 def _leaves(value):
@@ -477,6 +491,76 @@ class OrderTest(unittest.TestCase):
             [unplaced["metric"] for unplaced in order["figures"]],
             ["return_on_assets", "debt_to_equity", "current_ratio",
              "piotroski_f_score"])
+
+
+class PricedTest(unittest.TestCase):
+
+    def test_a_filer_priced_at_another_valuation_date_says_which(self):
+        priced_at = {17: _VALUED, 18: _VALUED_EARLIER}
+
+        for asked, other in ((17, 18), (18, 17)):
+            with self.subTest(asked=priced_at[asked]):
+                listed = _listed(
+                    request=_on_a_price(priced_at[asked]), corpus="priced")
+
+                self.assertEqual(listed["order"]["kind"], "only")
+                self.assertEqual(
+                    listed["order"]["company"]["cik"], _cik(asked))
+                self.assertEqual(
+                    _without_sentences(_company(listed, other)["reasons"]),
+                    [{"kind": "struck", "metric": "price_to_sales",
+                      "struck": {"kind": "other_valuation_date",
+                                 "valuation_date": priced_at[other]}}])
+
+    def test_a_filer_never_priced_says_so_and_names_no_date(self):
+        listed = _listed(request=_on_a_price(_VALUED), corpus="priced")
+        never = {"kind": "struck", "metric": "price_to_sales",
+                 "struck": {"kind": "never_priced"}}
+        out_of_date = {"kind": "out_of_date", "year_end": "2021-12-31"}
+
+        self.assertEqual(
+            _without_sentences(_company(listed, 14)["reasons"]), [never])
+        self.assertEqual(
+            _without_sentences(_company(listed, 6)["reasons"]),
+            [out_of_date, never])
+        # Of the sixteen never priced, one has no year to read and one is
+        # held under other premises.
+        on_a_price = [why["struck"]
+                      for company in listed["apart"]
+                      for why in company["reasons"]
+                      if why["kind"] == "struck"]
+        self.assertEqual(
+            [struck["kind"] for struck in on_a_price],
+            ["never_priced"] * 14 + ["other_valuation_date"])
+        for struck in on_a_price[:14]:
+            self.assertEqual(list(struck), ["kind"])
+
+    def test_a_list_on_a_price_hands_over_no_float_and_nothing_empty(self):
+        for valuation_date in (_VALUED, _VALUED_EARLIER):
+            with self.subTest(valuation_date=valuation_date):
+                listed = _listed(
+                    request=_on_a_price(valuation_date), corpus="priced")
+
+                leaves = list(_leaves(listed))
+                self.assertLessEqual({type(leaf) for leaf in leaves}, _PLAIN)
+                self.assertNotIn("", leaves)
+                self.assertNotIn({}, [held for _, held in _records(listed)])
+                said = [why["said"]
+                        for company in listed["apart"]
+                        for why in company["reasons"]]
+                # One for each figure that cannot be placed, for the filer
+                # with no year and for each of the two out of date.
+                self.assertEqual(len(said), 15 + 1 + 2)
+                for sentence in said:
+                    self.assertIn(
+                        sentence["state"], ("written", "not_yet_written"))
+
+    def test_the_two_priced_are_scored_where_no_price_is_read(self):
+        order = _listed(corpus="priced")["order"]
+
+        self.assertEqual(
+            [scored["company"]["cik"] for scored in order["companies"]],
+            [_cik(place) for place in (18, 17, 16, 15, 14, 4, 3, 2, 1)])
 
 
 class NamesTest(unittest.TestCase):

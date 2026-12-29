@@ -3,7 +3,7 @@
 //! the list to read. It reads no network, registry or kept document, and it
 //! writes nothing but the three files below.
 //!
-//! Every filer, name, ticker, figure, setting, filing and date here is
+//! Every filer, name, ticker, figure, close, setting, filing and date here is
 //! invented. A filer's figures are made from the digits of its place in the
 //! set, as characters, and from nothing a source published. This is the one
 //! file of the crate that writes a figure, and no operation but the stand-in
@@ -30,6 +30,8 @@
 //! | 11 | Held under other premises | Named |
 //! | 12 | A return on assets below zero | Named |
 //! | 13 | A year before, and a later year that overlaps the year | Named |
+//! | 17 | Every figure of the year and one that reads a price, priced at one valuation date | Named |
+//! | 18 | The same, priced at an earlier valuation date | Named |
 //! | Any other | Every figure of the year | Named |
 
 use std::fs;
@@ -46,6 +48,7 @@ use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, KeptBeside, Period, Resolution, Row, Rule,
     SetBy, SourceTag,
 };
+use vfi_contracts::fetch_analyze::{Answer, CloseCurrency, Crossing, Splits};
 use vfi_fetch::funnel::{Calendar, Sweep, seed};
 use vfi_fetch::ledger::{
     self, Filer, FilerKey, FilerLedger, Journal, Pass, Record, Ruleset, Step, Verdict, When,
@@ -73,19 +76,24 @@ const YEAR_BEFORE: (&str, &str) = ("2024-01-01", "2024-12-31");
 const OVERLAPPING: (&str, &str) = ("2025-04-01", "2026-03-31");
 const FILING: &str = "0009999999-26-000001";
 const WRITTEN: &str = "2026-12-01T09:00:00Z";
+const VALUED: &str = "2026-12-01";
+const VALUED_EARLIER: &str = "2026-11-02";
+/// Where no source is: a name no host answers to.
+const NO_SOURCE: &str = "https://prices.example.invalid/";
 
 const RETURN_ON_ASSETS: &str = "return_on_assets";
 const SIGNALS: &str = "piotroski_f_score";
 const DEBT_TO_EQUITY: &str = "debt_to_equity";
 const CURRENT_RATIO: &str = "current_ratio";
 const NET_MARGIN: &str = "net_margin";
+const PRICE_TO_SALES: &str = "price_to_sales";
 
 const END_OF_LINE: u8 = b'\n';
 
 /// Starts the writing of an invented store and journal into `folder`, which
 /// must be there, and hands back its job at once.
 ///
-/// It writes `filers` filers, the first thirteen as the table above has them.
+/// It writes `filers` filers, each as the table above has its place.
 /// The job ends "done" with where each of three files stands, as text:
 /// `store`; `journal`; and `journal_cut_short`, the same journal with the
 /// start of one more record after it and no end of line, as a pass leaves
@@ -167,6 +175,8 @@ enum Role {
     OtherPremises,
     Loss,
     Overlapping,
+    Priced,
+    PricedEarlier,
 }
 
 impl Role {
@@ -184,6 +194,8 @@ impl Role {
             11 => Role::OtherPremises,
             12 => Role::Loss,
             13 => Role::Overlapping,
+            17 => Role::Priced,
+            18 => Role::PricedEarlier,
             _ => Role::Plain,
         }
     }
@@ -262,7 +274,12 @@ impl Invented {
         } else {
             Notes::none()
         };
-        let over_the_year = vec![
+        let valued = match self.role {
+            Role::Priced => Some(VALUED),
+            Role::PricedEarlier => Some(VALUED_EARLIER),
+            _ => None,
+        };
+        let over_the_year = [
             Metric {
                 name: RETURN_ON_ASSETS.into(),
                 outcome: Outcome::Value {
@@ -271,7 +288,10 @@ impl Invented {
                 },
             },
             value(SIGNALS, &signals),
-        ];
+        ]
+        .into_iter()
+        .chain(valued.map(|_| value(PRICE_TO_SALES, &format!("2.{}", self.digits))))
+        .collect();
 
         let debt = if self.role == Role::Absent {
             let row = unknown(at_end.clone());
@@ -317,7 +337,7 @@ impl Invented {
             .collect();
         HandOver::of(
             History::of(self.cik().into(), history),
-            Prices::NotAsked {},
+            valued.map_or(Prices::NotAsked {}, |valued| self.priced(valued)),
             premises(match self.role {
                 Role::OtherPremises => OTHER_METHOD,
                 _ => METHOD,
@@ -325,6 +345,31 @@ impl Invented {
             results,
         )
         .expect("one filer, each period once")
+    }
+
+    /// A crossing that answers `valued` with a close made from the filer's
+    /// place, and lists no split.
+    fn priced(&self, valued: &str) -> Prices {
+        Prices::Asked {
+            crossing: Crossing {
+                cik: self.cik().into(),
+                ticker: format!("INV{}", self.digits).into(),
+                at_valuation_date: Answer::Price {
+                    date_asked: valued.into(),
+                    trading_date: valued.into(),
+                    close: format!("4{}", self.digits).into(),
+                    retrieved_from: NO_SOURCE.into(),
+                },
+                at_earlier_dates: Vec::new(),
+                splits: Splits::Listed {
+                    factors: Vec::new(),
+                },
+                close_currency: CloseCurrency::Stated {
+                    code: "USD".into(),
+                    retrieved_from: NO_SOURCE.into(),
+                },
+            },
+        }
     }
 }
 
