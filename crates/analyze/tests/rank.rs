@@ -6,6 +6,7 @@ mod support;
 
 use std::num::NonZeroU32;
 
+use vfi_analyze::catalogue::{self, Explained, Place, Run, Shaped, Told, Words, apart_said};
 use vfi_analyze::rank::{
     Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
     Placed, Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Unplaced,
@@ -2529,4 +2530,559 @@ fn over_the_rows_read_alone_a_metric_is_refused_where_it_is_named_as_unheld_and_
             as_of: "2026-13-01".into(),
         })
     );
+}
+
+// What a reader is told of a score and of a share, each sentence that says
+// what the figure does held to what a ranking gives.
+
+const NET_MARGIN: &str = "net_margin";
+
+/// A ranking over one company for each of `figures`, each figure of the
+/// criterion at its place, where every criterion's metric is stated over a
+/// year.
+fn ranked_over(criteria: &[(&str, Better, &str)], figures: &[&[&str]]) -> Answer {
+    let ciks: Vec<Box<str>> = (1..=figures.len()).map(cik).collect();
+    ranked(
+        &Stored {
+            filers: ciks.iter().map(|cik| filer(cik)).collect(),
+            rows: ciks
+                .iter()
+                .zip(figures)
+                .map(|(cik, figures)| {
+                    row(
+                        cik,
+                        duration(YEAR.0, YEAR.1),
+                        criteria
+                            .iter()
+                            .zip(*figures)
+                            .map(|((metric, _, _), figure)| value(metric, figure))
+                            .collect(),
+                    )
+                })
+                .collect(),
+        },
+        &request(
+            AS_OF,
+            Vec::new(),
+            ranking(
+                criteria
+                    .iter()
+                    .map(|(metric, better, weight)| criterion(metric, *better, weight))
+                    .collect(),
+            ),
+        ),
+    )
+}
+
+/// Each company's score and its share on each criterion, in the order the
+/// companies were handed, where every one is scored.
+fn by_company(answer: &Answer) -> Vec<(&str, Vec<&str>)> {
+    assert!(answer.apart.is_empty(), "{:?}", answer.apart);
+    let mut scored: Vec<&Scored> = scored(answer).iter().collect();
+    scored.sort_by(|one, other| one.company.cik.cmp(&other.company.cik));
+    scored
+        .iter()
+        .map(|scored| {
+            (
+                &*scored.score,
+                scored
+                    .criteria
+                    .iter()
+                    .map(|placed| &*placed.share)
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+const EQUALLY: [(&str, Better, &str); 2] = [
+    (RETURN_ON_ASSETS, Better::Higher, "1"),
+    (NET_MARGIN, Better::Higher, "1"),
+];
+
+#[test]
+fn a_share_of_one_beats_every_other_company_and_a_share_of_nothing_is_beaten_by_every_one() {
+    let read = |figure: &str| figure.parse::<f64>().expect("an invented decimal");
+    for figures in [
+        &["0.1", "0.2", "0.3"][..],
+        &["0.1", "0.1", "0.2", "0.3"],
+        &["0.1", "0.3", "0.3"],
+        &["0.2", "0.2"],
+        &["-0.4", "0", "0.4", "40"],
+    ] {
+        let answer = ranked_on_alone(RETURN_ON_ASSETS, figures);
+        for (at, (_, shares)) in by_company(&answer).iter().enumerate() {
+            let own = read(figures[at]);
+            let others = || {
+                figures
+                    .iter()
+                    .enumerate()
+                    .filter(move |(other, _)| *other != at)
+                    .map(|(_, figure)| read(figure))
+            };
+            assert_eq!(
+                shares[0] == "1",
+                others().all(|other| other < own),
+                "{figures:?} at {at}"
+            );
+            assert_eq!(
+                shares[0] == "0",
+                others().all(|other| other > own),
+                "{figures:?} at {at}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_tie_is_split_evenly_between_the_companies_tied() {
+    // Each of the two beats no other and ties one: an even split of one.
+    assert_eq!(
+        by_company(&ranked_on_alone(RETURN_ON_ASSETS, &["0.2", "0.2"])),
+        [("0.5", vec!["0.5"]), ("0.5", vec!["0.5"])]
+    );
+    // Each of the two at the top beats one of its two others and ties the
+    // other.
+    assert_eq!(
+        by_company(&ranked_on_alone(RETURN_ON_ASSETS, &["0.1", "0.3", "0.3"])),
+        [
+            ("0", vec!["0"]),
+            ("0.75", vec!["0.75"]),
+            ("0.75", vec!["0.75"])
+        ]
+    );
+}
+
+#[test]
+fn a_company_just_ahead_and_one_far_ahead_count_the_same() {
+    let just_ahead = ranked_on_alone(RETURN_ON_ASSETS, &["0.1", "0.2", "0.21"]);
+    let far_ahead = ranked_on_alone(RETURN_ON_ASSETS, &["0.1", "0.2", "40"]);
+    assert_eq!(by_company(&just_ahead), by_company(&far_ahead));
+    assert_eq!(by_company(&far_ahead)[2], ("1", vec!["1"]));
+}
+
+#[test]
+fn adding_or_removing_one_company_moves_every_other_score_and_share() {
+    let three: [&[&str]; 3] = [&["0.1", "0.3"], &["0.2", "0.1"], &["0.3", "0.2"]];
+    let last_on_both: &[&str] = &["0.05", "0.05"];
+    let four: Vec<&[&str]> = three.iter().copied().chain([last_on_both]).collect();
+
+    let without = ranked_over(&EQUALLY, &three);
+    let with = ranked_over(&EQUALLY, &four);
+    let (without, with) = (by_company(&without), by_company(&with));
+    for (at, (before, after)) in without.iter().zip(&with).enumerate() {
+        assert_ne!(before.0, after.0, "the score of company {at}");
+        assert!(
+            before
+                .1
+                .iter()
+                .zip(&after.1)
+                .any(|(one, other)| one != other),
+            "the shares of company {at}"
+        );
+    }
+    // Removing it again gives back what stood before it was added.
+    assert_eq!(by_company(&ranked_over(&EQUALLY, &three)), without);
+}
+
+#[test]
+fn a_company_listed_apart_is_given_no_score_and_no_place() {
+    let answer = ranked(&worked(), &worked_request());
+    let placed: Vec<&str> = scored(&answer)
+        .iter()
+        .map(|scored| &*scored.company.cik)
+        .collect();
+    assert_eq!(answer.apart.len(), 3);
+    for listed in &answer.apart {
+        assert!(!placed.contains(&&*listed.cik), "{}", listed.cik);
+    }
+    assert_eq!(placed.len() + answer.apart.len(), NAMES.len());
+    assert_eq!(answer.made.scored, placed.len());
+}
+
+#[test]
+fn where_lower_is_better_the_lowest_figure_has_the_highest_share() {
+    let answer = ranked_over(
+        &[(NET_MARGIN, Better::Lower, "1")],
+        &[&["0.1"], &["0.5"], &["0.9"]],
+    );
+    assert_eq!(
+        by_company(&answer),
+        [("1", vec!["1"]), ("0.5", vec!["0.5"]), ("0", vec!["0"])]
+    );
+}
+
+#[test]
+fn the_best_on_every_measure_scores_one_and_the_worst_nothing_whatever_the_figures_are() {
+    let answer = ranked_over(
+        &EQUALLY,
+        &[&["0.3", "0.3"], &["0.2", "0.2"], &["0.1", "0.1"]],
+    );
+    let scores: Vec<&str> = by_company(&answer)
+        .iter()
+        .map(|(score, _)| *score)
+        .collect();
+    assert_eq!(scores, ["1", "0.5", "0"]);
+
+    // The best of a weak group: every one made a loss, and the smallest loss
+    // still scores highest and is placed first.
+    let weak = ranked_over(
+        &EQUALLY,
+        &[&["-0.1", "-0.1"], &["-0.2", "-0.2"], &["-0.3", "-0.3"]],
+    );
+    let scores: Vec<&str> = by_company(&weak).iter().map(|(score, _)| *score).collect();
+    assert_eq!(scores, ["1", "0.5", "0"]);
+    assert_eq!(scored(&weak)[0].place, 1);
+    assert_eq!(scored(&weak)[0].company.cik, cik(1));
+}
+
+#[test]
+fn a_middling_score_is_given_alike_to_a_company_average_on_everything_and_one_best_and_worst() {
+    let answer = ranked_over(
+        &EQUALLY,
+        &[&["0.2", "0.2"], &["0.3", "0.1"], &["0.1", "0.3"]],
+    );
+    assert_eq!(
+        by_company(&answer),
+        [
+            ("0.5", vec!["0.5", "0.5"]),
+            ("0.5", vec!["1", "0"]),
+            ("0.5", vec!["0", "1"]),
+        ]
+    );
+}
+
+#[test]
+fn a_measure_counts_in_the_score_as_much_as_it_is_weighted() {
+    let figures: [&[&str]; 3] = [&["0.2", "0.2"], &["0.3", "0.1"], &["0.1", "0.3"]];
+    let weighted = |first: &str, second: &str| {
+        let answer = ranked_over(
+            &[
+                (RETURN_ON_ASSETS, Better::Higher, first),
+                (NET_MARGIN, Better::Higher, second),
+            ],
+            &figures,
+        );
+        by_company(&answer)
+            .iter()
+            .map(|(score, _)| Box::from(*score))
+            .collect::<Vec<Box<str>>>()
+    };
+    // The second company is best on the first measure and worst on the
+    // second, and the third the other way about.
+    assert_eq!(
+        *weighted("3", "1"),
+        ["0.5".into(), "0.75".into(), "0.25".into()]
+    );
+    assert_eq!(
+        *weighted("1", "3"),
+        ["0.5".into(), "0.25".into(), "0.75".into()]
+    );
+}
+
+// The words themselves, as the catalogue gives them and as analyze finishes
+// them for one company.
+
+fn runs(words: &Words) -> &[Run] {
+    match words {
+        Words::Written(runs) => runs,
+        Words::NotYetWritten => panic!("the words are not yet written"),
+    }
+}
+
+/// `words` as one text, each place in them filled from `carried`.
+fn filled(words: &Words, carried: &[(Place, String)]) -> String {
+    runs(words)
+        .iter()
+        .map(|run| match run {
+            Run::Said(text) => text.to_string(),
+            Run::Quoted { words, .. } => words.to_string(),
+            Run::Place(place) => carried
+                .iter()
+                .find(|(of, _)| of == place)
+                .unwrap_or_else(|| panic!("nothing is carried for {place:?}"))
+                .1
+                .clone(),
+        })
+        .collect()
+}
+
+/// Each number the tool's own words hold in `words`, as its digits.
+fn numbers_said(words: &Words) -> Vec<String> {
+    runs(words)
+        .iter()
+        .filter_map(|run| match run {
+            Run::Said(text) => Some(text),
+            Run::Quoted { .. } | Run::Place(_) => None,
+        })
+        .flat_map(|text| text.split(|character: char| !character.is_numeric()))
+        .filter(|digits| !digits.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+fn six(explained: &Explained) -> [&Words; 6] {
+    [
+        &explained.plain_name,
+        &explained.measures,
+        &explained.high,
+        &explained.low,
+        &explained.misleads,
+        &explained.source,
+    ]
+}
+
+fn apart_named<'a>(apart: &'a [Shaped], name: &str) -> &'a Shaped {
+    apart
+        .iter()
+        .find(|shaped| shaped.told.name == name)
+        .unwrap_or_else(|| panic!("the catalogue holds no reason {name}"))
+}
+
+fn told_named<'a>(told: &'a [Told], name: &str) -> &'a Told {
+    told.iter()
+        .find(|told| told.name == name)
+        .unwrap_or_else(|| panic!("the catalogue holds no sentence {name}"))
+}
+
+#[test]
+fn every_part_of_a_ranking_is_written_and_none_is_not_yet_written() {
+    let ranking = catalogue::catalogue().ranking;
+    for words in six(&ranking.score).into_iter().chain(six(&ranking.share)) {
+        assert!(!runs(words).is_empty());
+    }
+
+    let sentences: Vec<&Told> = ranking
+        .apart
+        .iter()
+        .flat_map(|shaped| std::iter::once(&shaped.told).chain(&shaped.shapes))
+        .chain(&ranking.ranges)
+        .collect();
+    assert_eq!(sentences.len(), 10 + 3);
+    for told in sentences {
+        assert!(!runs(&told.said).is_empty(), "{}", told.name);
+        if let Some(account) = &told.account {
+            assert!(!runs(account).is_empty(), "{}", told.name);
+            assert!(
+                !runs(account).iter().any(|run| matches!(run, Run::Place(_))),
+                "{}",
+                told.name
+            );
+        }
+    }
+}
+
+#[test]
+fn the_tools_own_words_of_a_ranking_hold_no_number_but_zero_one_and_the_month_filled_in() {
+    let ranking = catalogue::catalogue().ranking;
+    let parts = six(&ranking.score)
+        .into_iter()
+        .chain(six(&ranking.share))
+        .map(|words| ("a part of the score or the share", words));
+    let sentences = ranking
+        .apart
+        .iter()
+        .flat_map(|shaped| std::iter::once(&shaped.told).chain(&shaped.shapes))
+        .chain(&ranking.ranges)
+        .flat_map(|told| {
+            std::iter::once((told.name, &told.said))
+                .chain(told.account.iter().map(|account| (told.name, account)))
+        });
+    let mut filled_in = Vec::new();
+    for (of, words) in parts.chain(sentences) {
+        for number in numbers_said(words) {
+            if !matches!(&*number, "0" | "1") {
+                filled_in.push((of, number));
+            }
+        }
+    }
+    let [(of, _)] = filled_in.as_slice() else {
+        panic!("{filled_in:?}");
+    };
+    assert_eq!(*of, "out_of_date");
+}
+
+/// The month the account of a year out of date fills in: the one number the
+/// tool's own words hold there beyond zero and one.
+fn month_said() -> u32 {
+    let ranking = catalogue::catalogue().ranking;
+    let account = apart_named(&ranking.apart, "out_of_date")
+        .told
+        .account
+        .clone()
+        .expect("the account is written");
+    let numbers: Vec<String> = numbers_said(&account)
+        .into_iter()
+        .filter(|number| !matches!(&**number, "0" | "1"))
+        .collect();
+    let [month] = numbers.as_slice() else {
+        panic!("{numbers:?}");
+    };
+    month.parse().expect("a month's place in the year")
+}
+
+#[test]
+fn the_month_a_year_out_of_date_is_told_of_is_the_month_the_limit_moves_at() {
+    let month = month_said();
+    assert!((2..=12).contains(&month), "{month}");
+    let out_of_date = Err(vec![Why::OutOfDate {
+        year_end: "2024-12-31".into(),
+    }]);
+    let on_its_first_day = format!("2026-{month:02}-01");
+    let the_month_before = format!("2026-{:02}-28", month - 1);
+    assert_eq!(
+        of_a_year_at("2024-01-01", "2024-12-31", &on_its_first_day),
+        out_of_date
+    );
+    assert_eq!(
+        of_a_year_at("2024-01-01", "2024-12-31", &the_month_before),
+        Ok(())
+    );
+    // A year that ended in the previous calendar year is in date either side.
+    for as_of in [&on_its_first_day, &the_month_before] {
+        assert_eq!(of_a_year_at(YEAR.0, YEAR.1, as_of), Ok(()), "{as_of}");
+    }
+}
+
+/// The name for a reader of the first metric whose name is written, with the
+/// metric's own name, and the first metric whose name is not yet written,
+/// where there is one.
+fn a_metric_named_and_one_not() -> ((&'static str, String), Option<&'static str>) {
+    let metrics = catalogue::catalogue().metrics;
+    let named = metrics
+        .iter()
+        .find(|metric| matches!(metric.plain_name, Words::Written(_)))
+        .map(|metric| (metric.name, filled(&metric.plain_name, &[])))
+        .expect("a metric's name for a reader is written");
+    let unnamed = metrics
+        .iter()
+        .find(|metric| metric.plain_name == Words::NotYetWritten)
+        .map(|metric| metric.name);
+    (named, unnamed)
+}
+
+/// One invented way a metric's figure cannot be placed for each of the
+/// seven, with the name its sentence has and what it carries.
+fn every_way_struck() -> Vec<(&'static str, Struck, Vec<(Place, String)>)> {
+    let ranges = catalogue::catalogue().ranking.ranges;
+    let range = filled(&told_named(&ranges, "above_zero").said, &[]);
+    vec![
+        (
+            "absent",
+            Struck::Absent {
+                reasons: vec!["input_unknown".into()],
+            },
+            Vec::new(),
+        ),
+        ("not_held", Struck::NotHeld, Vec::new()),
+        (
+            "no_instant",
+            Struck::NoInstant {
+                at: "2031-03-31".into(),
+            },
+            vec![(Place::At, "2031-03-31".into())],
+        ),
+        (
+            "outside_range",
+            Struck::OutsideRange {
+                range: Range::AboveZero,
+            },
+            vec![(Place::Range, range)],
+        ),
+        (
+            "not_a_figure",
+            Struck::NotAFigure {
+                figure: "an invented figure, 12x".into(),
+            },
+            vec![(Place::Figure, "an invented figure, 12x".into())],
+        ),
+        (
+            "other_valuation_date",
+            Struck::OtherValuationDate {
+                valuation_date: Some("2031-05-02".into()),
+            },
+            vec![(Place::ValuationDate, "2031-05-02".into())],
+        ),
+        (
+            "never_priced",
+            Struck::OtherValuationDate {
+                valuation_date: None,
+            },
+            Vec::new(),
+        ),
+    ]
+}
+
+/// The one text a sentence finished for one company is, which holds no
+/// place.
+fn finished(why: &Why) -> String {
+    let said = apart_said(why).expect("the catalogue holds what the reason names");
+    assert!(
+        !runs(&said).iter().any(|run| matches!(run, Run::Place(_))),
+        "{said:?}"
+    );
+    filled(&said, &[])
+}
+
+#[test]
+fn each_of_the_ten_reasons_is_said_whole_with_what_it_carried_character_for_character() {
+    let apart = catalogue::catalogue().ranking.apart;
+
+    let no_year = Why::NoYear {
+        passed_over: vec![duration("2030-04-01", "2031-03-31")],
+    };
+    assert_eq!(
+        finished(&no_year),
+        filled(&apart_named(&apart, "no_year").told.said, &[])
+    );
+
+    let out_of_date = Why::OutOfDate {
+        year_end: "2029-03-31".into(),
+    };
+    let said = finished(&out_of_date);
+    assert_eq!(
+        said,
+        filled(
+            &apart_named(&apart, "out_of_date").told.said,
+            &[(Place::YearEnd, "2029-03-31".into())]
+        )
+    );
+    assert!(said.contains("2029-03-31"), "{said}");
+
+    let ((metric, name), _) = a_metric_named_and_one_not();
+    let of_a_metric = apart_named(&apart, "struck");
+    let ways = every_way_struck();
+    assert_eq!(ways.len(), of_a_metric.shapes.len());
+    for (way, how, carried) in ways {
+        let said = finished(&struck(metric, how));
+        let shape = filled(&told_named(&of_a_metric.shapes, way).said, &carried);
+        assert_eq!(
+            said,
+            filled(
+                &of_a_metric.told.said,
+                &[(Place::Metric, name.clone()), (Place::Struck, shape)]
+            ),
+            "{way}"
+        );
+        assert!(said.contains(&name), "{way}: {said}");
+        for (_, characters) in &carried {
+            assert!(said.contains(characters), "{way}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_reason_that_names_a_metric_whose_name_is_not_yet_written_is_not_yet_written_whole() {
+    let (_, unnamed) = a_metric_named_and_one_not();
+    let Some(metric) = unnamed else {
+        // Every metric's name is written, and so no sentence waits on one.
+        return;
+    };
+    for (way, how, _) in every_way_struck() {
+        assert_eq!(
+            apart_said(&struck(metric, how)),
+            Ok(Words::NotYetWritten),
+            "{way}"
+        );
+    }
 }

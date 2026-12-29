@@ -4,15 +4,43 @@
 //! `docs/adr/how-a-ranking-scores-and-orders-companies.md`'s, under
 //! `RANKING_VERSION`.
 //!
-//! The month's origin, named as the record names it: Asness, C. S.,
-//! Frazzini, A., and Pedersen, L. H., "Quality Minus Junk", *Review of
-//! Accounting Studies* 24(1), 2019, pp. 34–112. Read from the publisher's
-//! version as the Copenhagen Business School's research portal serves it, at
-//! <https://research-api.cbs.dk/ws/portalfiles/portal/60211462/lasse_heje_pedersen_et_al_quality_minus_junk_publishersversion.pdf>,
-//! 80 pages, 2,297,561 bytes, sha256
+//! Source: the origin and the copy `cited` names, once, for these comments
+//! and for the source a reader is shown. The origin is named as the record
+//! names it. The copy is 80 pages, 2,297,561 bytes, sha256
 //! `7b6920019a6e9b37fca9682291f0c3cbb40c4fae602ec17ba28918504f2587e8`. A page
 //! is the journal's, as printed at its foot; the portal's cover sheet comes
 //! first, so the journal's page 42 is the file's tenth.
+
+/// Where a passage of the paper stands: the origin, the journal's page, and
+/// the open copy.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Asness, C. S., Frazzini, A., and Pedersen, L. H., \"Quality Minus Junk\", ",
+            "Review of Accounting Studies 24(1), 2019, pp. 34–112, page ",
+            $page,
+            " as the journal prints it, in the publisher's version as the Copenhagen ",
+            "Business School's research portal serves it, at ",
+            "https://research-api.cbs.dk/ws/portalfiles/portal/60211462/",
+            "lasse_heje_pedersen_et_al_quality_minus_junk_publishersversion.pdf",
+        )
+    };
+}
+
+/// The paper, as a sentence a reader is shown names it. Its year, its
+/// journal and its pages stand in a citation alone.
+pub(crate) const QUALITY_MINUS_JUNK_SAID: &str =
+    "the paper Quality Minus Junk, by Asness, Frazzini and Pedersen";
+
+/// Where the paper aligns a year's figures to a month: the passage
+/// [`ALIGNMENT_MONTH`] quotes.
+pub(crate) const QUALITY_MINUS_JUNK_ALIGNMENT_CITED: &str = cited!("42");
+
+/// Where the paper ranks its figures before it scores them. The passage is
+/// quoted as `docs/adr/how-a-ranking-scores-and-orders-companies.md` quotes
+/// it, under "How figures of different units become one score", which names
+/// the page and no copy.
+pub(crate) const QUALITY_MINUS_JUNK_RANKS_CITED: &str = cited!("43");
 
 /// The ranking version: how a screen and a ranking read stored rows and
 /// score companies, named once so that every answer records it. When it moves
