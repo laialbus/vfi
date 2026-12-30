@@ -586,12 +586,16 @@ class SamplesTest(unittest.TestCase):
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_a_track_with_nothing_to_lead_shows_no_sign(self):
+        (sheet,) = _named(self.page, "sheet")
         (track,) = _named(self.page, "track")
+        self.assertTrue(track.isVisible())
         _rest(self.view, track)
         self.assertEqual(len(_signs(self.view.contentItem())), 1)
 
-        self.page.setHeight(
-            _named(self.page, "sheet")[0].property("contentHeight") + 1)
+        # The sheet is given less to show than any window has room for. The
+        # page is not made taller: the window gives it its own height again
+        # whenever Qt says that the window was resized.
+        self.assertTrue(sheet.setProperty("contentHeight", 1))
         self.settle()
 
         self.assertFalse(track.isVisible())
