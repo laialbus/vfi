@@ -2,7 +2,8 @@
 
 The store and the journal read here are written by the engine's own stand-in
 into a folder made for this run, over invented filers: no file is committed
-and none is written by Python. What each invented filer is, by its place, is
+and none is written by Python, but for one copy of a store that a test
+damages. What each invented filer is, by its place, is
 the table at the head of `crates/boundary/src/stand_in_corpus.rs`. Every
 company, name, ticker, figure, score and date below is invented.
 """
@@ -10,7 +11,7 @@ company, name, ticker, figure, score and date below is invented.
 import time
 import unittest
 
-from PySide6.QtCore import QFileInfo, QTemporaryDir
+from PySide6.QtCore import QFile, QFileInfo, QTemporaryDir
 
 import vfi_boundary
 
@@ -31,6 +32,8 @@ _ATTEMPTS = 3
 
 _PLAIN = {str, int, bool}
 _SENTENCE_STATES = {"written", "not_yet_written", "unheld"}
+_REFUSED = ["cause", "state"]
+_REFUSED_BY_ANALYZE = ["cause", "kind", "said", "state"]
 _FIGURE_NAMES = ["shorter", "states_another_number", "written"]
 
 _YEAR = {"shape": "duration", "start": "2025-01-01", "end": "2025-12-31"}
@@ -145,6 +148,65 @@ def _on_a_price(valuation_date):
     })
 
 
+def _weighing(*weights, metric="return_on_assets"):
+    """A ranking on `metric` alone, once for each of `weights`."""
+    return _request(screen=[], ranking={"criteria": [
+        {"metric": metric, "better": "higher", "weight": weight}
+        for weight in weights]})
+
+
+def _limited(metric="return_on_assets", **limits):
+    """A screen alone, on `metric` within `limits`."""
+    request = _request(screen=[{
+        "kind": "within", "metric": metric,
+        **{end: {"figure": figure, "inclusive": True}
+           for end, figure in limits.items()}}])
+    del request["ranking"]
+    return request
+
+
+def _refused_by_analyze():
+    """Yields a request for each reason one can be refused for here: the name
+    of the reason, the request, the metrics its sentence names and the text
+    of the request its sentence repeats."""
+    on_no_day = _on_a_price(_VALUED)
+    del on_no_day["ranking"]["valuation_date"]
+    yield "as_of_not_a_date", _request(as_of="17 December"), [], ["17 December"]
+    yield "valuation_date_not_a_date", _on_a_price("2026-13-01"), [], [
+        "2026-13-01"]
+    yield "no_criterion", _weighing(), [], []
+    yield "not_in_catalogue", _weighing("1", metric="return_on_luck"), [], [
+        "return_on_luck"]
+    # Ranked on where the table lets it be screened alone, and screened on
+    # where the table lets it be neither.
+    yield "not_usable", _weighing("1", metric="piotroski_f_roa"), [
+        "piotroski_f_roa"], []
+    yield "not_usable", _limited(
+        "discounted_cash_flow_value_per_share", lower="1"), [
+            "discounted_cash_flow_value_per_share"], []
+    yield "weight_not_above_zero", _weighing("-0.25"), [
+        "return_on_assets"], ["-0.25"]
+    yield "metric_twice", _weighing("1", "2"), ["return_on_assets"], []
+    yield "bound_not_a_figure", _limited(upper="ten"), [
+        "return_on_assets"], ["ten"]
+    yield "lower_above_upper", _limited(lower="0.2", upper="0.1"), [
+        "return_on_assets"], []
+    yield "no_valuation_date", on_no_day, ["price_to_sales"], []
+    yield "unheld", _on_a_price(_VALUED), ["price_to_sales"], []
+
+
+# The reasons of the catalogue's that no request handed to `ranked_list` can
+# be refused for: the table places every metric of the catalogue, and a store
+# keeps a company once, and a company's period once.
+_REACHED_BY_NO_REQUEST = {
+    "not_in_table", "filer_twice", "instant_twice", "duration_twice"}
+
+
+def _words(sentence):
+    """The words of a written sentence, with no place of it filled."""
+    return [run["words"] for run in sentence["runs"] if run["kind"] != "place"]
+
+
 def _leaves(value):
     """Yields every value in what was handed over that holds no other."""
     if type(value) is dict:
@@ -228,6 +290,7 @@ class ValuesTest(unittest.TestCase):
             "a screen alone": _listed(request=_a_screen_alone()),
             "one company": _listed(request=_one_company_passing()),
             "a refusal": _taken(_start(request=_request(as_of="yesterday"))),
+            "a refusal of a figure": _taken(_start(request=_weighing("0"))),
             "the premises": _made["premises"],
             "the stand-in's files": {
                 name: held for name, held in _made["few"].items()
@@ -643,19 +706,106 @@ class RefusalTest(unittest.TestCase):
         refused = {
             "the ranking was refused: "
             "the as-of date 17 December is no full-date":
-                _request(as_of="17 December"),
+                ("as_of_not_a_date", _request(as_of="17 December")),
             "the ranking was refused: "
             "the weight 0 on return_on_assets is no decimal above zero":
-                no_weight,
+                ("weight_not_above_zero", no_weight),
             "the ranking was refused: no stored row holds price_to_sales":
-                priced,
+                ("unheld", priced),
         }
 
-        for cause, request in refused.items():
+        for cause, (kind, request) in refused.items():
             with self.subTest(cause=cause):
+                ended = _taken(_start(request=request))
+
+                self.assertEqual(sorted(ended), _REFUSED_BY_ANALYZE)
+                self.assertEqual(ended["state"], "refused")
+                self.assertEqual(ended["cause"], cause)
+                self.assertEqual(ended["kind"], kind)
+                self.assertEqual(ended["said"]["state"], "written")
+
+    def test_a_request_analyze_refuses_is_handed_its_reason_in_plain_words(self):
+        catalogue = _taken(vfi_boundary.catalogue())
+        entries = {entry["name"]: entry
+                   for entry in catalogue["ranking"]["refusals"]}
+        names = {metric["name"]: "".join(_words(metric["plain_name"]))
+                 for metric in catalogue["metrics"]
+                 if metric["plain_name"]["state"] == "written"}
+
+        for kind, request, metrics, typed in _refused_by_analyze():
+            with self.subTest(kind=kind, request=request):
+                ended = _taken(_start(request=request))
+
+                self.assertEqual(sorted(ended), _REFUSED_BY_ANALYZE)
+                self.assertEqual(ended["state"], "refused")
+                self.assertEqual(ended["kind"], kind)
+                self.assertIn(kind, entries)
+                said = ended["said"]
+                self.assertEqual(said["state"], "written")
                 self.assertEqual(
-                    _taken(_start(request=request)),
-                    {"state": "refused", "cause": cause})
+                    sorted(said), ["runs", "state", "terms_named"])
+                self.assertNotIn("place", [run["kind"] for run in said["runs"]])
+                # The entry's own words in their order, and between them what
+                # the request named and typed.
+                sentence = "".join(_words(said))
+                rest = sentence
+                for words in _words(entries[kind]["said"]):
+                    self.assertIn(words, rest)
+                    rest = rest.split(words, 1)[1]
+                for carried in [names[metric] for metric in metrics] + typed:
+                    self.assertIn(carried, sentence)
+
+    def test_each_reason_of_the_catalogue_s_is_reached_or_said_not_to_be(self):
+        catalogue = _taken(vfi_boundary.catalogue())
+        entries = [entry["name"] for entry in catalogue["ranking"]["refusals"]]
+        reached = {kind for kind, *_ in _refused_by_analyze()}
+
+        self.assertEqual(
+            sorted(entries), sorted(reached | _REACHED_BY_NO_REQUEST))
+        self.assertEqual(reached & _REACHED_BY_NO_REQUEST, set())
+
+    def test_every_other_refusal_has_its_cause_and_nothing_more(self):
+        few = _made["few"]
+        folder = few["folder"]
+        nowhere = folder.filePath("no-store-is-here")
+        # As long as it was, so that it opens, with its second half gone.
+        damaged = folder.filePath("a-damaged-store")
+        self.assertTrue(QFile.copy(few["store"], damaged))
+        size = QFileInfo(damaged).size()
+        self.assertTrue(QFile.resize(damaged, size // 2))
+        self.assertTrue(QFile.resize(damaged, size))
+        request = _request()
+
+        def listed(store=few["store"], journal=few["journal"], digits=_DIGITS):
+            return vfi_boundary.ranked_list(store, journal, request, digits)
+
+        refused = {
+            "no store is there": (listed(store=nowhere), "no store is at"),
+            "the file is no store": (
+                listed(store=few["journal"]), "the file at the path is not a store"),
+            "the store cannot be read": (
+                listed(store=damaged), "store could not be read: "),
+            "the journal cannot be read": (
+                listed(journal=few["store"]), "what is on record did not read"),
+            "a count of digits": (listed(digits=0), "the setting admits"),
+            "the premises of no store": (
+                vfi_boundary.premises_held(nowhere), "no store is at"),
+            "a stand-in over another": (
+                vfi_boundary.stand_in_corpus(folder.path(), _FILERS),
+                "something is already at"),
+            "a company the store does not hold": (
+                vfi_boundary.company(
+                    few["store"], few["journal"], _cik(0), _DIGITS, 4),
+                "the store holds no company"),
+        }
+
+        for why, (job, begins) in refused.items():
+            with self.subTest(why=why):
+                ended = _taken(job)
+
+                self.assertEqual(sorted(ended), _REFUSED)
+                self.assertEqual(ended["state"], "refused")
+                self.assertTrue(ended["cause"].startswith(begins), ended)
 
     def test_a_store_that_is_not_there_is_a_refusal_and_none_is_made(self):
         nowhere = _made["few"]["folder"].filePath("no-store-is-here")
