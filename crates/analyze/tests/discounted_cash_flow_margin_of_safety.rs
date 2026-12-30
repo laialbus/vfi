@@ -5,7 +5,10 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use std::collections::BTreeSet;
+
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     CoveredRange, HandOver, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -736,4 +739,251 @@ fn the_premises_are_the_settings_under_the_method_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+#[test]
+fn a_close_at_the_value_is_zero_and_the_lowest_close_is_still_below_one() {
+    assert_eq!(margin(Some(closing_at("80"))), figure("0"));
+    assert_eq!(margin(Some(closing_at("0.0001"))), figure("0.99999875"));
+}
+
+/// The preset row's year, and one before it of the same flows and balances:
+/// the close of the day chosen stands over both.
+#[test]
+fn an_older_years_value_stands_beside_the_price_of_the_day_chosen() {
+    let before = duration("2023-01-01", OPENING);
+    let mut rows = preset_row().rows();
+    rows.push(preset_row().balances("2022-12-31", &preset_row().opening));
+    rows.push(row(
+        before.clone(),
+        &[
+            (Concept::OperatingCashFlow, value("800")),
+            (Concept::CapitalExpenditure, value("228")),
+            (Concept::DilutedSharesWeightedAverage, value("120")),
+        ],
+    ));
+    let prices = crossing(
+        traded(T),
+        vec![answered(E, E, "50"), answered(OPENING, OPENING, "40")],
+        listed(&[]),
+    );
+    let hand_over = handed(rows, &Settings::preset(), Some(prices));
+    for period in [before, year()] {
+        let Some(Outcome::Value { figure: value, .. }) = outcome_at(&hand_over, VALUE, &period)
+        else {
+            panic!("a value at {period:?}");
+        };
+        let value: f64 = value.parse().expect("a number");
+        let Some(Outcome::Value { figure: margin, .. }) = outcome_at(&hand_over, MARGIN, &period)
+        else {
+            panic!("a margin at {period:?}");
+        };
+        let margin: f64 = margin.parse().expect("a number");
+        assert!((margin - (value - 60.0) / value).abs() < 1e-9, "{period:?}");
+    }
+}
+
+/// Dividends of 7 a share in each of the years the other estimate averages.
+#[test]
+fn the_two_margins_of_safety_can_differ_for_one_company() {
+    let mut rows = preset_row().rows();
+    rows.extend((2020..2024).map(|year| {
+        row(
+            duration(&format!("{year}-01-01"), &format!("{year}-12-31")),
+            &[],
+        )
+    }));
+    let hand_over = handed(rows, &Settings::preset(), Some(preset()));
+    let other = outcome_at(&hand_over, "dividend_discount_margin_of_safety", &year());
+    assert!(matches!(other, Some(Outcome::Value { .. })), "{other:?}");
+    assert_eq!(
+        outcome_at(&hand_over, MARGIN, &year()),
+        Some(figure("0.25"))
+    );
+    assert_ne!(other, Some(figure("0.25")));
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks with the place they are cited to.
+fn shown(words: &Words) -> String {
+    let Words::Written(runs) = words else {
+        panic!("the words are written");
+    };
+    runs.iter()
+        .map(|run| match run {
+            Run::Said(said) => said.to_string(),
+            Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+            Run::Place(place) => format!("{place:?}"),
+        })
+        .collect()
+}
+
+/// The six parts a reader is shown of the metric: its name, what it measures,
+/// a high figure, a low one, where it misleads and its source.
+fn six() -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == MARGIN)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(shown)
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(MARGIN), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let catalogue = catalogue();
+    let told = catalogue
+        .conditions
+        .iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said),
+        shown(told.account.as_ref().expect("the condition has an account")),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// How the chapter is cited, up to the number of a page.
+const CHAPTER: &str = "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, \
+                       chapter 13, \"Dividend Discount Models\", the author's own copy, \
+                       https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch13.pdf, 37 pages, \
+                       sha256 bf8fbef1797f91f8a8cc24aeb4de12ca0d7e746d7257c946e6e3a37189ef98c1, \
+                       page ";
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let mut stated = preset_row();
+    stated.opening = ["0", "1000", "400", "0"].map(value);
+    stated.closing = stated.opening.clone();
+    let (_, margin) = outcomes(stated.rows(), &Settings::preset(), Some(closing_at("60")));
+    let figure = as_shown(margin);
+    let [_, measures, ..] = six();
+    let expected = format!(
+        "brings in $800 of cash, and it spends $228 on equipment. All year it owes $1,000 and \
+         holds $400 of cash, with no short-term investments. It has 120 shares, at a price of $60 \
+         each. At the settings the tool starts with, its margin of safety is {figure}."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+#[test]
+fn a_high_and_a_low_figure_are_the_authors_account_and_not_advice() {
+    let [name, _, high, low, ..] = six();
+    assert_eq!(name, "Discounted cash flow margin of safety");
+    for part in [&high, &low] {
+        for (words, page) in [
+            (
+                "There are three possible explanations for this deviation. One is that you are \
+                 right and the market is wrong",
+                "6",
+            ),
+            (
+                "that the market is right and you are wrong or that the difference is too small \
+                 to draw any conclusions",
+                "6",
+            ),
+        ] {
+            let cited = format!("\"{words}\" ({CHAPTER}{page})");
+            assert!(part.contains(&cited), "{cited}: {part}");
+        }
+        for told in [
+            "one author's account, and not advice to buy or sell",
+            "The tool gives no level of its own.",
+        ] {
+            assert!(part.contains(told), "{part}");
+        }
+    }
+    assert!(high.contains("a wide margin over an estimate that is wrong is no safety"));
+}
+
+#[test]
+fn the_source_says_the_form_is_the_tools_own_and_the_terms_book_is_not_read() {
+    let [.., misleads, source] = six();
+    for told in [
+        "The form is the tool's own",
+        "\"The Intelligent Investor\"",
+        "That book has not been read for this tool.",
+    ] {
+        assert!(source.contains(told), "{source}");
+    }
+    for told in [
+        "None of these is a fault of the company.",
+        "the value per share is still shown",
+    ] {
+        assert!(misleads.contains(told), "{misleads}");
+    }
+}
+
+#[test]
+fn the_condition_of_a_value_of_zero_or_below_says_the_value_is_still_shown() {
+    let [said, account] = condition("non_positive_value_per_share");
+    assert_eq!(asking("non_positive_value_per_share"), [MARGIN]);
+    assert_eq!(
+        said,
+        "The estimate of what one share is worth was zero or below."
+    );
+    assert!(
+        account.ends_with("The value per share is still shown."),
+        "{account}"
+    );
+}
+
+/// Of a margin, a multiple, a yield, a score and a price Graham's rule sets,
+/// the words name none; and the past yields read a price at an earlier date.
+#[test]
+fn the_condition_of_a_close_is_said_so_as_to_hold_for_every_metric_that_asks_it() {
+    let asked_by: BTreeSet<_> = asking("non_positive_close").into_iter().collect();
+    assert_eq!(
+        asked_by,
+        OTHERS_PRICED.into_iter().chain([MARGIN]).collect()
+    );
+    let [said, account] = condition("non_positive_close");
+    assert!(
+        account.starts_with("This figure, or a part of it,"),
+        "{account}"
+    );
+    for words in [said, account] {
+        for of_some_alone in [
+            "margin",
+            "multiple",
+            "yield",
+            "score",
+            "estimate",
+            "divid",
+            "day chosen",
+            "year",
+        ] {
+            assert!(!words.contains(of_some_alone), "{words}");
+        }
+    }
 }
