@@ -8,6 +8,10 @@
 
 use std::num::NonZeroUsize;
 
+use super::sources::{
+    COST_OF_CAPITAL_TABLE_CITED, COST_OF_CAPITAL_TABLE_SAID, LONGER_RUN_GOALS_CITED,
+    LONGER_RUN_GOALS_SAID, SURVEY_FINANCIAL_FIRMS_CITED,
+};
 use super::{
     ABOVE_MINUS_ONE, ABOVE_ZERO, Refused, Says, Settings, Written, read_above_minus_one,
     read_above_zero,
@@ -64,31 +68,6 @@ pub(crate) struct TerminalGrowthRate(Number);
 /// The values `discounted_cash_flow_years` admits.
 const POSITIVE_INTEGERS: &str = "the positive integers";
 
-/// Where the table the discount rate's preset is read from stands.
-/// `dividend_discount.rs` names the same table for its own preset.
-const COST_OF_CAPITAL_CITED: &str = concat!(
-    "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New York ",
-    "University, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html",
-);
-
-/// Where Damodaran says what makes this form hard to apply to a financial
-/// firm, as `docs/adr/discounted-cash-flow-and-margin-of-safety.md` names the
-/// survey and gives the page.
-const SURVEY_FINANCIAL_FIRMS_CITED: &str = concat!(
-    "Damodaran, A., Valuation Approaches and Metrics: A Survey of the Theory and Evidence, ",
-    "Stern School of Business, New York University, November 2006, page 15, ",
-    "https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf",
-);
-
-/// Where the statement the terminal growth rate's preset is read from
-/// stands. `dividend_discount.rs` names the same statement for its own
-/// preset.
-const LONGER_RUN_GOALS_CITED: &str = concat!(
-    "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary Policy ",
-    "Strategy, \"Adopted effective January 24, 2012; as reaffirmed effective January 27, ",
-    "2026\", https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf",
-);
-
 impl Says for DiscountRate {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "r, the discount
@@ -123,23 +102,21 @@ impl Says for DiscountRate {
         // name, its row and its column, and the line the page dates itself
         // by.
         source: Some(Part::Written(&[
-            Piece::Said(
-                "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New \
-                 York University. The preset is the ",
-            ),
+            Piece::Said(COST_OF_CAPITAL_TABLE_SAID),
+            Piece::Said(". The preset is the "),
             Piece::Quoted {
                 words: "Cost of Capital",
-                cited: COST_OF_CAPITAL_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(" of the row "),
             Piece::Quoted {
                 words: "Total Market (without financials)",
-                cited: COST_OF_CAPITAL_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(", written as a fraction of one. The page says: "),
             Piece::Quoted {
                 words: "Date of Analysis: Data used is as of January 2026",
-                cited: COST_OF_CAPITAL_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(". The source republishes each January."),
         ])),
@@ -239,10 +216,8 @@ impl Says for TerminalGrowthRate {
         // The record, "The presets and their reasons": the statement by its
         // name, and the sentence of it that states the goal.
         source: Some(Part::Written(&[
-            Piece::Said(
-                "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary \
-                 Policy Strategy: ",
-            ),
+            Piece::Said(LONGER_RUN_GOALS_SAID),
+            Piece::Said(": "),
             Piece::Quoted {
                 words: "The Committee reaffirms its judgment that inflation at the rate of 2 \
                         percent, as measured by the annual change in the price index for \

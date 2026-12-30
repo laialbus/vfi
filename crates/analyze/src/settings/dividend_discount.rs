@@ -9,6 +9,10 @@
 
 use std::num::NonZeroU16;
 
+use super::sources::{
+    COST_OF_CAPITAL_TABLE_CITED, COST_OF_CAPITAL_TABLE_SAID, LONGER_RUN_GOALS_CITED,
+    LONGER_RUN_GOALS_SAID, SURVEY_FINANCIAL_FIRMS_CITED, SURVEY_GROWTH_LIMIT_CITED,
+};
 use super::{
     ABOVE_MINUS_ONE, ABOVE_ZERO, Refused, Says, Settings, Written, read_above_minus_one,
     read_above_zero,
@@ -62,41 +66,6 @@ pub(crate) struct BaseYears(NonZeroU16);
 /// The values `dividend_discount_base_years` admits.
 const FROM_TWO: &str = "the integers from two up";
 
-/// Where the table the required return's preset is read from stands.
-/// `discounted_cash_flow.rs` names the same table for its own preset.
-const COST_OF_EQUITY_CITED: &str = concat!(
-    "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New York ",
-    "University, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html",
-);
-
-/// Where a passage of Damodaran's survey stands: the survey, the copy read
-/// and the page.
-macro_rules! survey_cited {
-    ($page:literal) => {
-        concat!(
-            "Damodaran, A., Valuation Approaches and Metrics: A Survey of the Theory and ",
-            "Evidence, Stern School of Business, New York University, November 2006, ",
-            "https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf, 77 pages, ",
-            "sha256 9bb7f22c1a7a6b10e37421e126ff0c07b062425fe0b1f23d409516c3386897eb, page ",
-            $page,
-        )
-    };
-}
-
-/// Where the survey says why this form is used of financial firms.
-const SURVEY_FINANCIAL_FIRMS_CITED: &str = survey_cited!("15");
-
-/// Where the survey states the limit on a growth rate that lasts for ever.
-const SURVEY_GROWTH_LIMIT_CITED: &str = survey_cited!("11");
-
-/// Where the statement the growth rate's preset is read from stands.
-/// `discounted_cash_flow.rs` names the same statement for its own preset.
-const LONGER_RUN_GOALS_CITED: &str = concat!(
-    "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary Policy ",
-    "Strategy, https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf, ",
-    "2 pages, \"Adopted effective January 24, 2012; as reaffirmed effective January 27, 2026\"",
-);
-
 impl Says for RequiredReturn {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "r, the required
@@ -138,28 +107,26 @@ impl Says for RequiredReturn {
         // table by its name, its row and its column, and the two lines the
         // page dates itself by.
         source: Some(Part::Written(&[
-            Piece::Said(
-                "Damodaran, A., Cost of Equity and Capital (US), Stern School of Business, New \
-                 York University. The preset is the ",
-            ),
+            Piece::Said(COST_OF_CAPITAL_TABLE_SAID),
+            Piece::Said(". The preset is the "),
             Piece::Quoted {
                 words: "Cost of Equity",
-                cited: COST_OF_EQUITY_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(" of the row "),
             Piece::Quoted {
                 words: "Total Market",
-                cited: COST_OF_EQUITY_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(", written as a fraction of one. The page says: "),
             Piece::Quoted {
                 words: "Data used is as of January 2026",
-                cited: COST_OF_EQUITY_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(" and "),
             Piece::Quoted {
                 words: "Last Updated in January 2026",
-                cited: COST_OF_EQUITY_CITED,
+                cited: COST_OF_CAPITAL_TABLE_CITED,
             },
             Piece::Said(". The source republishes each January."),
         ])),
@@ -206,10 +173,8 @@ impl Says for PerpetualGrowthRate {
         // The record, "The presets and their reasons": the statement by its
         // name, and the sentence of it that states the goal.
         source: Some(Part::Written(&[
-            Piece::Said(
-                "Federal Open Market Committee, Statement on Longer-Run Goals and Monetary \
-                 Policy Strategy: ",
-            ),
+            Piece::Said(LONGER_RUN_GOALS_SAID),
+            Piece::Said(": "),
             Piece::Quoted {
                 words: "The Committee reaffirms its judgment that inflation at the rate of 2 \
                         percent, as measured by the annual change in the price index for \

@@ -1,12 +1,15 @@
 //! What each setting says of itself, as a caller of analyze has it: that
 //! every part is written, that a number in the tool's own words is the
-//! setting's preset as the catalogue gives it, and the figure doing what a
-//! sentence says a setting does to it, where no other test shows that.
+//! setting's preset as the catalogue gives it, that one source is cited one
+//! way, and the figure doing what a sentence says a setting does to it, where
+//! no other test shows that.
 //!
 //! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`. Every filer,
 //! year, amount, close and split here is invented.
 
 mod support;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use vfi_analyze::catalogue::{Run, Setting, Words};
 use vfi_analyze::{Settings, analyze, catalogue};
@@ -162,6 +165,65 @@ fn two_presets_a_reason_sets_beside_each_other_are_the_same() {
         preset("discounted_cash_flow_years"),
         preset("dividend_growth_years")
     );
+}
+
+/// The address `citation` holds, where it holds one.
+fn address(citation: &str) -> Option<&str> {
+    let from = citation.find("https://")?;
+    citation[from..].split([',', ' ']).next()
+}
+
+/// `citation` with the number of the page it names taken out, wherever in it
+/// the page stands.
+fn but_its_page(citation: &str) -> String {
+    const PAGE: &str = " page ";
+    match citation.split_once(PAGE) {
+        None => citation.into(),
+        Some((before, after)) => {
+            let after = after.trim_start_matches(|c: char| c.is_ascii_digit());
+            format!("{before}{PAGE}{after}")
+        }
+    }
+}
+
+#[test]
+fn two_citations_of_one_address_differ_in_nothing_but_the_page_they_name() {
+    let cited = |page| format!("A survey, https://example.invalid/a.pdf, 77 pages, page {page}");
+    assert_eq!(address(&cited("15")), Some("https://example.invalid/a.pdf"));
+    assert_eq!(but_its_page(&cited("15")), but_its_page(&cited("7")));
+    assert_ne!(
+        but_its_page(&cited("15")),
+        but_its_page("A survey, page 15, https://example.invalid/a.pdf, 77 pages")
+    );
+
+    let settings = catalogue().settings;
+    // By address: each way it is cited but for the page, and the settings
+    // that cite it.
+    let mut sources: BTreeMap<&str, (BTreeSet<String>, BTreeSet<&str>)> = BTreeMap::new();
+    for setting in &settings {
+        for (_, words) in parts(setting) {
+            let Some(Words::Written(runs)) = words else {
+                continue;
+            };
+            for run in runs {
+                let Run::Quoted { cited, .. } = run else {
+                    continue;
+                };
+                if let Some(address) = address(cited) {
+                    let (ways, by) = sources.entry(address).or_default();
+                    ways.insert(but_its_page(cited));
+                    by.insert(&setting.name);
+                }
+            }
+        }
+    }
+
+    for (address, (ways, by)) in &sources {
+        assert_eq!(ways.len(), 1, "{address}, cited by {by:?}: {ways:#?}");
+    }
+    // The survey, the table of costs of capital and the statement of goals.
+    let shared = sources.values().filter(|(_, by)| by.len() > 1).count();
+    assert!(shared >= 3, "{shared} sources are cited by two settings");
 }
 
 fn year(year: u32) -> Period {
