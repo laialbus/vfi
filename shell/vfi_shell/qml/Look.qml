@@ -18,8 +18,8 @@ QtObject {
     // column stand under one another. A family with no such digits shows the
     // digits it has.
     readonly property var figureFeatures: ({ "tnum": 1 })
-    // A row's text. The trial list, which the owner opened and scrolled, sets
-    // its text at thirteen, and this is one more.
+    // A row's text: one more than the thirteen of the first list of rows the
+    // owner opened and scrolled.
     readonly property int typeBody: 14
     // A heading: half as large again as a row's text and a little over, so
     // that a heading is told by its size and needs no heavier weight.
@@ -98,8 +98,8 @@ QtObject {
     // measure, which shell/tests/test_look.py works out and holds. Nothing
     // here works it out.
 
-    // What everything stands on. Light: the trial's ground, which the owner
-    // has seen. Dark: Sumi-iro, "Ink color", so that the dark mode is paper
+    // What everything stands on. Light: the first ground the owner saw a list
+    // on. Dark: Sumi-iro, "Ink color", so that the dark mode is paper
     // on ink where the light is ink on paper.
     readonly property color ground: dark ? "#27221f" : "#f2f0eb"
     // What is read first: a figure, a name, a heading. Light: Sumi-iro, "Ink
@@ -137,6 +137,10 @@ QtObject {
     // answered at once and by no second colour.
     readonly property real held: 0.5
 
+    // How far a list fades while another is made, so that it is seen to be the
+    // last one and can still be read.
+    readonly property real quieter: 0.6
+
     // The signs after a figure, each told by its shape so that colour is
     // never the only sign: that the form shown is rounded, and the two shapes
     // of a note, a second amount of the other sign and one of another size.
@@ -162,12 +166,12 @@ QtObject {
     // that words stand to one side of it.
     readonly property int measure: 640
 
-    // The window as it opens: the trial's.
+    // The window as it opens: as wide and as high as the first the owner saw.
     readonly property int windowWidth: 1280
     readonly property int windowHeight: 760
     // The column of the views' names. The longest name fits it at a row's
-    // size, and the view beside it keeps more than the trial list's columns
-    // and track need.
+    // size, and the view beside it keeps what the list's columns and track
+    // need for three measures.
     readonly property int namesWidth: 240
     // The room that column takes from the view beside it, which is what the
     // view is given when the names are folded away: the column, and the gap
@@ -188,6 +192,23 @@ QtObject {
     // so that the figures of a column end at one edge and the column's title
     // ends there with them.
     readonly property int signRoom: 3 * signWidth
+
+    // The columns of the list. They are narrower than those of the page of
+    // samples, so that a score and three measures stand in the view with the
+    // names of the views beside it.
+    //
+    // A place: five digits of a figure's size.
+    readonly property int listPlace: 48
+    // A name: most stand on one line, and a longer one wraps.
+    readonly property int listName: 232
+    // A ticker, and the words that none is held on two lines.
+    readonly property int listTicker: 88
+    // The least a column of figures takes, its signs' room included. A
+    // column with a longer form is as wide as that form asks.
+    readonly property int listFigure: 136
+    // The words that say why a company is listed apart or was screened out:
+    // what is left of the view beside a name and a ticker.
+    readonly property int listWords: 552
 
     // A trend. The count of steps is how fine the drawing is: the engine is
     // handed it and places each figure a whole number of steps from the zero
@@ -210,8 +231,12 @@ QtObject {
     // and eased at both ends so that it neither starts nor stops abruptly.
     readonly property int changeOfView: 400
     readonly property int easing: Easing.InOutQuad
+    // How often a job of the engine's is asked whether it has ended, in
+    // milliseconds: ten times a second, so that what it made shows at once
+    // to a person and asking costs nothing that could be seen.
+    readonly property int askedEvery: 100
 
-    // A scroll track: narrower than the trial's, and wide enough to press.
+    // A scroll track: narrow enough to be quiet, and wide enough to press.
     readonly property int trackWidth: 12
     // A field: half the measure, which holds a company's name.
     readonly property int fieldWidth: 320

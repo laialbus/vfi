@@ -9,7 +9,7 @@ Rectangle {
 
     required property string foldWords
     required property string unfoldWords
-    required property var trialRows
+    required property string backWords
     required property var viewList
     required property var viewCompany
     required property var viewAccount
@@ -49,6 +49,12 @@ Rectangle {
         look: theLook
         words: frame.folded ? frame.unfoldWords : frame.foldWords
         onPressed: frame.folded = !frame.folded
+        // Tab leads on from here to the way back to an earlier list, while
+        // there is one, and from there to here again.
+        Keys.onTabPressed: (ranked.wayBack.visible ? ranked.wayBack : fold)
+            .forceActiveFocus(Qt.TabFocusReason)
+        Keys.onBacktabPressed: (ranked.wayBack.visible ? ranked.wayBack : fold)
+            .forceActiveFocus(Qt.BacktabFocusReason)
     }
 
     // The room the names stand in, which closes over them as they are folded
@@ -147,27 +153,13 @@ Rectangle {
             shown: frame.shown === listPlace
 
             ViewList {
-                id: listStandIn
+                id: ranked
 
                 objectName: "viewList"
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: implicitHeight
+                anchors.fill: parent
                 look: theLook
                 view: frame.viewList
-            }
-
-            // The trial of scrolling stands where the list will, until the
-            // list is built.
-            TrialList {
-                objectName: "trial"
-                anchors.top: listStandIn.bottom
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                look: theLook
-                rows: frame.trialRows
+                backWords: frame.backWords
             }
         }
 
