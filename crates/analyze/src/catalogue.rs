@@ -27,6 +27,7 @@ use vfi_contracts::analyze_store::{Note, Reason};
 use vfi_contracts::canonical_concepts::{Concept, Period};
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
+use crate::arithmetic::places::{self, UNDRAWN};
 use crate::arithmetic::shorter::ROUNDED;
 use crate::constants::figure::SIGNIFICANT_DIGITS;
 use crate::rank::{self, Better, Condition, Order, Refusal, Use, Why};
@@ -70,6 +71,10 @@ pub struct Catalogue {
     pub unstated_currencies: Vec<Told>,
     /// Every note, each with the shapes it takes.
     pub notes: Vec<Shaped>,
+    /// Every reason a series over the years is not drawn. A series of a whole
+    /// number that counts has none here: it is shown as written, and nothing
+    /// of it is missing.
+    pub undrawn: Vec<Told>,
     pub ranking: Ranking,
     /// Every term of the trade that has an entry of its own.
     pub terms: Vec<TermSaid>,
@@ -187,8 +192,8 @@ pub struct ShapeSaid {
 }
 
 /// What a reader is told of a reason, a shape of one, a rule, a condition, a
-/// note, a range, a use of a metric, a reason a company is listed apart or a
-/// reason a request is refused.
+/// note, a reason a series is not drawn, a range, a use of a metric, a reason
+/// a company is listed apart or a reason a request is refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Told {
@@ -357,6 +362,7 @@ pub fn catalogue() -> Catalogue {
         price_reasons: reasons::price_reasons(),
         unstated_currencies: reasons::unstated_currencies(),
         notes: metrics::notes(),
+        undrawn: told(UNDRAWN),
         ranking: rank::told_of_a_ranking(),
         terms: terms::catalogued(),
     }
@@ -394,6 +400,22 @@ pub fn price_reason_said(reason: &fetch_analyze::Reason) -> Words {
 /// currency, or that its words are not yet written.
 pub fn unstated_said(unstated: Unstated) -> Words {
     whole(reasons::unstated_said(unstated, &kept)).expect(NAMES_NOTHING)
+}
+
+/// The name a hand-over carries `series` by, what [`places`](crate::places())
+/// handed back. For a series that is not drawn it is the name of the entry the
+/// catalogue holds for why.
+pub fn series_named(series: &places::Places) -> &'static str {
+    series.name()
+}
+
+/// What a reader is told of why `series` is not drawn, whole, or that its
+/// words are not yet written. There is none for a series placed, nor for one
+/// of a whole number that counts, since nothing of either is missing.
+pub fn undrawn_said(series: &places::Places) -> Option<Words> {
+    series
+        .undrawn()
+        .map(|sentence| plain(sentence.said).expect(HELD))
 }
 
 /// What a reader is told by `why`, a reason a company is listed apart,
@@ -656,10 +678,11 @@ pub(crate) mod tests {
     use vfi_contracts::analyze_store::{
         BasisUnproven, CoveredRange, CurrencyUnproven, Names, NoPrice, Noted, StatedOtherwise,
     };
-    use vfi_contracts::canonical_concepts::{Concept, Period};
+    use vfi_contracts::canonical_concepts::{Concept, Period, SourceTag};
     use vfi_contracts::fetch_analyze::{self, SplitFactor, Unstated};
 
     use super::{ExplainedBy, ReadAs, Shape, Shaped, Told, Unit, Words, catalogue, kept, whole};
+    use crate::arithmetic::places::{self, SeriesOf, Written, places as placed};
     use crate::arithmetic::shorter::{Figure, shorter};
     use crate::constants::figure::SIGNIFICANT_DIGITS;
     use crate::constants::ranking::RANKING_VERSION;
@@ -1436,9 +1459,31 @@ pub(crate) mod tests {
         )
     }
 
+    /// What a series is handed back as, one of each case.
+    fn series() -> Vec<places::Places> {
+        let tags = ["AAA", "BBB"].map(|code| SourceTag {
+            taxonomy: "invented".into(),
+            tag: "Invented".into(),
+            currency: Some(code.into()),
+        });
+        let handed_back = |of: SeriesOf<'_>, source_tags: &[SourceTag]| {
+            let written = Written {
+                figure: "3",
+                source_tags,
+            };
+            placed(&[Some(written)], of, 4, ShownDigits::preset()).expect("the figure is a number")
+        };
+        let count = SeriesOf::Figure(Figure::Metric("piotroski_f_score"));
+        each_case!(places::Places:
+            places::Places::Placed(_) => handed_back(SeriesOf::Amount, &tags[..1]),
+            places::Places::ACount => handed_back(count, &[]),
+            places::Places::InMoreThanOneCurrency => handed_back(SeriesOf::Amount, &tags),
+        )
+    }
+
     /// The name of every case of each enumeration that is analyze's own and
     /// that a hand-over spells, beside the enumeration's.
-    fn names_of_analyzes_own() -> [(&'static str, Vec<&'static str>); 11] {
+    fn names_of_analyzes_own() -> [(&'static str, Vec<&'static str>); 12] {
         fn named<T>(cases: Vec<T>, name: impl Fn(&T) -> &'static str) -> Vec<&'static str> {
             cases.iter().map(name).collect()
         }
@@ -1530,6 +1575,7 @@ pub(crate) mod tests {
                 "Unheld",
                 named(unheld, |unheld| super::unheld_named(*unheld)),
             ),
+            ("Places", named(series(), super::series_named)),
         ]
     }
 
@@ -1569,6 +1615,24 @@ pub(crate) mod tests {
         let used: Vec<&str> = uses().into_iter().map(super::use_named).collect();
         let refused = catalogue().ranking.refusals;
         assert_eq!(used, names_of(shapes_of(&refused, "not_usable")));
+    }
+
+    #[test]
+    fn a_series_that_is_not_drawn_has_the_entry_of_its_name_and_any_other_has_none() {
+        let entries = catalogue().undrawn;
+        let mut told = Vec::new();
+        for series in series() {
+            let name = super::series_named(&series);
+            let entry = entries.iter().find(|entry| entry.name == name);
+            assert_eq!(
+                super::undrawn_said(&series),
+                entry.map(|entry| entry.said.clone()),
+                "{name}"
+            );
+            told.extend(entry.map(|entry| entry.name));
+        }
+        assert_eq!(told, names_of(&entries));
+        assert_eq!(told, ["in_more_than_one_currency"]);
     }
 
     #[test]
@@ -1722,6 +1786,7 @@ pub(crate) mod tests {
             .chain(all("price reason", &catalogue.price_reasons))
             .chain(all("unstated currency", &catalogue.unstated_currencies))
             .chain(shaped("note", &catalogue.notes))
+            .chain(all("undrawn", &catalogue.undrawn))
             .chain(explained("score", &catalogue.ranking.score))
             .chain(explained("share", &catalogue.ranking.share))
             .chain(shaped("listed apart", &catalogue.ranking.apart))
@@ -2091,6 +2156,7 @@ pub(crate) mod tests {
                     .into_iter()
                     .map(|unstated| Ok(super::unstated_said(unstated))),
             )
+            .chain(series().iter().filter_map(super::undrawn_said).map(Ok))
             .chain(apart().iter().map(super::apart_said))
             .chain(refusals().iter().map(super::refusal_said))
             .collect();
