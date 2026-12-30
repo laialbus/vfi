@@ -71,6 +71,8 @@ fn whole(catalogue: &Catalogue) -> Fields {
         ("units", Plain::list(&catalogue.units, unit)),
         ("shapes", Plain::list(&catalogue.shapes, shape)),
         ("concepts", Plain::list(&catalogue.concepts, concept)),
+        ("states", Plain::list(&catalogue.states, told)),
+        ("ways", Plain::list(&catalogue.ways, told)),
         ("reasons", Plain::list(&catalogue.reasons, shaped)),
         ("rules", Plain::list(&catalogue.rules, told)),
         ("conditions", Plain::list(&catalogue.conditions, told)),
@@ -118,6 +120,7 @@ fn concept(input: &Input) -> Plain {
     Plain::Record(vec![
         ("concept", Plain::text(input.concept.published_name())),
         ("plain_name", sentence(&input.plain_name)),
+        ("what_it_is", sentence(&input.what_it_is)),
         ("terms_named", terms_named(&input.terms_named)),
     ])
 }
