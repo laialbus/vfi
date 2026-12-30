@@ -5,13 +5,9 @@
 //! directions and weights, and why, is
 //! `docs/adr/which-criteria-the-default-composite-weighs.md`'s.
 //!
-//! Source, named as the record names it: Asness, C. S., Frazzini, A., and
-//! Pedersen, L. H., "Quality Minus Junk", *Review of Accounting Studies*
-//! 24(1), 2019. Read from the publisher's version at
-//! <https://research-api.cbs.dk/ws/portalfiles/portal/60211462/lasse_heje_pedersen_et_al_quality_minus_junk_publishersversion.pdf>,
-//! 80 pages, 2,297,561 bytes, sha256
-//! `04f60bd8b0656b6bc5e05582dfe4dec9f3bc1c6f58363639286f31ff90207cd6`. A page
-//! is the journal's, as printed at its foot.
+//! Source: "Quality Minus Junk", by Asness, Frazzini and Pedersen. The origin
+//! in full, and the copy its passages were read from, are named once, in
+//! `constants/ranking.rs`. A page is the journal's, as there.
 
 use crate::rank::{Better, Criterion, Ranking};
 
