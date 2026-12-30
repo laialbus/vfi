@@ -3483,13 +3483,20 @@ fn a_request_refused_is_handed_the_sentence_of_the_case_it_is_refused_for() {
             "no_valuation_date",
             vec![(Place::Metric, priced_name)],
         ),
-        (one(vec![on("1")]), "unheld", vec![(Place::Metrics, name)]),
     ];
     for (request, entry, carried) in cases {
         let refused = refusal(&request);
         assert_eq!(refusal_named(&refused), entry, "{request:?}");
         held_to_its_entry(&refused, &carried);
     }
+
+    let no_figures = Stored {
+        rows: Vec::new(),
+        ..worked()
+    };
+    let refused = rank(&no_figures, &one(vec![on("1")])).expect_err("no figure is held");
+    assert_eq!(refusal_named(&refused), "unheld");
+    held_to_its_entry(&refused, &[(Place::Metrics, name)]);
 
     let mut filers = worked();
     filers.filers.push(filer(&cik(3)));
