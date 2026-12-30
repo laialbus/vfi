@@ -8,7 +8,8 @@ The only call that waits for a job is behind `take`, so what is held is that
 
 import unittest
 
-from PySide6.QtCore import QCoreApplication, QTimer
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QGuiApplication
 
 import vfi_boundary
 
@@ -21,8 +22,11 @@ class TimerTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.app = QCoreApplication.instance() or QCoreApplication(
-            ["vfi-shell-test"])
+        # No window is shown here. The application is one that can hold a
+        # window because a process has one, and a later file's test may show
+        # a window in it.
+        cls.app = QGuiApplication.instance() or QGuiApplication(
+            ["vfi-shell-test", "-platform", "offscreen"])
 
     def test_the_timer_fires_and_take_refuses_until_the_job_ends(self):
         job = vfi_boundary.stand_in("done")
@@ -47,11 +51,17 @@ class TimerTest(unittest.TestCase):
                 job.stop()
 
         ticker.timeout.connect(tick)
-        # A job that never ends would otherwise hold the run for ever.
-        QTimer.singleShot(_GIVE_UP_AFTER_MS, self.app.quit)
+        # A job that never ends would otherwise hold the run for ever. It is
+        # stopped below: left running, it would end a later test's loop.
+        gives_up = QTimer()
+        gives_up.setSingleShot(True)
+        gives_up.setInterval(_GIVE_UP_AFTER_MS)
+        gives_up.timeout.connect(self.app.quit)
         ticker.start()
+        gives_up.start()
         self.app.exec()
         ticker.stop()
+        gives_up.stop()
 
         self.assertGreaterEqual(len(steps), _TICKS_BEFORE_THE_STOP)
         self.assertEqual(len(refusals), len(steps))
