@@ -1,42 +1,766 @@
 import QtQuick
 
-// A stand-in for the list. It says which view it is, in words it is handed
-// by its model, and shows nothing of a figure.
+// The ranked list: one row for each company in the order handed, those listed
+// apart and those screened out beneath, and above them how the list stands.
+// Every text of a figure is the one the model was handed. The only lengths
+// worked out are where things stand.
 Item {
-    id: standIn
+    id: ranked
 
     required property Look look
     required property var view
+    required property string backWords
+    // What leads back to an earlier list, for the frame to lead the keyboard
+    // to.
+    readonly property Item wayBack: back
 
-    implicitHeight: says.y + says.height + look.spaceApart
+    // Where a name, a ticker and the first column of figures begin. A list
+    // whose companies have no place keeps no room for one.
+    readonly property real nameLeft:
+        view.placed ? look.listPlace + look.spaceNear : 0
+    readonly property real tickerLeft:
+        nameLeft + look.listName + look.spaceNear
+    readonly property real figuresLeft: tickerLeft + look.listTicker
+    readonly property real rowWidth:
+        figuresLeft + Math.max(heads.width, look.listWords)
 
-    Text {
-        id: name
+    // The title of a column of figures, or of the places. It ends where the
+    // column's figures end, and wraps upward from its rule. Where it can be
+    // picked it is a thing to press, and is underlined under a pointer.
+    component Title: Item {
+        id: title
+
+        required property Look look
+        required property string says
+        property real signRoom: look.signRoom
+        property bool picks: false
+
+        signal picked()
+
+        implicitHeight: words.height
+
+        Text {
+            id: words
+
+            objectName: "title"
+            anchors.right: parent.right
+            anchors.rightMargin: title.signRoom
+            // As wide as the column, less a gap to the title before it, whose
+            // own sign room it may stand in.
+            width: parent.width - (title.signRoom > 0 ? look.spaceNear : 0)
+            text: title.says
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignRight
+            color: title.picks ? title.look.pressInk : title.look.quietInk
+            opacity: area.pressed ? title.look.held : 1
+            font.family: title.look.labelFamily
+            font.pixelSize: title.look.labelSize
+            font.weight: title.look.labelWeight
+            font.underline: area.containsMouse
+        }
+
+        MouseArea {
+            id: area
+
+            anchors.fill: words
+            enabled: title.picks
+            hoverEnabled: title.picks
+            cursorShape: Qt.PointingHandCursor
+            onClicked: title.picked()
+        }
+    }
+
+    // A figure, set as every figure is.
+    component Figure: Text {
+        required property Look look
+
+        objectName: "figure"
+        textFormat: Text.PlainText
+        color: look.ink
+        font.family: look.figureFamily
+        font.pixelSize: look.figureSize
+        font.weight: look.figureWeight
+        font.features: look.figureFeatures
+    }
+
+    // A sign after a figure, in the middle of its own room.
+    component Sign: Text {
+        required property Look look
+
+        objectName: "sign"
+        width: look.signWidth
+        horizontalAlignment: Text.AlignHCenter
+        textFormat: Text.PlainText
+        color: look.notedInk
+        font.family: look.family
+        font.pixelSize: look.typeSmall
+    }
+
+    // One cell of a column of figures: the figure, ending where the room for
+    // its signs begins, and its signs, each in the first room still free, so
+    // that none stands nearer the next column's figure than its own.
+    component Cell: Item {
+        id: cell
+
+        required property Look look
+        required property var handed
+
+        objectName: "cell"
+
+        Figure {
+            id: figure
+
+            look: cell.look
+            anchors.right: signs.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: cell.handed.text
+        }
+
+        Row {
+            id: signs
+
+            anchors.right: parent.right
+            anchors.baseline: figure.baseline
+            width: cell.look.signRoom
+            // A row has no baseline of its own but its top.
+            anchors.baselineOffset: -rounded.baselineOffset
+
+            Sign {
+                id: rounded
+
+                look: cell.look
+                visible: cell.handed.rounded
+                text: cell.look.signRounded
+                color: cell.look.quietInk
+            }
+
+            Sign {
+                look: cell.look
+                visible: cell.handed.otherSign
+                text: cell.look.signOtherSign
+            }
+
+            Sign {
+                look: cell.look
+                visible: cell.handed.otherSize
+                text: cell.look.signOtherSize
+            }
+        }
+    }
+
+    // A sentence: why a company is listed apart, the condition it failed, or
+    // a note.
+    component Sentence: Text {
+        required property Look look
+
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        font.family: look.noteFamily
+        font.pixelSize: look.noteSize
+        font.weight: look.noteWeight
+    }
+
+    // A line of the view's own words about the list.
+    component Remark: Text {
+        required property Look look
+
+        visible: text.length > 0
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: look.quietInk
+        font.family: look.family
+        font.pixelSize: look.typeBody
+    }
+
+    Timer {
+        interval: ranked.look.askedEvery
+        repeat: true
+        running: ranked.view.running
+        onTriggered: ranked.view.poll()
+    }
+
+    Column {
+        id: above
 
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.topMargin: standIn.look.spaceApart
-        anchors.rightMargin: standIn.look.spaceApart
-        text: standIn.view.name
-        textFormat: Text.PlainText
-        color: standIn.look.ink
-        font.family: standIn.look.family
-        font.pixelSize: standIn.look.typeLarge
+        anchors.topMargin: ranked.look.spaceApart
+        anchors.rightMargin: ranked.look.spaceApart
+        spacing: ranked.look.spaceClose
+
+        Text {
+            objectName: "name"
+            text: ranked.view.name
+            textFormat: Text.PlainText
+            color: ranked.look.ink
+            font.family: ranked.look.headingFamily
+            font.pixelSize: ranked.look.headingSize
+            font.weight: ranked.look.headingWeight
+        }
+
+        Remark {
+            objectName: "notice"
+            look: ranked.look
+            width: parent.width
+            text: ranked.view.notice
+        }
+
+        // The words and the way back share a line, so that the rows below do
+        // not move as one list gives way to another.
+        Row {
+            height: Math.max(ranked.look.rowHeight, says.height)
+            spacing: ranked.look.spaceNear
+
+            Remark {
+                id: says
+
+                objectName: "says"
+                look: ranked.look
+                anchors.verticalCenter: parent.verticalCenter
+                width: back.visible ? ranked.look.measure : above.width
+                text: ranked.view.says
+            }
+
+            Press {
+                id: back
+
+                objectName: "back"
+                look: ranked.look
+                anchors.verticalCenter: parent.verticalCenter
+                visible: ranked.view.goesBack
+                words: ranked.backWords
+                onPressed: ranked.view.goBack()
+            }
+        }
+
+        Sentence {
+            objectName: "engineWords"
+            look: ranked.look
+            visible: text.length > 0
+            width: ranked.look.measure
+            text: ranked.view.engineWords
+            color: ranked.look.ink
+        }
+
+        Press {
+            objectName: "again"
+            look: ranked.look
+            visible: ranked.view.failed
+            words: ranked.view.againWords
+            onPressed: ranked.view.askAgain()
+        }
+
+        Row {
+            visible: ranked.view.held
+            spacing: ranked.look.spaceNear
+
+            Field {
+                id: field
+
+                objectName: "narrow"
+                look: ranked.look
+                hint: ranked.view.hint
+                onTypedChanged: ranked.view.narrow(typed)
+            }
+
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+
+                Remark {
+                    objectName: "picked"
+                    look: ranked.look
+                    text: ranked.view.pickedSays
+                }
+
+                Remark {
+                    objectName: "narrowed"
+                    look: ranked.look
+                    text: ranked.view.narrowedSays
+                }
+            }
+        }
     }
 
-    Text {
-        id: says
+    // Everything of the list itself, which grows quieter while another is
+    // made.
+    Item {
+        id: whole
 
-        anchors.top: name.bottom
+        objectName: "whole"
+        anchors.top: above.bottom
+        anchors.bottom: parent.bottom
         anchors.left: parent.left
-        anchors.topMargin: standIn.look.spaceNear
-        width: standIn.look.measure
-        text: standIn.view.says
-        textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
-        color: standIn.look.quietInk
-        font.family: standIn.look.family
-        font.pixelSize: standIn.look.typeBody
+        anchors.right: parent.right
+        anchors.topMargin: ranked.look.spaceNear
+        visible: ranked.view.held
+        opacity: ranked.view.running ? ranked.look.quieter : 1
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: ranked.look.changeOfView
+                easing.type: ranked.look.easing
+            }
+        }
+
+        // The titles, which stay in sight as the rows are scrolled and go
+        // sideways with them.
+        Item {
+            id: titles
+
+            objectName: "titles"
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: track.left
+            height: Math.max(heads.height, placeTitle.height)
+                + ranked.look.spaceClose
+            clip: true
+
+            Item {
+                x: -list.contentX
+                width: ranked.rowWidth
+                height: parent.height
+
+                Title {
+                    id: placeTitle
+
+                    look: ranked.look
+                    anchors.bottom: rule.top
+                    anchors.bottomMargin: ranked.look.spaceClose
+                    visible: ranked.view.placed
+                    width: ranked.look.listPlace
+                    signRoom: 0
+                    says: ranked.view.titles.place
+                }
+
+                Text {
+                    objectName: "nameTitle"
+                    anchors.bottom: placeTitle.bottom
+                    x: ranked.nameLeft
+                    text: ranked.view.titles.name
+                    textFormat: Text.PlainText
+                    color: ranked.look.quietInk
+                    font.family: ranked.look.labelFamily
+                    font.pixelSize: ranked.look.labelSize
+                    font.weight: ranked.look.labelWeight
+                }
+
+                Text {
+                    objectName: "tickerTitle"
+                    anchors.bottom: placeTitle.bottom
+                    x: ranked.tickerLeft
+                    text: ranked.view.titles.ticker
+                    textFormat: Text.PlainText
+                    color: ranked.look.quietInk
+                    font.family: ranked.look.labelFamily
+                    font.pixelSize: ranked.look.labelSize
+                    font.weight: ranked.look.labelWeight
+                }
+
+                Row {
+                    id: heads
+
+                    anchors.bottom: placeTitle.bottom
+                    x: ranked.figuresLeft
+
+                    Repeater {
+                        id: columns
+
+                        model: ranked.view.columns
+
+                        Title {
+                            required property var modelData
+
+                            look: ranked.look
+                            anchors.bottom: parent.bottom
+                            width: Math.max(
+                                look.listFigure,
+                                widest.implicitWidth + look.signRoom
+                                + look.spaceClose)
+                            says: modelData.title
+                            picks: ranked.view.picksTitles
+                                && modelData.metric.length > 0
+                            onPicked: ranked.view.rankBy(modelData.metric)
+
+                            // Every form of the column, one to a line and out
+                            // of sight: it is as wide as the widest of them.
+                            Figure {
+                                id: widest
+
+                                objectName: "widest"
+                                look: ranked.look
+                                visible: false
+                                text: parent.modelData.forms
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: rule
+
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: ranked.look.rule
+                    color: ranked.look.ruleInk
+                }
+            }
+        }
+
+        ListView {
+            id: list
+
+            // The row at the top edge and the row at the foot, each with how
+            // much of it has gone by. Where the rows end above the foot, the
+            // foot stands at their count.
+            readonly property real first: {
+                const at = indexAt(0, contentY);
+                const row = at < 0 ? null : itemAtIndex(at);
+                return row ? at + (contentY - row.y) / row.height : 0;
+            }
+            readonly property real last: {
+                const foot = contentY + height;
+                const at = indexAt(0, foot);
+                const row = at < 0 ? null : itemAtIndex(at);
+                return row ? at + (foot - row.y) / row.height : count;
+            }
+
+            objectName: "rows"
+            anchors.top: titles.bottom
+            anchors.bottom: foot.top
+            anchors.left: parent.left
+            anchors.right: track.left
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.AutoFlickIfNeeded
+            contentWidth: ranked.rowWidth
+            model: ranked.view.rows
+
+            delegate: Item {
+                id: row
+
+                required property var line
+
+                readonly property bool heads: line.heading.length > 0
+                readonly property bool explained: line.because.length > 0
+
+                objectName: "row"
+                width: ranked.rowWidth
+                height: all.height
+
+                MouseArea {
+                    objectName: "pick"
+                    anchors.fill: parent
+                    enabled: !row.heads
+                    cursorShape: row.heads
+                        ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    onClicked: ranked.view.pick(
+                        row.line.cik, row.line.nameHeld ? row.line.name : "")
+                }
+
+                Column {
+                    id: all
+
+                    width: parent.width
+
+                    // The heading of the companies beneath it.
+                    Column {
+                        visible: row.heads
+                        x: ranked.nameLeft
+                        topPadding: ranked.look.spaceApart
+                        bottomPadding: ranked.look.spaceNear
+                        spacing: ranked.look.spaceClose
+
+                        Text {
+                            objectName: "heading"
+                            text: row.line.heading
+                            textFormat: Text.PlainText
+                            color: ranked.look.quietInk
+                            font.family: ranked.look.headingFamily
+                            font.pixelSize: ranked.look.headingSize
+                            font.weight: ranked.look.headingWeight
+                        }
+
+                        Remark {
+                            objectName: "headingSays"
+                            look: ranked.look
+                            text: row.line.says
+                        }
+                    }
+
+                    Item {
+                        id: cells
+
+                        objectName: "cells"
+                        visible: !row.heads
+                        width: parent.width
+                        height: Math.max(
+                            ranked.look.rowHeight,
+                            name.height + ranked.look.spaceNear,
+                            row.explained
+                                ? reasons.y + reasons.height
+                                  + ranked.look.spaceNear
+                                : 0)
+
+                        // The mark of the company picked.
+                        Rectangle {
+                            objectName: "mark"
+                            anchors.verticalCenter: name.verticalCenter
+                            visible: row.line.cik === ranked.view.pickedCik
+                            width: ranked.look.rule
+                            height: name.height
+                            color: ranked.look.chosenInk
+                        }
+
+                        Figure {
+                            objectName: "place"
+                            look: ranked.look
+                            anchors.right: parent.left
+                            anchors.rightMargin: -ranked.look.listPlace
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: text.length > 0
+                            text: row.line.place
+                        }
+
+                        // On the line of the first sentence where the row has
+                        // one, and in the middle of the row where it has none.
+                        Text {
+                            id: name
+
+                            objectName: "company"
+                            anchors.baseline:
+                                row.explained ? because.baseline : undefined
+                            anchors.verticalCenter: row.explained
+                                ? undefined : parent.verticalCenter
+                            x: ranked.nameLeft
+                            width: ranked.look.listName
+                            text: row.line.name
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: row.line.nameHeld
+                                ? ranked.look.ink : ranked.look.absentInk
+                            font.family: ranked.look.family
+                            font.pixelSize: ranked.look.typeBody
+                            font.italic: !row.line.nameHeld
+                        }
+
+                        Text {
+                            objectName: "ticker"
+                            anchors.baseline:
+                                row.explained ? because.baseline : undefined
+                            anchors.verticalCenter: row.explained
+                                ? undefined : parent.verticalCenter
+                            x: ranked.tickerLeft
+                            width: ranked.look.listTicker
+                            text: row.line.ticker
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WordWrap
+                            color: row.line.tickerHeld
+                                ? ranked.look.quietInk : ranked.look.absentInk
+                            font.family: ranked.look.family
+                            font.pixelSize: ranked.look.typeBody
+                            font.italic: !row.line.tickerHeld
+                        }
+
+                        Row {
+                            x: ranked.figuresLeft
+                            height: parent.height
+
+                            Repeater {
+                                model: row.line.figures
+
+                                Cell {
+                                    required property int index
+                                    required property var modelData
+
+                                    look: ranked.look
+                                    width: columns.count > index
+                                        ? columns.itemAt(index).width : 0
+                                    height: parent.height
+                                    handed: modelData
+                                }
+                            }
+                        }
+
+                        Sentence {
+                            id: because
+
+                            objectName: "because"
+                            look: ranked.look
+                            x: ranked.figuresLeft
+                            y: ranked.look.spaceNear
+                            width: ranked.look.listWords
+                            visible: row.explained
+                            text: row.explained ? row.line.because[0] : ""
+                            color: row.line.apart
+                                ? ranked.look.absentInk : ranked.look.quietInk
+                        }
+
+                        Column {
+                            id: reasons
+
+                            anchors.top: because.bottom
+                            anchors.left: because.left
+                            topPadding: count > 0 ? ranked.look.spaceClose : 0
+                            spacing: ranked.look.spaceClose
+
+                            readonly property int count: further.count
+
+                            Repeater {
+                                id: further
+
+                                model: row.line.because.slice(1)
+
+                                Sentence {
+                                    required property string modelData
+
+                                    objectName: "because"
+                                    look: ranked.look
+                                    width: ranked.look.listWords
+                                    text: modelData
+                                    color: ranked.look.absentInk
+                                }
+                            }
+                        }
+                    }
+
+                    // The notes of the row's figures, close under it.
+                    Repeater {
+                        model: row.line.notes
+
+                        Row {
+                            id: note
+
+                            required property var modelData
+
+                            objectName: "note"
+                            leftPadding: ranked.nameLeft
+                            bottomPadding: ranked.look.spaceClose
+
+                            Sign {
+                                look: ranked.look
+                                anchors.baseline: noted.baseline
+                                visible: text.length > 0
+                                text: note.modelData.otherSign
+                                    ? look.signOtherSign
+                                    : note.modelData.otherSize
+                                    ? look.signOtherSize : ""
+                                horizontalAlignment: Text.AlignLeft
+                            }
+
+                            Sentence {
+                                id: noted
+
+                                look: ranked.look
+                                width: ranked.look.measure
+                                text: note.modelData.says
+                                color: ranked.look.notedInk
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        objectName: "rule"
+                        visible: !row.heads
+                        width: parent.width
+                        height: ranked.look.rule
+                        color: ranked.look.ruleInk
+                        opacity: ranked.look.faded
+                    }
+                }
+            }
+        }
+
+        // What the mark of a rounded form means, said once under the rows.
+        Row {
+            id: foot
+
+            objectName: "digits"
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            visible: ranked.view.digits.length > 0
+            topPadding: ranked.look.spaceClose
+            bottomPadding: ranked.look.spaceNear
+
+            Sign {
+                look: ranked.look
+                anchors.baseline: digits.baseline
+                text: look.signRounded
+                horizontalAlignment: Text.AlignLeft
+                color: look.quietInk
+            }
+
+            Sentence {
+                id: digits
+
+                look: ranked.look
+                width: ranked.look.measure
+                text: ranked.view.digits
+                color: ranked.look.quietInk
+            }
+        }
+
+        // Where the view stands in the list, told by its rows and not by
+        // their heights: a row of the list is as high as its words, and Qt
+        // guesses the height of the rows it has not laid out, so that the
+        // shared track would jump as it was led.
+        Item {
+            id: track
+
+            readonly property real inView: list.last - list.first
+            readonly property bool leads: inView > 0 && inView < list.count
+
+            objectName: "track"
+            anchors.top: list.top
+            anchors.bottom: list.bottom
+            anchors.right: parent.right
+            width: ranked.look.trackWidth
+
+            Rectangle {
+                objectName: "bed"
+                anchors.fill: parent
+                visible: track.leads
+                color: ranked.look.ruleInk
+                opacity: ranked.look.faded
+            }
+
+            Rectangle {
+                id: thumb
+
+                objectName: "thumb"
+                visible: track.leads
+                width: parent.width
+                height: track.leads
+                    ? Math.max(ranked.look.rowHeight,
+                               track.height * track.inView / list.count)
+                    : 0
+                y: track.leads
+                    ? (track.height - height)
+                      * list.first / (list.count - track.inView)
+                    : 0
+                color: ranked.look.ruleInk
+            }
+
+            // In sight even where there is nothing to lead: an item that went
+            // from sight for one turn of the loop would let go of the press.
+            MouseArea {
+                readonly property real reached:
+                    Math.max(0, Math.min(1, mouseY / height))
+
+                signal led()
+
+                anchors.fill: parent
+                onPressed: led()
+                onPositionChanged: led()
+                onLed: {
+                    list.positionViewAtIndex(
+                        Math.min(list.count - 1, reached * list.count),
+                        ListView.Beginning);
+                    if (reached === 1)
+                        list.positionViewAtEnd();
+                }
+            }
+        }
     }
 }
