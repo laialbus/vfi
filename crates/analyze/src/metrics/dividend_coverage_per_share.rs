@@ -17,11 +17,18 @@
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::dividend_coverage::NO_SOURCE_DEFINES_A_COVERAGE;
+use super::dividend_payout_on_earnings::AFFORDABLE;
+use super::dividend_payout_per_share::{COMMON_ALONE, DECLARED, WHAT_EARNINGS_LEAVE_OUT};
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
+use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
+
+// F and R, here and below, are as `dividend_payout_per_share.rs` has them, and
+// V and O as `dividend_payout_on_earnings.rs` has them.
 
 /// Dividends declared per share are zero at the period the metric is stated
 /// at. Nothing is a multiple of zero, and a year that declared nothing shows
@@ -32,8 +39,18 @@ pub(super) const ZERO_DIVIDENDS_DECLARED_PER_SHARE: &str = "zero_dividends_decla
 pub(super) const ZERO_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence {
     name: ZERO_DIVIDENDS_DECLARED_PER_SHARE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "The dividend declared for each share was zero.",
+    )]),
+    // The same; and O, "What supports the two zeroes" and "What the zero
+    // costs when it is wrong". It is said so as to hold for a coverage and for
+    // a value worked out from the dividend, since both ask this condition.
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure is worked out from the dividend declared for each common share in the \
+         period, and there was none. Where a company's filings say nothing at all of dividends, \
+         the tool reads that as none. So the blank can also be a dividend the tool did not find.",
+    )])),
 };
 
 pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
@@ -42,12 +59,92 @@ pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
         meaning: "Diluted earnings per share over dividends declared per share for the \
                   period: the times each common share's earnings cover the dividend \
                   declared to it.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        plain_name: Part::Written(&[Piece::Said(
+            "Dividend coverage per share (declared, common shares)",
+        )]),
+        measures: Part::Written(&[
+            // The `meaning` above.
+            Piece::Said(
+                "Coverage is how many times over a company's profit would pay its dividends. This \
+                 figure works it out for each common share: how many times over what the share \
+                 earned would pay the dividend declared on it. ",
+            ),
+            AFFORDABLE,
+            // The form, earnings over the dividend, beside the payout's, and
+            // at 1.
+            Piece::Said(
+                "It is the payout per share turned the other way up. At 1 the earnings just match \
+                 the dividend. ",
+            ),
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company earns $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::EarningsPerShareDiluted,
+                        at: INVENTED_YEAR,
+                        amount: "2.00",
+                    }),
+                    Told::Said(" a share and declares a dividend of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::DividendsDeclaredPerShare,
+                        at: INVENTED_YEAR,
+                        amount: "0.50",
+                    }),
+                    Told::Said(" a share. Its coverage is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // The form above 1; then the plain-words record's review, its third
+        // condition. So too the low figure, at a figure below 1 and at a loss.
+        high: Part::Written(&[Piece::Said(
+            "Above 1, each share earned more than the dividend declared on it. Beyond that, the \
+             tool does not know how to read a high figure. No source it has read for this figure \
+             says.",
+        )]),
+        low: Part::Written(&[Piece::Said(
+            "Below 1, the company declared more for each share than the share earned. A loss gives \
+             a figure below 0. Beyond that, the tool does not know how to read a low figure. No \
+             source it has read for this figure says.",
+        )]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It sets the dividend against earnings, and says nothing of the cash the company \
+                 had to pay it with. ",
+            ),
+            // R, "Decision", of the payout per share.
+            Piece::Said(
+                "At a loss there is still a figure here if a dividend was declared, where the \
+                 payout per share is left blank. ",
+            ),
+            DECLARED,
+            COMMON_ALONE,
+            // F, "Retention", "Dilution", and what F says diluted shares
+            // count, under "The three terms, each formed once".
+            Piece::Said(
+                "It is worked out from diluted earnings, which count options and convertibles as \
+                 well as shares. Over a profit that can make the figure lower, and never higher. ",
+            ),
+            WHAT_EARNINGS_LEAVE_OUT,
+            // O, "What this does not decide", of an investment company's
+            // payout and coverage.
+            Piece::Said(
+                "An investment fund's profit counts the rise and fall in value of what it holds. \
+                 So the same dividend gives a higher figure in a rising market and a lower one in \
+                 a falling market. ",
+            ),
+            // Follows from the definition: which period it reads, and for
+            // which company it is blank. And O, as the condition above has it.
+            Piece::Said(
+                "It reads one period alone. There is no figure for a company that declared no \
+                 dividend, or whose dividend the tool did not find.",
+            ),
+        ]),
+        source: Part::Written(&[NO_SOURCE_DEFINES_A_COVERAGE]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

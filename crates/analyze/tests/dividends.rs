@@ -4,10 +4,11 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
-    Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, SetBy, Silence,
+    Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy, Silence,
 };
 
 const CIK: &str = "0000320193";
@@ -459,4 +460,386 @@ fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`, each of them written: its
+/// name, what it measures, a high figure, a low one, where it misleads and
+/// its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).unwrap_or_else(|| panic!("{name} has a part not yet written")))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the period");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account of the condition `name`, each written.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+/// Each metric that asks the condition `name`.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// Net income, dividends paid, operating cash flow and capital expenditure,
+/// as stated.
+fn stated([profit, paid, operating, capital]: [&str; 4]) -> [(Concept, Resolution); 4] {
+    [
+        (Concept::NetIncome, value(profit)),
+        (Concept::DividendsPaid, value(paid)),
+        (Concept::OperatingCashFlow, value(operating)),
+        (Concept::CapitalExpenditure, value(capital)),
+    ]
+}
+
+#[test]
+fn every_part_of_the_three_is_written_and_each_name_says_who_was_paid() {
+    let names = DIVIDENDS.map(|name| {
+        let [plain_name, ..] = six(name);
+        plain_name
+    });
+    assert_eq!(
+        names,
+        [
+            "Dividend payout on earnings (paid, all shareholders)",
+            "Dividend payout on free cash flow (paid, all shareholders)",
+            "Dividend coverage (paid, all shareholders)",
+        ]
+    );
+}
+
+#[test]
+fn each_source_says_where_the_form_is_from_or_that_it_is_the_tools_own() {
+    let [.., source] = six("dividend_payout_on_earnings");
+    assert!(source.contains("\"Dividends/ Net Income\" (Damodaran, A., "));
+    assert!(source.contains("row \"Dividend Payout\")"), "{source}");
+    assert!(source.contains("It is one author's account."), "{source}");
+    for name in ["dividend_payout_on_free_cash_flow", "dividend_coverage"] {
+        let [.., source] = six(name);
+        assert!(
+            source.starts_with("No source opened for this figure defines it."),
+            "{name}: {source}"
+        );
+        assert!(source.contains("The form is the tool's own."), "{name}");
+    }
+}
+
+/// The amounts each example invents, handed to analyze as a filer's.
+#[test]
+fn each_example_of_the_three_shows_the_figure_analyze_gives() {
+    let given = stated(["400", "100", "500", "300"]);
+    for (name, example) in [
+        (
+            "dividend_payout_on_earnings",
+            "An invented company makes a profit of $400 and pays dividends of $100. Its payout is ",
+        ),
+        (
+            "dividend_payout_on_free_cash_flow",
+            "An invented company's business brings in $500 of cash. It spends $300 on equipment \
+             and pays dividends of $100. Its payout on free cash flow is ",
+        ),
+        (
+            "dividend_coverage",
+            "An invented company makes a profit of $400 and pays dividends of $100. Its coverage \
+             is ",
+        ),
+    ] {
+        let [_, measures, ..] = six(name);
+        let worked = as_shown(outcome(name, &given), name);
+        assert!(
+            measures.ends_with(&format!("{example}{worked}.")),
+            "{name}: {measures}"
+        );
+    }
+}
+
+#[test]
+fn a_reading_of_the_payout_on_earnings_is_given_as_its_authors_and_not_as_advice() {
+    let [_, _, high, low, ..] = six("dividend_payout_on_earnings");
+    for part in [high, low] {
+        assert!(part.contains("Damodaran writes"), "{part}");
+        assert!(
+            part.contains("That is his account, and not advice."),
+            "{part}"
+        );
+    }
+}
+
+#[test]
+fn the_other_two_say_the_tool_does_not_know_how_a_high_or_a_low_figure_is_read() {
+    for name in ["dividend_payout_on_free_cash_flow", "dividend_coverage"] {
+        let [_, _, high, low, ..] = six(name);
+        assert!(
+            high.contains("Beyond that, the tool does not know how to read a high figure."),
+            "{name}: {high}"
+        );
+        assert!(
+            low.contains("Beyond that, the tool does not know how to read a low figure."),
+            "{name}: {low}"
+        );
+    }
+}
+
+#[test]
+fn a_dividend_above_the_profit_gives_a_payout_above_one_and_a_coverage_below_one() {
+    for (profit, payout, coverage) in [("4", "1.25", "0.8"), ("5", "1", "1"), ("8", "0.625", "1.6")]
+    {
+        let given = stated([profit, "5", "7", "3"]);
+        assert_eq!(
+            outcome("dividend_payout_on_earnings", &given),
+            figure(payout)
+        );
+        assert_eq!(outcome("dividend_coverage", &given), figure(coverage));
+    }
+}
+
+#[test]
+fn a_dividend_above_free_cash_flow_gives_a_payout_on_it_above_one() {
+    for (paid, payout) in [("5", "1.25"), ("4", "1"), ("3", "0.75")] {
+        assert_eq!(
+            outcome(
+                "dividend_payout_on_free_cash_flow",
+                &stated(["4", paid, "7", "3"])
+            ),
+            figure(payout)
+        );
+    }
+}
+
+#[test]
+fn a_loss_gives_a_payout_on_earnings_and_a_coverage_below_zero_where_a_dividend_was_paid() {
+    let given = stated(["-4", "2", "7", "3"]);
+    assert_eq!(
+        outcome("dividend_payout_on_earnings", &given),
+        figure("-0.5")
+    );
+    assert_eq!(outcome("dividend_coverage", &given), figure("-2"));
+    assert_eq!(
+        outcome("dividend_payout_on_free_cash_flow", &given),
+        figure("0.5")
+    );
+}
+
+#[test]
+fn a_year_with_no_dividend_gives_payouts_of_zero_and_no_coverage_at_a_profit_or_a_loss() {
+    for profit in ["4", "-4"] {
+        for operating in ["7", "2"] {
+            let given = stated([profit, "0", operating, "3"]);
+            for payout in [
+                "dividend_payout_on_earnings",
+                "dividend_payout_on_free_cash_flow",
+            ] {
+                assert_eq!(outcome(payout, &given), figure("0"), "{payout}");
+            }
+            assert_eq!(
+                outcome("dividend_coverage", &given),
+                absent(declined("zero_dividends_paid"), Vec::new())
+            );
+        }
+    }
+}
+
+#[test]
+fn what_is_declared_on_a_common_share_and_on_preferred_stock_changes_none_of_the_three() {
+    for declared in ["0", "9"] {
+        let mut given = stated(["4", "2", "7", "3"]).to_vec();
+        given.push((Concept::DividendsDeclaredPerShare, value(declared)));
+        given.push((Concept::PreferredDividends, value(declared)));
+        for (name, expected) in [
+            ("dividend_payout_on_earnings", "0.5"),
+            ("dividend_payout_on_free_cash_flow", "0.5"),
+            ("dividend_coverage", "2"),
+        ] {
+            assert_eq!(outcome(name, &given), figure(expected), "{name}");
+        }
+    }
+}
+
+/// A fund's profit moves with its market, so the same dividend is set
+/// against a profit that rises or falls.
+#[test]
+fn a_larger_profit_lowers_the_payout_of_the_same_dividend_and_raises_its_coverage() {
+    for (profit, payout, coverage) in [
+        ("8", "0.25", "4"),
+        ("4", "0.5", "2"),
+        ("2", "1", "1"),
+        ("-2", "-1", "-1"),
+    ] {
+        let given = stated([profit, "2", "7", "3"]);
+        assert_eq!(
+            outcome("dividend_payout_on_earnings", &given),
+            figure(payout)
+        );
+        assert_eq!(outcome("dividend_coverage", &given), figure(coverage));
+    }
+}
+
+#[test]
+fn the_cash_a_company_had_changes_no_coverage() {
+    for cash in ["0", "9000"] {
+        let mut given = stated(["9", "4", cash, "3"]).to_vec();
+        given.push((Concept::CashAndEquivalents, value(cash)));
+        assert_eq!(
+            outcome("dividend_coverage", &given),
+            figure("2.25"),
+            "{cash}"
+        );
+    }
+}
+
+#[test]
+fn more_spent_on_equipment_raises_the_payout_on_free_cash_flow_until_it_falls_below_zero() {
+    for (spent, payout) in [("3", "0.25"), ("5", "0.5"), ("6", "1"), ("8", "-1")] {
+        assert_eq!(
+            outcome(
+                "dividend_payout_on_free_cash_flow",
+                &stated(["4", "1", "7", spent])
+            ),
+            figure(payout),
+            "{spent}"
+        );
+    }
+}
+
+#[test]
+fn a_bank_has_a_payout_on_free_cash_flow() {
+    let given: Vec<(Concept, Resolution)> = Concept::ALL
+        .iter()
+        .map(|&concept| {
+            let state = match concept.definition().applies_to.excluding(Kind::Bank) {
+                Some(excluded) => Resolution::NotApplicable { excluded },
+                None => match concept {
+                    Concept::DividendsPaid => value("1"),
+                    Concept::CapitalExpenditure => value("3"),
+                    _ => value("7"),
+                },
+            };
+            (concept, state)
+        })
+        .collect();
+    assert_eq!(
+        outcome("dividend_payout_on_free_cash_flow", &given),
+        figure("0.25")
+    );
+}
+
+#[test]
+fn each_of_the_three_reads_its_own_period_alone() {
+    let year_before = Period::Duration {
+        start: "2023-10-01".into(),
+        end: "2024-09-28".into(),
+    };
+    for before in [["-6", "9", "1", "8"], ["6", "0", "9", "0"]] {
+        let hand_over = handed(vec![
+            row(fiscal_year(), &stated(["4", "2", "7", "3"])),
+            row(year_before.clone(), &stated(before)),
+        ]);
+        for (name, expected) in [
+            ("dividend_payout_on_earnings", "0.5"),
+            ("dividend_payout_on_free_cash_flow", "0.5"),
+            ("dividend_coverage", "2"),
+        ] {
+            assert_eq!(
+                outcome_at(&hand_over, &fiscal_year(), name),
+                Some(figure(expected)),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_zero_profit_condition_is_the_payout_on_earnings_alone() {
+    let [said, account] = condition("zero_net_income");
+    assert!(said.starts_with("Profit was zero"), "{said}");
+    assert!(account.contains("paid out as dividends"), "{account}");
+    assert_eq!(asking("zero_net_income"), ["dividend_payout_on_earnings"]);
+}
+
+#[test]
+fn the_zero_free_cash_flow_condition_is_said_so_as_to_hold_for_the_payout_and_the_price() {
+    let [said, account] = condition("zero_free_cash_flow");
+    assert_eq!(
+        asking("zero_free_cash_flow"),
+        [
+            "dividend_payout_on_free_cash_flow",
+            "price_to_free_cash_flow"
+        ]
+    );
+    for words in [said, account] {
+        for of_one_alone in ["dividend", "payout", "price"] {
+            assert!(!words.contains(of_one_alone), "{words}");
+        }
+    }
+}
+
+#[test]
+fn the_zero_dividends_paid_condition_says_the_blank_is_not_bad_and_can_be_a_dividend_not_found() {
+    let [said, account] = condition("zero_dividends_paid");
+    assert!(said.contains("nothing to cover"), "{said}");
+    assert!(
+        account.contains("the blank is not a bad figure"),
+        "{account}"
+    );
+    assert!(
+        account.contains("a dividend the tool did not find"),
+        "{account}"
+    );
+    assert_eq!(asking("zero_dividends_paid"), ["dividend_coverage"]);
 }

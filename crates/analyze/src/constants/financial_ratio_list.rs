@@ -83,6 +83,15 @@ pub(crate) const RETURN_ON_COMMON_EQUITY_CITED: &str =
 /// Where the list states the debt-to-equity ratio.
 pub(crate) const DEBT_TO_EQUITY_CITED: &str = listed!("31");
 
+/// Where the list states the dividend payout ratio. The origins are the ones
+/// the accepted record names for the retention rate, which is one less it.
+pub(crate) const DIVIDEND_PAYOUT_RATIO_CITED: &str = cited!(
+    "35",
+    financial_analysis_techniques!(),
+    ", not read from the workspace; and ",
+    discounted_dividend_valuation!()
+);
+
 /// Where the list states the retention rate.
 pub(crate) const RETENTION_RATE_CITED: &str = cited!(
     "36",
