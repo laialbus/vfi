@@ -4,7 +4,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Metric, Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -424,4 +425,231 @@ fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+fn metric(name: &str) -> Metric {
+    catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric")
+}
+
+/// The six parts of `name` as a reader is shown them, each of them written.
+fn parts(name: &str) -> [String; 6] {
+    let metric = metric(name);
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).unwrap_or_else(|| panic!("{name} has a part not yet written")))
+}
+
+/// The figure as a reader is shown it, which the example in what `name`
+/// measures ends with.
+fn example_ends_with(name: &str, outcome: Outcome) {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the example's amounts");
+    };
+    let as_shown = shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric");
+    let [_, measures, ..] = parts(name);
+    assert!(
+        measures.ends_with(&format!(" {}.", as_shown.characters())),
+        "{name}: {measures}"
+    );
+}
+
+const THREE: [&str; 3] = ["operating_margin", "net_margin", "interest_coverage"];
+
+#[test]
+fn every_part_of_the_three_is_written_and_each_source_says_whose_account_it_is() {
+    for name in THREE {
+        let [.., source] = parts(name);
+        assert!(
+            source.contains("It is one author's account."),
+            "{name}: {source}"
+        );
+    }
+}
+
+#[test]
+fn the_condition_of_no_interest_expense_says_the_blank_is_not_a_bad_figure() {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == "zero_interest_expense")
+        .expect("the catalogue holds the condition");
+    assert!(shown(&condition.said).is_some());
+    let account = condition
+        .account
+        .as_ref()
+        .and_then(shown)
+        .expect("the account is written");
+    assert!(
+        account.contains("the blank is not a bad figure"),
+        "{account}"
+    );
+}
+
+#[test]
+fn each_example_of_the_three_shows_the_figure_analyze_gives() {
+    let given = [
+        (Concept::Revenue, value("1000")),
+        (Concept::OperatingIncome, value("150")),
+        (Concept::NetIncome, value("80")),
+    ];
+    for margin in ["operating_margin", "net_margin"] {
+        example_ends_with(margin, outcome(margin, &given));
+    }
+    let given = [
+        (Concept::OperatingIncome, value("600")),
+        (Concept::InterestExpense, value("200")),
+    ];
+    example_ends_with("interest_coverage", outcome("interest_coverage", &given));
+}
+
+#[test]
+fn an_operating_loss_gives_an_operating_margin_and_a_coverage_below_zero() {
+    let given = [
+        (Concept::OperatingIncome, value("-3")),
+        (Concept::Revenue, value("8")),
+        (Concept::InterestExpense, value("4")),
+    ];
+    assert_eq!(outcome("operating_margin", &given), figure("-0.375"));
+    assert_eq!(outcome("interest_coverage", &given), figure("-0.75"));
+}
+
+#[test]
+fn the_coverage_is_one_where_income_equals_interest_and_below_one_where_it_is_less() {
+    for (operating_income, expected) in [("4", "1"), ("3", "0.75"), ("5", "1.25")] {
+        let given = [
+            (Concept::OperatingIncome, value(operating_income)),
+            (Concept::InterestExpense, value("4")),
+        ];
+        assert_eq!(outcome("interest_coverage", &given), figure(expected));
+    }
+}
+
+#[test]
+fn a_company_with_an_operating_margin_above_zero_can_still_make_a_loss() {
+    let given = [
+        (Concept::OperatingIncome, value("3")),
+        (Concept::Revenue, value("8")),
+        (Concept::NetIncome, value("-1")),
+    ];
+    assert_eq!(outcome("operating_margin", &given), figure("0.375"));
+    assert_eq!(outcome("net_margin", &given), figure("-0.125"));
+}
+
+#[test]
+fn a_cost_taken_off_operating_income_lowers_the_operating_margin() {
+    for (operating_income, expected) in [("4", "0.5"), ("3", "0.375")] {
+        let given = [
+            (Concept::OperatingIncome, value(operating_income)),
+            (Concept::Revenue, value("8")),
+        ];
+        assert_eq!(outcome("operating_margin", &given), figure(expected));
+    }
+}
+
+#[test]
+fn the_debt_itself_changes_no_coverage() {
+    for debt in ["0", "10000"] {
+        let given = [
+            (Concept::OperatingIncome, value("17")),
+            (Concept::InterestExpense, value("4")),
+            (Concept::ShortTermDebt, value(debt)),
+            (Concept::LongTermDebt, value(debt)),
+        ];
+        assert_eq!(
+            outcome("interest_coverage", &given),
+            figure("4.25"),
+            "{debt}"
+        );
+    }
+}
+
+#[test]
+fn each_of_the_three_reads_its_own_period_alone() {
+    let given = |amount: &str| {
+        [
+            (Concept::OperatingIncome, value(amount)),
+            (Concept::NetIncome, value(amount)),
+            (Concept::Revenue, value("8")),
+            (Concept::InterestExpense, value("8")),
+        ]
+    };
+    let year_before = Period::Duration {
+        start: "2023-10-01".into(),
+        end: "2024-09-28".into(),
+    };
+    for before in ["-6", "6"] {
+        let hand_over = handed(vec![
+            row(fiscal_year(), &given("2")),
+            row(year_before.clone(), &given(before)),
+        ]);
+        for name in THREE {
+            assert_eq!(
+                outcome_at(&hand_over, &fiscal_year(), name),
+                Some(figure("0.25")),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bank_an_insurer_and_an_investment_company_have_a_net_margin_and_neither_of_the_other_two() {
+    let every = [
+        Concept::OperatingIncome,
+        Concept::NetIncome,
+        Concept::Revenue,
+        Concept::InterestExpense,
+    ];
+    for kind in [
+        Kind::Operating,
+        Kind::Reit,
+        Kind::Bank,
+        Kind::Insurer,
+        Kind::InvestmentCompany,
+    ] {
+        let given = every.map(|concept| {
+            let stated = match concept.definition().applies_to.excluding(kind) {
+                Some(excluded) => Resolution::NotApplicable { excluded },
+                None => value("2"),
+            };
+            (concept, stated)
+        });
+        let reads_operating_income = matches!(kind, Kind::Operating | Kind::Reit);
+        assert_eq!(outcome("net_margin", &given), figure("1"), "{kind:?}");
+        for name in ["operating_margin", "interest_coverage"] {
+            assert_eq!(
+                outcome(name, &given) == figure("1"),
+                reads_operating_income,
+                "{name} of {kind:?}"
+            );
+        }
+    }
 }
