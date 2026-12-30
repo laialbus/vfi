@@ -2,7 +2,7 @@
 
 What each entry says is analyze's, and a part analyze has not written yet says
 so. So these tests hold what crosses and how, and pass with a part written and
-with it not. The store read by one of them is the engine's own stand-in, over
+with it not. The store two of them read is the engine's own stand-in, over
 invented filers.
 """
 
@@ -19,15 +19,18 @@ _BETWEEN_READS_S = 0.001
 _AS_OF = "2026-12-17"
 _DIGITS = 3
 _FILERS = 16
+_STEPS = 100
+# The place in the stand-in's table of a filer that holds every state.
+_EVERY_STATE = 19
 
 _PLAIN = {str, int, bool}
 
 # Every record of the answer, by the names it holds.
 _WHOLE = {
     "state", "method_version", "ranking_version", "shown", "metrics",
-    "settings", "units", "shapes", "concepts", "reasons", "rules",
-    "conditions", "price_reasons", "unstated_currencies", "notes", "undrawn",
-    "ranking", "default_composite", "uses", "terms",
+    "settings", "units", "shapes", "concepts", "states", "ways", "reasons",
+    "rules", "conditions", "price_reasons", "unstated_currencies", "notes",
+    "undrawn", "ranking", "default_composite", "uses", "terms",
 }
 _SHOWN = {"digits", "full_digits", "rounded"}
 _METRIC = {
@@ -41,7 +44,7 @@ _SETTING = {
 }
 _UNIT = {"unit", "said", "terms_named"}
 _SHAPE = {"shape", "said", "carries", "dated", "terms_named"}
-_CONCEPT = {"concept", "plain_name", "terms_named"}
+_CONCEPT = {"concept", "plain_name", "what_it_is", "terms_named"}
 _TOLD = {"name", "carries", "said", "account", "terms_named"}
 _TERM = {"name", "term", "explanation", "source", "terms_named"}
 _SHAPED = _TOLD | {"shapes"}
@@ -127,6 +130,8 @@ def _shaped_lists(catalogue):
 def _told_lists(catalogue):
     """Every list of what a reader is told, those of the shapes among them."""
     lists = {
+        "states": catalogue["states"],
+        "ways": catalogue["ways"],
         "rules": catalogue["rules"],
         "conditions": catalogue["conditions"],
         "price reasons": catalogue["price_reasons"],
@@ -160,6 +165,7 @@ class ValuesTest(unittest.TestCase):
         for metric in catalogue["metrics"]:
             always += [metric[name] for name in _EXPLAINED]
             always += _names(metric["inputs"], "plain_name")
+            always += _names(metric["inputs"], "what_it_is")
         for setting in catalogue["settings"]:
             always += [setting[name]
                        for name in ("plain_name", "meaning", "unit", "reason")]
@@ -168,6 +174,7 @@ class ValuesTest(unittest.TestCase):
         always += _names(catalogue["shapes"], "said")
         always += _names(catalogue["shapes"], "dated")
         always += _names(catalogue["concepts"], "plain_name")
+        always += _names(catalogue["concepts"], "what_it_is")
         for told in [*_told_lists(catalogue).values(),
                      *_shaped_lists(catalogue).values()]:
             always += _names(told, "said")
@@ -267,6 +274,10 @@ class WholeTest(unittest.TestCase):
         self.assertEqual(len(concepts), 28)
         self.assertEqual(len(set(concepts)), 28)
         self.assertEqual(concepts[0], "revenue")
+        self.assertEqual(
+            _names(catalogue["states"]), ["Value", "NotApplicable", "Unknown"])
+        self.assertEqual(
+            _names(catalogue["ways"]), ["read", "asserted", "silence"])
         self.assertEqual(_names(catalogue["reasons"]), [
             "input_not_applicable", "input_unknown", "no_period", "no_price",
             "basis_unproven", "declined", "currency_unproven"])
@@ -314,6 +325,47 @@ class WholeTest(unittest.TestCase):
         self.assertEqual(entry["carries"], [])
         self.assertIn("one currency", _words(entry["said"]))
         self.assertIn("exchange rate", _words(entry["account"]))
+
+    def test_what_a_line_is_crosses_with_the_terms_it_names(self):
+        [revenue] = [line for line in _made["catalogue"]["concepts"]
+                     if line["concept"] == "revenue"]
+
+        self.assertEqual(_words(revenue["plain_name"]), "Revenue")
+        self.assertIn(
+            "depends on the kind of company", _words(revenue["what_it_is"]))
+        self.assertIn(
+            {"kind": "term", "words": "bank",
+             "explained_by": {"kind": "term", "name": "bank"}},
+            revenue["what_it_is"]["runs"])
+
+    def test_a_company_s_lines_are_carried_by_the_names_of_their_words(self):
+        catalogue = _made["catalogue"]
+        folder = QTemporaryDir()
+        self.assertTrue(folder.isValid())
+        corpus = _taken(
+            vfi_boundary.stand_in_corpus(folder.path(), _EVERY_STATE))
+        company = _taken(vfi_boundary.company(
+            corpus["store"], corpus["journal"], f"999999{_EVERY_STATE:04}",
+            _DIGITS, _STEPS))
+        lines = [line for row in company["history"]
+                 for line in row["concepts"]]
+        states = {line["state"] for line in lines}
+        ways = {line["set_by"]["way"] for line in lines if "set_by" in line}
+
+        self.assertEqual(states, set(_names(catalogue["states"])))
+        self.assertEqual(ways, set(_names(catalogue["ways"])))
+        self.assertEqual(
+            {line["concept"] for line in lines},
+            set(_names(catalogue["concepts"], "concept")))
+        self.assertIn("no such line", _words(
+            _entry(catalogue["states"], "NotApplicable")["said"]))
+        self.assertIn("could not settle", _words(
+            _entry(catalogue["states"], "Unknown")["said"]))
+        self.assertIn("as zero", _words(
+            _entry(catalogue["ways"], "silence")["said"]))
+        for entry in [*catalogue["states"], *catalogue["ways"]]:
+            self.assertEqual(entry["account"]["state"], "written")
+            self.assertEqual(entry["carries"], [])
 
     def test_every_name_an_entry_gives_is_one_the_catalogue_holds(self):
         catalogue = _made["catalogue"]
@@ -384,7 +436,8 @@ class TermsTest(unittest.TestCase):
               for setting in catalogue["settings"]),
             *((unit, ("said",)) for unit in catalogue["units"]),
             *((shape, ("said", "dated")) for shape in catalogue["shapes"]),
-            *((concept, ("plain_name",)) for concept in catalogue["concepts"]),
+            *((concept, ("plain_name", "what_it_is"))
+              for concept in catalogue["concepts"]),
             *((catalogue["ranking"][name], figure)
               for name in ("score", "share")),
             *((told, ("said", "account"))
