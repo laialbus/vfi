@@ -15,9 +15,17 @@ use crate::plain::Plain;
 /// the record `take` hands over under "done", or the engine's refusal.
 pub(crate) type Answer = Result<Vec<(&'static str, Plain)>, Refusal>;
 
-/// An end the engine refused, with the cause it names.
+/// An end the engine refused, with the cause it names and, where analyze
+/// refused a request, what it tells a reader.
 pub(crate) struct Refusal {
     cause: Box<str>,
+    told: Option<Told>,
+}
+
+/// A refusal of analyze's as a reader is told of it.
+struct Told {
+    kind: &'static str,
+    said: Plain,
 }
 
 impl Refusal {
@@ -25,7 +33,26 @@ impl Refusal {
     pub(crate) fn of(cause: impl Display) -> Self {
         Refusal {
             cause: cause.to_string().into(),
+            told: None,
         }
+    }
+
+    /// The refusal with `kind`, the name the catalogue holds its entry under,
+    /// and `said`, its finished sentence.
+    pub(crate) fn told(self, kind: &'static str, said: Plain) -> Self {
+        Refusal {
+            told: Some(Told { kind, said }),
+            ..self
+        }
+    }
+
+    /// The names a refusal is handed over with beside its `state`.
+    fn own(self) -> Vec<(&'static str, Plain)> {
+        let mut own = vec![("cause", Plain::Text(self.cause))];
+        if let Some(Told { kind, said }) = self.told {
+            own.extend([("kind", Plain::text(kind)), ("said", said)]);
+        }
+        own
     }
 }
 
@@ -91,7 +118,7 @@ impl Job {
         // reach Python, that would be an exception made to end the interpreter.
         let ended = match panic::catch_unwind(AssertUnwindSafe(|| running.wait())) {
             Ok(Ok(result)) => ended("done", result),
-            Ok(Err(refusal)) => ended("refused", vec![("cause", Plain::Text(refusal.cause))]),
+            Ok(Err(refusal)) => ended("refused", refusal.own()),
             Err(panic) => ended(
                 "failed",
                 vec![("words", Plain::Text(words(panic.as_ref()).into()))],
