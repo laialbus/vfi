@@ -20,7 +20,7 @@ use vfi_contracts::fetch_analyze;
 
 use crate::arithmetic::shorter::grouped;
 use crate::constants::calendar::MONTH_NAMES;
-use crate::rank::{Range, Struck, Why};
+use crate::rank::{Range, Refusal, Struck, Use, Why};
 use crate::settings;
 
 /// A part of an entry: its words, or that they are not yet written.
@@ -135,8 +135,8 @@ pub(crate) enum Dated {
     Over(&'static str, &'static str),
 }
 
-/// A thing a reason, a note, a period or a company listed apart carries,
-/// which a sentence of it has a place for.
+/// A thing a reason, a note, a period, a company listed apart or a refused
+/// request carries, which a sentence of it has a place for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Place {
     /// A concept, said by its name for a reader.
@@ -179,11 +179,25 @@ pub enum Place {
     Range,
     Figure,
     ValuationDate,
+    /// The day a list is made, as typed.
+    AsOf,
+    /// A metric's name as typed, which the catalogue does not hold.
+    MetricTyped,
+    /// What a metric may be used for, said by its own sentence.
+    Use,
+    /// A weight, as typed.
+    Weight,
+    /// One end of a range asked for, as typed.
+    Bound,
+    /// A company, by the number it was handed in by.
+    Company,
+    /// Each of some metrics, said by its name for a reader.
+    Metrics,
 }
 
 /// What a reader is told of a reason, a shape of one, a rule that sought a
-/// period, a `declined` condition, a note or a reason a company is listed
-/// apart.
+/// period, a `declined` condition, a note, a reason a company is listed apart
+/// or a reason a request is refused.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Sentence {
     /// The name the contract states, or the constant's.
@@ -242,7 +256,7 @@ pub enum Run {
     Quoted { words: Box<str>, cited: Box<str> },
     /// A place analyze fills from what one reason carries. Only a sentence
     /// the catalogue gives holds one: a sentence handed back for one reason,
-    /// one note or one company holds none.
+    /// one note, one company or one refusal holds none.
     Place(Place),
 }
 
@@ -274,9 +288,9 @@ pub(crate) enum Fault {
     NotHeld(Unheld),
 }
 
-/// What a reason, or a reason a company is listed apart, names that this
-/// catalogue does not hold. A stored result worked out under another method
-/// version can name one.
+/// What a reason, a reason a company is listed apart or a refusal names that
+/// this catalogue does not hold. A stored result worked out under another
+/// method version can name one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Unheld {
     Condition,
@@ -328,6 +342,8 @@ pub(crate) enum Of<'a> {
     Why(&'a Why),
     Struck(&'a Struck),
     Range(Range),
+    Refusal(&'a Refusal),
+    Use(Use),
 }
 
 /// Where the words a sentence is finished from are read: analyze's own
@@ -354,6 +370,30 @@ pub(crate) fn said_in(
     kept: Entries<'_>,
 ) -> Result<(Place, Filling), Fault> {
     Ok((place, Filling::Words(told(of, &[], kept)?)))
+}
+
+/// `place` filled with the name for a reader of each of `metrics`, in order.
+/// One name not yet written leaves the whole so.
+pub(crate) fn metrics_in(
+    place: Place,
+    metrics: &[Box<str>],
+    kept: Entries<'_>,
+) -> Result<(Place, Filling), Fault> {
+    let names = metrics
+        .iter()
+        .map(|metric| told(Of::Metric(metric), &[], kept))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut listed = Vec::new();
+    for (at, name) in names.iter().enumerate() {
+        let Words::Written(name) = name else {
+            return Ok((place, Filling::Words(Words::NotYetWritten)));
+        };
+        if at > 0 {
+            say(&mut listed, BETWEEN_NAMES);
+        }
+        append(&mut listed, name);
+    }
+    Ok((place, Filling::Words(Words::Written(listed))))
 }
 
 /// `place` filled with `period` as its shape says a period, each date the
@@ -389,6 +429,9 @@ pub(crate) fn number_in(place: Place, characters: &str) -> (Place, Filling) {
         None => carried_in(place, characters),
     }
 }
+
+/// A name may hold a comma of its own.
+const BETWEEN_NAMES: &str = "; ";
 
 const INVENTED: &str = "invented";
 
@@ -437,12 +480,7 @@ pub(crate) fn finish(
                             return Ok(Words::NotYetWritten);
                         }
                         Some((_, Filling::Words(Words::Written(filled)))) => {
-                            for run in filled {
-                                match run {
-                                    Run::Said(text) => say(&mut runs, text),
-                                    Run::Quoted { .. } | Run::Place(_) => runs.push(run.clone()),
-                                }
-                            }
+                            append(&mut runs, filled);
                         }
                     }
                 }
@@ -465,6 +503,16 @@ fn say(runs: &mut Vec<Run>, text: &str) {
     match runs.last_mut() {
         Some(Run::Said(said)) => *said = [said, text].concat().into(),
         _ => runs.push(Run::Said(text.into())),
+    }
+}
+
+/// `words` after the runs so far.
+fn append(runs: &mut Vec<Run>, words: &[Run]) {
+    for run in words {
+        match run {
+            Run::Said(text) => say(runs, text),
+            Run::Quoted { .. } | Run::Place(_) => runs.push(run.clone()),
+        }
     }
 }
 

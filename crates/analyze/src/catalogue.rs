@@ -7,8 +7,9 @@
 //! A part is [`Words`]: its words, or that they are not yet written. A
 //! sentence the catalogue gives of a reason holds a named [`Place`] for each
 //! thing the reason carries. The functions beside [`catalogue`] are handed
-//! one reason, one note or one reason a company is listed apart and hand
-//! back its sentence whole, every place filled, so a caller joins no text.
+//! one reason, one note, one reason a company is listed apart or one refusal
+//! and hand back its sentence whole, every place filled, so a caller joins no
+//! text.
 //!
 //! Nothing here reads a history, a price or a stored result, and nothing a
 //! figure is worked out from reads a word.
@@ -22,7 +23,7 @@ use vfi_contracts::fetch_analyze::{self, Unstated};
 
 use crate::arithmetic::shorter::ROUNDED;
 use crate::constants::figure::SIGNIFICANT_DIGITS;
-use crate::rank::{self, Why};
+use crate::rank::{self, Refusal, Why};
 use crate::settings::{self, ShownDigits};
 use crate::words::{Fault, HELD, Of, Part, Parts, Places, Sentence, finish, plain};
 use crate::{concepts, metrics, reasons};
@@ -162,7 +163,8 @@ pub struct ShapeSaid {
 }
 
 /// What a reader is told of a reason, a shape of one, a rule, a condition, a
-/// note, a range or a reason a company is listed apart.
+/// note, a range, a use of a metric, a reason a company is listed apart or a
+/// reason a request is refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Told {
@@ -178,8 +180,9 @@ pub struct Told {
     pub account: Option<Words>,
 }
 
-/// A reason, a note or a reason a company is listed apart, with the shapes
-/// it takes, each of which fills the place the first has for its shape.
+/// A reason, a note, a reason a company is listed apart or a reason a request
+/// is refused, with the shapes it takes, each of which fills the place the
+/// first has for its shape.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Shaped {
@@ -200,6 +203,9 @@ pub struct Ranking {
     pub apart: Vec<Shaped>,
     /// Every range a figure reads the right way in.
     pub ranges: Vec<Told>,
+    /// Every reason a request is refused, the one that names what a metric
+    /// may be used for with each such use.
+    pub refusals: Vec<Shaped>,
 }
 
 /// What a reader is told of a figure that is no metric's.
@@ -366,6 +372,28 @@ pub fn range_named(range: rank::Range) -> &'static str {
     range.told().name
 }
 
+/// What a reader is told by `refusal`, a reason a request for a list is
+/// refused, whole, or that its words are not yet written.
+///
+/// A metric is filled in by its name for a reader, and so is each metric of a
+/// list of them, in order. What a metric may be used for is filled in by its
+/// own sentence. A date, a weight, a bound, a company's number or a metric's
+/// name the catalogue does not hold is filled in as the characters carried.
+///
+/// A refusal made by hand can name, as a metric the catalogue holds, one it
+/// does not, and then it has no sentence here. None that `rank` hands back
+/// does.
+pub fn refusal_said(refusal: &Refusal) -> Result<Words, Unheld> {
+    whole(rank::refusal_said(refusal, &kept))
+}
+
+/// The name of the entry the catalogue holds for `refusal`: the name a
+/// hand-over carries the refusal by. A row handed twice has an entry at an
+/// instant and another over a duration, and so a name for each.
+pub fn refusal_named(refusal: &Refusal) -> &'static str {
+    rank::refusal(refusal).name
+}
+
 /// The name a hand-over carries `place` by, spelled as an entry's name is.
 pub fn place_named(place: Place) -> &'static str {
     // No catch-all: a place added does not build until it is named here.
@@ -397,6 +425,13 @@ pub fn place_named(place: Place) -> &'static str {
         Place::Range => "range",
         Place::Figure => "figure",
         Place::ValuationDate => "valuation_date",
+        Place::AsOf => "as_of",
+        Place::MetricTyped => "metric_typed",
+        Place::Use => "use",
+        Place::Weight => "weight",
+        Place::Bound => "bound",
+        Place::Company => "company",
+        Place::Metrics => "metrics",
     }
 }
 
@@ -422,6 +457,8 @@ fn kept(of: Of<'_>) -> Result<Part, Unheld> {
         Of::Why(why) => rank::why(why).said,
         Of::Struck(struck) => rank::struck(struck).said,
         Of::Range(range) => range.told().said,
+        Of::Refusal(refusal) => rank::refusal(refusal).said,
+        Of::Use(held) => held.told().said,
     })
 }
 
@@ -450,7 +487,7 @@ mod tests {
     use crate::constants::figure::SIGNIFICANT_DIGITS;
     use crate::constants::ranking::RANKING_VERSION;
     use crate::method::METHOD_VERSION;
-    use crate::rank::{Range, Struck, Why};
+    use crate::rank::{Range, Refusal, Struck, Use, Why};
     use crate::settings::ShownDigits;
     use crate::words::{Fault, Of, Part, Piece, Place, Run, Sentence, Unheld};
     use crate::{metrics, rank, reasons};
@@ -779,6 +816,98 @@ mod tests {
         .collect()
     }
 
+    fn uses() -> Vec<Use> {
+        let cases = vec![
+            Use::Ranked {
+                range: Range::AboveZero,
+            },
+            Use::Priced,
+            Use::Screened,
+            Use::No,
+        ];
+        // No catch-all: a use the type gains does not build here until it is
+        // added to the cases above.
+        for case in &cases {
+            match case {
+                Use::Ranked { .. } | Use::Priced | Use::Screened | Use::No => {}
+            }
+        }
+        cases
+    }
+
+    /// One refusal of each entry the catalogue holds, in its order, and of
+    /// the one that names a use, one of each use.
+    fn refusals() -> Vec<Refusal> {
+        let metric = || Box::from("gross_margin");
+        let cases: Vec<Refusal> = [
+            Refusal::AsOfNotADate {
+                as_of: "an invented day".into(),
+            },
+            Refusal::ValuationDateNotADate {
+                valuation_date: "another invented day".into(),
+            },
+            Refusal::NoCriterion,
+            Refusal::NotInCatalogue {
+                metric: "an invented name".into(),
+            },
+            Refusal::NotInTable { metric: metric() },
+        ]
+        .into_iter()
+        .chain(uses().into_iter().map(|held| Refusal::NotUsable {
+            metric: metric(),
+            held,
+        }))
+        .chain([
+            Refusal::WeightNotAboveZero {
+                metric: metric(),
+                weight: "-1.50".into(),
+            },
+            Refusal::MetricTwice { metric: metric() },
+            Refusal::BoundNotAFigure {
+                metric: metric(),
+                bound: "1e2".into(),
+            },
+            Refusal::LowerAboveUpper { metric: metric() },
+            Refusal::NoValuationDate { metric: metric() },
+            Refusal::FilerTwice {
+                cik: "0000000003".into(),
+            },
+            Refusal::RowTwice {
+                cik: "0000000003".into(),
+                period: at(),
+            },
+            Refusal::RowTwice {
+                cik: "0000000003".into(),
+                period: over(),
+            },
+            Refusal::Unheld {
+                metrics: vec![metric(), "net_margin".into()],
+            },
+        ])
+        .collect();
+        // No catch-all: a refusal the type gains does not build here until it
+        // is added to the cases above.
+        for case in &cases {
+            match case {
+                Refusal::AsOfNotADate { .. }
+                | Refusal::ValuationDateNotADate { .. }
+                | Refusal::NoCriterion
+                | Refusal::NotInCatalogue { .. }
+                | Refusal::NotInTable { .. }
+                | Refusal::NotUsable { .. }
+                | Refusal::WeightNotAboveZero { .. }
+                | Refusal::MetricTwice { .. }
+                | Refusal::BoundNotAFigure { .. }
+                | Refusal::LowerAboveUpper { .. }
+                | Refusal::NoValuationDate { .. }
+                | Refusal::FilerTwice { .. }
+                | Refusal::RowTwice { .. }
+                | Refusal::Unheld { .. } => {}
+            }
+        }
+        cases
+    }
+
     fn names_of(told: &[Told]) -> Vec<&'static str> {
         told.iter().map(|told| told.name).collect()
     }
@@ -922,6 +1051,30 @@ mod tests {
         assert_eq!(ranges, ["any", "at_zero_or_above", "above_zero"]);
     }
 
+    #[test]
+    fn every_reason_a_request_is_refused_has_its_entry_and_the_name_offered_is_its_entrys() {
+        let refused = catalogue().ranking.refusals;
+        let listed: Vec<&str> = refused.iter().map(|refusal| refusal.told.name).collect();
+        for (at, name) in listed.iter().enumerate() {
+            assert!(!listed[..at].contains(name), "{name} names two refusals");
+        }
+
+        let mut held: Vec<&str> = refusals().iter().map(super::refusal_named).collect();
+        held.dedup();
+        assert_eq!(held, listed);
+
+        let used: Vec<&str> = uses().iter().map(|held| held.told().name).collect();
+        assert_eq!(used, names_of(shapes_of(&refused, "not_usable")));
+        for shaped in &refused {
+            assert_eq!(
+                shaped.shapes.is_empty(),
+                !shaped.told.carries.contains(&Place::Use),
+                "{}",
+                shaped.told.name
+            );
+        }
+    }
+
     /// Every place a sentence may hold.
     fn places() -> Vec<Place> {
         let cases = vec![
@@ -952,6 +1105,13 @@ mod tests {
             Place::Range,
             Place::Figure,
             Place::ValuationDate,
+            Place::AsOf,
+            Place::MetricTyped,
+            Place::Use,
+            Place::Weight,
+            Place::Bound,
+            Place::Company,
+            Place::Metrics,
         ];
         // No catch-all: a place the type gains does not build here until it
         // is added to the cases above.
@@ -983,7 +1143,14 @@ mod tests {
                 | Place::Struck
                 | Place::Range
                 | Place::Figure
-                | Place::ValuationDate => {}
+                | Place::ValuationDate
+                | Place::AsOf
+                | Place::MetricTyped
+                | Place::Use
+                | Place::Weight
+                | Place::Bound
+                | Place::Company
+                | Place::Metrics => {}
             }
         }
         cases
@@ -1154,6 +1321,7 @@ mod tests {
             .chain(explained("share", &catalogue.ranking.share))
             .chain(shaped("listed apart", &catalogue.ranking.apart))
             .chain(all("range", &catalogue.ranking.ranges))
+            .chain(shaped("refused", &catalogue.ranking.refusals))
             .collect()
     }
 
@@ -1314,6 +1482,8 @@ mod tests {
             Of::PriceReason(reason) => sentence("source", reasons::price_reason(reason).carries),
             Of::Why(why) => sentence("apart", rank::why(why).carries),
             Of::Struck(struck) => sentence("struck", rank::struck(struck).carries),
+            Of::Refusal(refusal) => sentence("refused", rank::refusal(refusal).carries),
+            Of::Use(held) => sentence("use", held.told().carries),
         })
     }
 
@@ -1412,6 +1582,37 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_refusal_is_handed_back_with_every_thing_it_carries_filled_into_its_place() {
+        let said: Vec<String> = refusals()
+            .iter()
+            .map(|refusal| whole_said(rank::refusal_said(refusal, &planted)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "refused<an invented day>",
+                "refused<another invented day>",
+                "refused<>",
+                "refused<an invented name>",
+                "refused<a metric>",
+                "refused<a metric | use<a range>>",
+                "refused<a metric | use<>>",
+                "refused<a metric | use<>>",
+                "refused<a metric | use<>>",
+                "refused<a metric | -1.50>",
+                "refused<a metric>",
+                "refused<a metric | 1e2>",
+                "refused<a metric>",
+                "refused<a metric>",
+                "refused<0000000003>",
+                "refused<0000000003 | 2024-12-31>",
+                "refused<0000000003 | 2024-01-01 | 2024-12-31>",
+                "refused<a metric; a metric>",
+            ]
+        );
+    }
+
     /// Whether a sentence handed back for one reason is whole: not yet
     /// written, or words with no place left in them.
     fn whole_or_not_yet_written(words: &Words) -> bool {
@@ -1444,6 +1645,7 @@ mod tests {
                     .map(|unstated| Ok(super::unstated_said(unstated))),
             )
             .chain(apart().iter().map(super::apart_said))
+            .chain(refusals().iter().map(super::refusal_said))
             .collect();
         for words in handed_back {
             let words = words.expect("the catalogue holds every name the cases carry");
@@ -1497,6 +1699,24 @@ mod tests {
                 "{why:?}"
             );
         }
+        for refusal in refusals() {
+            assert_eq!(
+                rank::refusal_said(&refusal, &unwritten),
+                Ok(Words::NotYetWritten),
+                "{refusal:?}"
+            );
+        }
+        let second_unnamed = |of: Of<'_>| match of {
+            Of::Metric("net_margin") => Ok(Part::NotYetWritten),
+            of => planted(of),
+        };
+        assert_eq!(
+            rank::refusal_said(
+                refusals().last().expect("a refusal of each case"),
+                &second_unnamed
+            ),
+            Ok(Words::NotYetWritten)
+        );
 
         // One thing a sentence carries not yet written leaves the whole so,
         // whatever else is written.
@@ -1537,6 +1757,10 @@ mod tests {
             struck: Struck::NotHeld,
         };
         assert_eq!(super::apart_said(&struck), Err(Unheld::Metric));
+        let unheld = Refusal::Unheld {
+            metrics: vec!["gross_margin".into(), "an_invented_metric".into()],
+        };
+        assert_eq!(super::refusal_said(&unheld), Err(Unheld::Metric));
     }
 
     #[test]

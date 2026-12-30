@@ -17,8 +17,9 @@
 //! premises. A figure's notes are handed on with it and decide nothing:
 //! `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`.
 //!
-//! What a reader is told of a score, of a share and of each reason a company
-//! is listed apart stands here too, beside the type it is of. Why is
+//! What a reader is told of a score, of a share, of each reason a company is
+//! listed apart and of each reason a request is refused stands here too,
+//! beside the type it is of. Why is
 //! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s. Nothing a
 //! ranking is made from reads a word.
 
@@ -33,6 +34,7 @@ use crate::arithmetic::Number;
 use crate::catalogue;
 use crate::constants::altman::ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND;
 use crate::constants::calendar::MONTHS;
+use crate::constants::figure::SIGNIFICANT_DIGITS;
 use crate::constants::ranking::{
     ALIGNMENT_MONTH, QUALITY_MINUS_JUNK_ALIGNMENT_CITED, QUALITY_MINUS_JUNK_RANKS_CITED,
     QUALITY_MINUS_JUNK_SAID, RANKING_VERSION,
@@ -41,7 +43,7 @@ use crate::date::Date;
 use crate::metrics;
 use crate::words::{
     Entries, Fault, Filling, HELD, Of, Part, Parts, Piece, Place, Sentence, Stated, Words,
-    carried_in, said_in, told,
+    carried_in, metrics_in, said_in, told,
 };
 use read::Reading;
 
@@ -364,6 +366,356 @@ impl fmt::Display for Refusal {
 }
 
 impl std::error::Error for Refusal {}
+
+// What a reader is told of each case of [`Refusal`]. Where a comment names no
+// record, no accepted record states the rule the case refuses under, and the
+// sentence says only what the case is and carries.
+
+const AS_OF_NOT_A_DATE: Sentence = Sentence {
+    name: "as_of_not_a_date",
+    carries: &[Place::AsOf],
+    // "What a user hands in, and what comes back": "an as-of date outside the
+    // grammar".
+    said: Part::Written(&[
+        Piece::Said("The day the list is made is given as “"),
+        Piece::Place(Place::AsOf),
+        Piece::Said("”, which the tool cannot read as a date."),
+    ]),
+    account: Some(Part::Written(&[
+        // "Which row each company is read at".
+        Piece::Said(
+            "Every list has a day it is made, and a company is read at its latest year that \
+             ended on or before that day. ",
+        ),
+        // "The date reading, defined once" of
+        // `docs/adr/which-other-period-a-metric-reads.md`, its grammar.
+        Piece::Said(
+            "The day is read as the year in full, the month and the day of the month, in that order, \
+             in digits with a hyphen between them and a zero before a month or a day of one \
+             digit. It has to be a day the calendar has.",
+        ),
+    ])),
+};
+
+const VALUATION_DATE_NOT_A_DATE: Sentence = Sentence {
+    name: "valuation_date_not_a_date",
+    carries: &[Place::ValuationDate],
+    said: Part::Written(&[
+        Piece::Said("The day for share prices is given as “"),
+        Piece::Place(Place::ValuationDate),
+        Piece::Said("”, which the tool cannot read as a date."),
+    ]),
+    account: None,
+};
+
+const NO_CRITERION: Sentence = Sentence {
+    name: "no_criterion",
+    carries: &[],
+    // "What a user hands in, and what comes back": "a ranking with no
+    // criterion".
+    said: Part::Written(&[Piece::Said(
+        "The list is to rank companies, and it names no measure to rank them on.",
+    )]),
+    // The same section: "one or more **criteria**", and "A screen alone
+    // returns the passing companies".
+    account: Some(Part::Written(&[Piece::Said(
+        "A list that ranks companies ranks them on one measure or more. A list made of \
+         conditions alone ranks nothing, and gives the companies that meet every condition.",
+    )])),
+};
+
+const NOT_IN_CATALOGUE: Sentence = Sentence {
+    name: "not_in_catalogue",
+    carries: &[Place::MetricTyped],
+    // "What a user hands in, and what comes back": "a metric name not in
+    // analyze's catalogue".
+    said: Part::Written(&[
+        Piece::Said("The tool has no measure named “"),
+        Piece::Place(Place::MetricTyped),
+        Piece::Said("”."),
+    ]),
+    account: None,
+};
+
+const NOT_IN_TABLE: Sentence = Sentence {
+    name: "not_in_table",
+    carries: &[Place::Metric],
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(" is a measure the tool has not said how a list may use."),
+    ]),
+    account: None,
+};
+
+const NOT_USABLE: Sentence = Sentence {
+    name: "not_usable",
+    carries: &[Place::Metric, Place::Use],
+    // "What a user hands in, and what comes back": "a metric the table below
+    // does not let a ranking or a screen use".
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(" cannot be used in the way this list asks. "),
+        Piece::Place(Place::Use),
+    ]),
+    // The same section's two lists of what is handed in.
+    account: Some(Part::Written(&[Piece::Said(
+        "A list can use a measure to rank companies, or in a condition a company has to meet \
+         to be on the list. Not every measure can be used in each way.",
+    )])),
+};
+
+const WEIGHT_NOT_ABOVE_ZERO: Sentence = Sentence {
+    name: "weight_not_above_zero",
+    carries: &[Place::Metric, Place::Weight],
+    // "What a user hands in, and what comes back": "a weight of zero or
+    // below, or outside the grammar".
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(" is given a weight of “"),
+        Piece::Place(Place::Weight),
+        Piece::Said("”, and a weight has to be a number above zero that the tool can read."),
+    ]),
+    account: Some(Part::Written(&[
+        // K, "What a score says".
+        Piece::Said("Each measure counts in the score as much as it is weighted. "),
+        // The same line of the section's list, its reasons.
+        Piece::Said(
+            "At a weight of zero a measure would count for nothing, and a company with no \
+             figure for it would still be left out. A weight below zero would say only that \
+             lower is better, which is chosen apart from the weight. ",
+        ),
+        // The section's "a decimal above zero, read as a setting's rate is
+        // read", and of that "The number" and "A numeric setting's value" of
+        // `docs/adr/how-analyze-computes-and-writes-a-figure.md`.
+        Piece::Said(
+            "A weight is read in digits, with at most one point, between digits, and no other \
+             mark. It has at most ",
+        ),
+        Piece::Constant(Stated::Count(SIGNIFICANT_DIGITS as usize)),
+        Piece::Said(" digits, not counting the zeros it starts or ends with."),
+    ])),
+};
+
+const METRIC_TWICE: Sentence = Sentence {
+    name: "metric_twice",
+    carries: &[Place::Metric],
+    // "What a user hands in, and what comes back": "the same metric twice
+    // among the criteria".
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(
+            " is named more than once as a measure to rank on, and a list can rank on it only \
+             once.",
+        ),
+    ]),
+    account: None,
+};
+
+const BOUND_NOT_A_FIGURE: Sentence = Sentence {
+    name: "bound_not_a_figure",
+    carries: &[Place::Metric, Place::Bound],
+    // "What a user hands in, and what comes back": "a bound outside the
+    // grammar".
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(" is given a limit of “"),
+        Piece::Place(Place::Bound),
+        Piece::Said("”, which the tool cannot read as a number."),
+    ]),
+    account: Some(Part::Written(&[
+        // The same section: "a metric's figure within bounds".
+        Piece::Said(
+            "A condition can ask that a company's figure is within limits: a lower limit, an \
+             upper limit, or each. ",
+        ),
+        // Its "any figure in the grammar", and of that "The number" of
+        // `docs/adr/how-analyze-computes-and-writes-a-figure.md`.
+        Piece::Said(
+            "A limit is read in digits, with at most one point, between digits, a minus sign in \
+             front where it is below zero, and no other mark.",
+        ),
+    ])),
+};
+
+const LOWER_ABOVE_UPPER: Sentence = Sentence {
+    name: "lower_above_upper",
+    carries: &[Place::Metric],
+    // "What a user hands in, and what comes back": "a lower bound above the
+    // upper".
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(
+            " is given a lower limit that is above its upper limit, and no figure is within \
+             such limits.",
+        ),
+    ]),
+    account: None,
+};
+
+const NO_VALUATION_DATE: Sentence = Sentence {
+    name: "no_valuation_date",
+    carries: &[Place::Metric],
+    // "What a user hands in, and what comes back": "A ranking with a price
+    // criterion also names one valuation date."
+    said: Part::Written(&[
+        Piece::Place(Place::Metric),
+        Piece::Said(
+            " needs a share price, and the list ranks on it and names no day for share prices.",
+        ),
+    ]),
+    account: Some(ONE_DAY_FOR_PRICES),
+};
+
+const FILER_TWICE: Sentence = Sentence {
+    name: "filer_twice",
+    carries: &[Place::Company],
+    said: Part::Written(&[
+        Piece::Said("What was read for this list holds the company numbered "),
+        Piece::Place(Place::Company),
+        Piece::Said(" more than once."),
+    ]),
+    account: None,
+};
+
+/// What a reader is told of [`Refusal::RowTwice`] at an instant.
+const INSTANT_TWICE: Sentence = Sentence {
+    name: "instant_twice",
+    carries: &[Place::Company, Place::At],
+    said: Part::Written(&[
+        Piece::Said("What was read for this list holds the figures of the company numbered "),
+        Piece::Place(Place::Company),
+        Piece::Said(" on "),
+        Piece::Place(Place::At),
+        Piece::Said(" more than once."),
+    ]),
+    account: None,
+};
+
+/// What a reader is told of [`Refusal::RowTwice`] over a duration.
+const DURATION_TWICE: Sentence = Sentence {
+    name: "duration_twice",
+    carries: &[Place::Company, Place::Start, Place::End],
+    said: Part::Written(&[
+        Piece::Said("What was read for this list holds the figures of the company numbered "),
+        Piece::Place(Place::Company),
+        Piece::Said(" from "),
+        Piece::Place(Place::Start),
+        Piece::Said(" to "),
+        Piece::Place(Place::End),
+        Piece::Said(" more than once."),
+    ]),
+    account: None,
+};
+
+const UNHELD: Sentence = Sentence {
+    name: "unheld",
+    carries: &[Place::Metrics],
+    // "What a user hands in, and what comes back": "a metric no stored row
+    // holds", each named.
+    said: Part::Written(&[
+        Piece::Said("The list asks for measures the tool has nothing stored for, at any company: "),
+        Piece::Place(Place::Metrics),
+        Piece::Said("."),
+    ]),
+    account: None,
+};
+
+/// Every reason a request is refused, each once, with the uses a metric may
+/// have under the one that names a use.
+const REFUSED: &[(&Sentence, &[&Sentence])] = &[
+    (&AS_OF_NOT_A_DATE, &[]),
+    (&VALUATION_DATE_NOT_A_DATE, &[]),
+    (&NO_CRITERION, &[]),
+    (&NOT_IN_CATALOGUE, &[]),
+    (&NOT_IN_TABLE, &[]),
+    (&NOT_USABLE, Use::TOLD),
+    (&WEIGHT_NOT_ABOVE_ZERO, &[]),
+    (&METRIC_TWICE, &[]),
+    (&BOUND_NOT_A_FIGURE, &[]),
+    (&LOWER_ABOVE_UPPER, &[]),
+    (&NO_VALUATION_DATE, &[]),
+    (&FILER_TWICE, &[]),
+    (&INSTANT_TWICE, &[]),
+    (&DURATION_TWICE, &[]),
+    (&UNHELD, &[]),
+];
+
+pub(crate) fn refusal(refusal: &Refusal) -> &'static Sentence {
+    match refusal {
+        Refusal::AsOfNotADate { .. } => &AS_OF_NOT_A_DATE,
+        Refusal::ValuationDateNotADate { .. } => &VALUATION_DATE_NOT_A_DATE,
+        Refusal::NoCriterion => &NO_CRITERION,
+        Refusal::NotInCatalogue { .. } => &NOT_IN_CATALOGUE,
+        Refusal::NotInTable { .. } => &NOT_IN_TABLE,
+        Refusal::NotUsable { .. } => &NOT_USABLE,
+        Refusal::WeightNotAboveZero { .. } => &WEIGHT_NOT_ABOVE_ZERO,
+        Refusal::MetricTwice { .. } => &METRIC_TWICE,
+        Refusal::BoundNotAFigure { .. } => &BOUND_NOT_A_FIGURE,
+        Refusal::LowerAboveUpper { .. } => &LOWER_ABOVE_UPPER,
+        Refusal::NoValuationDate { .. } => &NO_VALUATION_DATE,
+        Refusal::FilerTwice { .. } => &FILER_TWICE,
+        Refusal::RowTwice {
+            period: Period::Instant { .. },
+            ..
+        } => &INSTANT_TWICE,
+        Refusal::RowTwice {
+            period: Period::Duration { .. },
+            ..
+        } => &DURATION_TWICE,
+        Refusal::Unheld { .. } => &UNHELD,
+    }
+}
+
+/// What a reader is told by `refused`, whole: each thing it carries filled
+/// into its sentence, from the words `kept` gives.
+pub(crate) fn refusal_said(refused: &Refusal, kept: Entries<'_>) -> Result<Words, Fault> {
+    let named = |metric: &str| said_in(Place::Metric, Of::Metric(metric), kept);
+    let carried = match refused {
+        Refusal::AsOfNotADate { as_of } => vec![carried_in(Place::AsOf, as_of)],
+        Refusal::ValuationDateNotADate { valuation_date } => {
+            vec![carried_in(Place::ValuationDate, valuation_date)]
+        }
+        Refusal::NoCriterion => Vec::new(),
+        Refusal::NotInCatalogue { metric } => vec![carried_in(Place::MetricTyped, metric)],
+        Refusal::NotInTable { metric }
+        | Refusal::MetricTwice { metric }
+        | Refusal::LowerAboveUpper { metric }
+        | Refusal::NoValuationDate { metric } => vec![named(metric)?],
+        Refusal::NotUsable { metric, held } => vec![
+            named(metric)?,
+            (Place::Use, Filling::Words(use_said(*held, kept)?)),
+        ],
+        Refusal::WeightNotAboveZero { metric, weight } => {
+            vec![named(metric)?, carried_in(Place::Weight, weight)]
+        }
+        Refusal::BoundNotAFigure { metric, bound } => {
+            vec![named(metric)?, carried_in(Place::Bound, bound)]
+        }
+        Refusal::FilerTwice { cik } => vec![carried_in(Place::Company, cik)],
+        Refusal::RowTwice {
+            cik,
+            period: Period::Instant { at },
+        } => vec![carried_in(Place::Company, cik), carried_in(Place::At, at)],
+        Refusal::RowTwice {
+            cik,
+            period: Period::Duration { start, end },
+        } => vec![
+            carried_in(Place::Company, cik),
+            carried_in(Place::Start, start),
+            carried_in(Place::End, end),
+        ],
+        Refusal::Unheld { metrics } => vec![metrics_in(Place::Metrics, metrics, kept)?],
+    };
+    told(Of::Refusal(refused), &carried, kept)
+}
+
+fn use_said(held: Use, kept: Entries<'_>) -> Result<Words, Fault> {
+    let carried = match held {
+        Use::Ranked { range } => vec![said_in(Place::Range, Of::Range(range), kept)?],
+        Use::Priced | Use::Screened | Use::No => Vec::new(),
+    };
+    told(Of::Use(held), &carried, kept)
+}
 
 /// What a screen or a ranking comes to.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -847,13 +1199,15 @@ const OTHER_VALUATION_DATE: Sentence = Sentence {
         Piece::Place(Place::ValuationDate),
         Piece::Said("."),
     ]),
-    // "What a user hands in, and what comes back": "also names one valuation
-    // date"; and "A missing figure": "ranks the valued shortlist".
-    account: Some(Part::Written(&[Piece::Said(
-        "A list that ranks on a price names one day for prices, and ranks only the companies \
-         whose price was looked up for that day.",
-    )])),
+    account: Some(ONE_DAY_FOR_PRICES),
 };
+
+// "What a user hands in, and what comes back": "also names one valuation
+// date"; and "A missing figure": "ranks the valued shortlist".
+const ONE_DAY_FOR_PRICES: Part = Part::Written(&[Piece::Said(
+    "A list that ranks on a price names one day for prices, and ranks only the companies \
+     whose price was looked up for that day.",
+)]);
 
 /// What a reader is told of [`Struck::OtherValuationDate`] at a filer never
 /// priced, which carries no date.
@@ -958,6 +1312,10 @@ pub(crate) fn told_of_a_ranking() -> catalogue::Ranking {
         ranges: Range::ALL
             .iter()
             .map(|range| catalogue::Told::of(range.told()).expect(HELD))
+            .collect(),
+        refusals: REFUSED
+            .iter()
+            .map(|(refusal, uses)| catalogue::Shaped::of(refusal, uses).expect(HELD))
             .collect(),
     }
 }

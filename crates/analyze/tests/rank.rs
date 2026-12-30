@@ -6,7 +6,9 @@ mod support;
 
 use std::num::NonZeroU32;
 
-use vfi_analyze::catalogue::{self, Explained, Place, Run, Shaped, Told, Words, apart_said};
+use vfi_analyze::catalogue::{
+    self, Explained, Place, Run, Shaped, Told, Words, apart_said, refusal_named, refusal_said,
+};
 use vfi_analyze::rank::{
     Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
     Placed, Range, Ranking, ReasonName, Refusal, Request, Row, Scored, Stored, Struck, Unplaced,
@@ -3148,6 +3150,521 @@ fn a_reason_that_names_a_metric_whose_name_is_not_yet_written_is_not_yet_written
             apart_said(&struck(metric, how)),
             Ok(Words::NotYetWritten),
             "{way}"
+        );
+    }
+}
+
+// The words of a request refused.
+
+/// The first metric the table gives a use `held` holds of whose name for a
+/// reader is written, with that name.
+fn named_for(held: impl Fn(Use) -> bool) -> (&'static str, String) {
+    let metrics = catalogue::catalogue().metrics;
+    table()
+        .iter()
+        .filter(|(_, of)| held(*of))
+        .find_map(|(name, _)| {
+            let metric = metrics.iter().find(|metric| metric.name == *name)?;
+            matches!(metric.plain_name, Words::Written(_))
+                .then(|| (*name, filled(&metric.plain_name, &[])))
+        })
+        .expect("a metric of that use has a name for a reader")
+}
+
+/// The metric and its name for a reader that a criterion asking no price is
+/// put on.
+fn ranked_by_name() -> (&'static str, String) {
+    named_for(|held| matches!(held, Use::Ranked { .. }))
+}
+
+fn told_of(refusal: &Refusal) -> Told {
+    let refusals = catalogue::catalogue().ranking.refusals;
+    apart_named(&refusals, refusal_named(refusal)).told.clone()
+}
+
+fn use_told(name: &str) -> String {
+    let refusals = catalogue::catalogue().ranking.refusals;
+    let told = told_named(&apart_named(&refusals, "not_usable").shapes, name).clone();
+    filled(
+        &told.said,
+        &[(
+            Place::Range,
+            filled(
+                &told_named(&catalogue::catalogue().ranking.ranges, "above_zero").said,
+                &[],
+            ),
+        )],
+    )
+}
+
+/// The one text a refusal's sentence is, held to the catalogue's own sentence
+/// with `carried` in its places, and to hold each thing carried.
+fn held_to_its_entry(refusal: &Refusal, carried: &[(Place, String)]) {
+    let told = told_of(refusal);
+    let said = refusal_said(refusal).expect("the catalogue holds what the refusal names");
+    assert!(
+        !runs(&said).iter().any(|run| matches!(run, Run::Place(_))),
+        "{said:?}"
+    );
+    let said = filled(&said, &[]);
+    assert_eq!(said, filled(&told.said, carried), "{refusal:?}");
+    let places: Vec<Place> = carried.iter().map(|(place, _)| *place).collect();
+    assert_eq!(told.carries, places, "{refusal:?}");
+    for (place, characters) in carried {
+        assert!(
+            runs(&told.said).contains(&Run::Place(*place)),
+            "{refusal:?}: {place:?}"
+        );
+        assert!(said.contains(characters), "{refusal:?}: {said}");
+    }
+}
+
+/// An invented refusal of each case and of each use, with what it carries.
+fn every_refusal() -> Vec<(Refusal, Vec<(Place, String)>)> {
+    let (metric, name) = ranked_by_name();
+    let (second, second_name) = named_for(|held| held == Use::No);
+    let of_metric = (Place::Metric, name.clone());
+    let company = || (Place::Company, "0000000042".to_string());
+    let uses = [
+        (
+            Use::Ranked {
+                range: Range::AboveZero,
+            },
+            "ranked",
+        ),
+        (Use::Priced, "priced"),
+        (Use::Screened, "screened"),
+        (Use::No, "no"),
+    ]
+    .map(|(held, entry)| {
+        (
+            Refusal::NotUsable {
+                metric: metric.into(),
+                held,
+            },
+            vec![of_metric.clone(), (Place::Use, use_told(entry))],
+        )
+    });
+    let mut cases = vec![
+        (
+            Refusal::AsOfNotADate {
+                as_of: "the 3rd_of `May`, 2031".into(),
+            },
+            vec![(Place::AsOf, "the 3rd_of `May`, 2031".into())],
+        ),
+        (
+            Refusal::ValuationDateNotADate {
+                valuation_date: "2031-5-2".into(),
+            },
+            vec![(Place::ValuationDate, "2031-5-2".into())],
+        ),
+        (Refusal::NoCriterion, Vec::new()),
+        (
+            Refusal::NotInCatalogue {
+                metric: "return_on_everything".into(),
+            },
+            vec![(Place::MetricTyped, "return_on_everything".into())],
+        ),
+        (
+            Refusal::NotInTable {
+                metric: metric.into(),
+            },
+            vec![of_metric.clone()],
+        ),
+        (
+            Refusal::WeightNotAboveZero {
+                metric: metric.into(),
+                weight: "-1234567.50".into(),
+            },
+            vec![of_metric.clone(), (Place::Weight, "-1234567.50".into())],
+        ),
+        (
+            Refusal::MetricTwice {
+                metric: metric.into(),
+            },
+            vec![of_metric.clone()],
+        ),
+        (
+            Refusal::BoundNotAFigure {
+                metric: metric.into(),
+                bound: " 1,2.0% ".into(),
+            },
+            vec![of_metric.clone(), (Place::Bound, " 1,2.0% ".into())],
+        ),
+        (
+            Refusal::LowerAboveUpper {
+                metric: metric.into(),
+            },
+            vec![of_metric.clone()],
+        ),
+        (
+            Refusal::NoValuationDate {
+                metric: metric.into(),
+            },
+            vec![of_metric],
+        ),
+        (
+            Refusal::FilerTwice {
+                cik: "0000000042".into(),
+            },
+            vec![company()],
+        ),
+        (
+            Refusal::RowTwice {
+                cik: "0000000042".into(),
+                period: instant("2031-03-31"),
+            },
+            vec![company(), (Place::At, "2031-03-31".into())],
+        ),
+        (
+            Refusal::RowTwice {
+                cik: "0000000042".into(),
+                period: duration("2030-04-01", "2031-03-31"),
+            },
+            vec![
+                company(),
+                (Place::Start, "2030-04-01".into()),
+                (Place::End, "2031-03-31".into()),
+            ],
+        ),
+        (
+            Refusal::Unheld {
+                metrics: vec![metric.into(), second.into()],
+            },
+            vec![(Place::Metrics, format!("{name}; {second_name}"))],
+        ),
+    ];
+    cases.extend(uses);
+    cases
+}
+
+#[test]
+fn every_refusal_has_a_written_sentence_and_no_account_holds_a_place() {
+    let refusals = catalogue::catalogue().ranking.refusals;
+    let cases = every_refusal();
+    for shaped in &refusals {
+        assert!(
+            cases
+                .iter()
+                .any(|(refusal, _)| refusal_named(refusal) == shaped.told.name),
+            "{}",
+            shaped.told.name
+        );
+        for told in std::iter::once(&shaped.told).chain(&shaped.shapes) {
+            assert!(!runs(&told.said).is_empty(), "{}", told.name);
+            if let Some(account) = &told.account {
+                assert!(
+                    !runs(account).iter().any(|run| matches!(run, Run::Place(_))),
+                    "{}",
+                    told.name
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_refusal_of_each_case_is_said_whole_with_what_it_carried_character_for_character() {
+    for (refusal, carried) in every_refusal() {
+        held_to_its_entry(&refusal, &carried);
+    }
+}
+
+#[test]
+fn a_refusal_that_names_a_metric_whose_name_is_not_yet_written_is_not_yet_written_whole() {
+    let (_, unnamed) = a_metric_named_and_one_not();
+    let Some(unnamed) = unnamed else {
+        // Every metric's name is written, and so no sentence waits on one.
+        return;
+    };
+    let metric = || Box::from(unnamed);
+    let (named, _) = ranked_by_name();
+    for refusal in [
+        Refusal::NotInTable { metric: metric() },
+        Refusal::NotUsable {
+            metric: metric(),
+            held: Use::Screened,
+        },
+        Refusal::WeightNotAboveZero {
+            metric: metric(),
+            weight: "0".into(),
+        },
+        Refusal::MetricTwice { metric: metric() },
+        Refusal::BoundNotAFigure {
+            metric: metric(),
+            bound: "ten".into(),
+        },
+        Refusal::LowerAboveUpper { metric: metric() },
+        Refusal::NoValuationDate { metric: metric() },
+        Refusal::Unheld {
+            metrics: vec![named.into(), metric()],
+        },
+    ] {
+        assert_eq!(
+            refusal_said(&refusal),
+            Ok(Words::NotYetWritten),
+            "{refusal:?}"
+        );
+    }
+}
+
+/// Each request `rank` refuses is handed the sentence of the case it is
+/// refused for. A metric the table does not place is in no request `rank`
+/// can be handed, since every metric of the catalogue is placed.
+#[test]
+fn a_request_refused_is_handed_the_sentence_of_the_case_it_is_refused_for() {
+    let (metric, name) = ranked_by_name();
+    let (priced, priced_name) = named_for(|held| held == Use::Priced);
+    let (neither, neither_name) = named_for(|held| held == Use::No);
+    let of_metric = (Place::Metric, name.clone());
+    let on = |weight: &str| criterion(metric, Better::Higher, weight);
+    let one = |criteria: Vec<Criterion>| request(AS_OF, Vec::new(), ranking(criteria));
+    let limits = |lower, upper| request(AS_OF, vec![within(metric, lower, upper)], None);
+
+    let cases = [
+        (
+            request("17 December 2026", Vec::new(), None),
+            "as_of_not_a_date",
+            vec![(Place::AsOf, "17 December 2026".into())],
+        ),
+        (
+            request(
+                AS_OF,
+                Vec::new(),
+                Some(Ranking {
+                    criteria: vec![on("1")],
+                    valuation_date: Some("2026-13-01".into()),
+                }),
+            ),
+            "valuation_date_not_a_date",
+            vec![(Place::ValuationDate, "2026-13-01".into())],
+        ),
+        (one(Vec::new()), "no_criterion", Vec::new()),
+        (
+            ranking_on("return_on_everything"),
+            "not_in_catalogue",
+            vec![(Place::MetricTyped, "return_on_everything".into())],
+        ),
+        (
+            screening(neither),
+            "not_usable",
+            vec![
+                (Place::Metric, neither_name.clone()),
+                (Place::Use, use_told("no")),
+            ],
+        ),
+        (
+            ranking_on(neither),
+            "not_usable",
+            vec![(Place::Metric, neither_name), (Place::Use, use_told("no"))],
+        ),
+        (
+            one(vec![on("0")]),
+            "weight_not_above_zero",
+            vec![of_metric.clone(), (Place::Weight, "0".into())],
+        ),
+        (
+            one(vec![on("1"), on("2")]),
+            "metric_twice",
+            vec![of_metric.clone()],
+        ),
+        (
+            limits(Some(("ten", true)), None),
+            "bound_not_a_figure",
+            vec![of_metric.clone(), (Place::Bound, "ten".into())],
+        ),
+        (
+            limits(Some(("0.2", true)), Some(("0.1", true))),
+            "lower_above_upper",
+            vec![of_metric.clone()],
+        ),
+        (
+            ranking_on(priced),
+            "no_valuation_date",
+            vec![(Place::Metric, priced_name)],
+        ),
+        (one(vec![on("1")]), "unheld", vec![(Place::Metrics, name)]),
+    ];
+    for (request, entry, carried) in cases {
+        let refused = refusal(&request);
+        assert_eq!(refusal_named(&refused), entry, "{request:?}");
+        held_to_its_entry(&refused, &carried);
+    }
+
+    let mut filers = worked();
+    filers.filers.push(filer(&cik(3)));
+    let mut instants = worked();
+    instants
+        .rows
+        .push(row(&cik(2), instant(YEAR_END), Vec::new()));
+    let mut durations = worked();
+    durations
+        .rows
+        .push(row(&cik(2), duration(YEAR.0, YEAR.1), Vec::new()));
+    for (stored, entry, carried) in [
+        (
+            filers,
+            "filer_twice",
+            vec![(Place::Company, cik(3).to_string())],
+        ),
+        (
+            instants,
+            "instant_twice",
+            vec![
+                (Place::Company, cik(2).to_string()),
+                (Place::At, YEAR_END.into()),
+            ],
+        ),
+        (
+            durations,
+            "duration_twice",
+            vec![
+                (Place::Company, cik(2).to_string()),
+                (Place::Start, YEAR.0.into()),
+                (Place::End, YEAR.1.into()),
+            ],
+        ),
+    ] {
+        let refused = rank(&stored, &worked_request()).expect_err("a row is handed twice");
+        assert_eq!(refusal_named(&refused), entry);
+        held_to_its_entry(&refused, &carried);
+    }
+}
+
+#[test]
+fn each_use_a_metric_is_refused_for_is_said_as_the_table_has_it() {
+    let refusals = catalogue::catalogue().ranking.refusals;
+    let uses: Vec<&str> = apart_named(&refusals, "not_usable")
+        .shapes
+        .iter()
+        .map(|told| told.name)
+        .collect();
+    assert_eq!(uses, ["ranked", "priced", "screened", "no"]);
+
+    // The nine signals are screened and not ranked, and their names are
+    // written by a task of their own.
+    for metric in numbered(37..=45) {
+        let refused = refusal(&ranking_on(metric));
+        let plain = catalogue::catalogue()
+            .metrics
+            .into_iter()
+            .find(|entry| entry.name == metric)
+            .expect("the catalogue holds the signal")
+            .plain_name;
+        if plain == Words::NotYetWritten {
+            assert_eq!(refusal_said(&refused), Ok(Words::NotYetWritten));
+        } else {
+            held_to_its_entry(
+                &refused,
+                &[
+                    (Place::Metric, filled(&plain, &[])),
+                    (Place::Use, use_told("screened")),
+                ],
+            );
+        }
+    }
+}
+
+/// The one number a refusal's words hold beside zero and one: the digits a
+/// weight may have.
+fn digits_said() -> usize {
+    let mut numbers = Vec::new();
+    for shaped in catalogue::catalogue().ranking.refusals {
+        for told in std::iter::once(&shaped.told).chain(&shaped.shapes) {
+            for words in std::iter::once(&told.said).chain(&told.account) {
+                numbers.extend(
+                    numbers_said(words)
+                        .into_iter()
+                        .filter(|number| !matches!(&**number, "0" | "1"))
+                        .map(|number| (told.name, number)),
+                );
+            }
+        }
+    }
+    let [("weight_not_above_zero", digits)] = numbers.as_slice() else {
+        panic!("{numbers:?}");
+    };
+    digits.parse().expect("the number is a count")
+}
+
+#[test]
+fn a_weight_is_read_as_the_words_of_its_refusal_say() {
+    let digits = digits_said();
+    let refused = |weight: &str| {
+        rank(
+            &worked(),
+            &request(
+                AS_OF,
+                Vec::new(),
+                ranking(vec![criterion(RETURN_ON_ASSETS, Better::Higher, weight)]),
+            ),
+        )
+        .is_err()
+    };
+    let most = "7".repeat(digits);
+    let more = "7".repeat(digits + 1);
+    for read in [
+        most.clone(),
+        format!("{most}00"),
+        format!("0.00{most}"),
+        "1.50".into(),
+    ] {
+        assert!(!refused(&read), "{read}");
+    }
+    for unread in [
+        &*more,
+        &*format!("0.{more}"),
+        "0",
+        "-1",
+        "1,000",
+        "10%",
+        "0.1.2",
+        "1.",
+        ".5",
+        "+1",
+        " 1",
+        "",
+    ] {
+        assert!(refused(unread), "{unread}");
+    }
+}
+
+#[test]
+fn a_limit_and_a_day_are_read_as_the_words_of_their_refusals_say() {
+    let limited = |bound: &str| {
+        rank(
+            &worked(),
+            &request(
+                AS_OF,
+                vec![within(RETURN_ON_ASSETS, Some((bound, true)), None)],
+                None,
+            ),
+        )
+    };
+    for read in ["-0.5", "0", "12.50"] {
+        assert!(limited(read).is_ok(), "{read}");
+    }
+    for unread in ["1,000", "10%", "0.1.2", "1.", ".5", "+1", "- 1", ""] {
+        assert!(
+            matches!(limited(unread), Err(Refusal::BoundNotAFigure { .. })),
+            "{unread}"
+        );
+    }
+
+    let made_on = |day: &str| rank(&worked(), &request(day, Vec::new(), None));
+    assert!(made_on("2026-02-05").is_ok());
+    for unread in [
+        "26-02-05",
+        "2026-2-05",
+        "2026-02-5",
+        "05-02-2026",
+        "2026/02/05",
+        "2026-02-30",
+        "",
+    ] {
+        assert!(
+            matches!(made_on(unread), Err(Refusal::AsOfNotADate { .. })),
+            "{unread}"
         );
     }
 }
