@@ -62,9 +62,17 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         ]),
         // The plain-words record's review, its third condition: no record and
         // no source opened says, here and in the low figure.
-        high: Part::Written(&[Piece::Said(
-            "The tool does not know how to read a high figure. No source it has read says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said(
+                "The tool does not know how to read a high figure. No source it has read says. ",
+            ),
+            // `docs/adr/piotroski-signals-and-score.md`, "The nine signals, in
+            // formula order", 6.
+            Piece::Said(
+                "Piotroski speaks of a rise from one year to the next, and the tool shows that as \
+                 a signal of its own.",
+            ),
+        ]),
         low: Part::Written(&[Piece::Said(
             "The tool does not know how to read a low figure. No source it has read says.",
         )]),
