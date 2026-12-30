@@ -39,7 +39,12 @@ _WHOLE = {
     "history", "prices", "premises", "results", "series",
 }
 _FIGURE_NAMES = {"written", "shorter", "states_another_number"}
-_PLOT_NAMES = {"least", "greatest", "line", "height", "places"}
+_PLOT_NAMES = {"state", "least", "greatest", "line", "height", "places"}
+# What analyze names a series that has nothing missing, and the two states the
+# module has of its own.
+_DRAWN = "placed"
+_COUNTED = "counted"
+_NOT_PLACED_HERE = {"currency_not_shown", "refused"}
 _PER_SHARE = [
     "discounted_cash_flow_value_per_share",
     "dividend_discount_value_per_share",
@@ -256,7 +261,8 @@ class NamesTest(unittest.TestCase):
             for entry in catalogue["reasons"] + catalogue["notes"]}
         plain = {
             entry["name"] for entry in
-            catalogue["price_reasons"] + catalogue["unstated_currencies"]}
+            catalogue["price_reasons"] + catalogue["unstated_currencies"]
+            + catalogue["undrawn"]}
         rules = {entry["name"] for entry in catalogue["rules"]}
         conditions = {entry["name"] for entry in catalogue["conditions"]}
         seen = set()
@@ -277,7 +283,8 @@ class NamesTest(unittest.TestCase):
                     if "said" not in record:
                         self.assertIn(record["shape"], periods)
                 for record in _records(company, "said"):
-                    name = record.get("note", record.get("reason"))
+                    name = record.get(
+                        "note", record.get("reason", record.get("state")))
                     seen.add((name, record.get("shape")))
                     if name in shaped:
                         self.assertEqual("shape" in record, bool(shaped[name]))
@@ -290,9 +297,15 @@ class NamesTest(unittest.TestCase):
                      for series in company["series"]["metrics"]],
                     [(name, entry["stated_at"])
                      for name, entry in metrics.items()])
+                for record in _records(company, "drawn"):
+                    self.assertIn(
+                        record["drawn"]["state"],
+                        {_DRAWN, _COUNTED} | _NOT_PLACED_HERE
+                        | {entry["name"] for entry in catalogue["undrawn"]})
 
         # The corpus reaches every reason, every note and every shape of one,
-        # and every reason of the price source but one of its list's.
+        # every reason a series is not drawn, and every reason of the price
+        # source but one of its list's.
         reached = {(name, shape) for name, shapes in shaped.items()
                    for shape in shapes or {None}}
         reached |= {(name, None) for name in plain - {"rows_disagree"}}
@@ -574,6 +587,7 @@ class SeriesTest(unittest.TestCase):
         drawn = _drawn(_company(_EVERY_STATE), "concepts", "net_income")
 
         self.assertEqual(set(drawn), _PLOT_NAMES)
+        self.assertEqual(drawn["state"], _DRAWN)
         self.assertEqual(drawn["least"], {
             "written": "-250", "shown": "-250",
             "states_another_number": False})
@@ -615,14 +629,15 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual((drawn["line"], drawn["height"]), (2, 10))
         self.assertEqual(_places(drawn), [-2, 1, "none", 8, 1])
 
-    def test_a_series_in_two_currencies_has_no_place(self):
+    def test_a_series_in_two_currencies_has_no_place_and_says_why(self):
         company = _company(_TWO_CURRENCIES)
+        [entry] = _made["catalogue"]["undrawn"]
+        undrawn = {"state": entry["name"], "said": entry["said"]}
 
-        self.assertEqual(
-            _drawn(company, "concepts", "revenue"), {"state": "none"})
+        self.assertEqual(entry["said"]["state"], "written")
+        self.assertEqual(_drawn(company, "concepts", "revenue"), undrawn)
         # One amount read from tags of two currencies is enough.
-        self.assertEqual(
-            _drawn(company, "concepts", "total_assets"), {"state": "none"})
+        self.assertEqual(_drawn(company, "concepts", "total_assets"), undrawn)
         self.assertEqual(
             _places(_drawn(company, "concepts", "net_income")),
             [100, 100, 100])
@@ -644,10 +659,11 @@ class SeriesTest(unittest.TestCase):
                             drawn, {"state": "currency_not_shown"})
                     elif entry["shortened"]:
                         self.assertEqual(set(drawn), _PLOT_NAMES)
+                        self.assertEqual(drawn["state"], _DRAWN)
                         self.assertEqual(
                             len(drawn["places"]), len(company["years"]))
                     else:
-                        self.assertEqual(drawn, {"state": "none"})
+                        self.assertEqual(drawn, {"state": _COUNTED})
 
     def test_the_figures_per_share_are_those_left_unplaced(self):
         self.assertEqual(

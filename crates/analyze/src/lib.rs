@@ -28,7 +28,10 @@
 //! from a zero line each figure is drawn, the range, which always holds
 //! zero, where the line stands and how many steps tall the plot is. A series
 //! of a whole number that counts, or in more than one currency, is handed
-//! back as that and not placed. Why is
+//! back as that and not placed: an amount is handed in with every tag it was
+//! read from, and the currencies they carry are judged here.
+//! [`catalogue::series_named`] names what a series is handed back as, and
+//! [`catalogue::undrawn_said`] says why one is not drawn. Why is
 //! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`. It keeps
 //! nothing, and nothing analyze computes reads a place.
 //!
