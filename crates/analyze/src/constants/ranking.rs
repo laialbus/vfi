@@ -6,10 +6,10 @@
 //!
 //! Source: the origin and the copy `cited` names, once, for these comments
 //! and for the source a reader is shown. The origin is named as the record
-//! names it. The copy is 80 pages, 2,297,561 bytes, sha256
-//! `7b6920019a6e9b37fca9682291f0c3cbb40c4fae602ec17ba28918504f2587e8`. A page
-//! is the journal's, as printed at its foot; the portal's cover sheet comes
-//! first, so the journal's page 42 is the file's tenth.
+//! names it. The copy is the publisher's version, 80 pages, 2,297,561 bytes.
+//! The portal's downloads do not agree byte for byte, so no digest names it. A
+//! page is the journal's, as printed at its foot; the portal's cover sheet
+//! comes first, so the journal's page 42 is the file's tenth.
 
 /// Where a passage of the paper stands: the origin, the journal's page, and
 /// the open copy.
