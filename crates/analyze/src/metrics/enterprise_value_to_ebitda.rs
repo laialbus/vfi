@@ -23,12 +23,8 @@
 //! EBIT plus depreciation and amortisation is cited, the chapter's pages 49
 //! and 50. Neither addition is written here.
 //!
-//! Source: Damodaran, A., *Investment Valuation*, 2nd ed., John Wiley and
-//! Sons, 2002, chapter 18, "Earnings Multiples", read from the author's own
-//! copy of the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch18.pdf>, 59 pages
-//! whose printed numbers match their positions, 198,889 bytes, sha256
-//! `a864e654892586e6d0ab936c5c0777cfd7fe1a23c4b8e9bd81dffc89e1652e28`.
+//! Source: the chapter [`earnings_multiples_cited`] names, once, for these
+//! comments and for the source a reader is shown, read again on 2026-12-30.
 //!
 //! The form is the chapter's own. Page 46: "Unlike the earnings multiples
 //! discussed so far in this chapter, the enterprise value to EBITDA multiple
@@ -58,12 +54,8 @@
 //! year". A quarter's EBITDA under the same enterprise value would give about
 //! four times a year's multiple with nothing to mark it.
 //!
-//! Beside it: Damodaran, A., *Valuation Approaches and Metrics: A Survey of
-//! the Theory and Evidence*, Stern School of Business, New York University,
-//! November 2006,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf>, 77
-//! pages, 1,602,127 bytes, sha256
-//! `9bb7f22c1a7a6b10e37421e126ff0c07b062425fe0b1f23d409516c3386897eb`. The
+//! Beside it, the survey [`crate::settings::sources::survey_cited`] names,
+//! once, read again the same day. The
 //! sentence that opens at the foot of page 59, "When buying a business,", and
 //! runs on at the head of page 60: "as opposed to just the equity in the
 //! business, it is common to examine the value of the firm as a multiple of
@@ -104,16 +96,50 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::capital::NOTHING_WHERE_NOT_APPLICABLE;
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
-use super::ebitda::{ZERO_EBITDA, ebitda};
-use super::enterprise_value::{NON_POSITIVE_ENTERPRISE_VALUE, enterprise_value};
-use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
+use super::ebitda::{WHAT_EBITDA_ADDS_BACK, ZERO_EBITDA, ebitda};
+use super::enterprise_value::{
+    A_LOWER_MULTIPLE, A_SMALLER_HOLDING, ALL_CASH_IS_TAKEN_OFF, BLANK_WITHOUT_THE_BALANCES,
+    DEBT_AND_CASH_ARE_AVERAGES, DEBT_AS_THE_BOOKS_HAVE_IT, NON_POSITIVE_ENTERPRISE_VALUE,
+    OWNED_IN_PART, PENSIONS_AND_LEASES, PREFERRED_IS_NOT_COUNTED, THE_TOOLS_OWN_CHOICES,
+    WHAT_A_MULTIPLE_IS, WHAT_ENTERPRISE_VALUE_IS, WHICH_LIES_BEHIND_IT, enterprise_value,
+};
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BELOW_EVERY_REAL_FIGURE, BLANK_WITHOUT_A_PRICE, MORE_THAN_ONE_CLASS,
+    NON_POSITIVE_SHARES_OUTSTANDING, ONE_ACCOUNT_AND_NOT_ADVICE, THE_COUNT_IS_AN_AVERAGE,
+};
+use super::price_to_earnings_per_share::earnings_multiples_cited;
+use super::price_to_sales::{INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::reading::{Reading, read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
+
+// E, here and below, is `docs/adr/enterprise-value-and-its-multiples.md`.
+
+/// Where the chapter states the form, why cash is taken off, and what debt
+/// does and does not do to the multiple.
+const VALUE_TO_EBITDA_CITED: &str = earnings_multiples_cited!("46");
+
+/// Where the chapter says what a company owned in part does to the multiple.
+const OWNED_IN_PART_CITED: &str = earnings_multiples_cited!("47");
+
+/// Where the chapter's caution on rules of thumb stands.
+const RULES_OF_THUMB_CITED: &str = earnings_multiples_cited!("49");
+
+/// Where the chapter says why one company's multiple differs from another's.
+const WHY_MULTIPLES_DIFFER_CITED: &str = earnings_multiples_cited!("50");
+
+/// Where the chapter says EBITDA is not a company's cash flow.
+const NOT_THE_CASH_FLOW_CITED: &str = earnings_multiples_cited!("53");
+
+/// The author's caution on a level of the multiple.
+const RULES_OF_THUMB: Piece = Piece::Quoted {
+    words: "rules of thumb should be used with caution",
+    cited: RULES_OF_THUMB_CITED,
+};
 
 /// EBITDA over the year is below zero. The one rule
 /// `docs/adr/market-capitalisation-and-the-equity-multiples.md` settled for a
@@ -132,8 +158,22 @@ const NEGATIVE_EBITDA: &str = "negative_ebitda";
 pub(super) const NEGATIVE_EBITDA_SAID: Sentence = Sentence {
     name: NEGATIVE_EBITDA,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Earnings before interest, taxes, depreciation and amortization (EBITDA) were below zero \
+         for the year.",
+    )]),
+    // E, "The two denominators", and "The `declined` conditions", "A negative
+    // denominator is a condition, and not a signed figure".
+    account: Some(Part::Written(&[
+        WHAT_EBITDA_ADDS_BACK,
+        Piece::Said(
+            "Here the company made an operating loss that was more than those charges. This figure \
+             is the price of the whole company for each $1 of EBITDA, and there was none to pay \
+             for. ",
+        ),
+        BELOW_EVERY_REAL_FIGURE,
+    ])),
 };
 
 pub(super) const ENTERPRISE_VALUE_TO_EBITDA: Derivation = Derivation {
@@ -145,12 +185,263 @@ pub(super) const ENTERPRISE_VALUE_TO_EBITDA: Derivation = Derivation {
                   date times common shares outstanding, plus net debt, short-term and long-term \
                   debt less cash and equivalents and short-term investments; the preferred claim \
                   and non-controlling interests are not counted.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // E, its title and "The names".
+        plain_name: Part::Written(&[Piece::Said("Enterprise value to EBITDA")]),
+        measures: Part::Written(&[
+            // E, "Two metrics and two terms".
+            Piece::Said("The price of a whole company, compared with its EBITDA in a year. "),
+            WHAT_ENTERPRISE_VALUE_IS,
+            // The survey, page 60, "the earnings before interest, taxes,
+            // depreciation and amortization (EBITDA)".
+            Piece::Said(
+                "EBITDA is short for earnings before interest, taxes, depreciation and \
+                 amortization. ",
+            ),
+            WHAT_EBITDA_ADDS_BACK,
+            // The form, at 1; E, "Consequences", "Easier", for the debt; and
+            // the chapter, page 46.
+            Piece::Said(
+                "At 1 that price is the same as the year's EBITDA. Debt is counted beside the \
+                 shares, and EBITDA is taken before any interest is paid. So Damodaran writes that \
+                 the figure ",
+            ),
+            Piece::Quoted {
+                words: "can be compared far more easily across firms with different financial \
+                        leverage",
+                cited: VALUE_TO_EBITDA_CITED,
+            },
+            Piece::Said(", which means with more or with less debt. "),
+            // Invented, and worked by the derivation.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company has "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_OPENING,
+                        amount: "100",
+                    }),
+                    Told::Said(" shares, $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::LongTermDebt,
+                        at: INVENTED_OPENING,
+                        amount: "1000",
+                    }),
+                    Told::Said(" of debt and $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::CashAndEquivalents,
+                        at: INVENTED_OPENING,
+                        amount: "200",
+                    }),
+                    Told::Said(
+                        " of cash, the same at the start and the end of the year. Its operating \
+                         income is $",
+                    ),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::OperatingIncome,
+                        at: INVENTED_YEAR,
+                        amount: "800",
+                    }),
+                    Told::Said(", after $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::DepreciationAndAmortization,
+                        at: INVENTED_YEAR,
+                        amount: "200",
+                    }),
+                    Told::Said(" of depreciation and amortization"),
+                    Told::Said(". At a share price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(", its enterprise value to EBITDA is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[
+                    Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_CLOSING,
+                        amount: "100",
+                    },
+                    Invented::Amount {
+                        of: Concept::LongTermDebt,
+                        at: INVENTED_CLOSING,
+                        amount: "1000",
+                    },
+                    Invented::Amount {
+                        of: Concept::CashAndEquivalents,
+                        at: INVENTED_CLOSING,
+                        amount: "200",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermDebt,
+                        at: INVENTED_OPENING,
+                        amount: "0",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermDebt,
+                        at: INVENTED_CLOSING,
+                        amount: "0",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermInvestments,
+                        at: INVENTED_OPENING,
+                        amount: "0",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermInvestments,
+                        at: INVENTED_CLOSING,
+                        amount: "0",
+                    },
+                    Invented::Close {
+                        asked: "2024-12-31",
+                        traded: "2024-12-31",
+                        close: "50",
+                    },
+                ],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            // The form; then the survey, page 60, which speaks of both
+            // multiples.
+            Piece::Said(
+                "A high figure means a high price for each $1 of EBITDA. Damodaran writes of this \
+                 figure and of enterprise value to operating income: ",
+            ),
+            A_LOWER_MULTIPLE,
+            WHAT_A_MULTIPLE_IS,
+            // The chapter, pages 50 and 49.
+            Piece::Said("He also writes of this figure: "),
+            Piece::Quoted {
+                words: "Other things remaining equal, firms with higher expected growth should \
+                        trade at much higher multiples of EBITDA.",
+                cited: WHY_MULTIPLES_DIFFER_CITED,
+            },
+            Piece::Said(" And he adds that "),
+            RULES_OF_THUMB,
+            Piece::Said("."),
+            WHICH_LIES_BEHIND_IT,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        low: Part::Written(&[
+            // As under a high figure.
+            Piece::Said(
+                "A low figure means a low price for each $1 of EBITDA. Damodaran writes of this \
+                 figure and of enterprise value to operating income: ",
+            ),
+            A_LOWER_MULTIPLE,
+            WHAT_A_MULTIPLE_IS,
+            // The survey, page 62, of every multiple: "firms with higher growth
+            // rates, less risk and greater cash flow generating potential
+            // should trade at higher multiples than firms with lower growth,
+            // higher risk and less cash flow potential." Then the chapter,
+            // page 50.
+            Piece::Said(
+                "By his account, slower growth or higher risk goes with a lower figure. He also \
+                 writes of this figure: ",
+            ),
+            Piece::Quoted {
+                words: "Other things remaining equal, firms that derive a greater portion of their \
+                        EBITDA from depreciation and amortization should trade at lower multiples \
+                        of EBITDA than otherwise similar firms.",
+                cited: WHY_MULTIPLES_DIFFER_CITED,
+            },
+            // The chapter, page 49, of companies in the United States at one
+            // date.
+            Piece::Said(
+                " Looking at companies in the United States at one past date, he found a large \
+                 number at very low figures, and took from it that ",
+            ),
+            RULES_OF_THUMB,
+            Piece::Said("."),
+            WHICH_LIES_BEHIND_IT,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It leaves out interest, taxes, depreciation and amortization, so a company with a \
+                 figure can still have made a loss. ",
+            ),
+            // The chapter, page 53; and what capital expenditure is, as
+            // `price_to_free_cash_flow` says it.
+            Piece::Said(
+                "It is sometimes used as if EBITDA were the cash a business brings in. Damodaran \
+                 says that ",
+            ),
+            Piece::Quoted {
+                words: "does not really hold up, because many of these firms also tend to have \
+                        capital expenditure needs that drain cash flows",
+                cited: NOT_THE_CASH_FLOW_CITED,
+            },
+            Piece::Said(
+                ". He writes it of companies that build a great deal. Capital expenditure is what \
+                 a company spends on things such as property and equipment. ",
+            ),
+            // E, "What no check can see", "Whether the depreciation and
+            // amortisation read was all charged above operating income."
+            Piece::Said(
+                "The tool can add back a charge that was never taken off the operating income, and \
+                 nothing marks it. EBITDA is then too high and the figure reads low. ",
+            ),
+            // The same, "What `operating_income` holds."
+            Piece::Said(
+                "A charge that is not an ordinary one, such as the cost of a restructuring, is \
+                 inside the operating income. The tool does not take it out, and the figure is \
+                 higher for it. ",
+            ),
+            OWNED_IN_PART,
+            // The chapter, page 47.
+            Piece::Said("Damodaran writes that the figure then "),
+            Piece::Quoted {
+                words: "will be too low, leading it to be categorized as an undervalued stock",
+                cited: OWNED_IN_PART_CITED,
+            },
+            Piece::Said(". "),
+            A_SMALLER_HOLDING,
+            PREFERRED_IS_NOT_COUNTED,
+            PENSIONS_AND_LEASES,
+            ALL_CASH_IS_TAKEN_OFF,
+            DEBT_AS_THE_BOOKS_HAVE_IT,
+            THE_COUNT_IS_AN_AVERAGE,
+            DEBT_AND_CASH_ARE_AVERAGES,
+            MORE_THAN_ONE_CLASS,
+            AN_OLDER_FIGURE,
+            // E, "Which periods".
+            Piece::Said(
+                "It is worked out for a whole year alone, because a quarter's EBITDA against the \
+                 same price would give a much higher figure with nothing to mark it. ",
+            ),
+            // Follows from the definition: for which company it is blank. E,
+            // "By kind", for a company silent on the charges.
+            Piece::Said(
+                "There is no figure where EBITDA was zero or below, or where a company's cash and \
+                 short-term investments came to as much as the price of its shares and its debt \
+                 together, or more, on average over the year. Where the filings do not give \
+                 depreciation and amortization there is none here, while enterprise value to \
+                 operating income can still be shown. ",
+            ),
+            BLANK_WITHOUT_THE_BALANCES,
+            BLANK_WITHOUT_A_PRICE,
+        ]),
+        source: Part::Written(&[
+            // The chapter, page 46, twice.
+            Piece::Said("Damodaran's book Investment Valuation, which says it "),
+            Piece::Quoted {
+                words: "relates the total market value of the firm, net of cash, to the earnings \
+                        before interest, taxes and depreciation of the firm",
+                cited: VALUE_TO_EBITDA_CITED,
+            },
+            Piece::Said(". He takes the cash off because "),
+            Piece::Quoted {
+                words: "the interest income from the cash is not counted as part of the EBITDA",
+                cited: VALUE_TO_EBITDA_CITED,
+            },
+            Piece::Said(". "),
+            THE_TOOLS_OWN_CHOICES,
+        ]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

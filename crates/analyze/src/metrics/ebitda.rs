@@ -12,7 +12,9 @@
 //! outcome says the term was absent.
 
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
+
+// E, here and below, is `docs/adr/enterprise-value-and-its-multiples.md`.
 
 /// EBITDA over the year is zero, and no ratio to zero is defined. Every
 /// metric over EBITDA is undefined under this one condition.
@@ -21,9 +23,30 @@ pub(super) const ZERO_EBITDA: &str = "zero_ebitda";
 pub(super) const ZERO_EBITDA_SAID: Sentence = Sentence {
     name: ZERO_EBITDA,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Earnings before interest, taxes, depreciation and amortization (EBITDA) were zero for the \
+         year.",
+    )]),
+    // E, "The two denominators" and "The `declined` conditions", "A zero
+    // denominator".
+    account: Some(Part::Written(&[
+        WHAT_EBITDA_ADDS_BACK,
+        Piece::Said(
+            "Here that came to zero. This figure is the price of the whole company for each $1 of \
+             EBITDA, and nothing can be divided by zero.",
+        ),
+    ])),
 };
+
+/// E, "The two denominators"; and the vocabulary's own `meaning` of
+/// `depreciation_and_amortization`, "depreciation of tangible assets and
+/// amortisation of intangibles charged to the period".
+pub(super) const WHAT_EBITDA_ADDS_BACK: Piece = Piece::Said(
+    "Depreciation and amortization are what a company charges to the year for the tangible and the \
+     intangible things it owns. EBITDA is its operating income, the profit from the business \
+     before interest and taxes, with those charges added back. ",
+);
 
 /// EBITDA: operating income plus depreciation and amortisation, over one
 /// duration. It gives a number with its sign and asks no condition: a
@@ -31,12 +54,9 @@ pub(super) const ZERO_EBITDA_SAID: Sentence = Sentence {
 /// where it is absent, so an `Unknown` depreciation and amortisation leaves no
 /// EBITDA to form, and is never read as zero.
 ///
-/// Source: Damodaran, A., *Investment Valuation*, 2nd ed., John Wiley and
-/// Sons, 2002, chapter 18, "Earnings Multiples", read from the author's own
-/// copy of the chapter,
-/// <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch18.pdf>, 59 pages
-/// whose printed numbers match their positions, 198,889 bytes, sha256
-/// `a864e654892586e6d0ab936c5c0777cfd7fe1a23c4b8e9bd81dffc89e1652e28`. Page
+/// Source: the chapter
+/// [`super::price_to_earnings_per_share::earnings_multiples_cited`] names,
+/// once. Page
 /// 49 writes the free cash flow to the firm from "FCFF = EBIT (1-t)", and page
 /// 50, the next line of the same derivation, opens "= (EBITDA – DA) (1-t)", so
 /// EBITDA is EBIT plus depreciation and amortisation. EBIT is v2's
