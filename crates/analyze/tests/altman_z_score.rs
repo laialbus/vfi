@@ -8,7 +8,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -810,4 +811,83 @@ fn adding_the_score_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of `name` as a reader is shown them, each of them written.
+fn parts(name: &str) -> [String; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).unwrap_or_else(|| panic!("{name} has a part not yet written")))
+}
+
+#[test]
+fn every_part_of_the_score_is_written_and_its_source_says_whose_method_it_is() {
+    let [.., source] = parts(NAME);
+    assert!(source.contains("It is one author's method."), "{source}");
+}
+
+/// The bound a ranking offers is page 18's, and no upper one is printed.
+#[test]
+fn a_low_score_is_read_beside_the_one_cut_off_the_author_advocates() {
+    let [_, _, high, low, ..] = parts(NAME);
+    assert!(low.contains("a score of 1.81, which he calls"), "{low}");
+    assert!(!high.contains(|c: char| c.is_ascii_digit()), "{high}");
+}
+
+/// A close ten higher adds 0.006 times 20, which is 0.12.
+#[test]
+fn the_score_moves_with_the_close() {
+    for (close, expected) in [("50", "3.0945"), ("60", "3.2145"), ("70", "3.3345")] {
+        assert_eq!(
+            score(worked(), Some(closing_at(close))),
+            figure(expected),
+            "{close}"
+        );
+    }
+}
+
+/// Another 1000 of revenue over assets of 1000 adds 0.999.
+#[test]
+fn sales_alone_raise_the_score() {
+    assert_eq!(
+        priced(stating(&[(Concept::Revenue, "2500")])),
+        figure("4.2135")
+    );
+}
+
+#[test]
+fn the_flows_are_read_from_the_year_alone() {
+    for before in ["-900", "900"] {
+        let mut rows = worked();
+        rows.push(row(duration("2023-01-01", "2023-12-31"), |_| value(before)));
+        assert_eq!(priced(rows), figure("3.2145"), "{before}");
+    }
 }

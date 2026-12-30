@@ -11,24 +11,9 @@
 //! it is formed. Every balance is read at the instant the year closes at: none
 //! is averaged and none is read at the opening.
 //!
-//! Origin, named as the record names it and not read from the workspace:
-//! Altman, E. I., "Financial Ratios, Discriminant Analysis and the Prediction
-//! of Corporate Bankruptcy", *The Journal of Finance* 23(4), 1968, pp.
-//! 589–609.
-//!
-//! The open primary beside it, the author's own restatement: Altman, E. I.,
-//! "Predicting Financial Distress of Companies: Revisiting the Z-Score and
-//! ZETA® Models", Stern School of Business, New York University, July 2000,
-//! read from the Internet Archive's capture of the author's page taken
-//! 2024-07-17, served as the bytes the author's site sent, at
-//! <https://web.archive.org/web/20240717121208id_/https://pages.stern.nyu.edu/~ealtman/Zscores.pdf>,
-//! 54 pages, 134,818 bytes, sha256
-//! `cc9acbf25f3618afcd39820689d5950eeebaec478fea71e4d8d513fd7f763074`. The
-//! copy is an archive's capture and not the live page, whose path
-//! <https://pages.stern.nyu.edu/~ealtman/Zscores.pdf> has answered no run. It
-//! prints no page number the extraction gives, so a quotation is located by
-//! its page's place in the file, the title page being page 1. Subscripts are
-//! extracted on the line, so the copy's X₁ reads `X1`.
+//! Source: the origin and the copy `constants/altman.rs` names, and pages
+//! below are that copy's. It is an archive's capture and not the live page,
+//! which has answered no run.
 //!
 //! Page 1, for whose restatement of which paper the copy is: "PREDICTING
 //! FINANCIAL DISTRESS OF COMPANIES: REVISITING THE Z-SCORE AND ZETA® MODELS",
@@ -89,7 +74,33 @@ use crate::constants::altman::{
     ALTMAN_RETAINED_EARNINGS_COEFFICIENT, ALTMAN_SALES_COEFFICIENT,
     ALTMAN_WORKING_CAPITAL_COEFFICIENT,
 };
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
+
+/// How a high figure of a ratio is read, where no passage the record quotes
+/// reads one. It says what the tool holds and not what the paper says: the
+/// record quotes the paper in part.
+pub(super) const HIGH_NOT_KNOWN: Part = Part::Written(&[Piece::Said(
+    "The passages of Altman's paper that the tool goes by do not say how to read a high figure \
+     here on its own, so the tool does not know.",
+)]);
+
+/// The same of a low figure.
+pub(super) const LOW_NOT_KNOWN: Part = Part::Written(&[Piece::Said(
+    "The passages of Altman's paper that the tool goes by do not say how to read a low figure \
+     here on its own, so the tool does not know.",
+)]);
+
+/// The copy's page 7, and the record, "What no check can see", on the sample.
+pub(super) const FITTED_ON_MANUFACTURERS: Piece = Piece::Said(
+    "Altman used it in a score he worked out from manufacturers, and the tool works it out for \
+     companies of other trades too. ",
+);
+
+/// The record, "Sources", on the origin.
+pub(super) const ONE_AUTHORS_METHOD: Piece = Piece::Said(
+    ". It is one author's method. The paper that first set it out has not been opened for this \
+     tool.",
+);
 
 /// Total assets at the instant the year closes at are below zero.
 ///
@@ -106,8 +117,16 @@ pub(super) const NEGATIVE_TOTAL_ASSETS: &str = "negative_total_assets";
 pub(super) const NEGATIVE_TOTAL_ASSETS_SAID: Sentence = Sentence {
     name: NEGATIVE_TOTAL_ASSETS,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Total assets are below zero, which is no total to measure against.",
+    )]),
+    // The record, "The `declined` conditions".
+    account: Some(Part::Written(&[Piece::Said(
+        "What a company owns cannot add up to less than nothing, so a total below zero is no \
+         total. Measured against it, a loss or a shortfall would read as a surplus. The tool \
+         leaves the figure blank instead.",
+    )])),
 };
 
 /// Total liabilities at the instant the year closes at are zero, and no ratio
@@ -117,8 +136,17 @@ pub(super) const ZERO_TOTAL_LIABILITIES: &str = "zero_total_liabilities";
 pub(super) const ZERO_TOTAL_LIABILITIES_SAID: Sentence = Sentence {
     name: ZERO_TOTAL_LIABILITIES,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Total liabilities are zero, so there is nothing owed to measure against.",
+    )]),
+    // The same. For the score, the record, "The score": "No score is formed
+    // over fewer than five ratios."
+    account: Some(Part::Written(&[Piece::Said(
+        "The figure compares what a company's shares are worth with what the company owes, and \
+         this company's balance sheet shows nothing owed. The blank is not a low figure. Altman's \
+         Z-score is blank too, because it needs this comparison.",
+    )])),
 };
 
 /// Total liabilities at the instant the year closes at are below zero.
@@ -131,8 +159,17 @@ pub(super) const NEGATIVE_TOTAL_LIABILITIES: &str = "negative_total_liabilities"
 pub(super) const NEGATIVE_TOTAL_LIABILITIES_SAID: Sentence = Sentence {
     name: NEGATIVE_TOTAL_LIABILITIES,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Total liabilities are below zero, which is no total to measure against.",
+    )]),
+    // The record, "The `declined` conditions", and for the score "The score".
+    account: Some(Part::Written(&[Piece::Said(
+        "What a company owes cannot add up to less than nothing, so a total below zero is no \
+         total. Measured against it, the figure would come out below zero whatever the shares are \
+         worth. The tool leaves it blank instead, and Altman's Z-score with it, because the \
+         score needs this comparison.",
+    )])),
 };
 
 /// The numbers `derivation`'s inputs state at the year `computing` is at, each
