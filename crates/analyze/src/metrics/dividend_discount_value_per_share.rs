@@ -29,12 +29,10 @@
 //! the form; and Williams, J.B., *The Theory of Investment Value*, 1938, for
 //! the present value of dividends.
 //!
-//! Source of the form: Damodaran, A., *Investment Valuation*, 2nd ed., John
-//! Wiley and Sons, 2002, chapter 13, "Dividend Discount Models", read from
-//! the author's own copy of the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch13.pdf>, 37
-//! pages whose printed numbers match their positions, sha256
-//! `bf8fbef1797f91f8a8cc24aeb4de12ca0d7e746d7257c946e6e3a37189ef98c1`. Page 2:
+//! Source of the form: the chapter [`dividend_discount_models_cited`] names,
+//! once, for these comments and for the source a reader is shown. Its printed
+//! page numbers match their positions. The copy is 85,483 bytes and was read
+//! again on 2026-12-30. Page 2:
 //! "The Gordon growth model relates the value of a stock to its expected
 //! dividends in the next time period, the cost of equity and the expected
 //! growth rate in dividends." The equation that follows is set as an object
@@ -59,12 +57,8 @@
 //! 41.1330. The growth rate before rounding, 0.03492489, gives 41.1526, which
 //! rounds to the page's figure. The tests pin both.
 //!
-//! Beside it: Damodaran, A., *Valuation Approaches and Metrics: A Survey of
-//! the Theory and Evidence*, Stern School of Business, New York University,
-//! November 2006,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/valuesurvey.pdf>, 77
-//! pages, sha256
-//! `9bb7f22c1a7a6b10e37421e126ff0c07b062425fe0b1f23d409516c3386897eb`. Page 9:
+//! Beside it, the survey [`survey_cited`] names, read again the same day.
+//! Page 9:
 //! "the value of a stock is the present value of dividends through infinity".
 //! Page 10 sets the stable-growth equation as "Expected Dividends next
 //! period" over "(Cost of equity - Expected growth rate in perpetuity", and
@@ -107,6 +101,9 @@ use std::num::NonZeroUsize;
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::{Concept, Row};
 
+use super::discounted_cash_flow_value_per_share::{
+    AN_ESTIMATE_AND_NO_PRICE, HIGH_NOT_KNOWN, INVENTED_YEAR, LOW_NOT_KNOWN,
+};
 use super::dividend_coverage_per_share::ZERO_DIVIDENDS_DECLARED_PER_SHARE;
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
@@ -115,7 +112,45 @@ use super::reading::{mean, over_years, over_years_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::settings::sources::survey_cited;
+use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
+
+/// Where a passage of the chapter stands, by its page.
+macro_rules! dividend_discount_models_cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, chapter ",
+            "13, \"Dividend Discount Models\", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch13.pdf, 37 pages, ",
+            "sha256 bf8fbef1797f91f8a8cc24aeb4de12ca0d7e746d7257c946e6e3a37189ef98c1, page ",
+            $page,
+        )
+    };
+}
+
+pub(super) use dividend_discount_models_cited;
+
+// D, here and in the margin's file, is
+// `docs/adr/dividend-discount-valuation-and-margin-of-safety.md`. A page is
+// the chapter's, or the survey's where it says so.
+
+/// What the example's company declared a share in the year ending at `at`.
+pub(super) const fn invented_dividend(at: Dated) -> Invented {
+    Invented::Amount {
+        of: Concept::DividendsDeclaredPerShare,
+        at,
+        amount: "3.01",
+    }
+}
+
+/// The example's years before the one it is worked at, each declaring what
+/// that one did, which the example says of every year at once.
+pub(super) const INVENTED_YEARS_BEFORE: &[Invented] = &[
+    invented_dividend(Dated::Over("2023-01-01", "2023-12-31")),
+    invented_dividend(Dated::Over("2022-01-01", "2022-12-31")),
+    invented_dividend(Dated::Over("2021-01-01", "2021-12-31")),
+    invented_dividend(Dated::Over("2020-01-01", "2020-12-31")),
+];
 
 /// The required return less the growth rate is zero or below. At equality the
 /// divisor is zero, and below it the chapter's page 4 says "the value per
@@ -126,8 +161,35 @@ pub(super) const REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE: &str =
 pub(super) const REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE_SAID: Sentence = Sentence {
     name: REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // D, "The `declined` conditions", when it holds.
+    said: Part::Written(&[Piece::Said(
+        "The required return is not above the growth rate set for the dividend.",
+    )]),
+    account: Some(Part::Written(&[
+        // D, "The derivation, in formula order", "Undefined where r is not
+        // above g."; and "The settings".
+        Piece::Said(
+            "Both rates are settings, so this says nothing of the company. The estimate supposes \
+             a dividend that grows for ever, and the required return is what makes a dividend \
+             that comes later count for less. Damodaran calls the required return the discount \
+             rate here, and writes that ",
+        ),
+        // Page 3.
+        Piece::Quoted {
+            words: "as the growth rate converges on the discount rate, the value goes to infinity",
+            cited: dividend_discount_models_cited!("3"),
+        },
+        // Page 4.
+        Piece::Said(". Past that point, he writes, "),
+        Piece::Quoted {
+            words: "the value per share becomes negative",
+            cited: dividend_discount_models_cited!("4"),
+        },
+        Piece::Said(
+            ". Neither is an estimate of anything. There is a figure again once the required \
+             return is above the growth rate.",
+        ),
+    ])),
 };
 
 pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
@@ -137,12 +199,168 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                   share, regular and special together, over the dividend_discount_base_years \
                   years ending at this year, grown once at dividend_discount_growth_rate, over \
                   dividend_discount_required_return less that rate.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // D, its title and "Two metrics".
+        plain_name: Part::Written(&[Piece::Said("Dividend discount value per share")]),
+        measures: Part::Written(&[
+            // D, "The derivation, in formula order", "The base dividend" and
+            // "The settings".
+            Piece::Said(
+                "An estimate of what one share is worth, made from the dividends declared on it. \
+                 It takes the average dividend declared on one common share over several years, \
+                 and supposes that it goes on for ever, growing each year at one rate chosen in \
+                 the settings. A dividend that comes later counts for less, by the yearly return \
+                 an owner of the share is taken to require. ",
+            ),
+            AN_ESTIMATE_AND_NO_PRICE,
+            // D, "The proof the implementing tasks bring", its first case,
+            // with the mean of its years declared in each.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company declared a dividend of $"),
+                    Told::Shown(invented_dividend(INVENTED_YEAR)),
+                    Told::Said(
+                        " a share in every year averaged. At the settings the tool starts with, \
+                         its value per share is $",
+                    ),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: INVENTED_YEARS_BEFORE,
+                at: INVENTED_YEAR,
+            }),
+            // D, "The settings", the presets.
+            Piece::Said(" Those settings are an average over "),
+            Piece::Preset("dividend_discount_base_years"),
+            Piece::Said(" years, growth of "),
+            Piece::Preset("dividend_discount_growth_rate"),
+            Piece::Said(" a year and a required return of "),
+            Piece::Preset("dividend_discount_required_return"),
+            Piece::Said(" a year. Each rate is a fraction of 1."),
+        ]),
+        high: Part::Written(&[
+            // The form.
+            Piece::Said(
+                "A larger dividend, faster growth or a lower required return each make the \
+                 figure higher. ",
+            ),
+            AN_ESTIMATE_AND_NO_PRICE,
+            HIGH_NOT_KNOWN,
+        ]),
+        low: Part::Written(&[
+            // The form.
+            Piece::Said(
+                "A smaller dividend, slower growth or a higher required return each make the \
+                 figure lower. ",
+            ),
+            AN_ESTIMATE_AND_NO_PRICE,
+            LOW_NOT_KNOWN,
+        ]),
+        misleads: Part::Written(&[
+            // Page 3.
+            Piece::Said("Damodaran writes that this way of valuing a share is "),
+            Piece::Quoted {
+                words: "extremely sensitive to the inputs for the growth rate",
+                cited: dividend_discount_models_cited!("3"),
+            },
+            // D, "Nothing caps the value."
+            Piece::Said(
+                ". The closer the growth rate comes to the required return, the larger the \
+                 figure, and nothing limits how large. ",
+            ),
+            // Page 4.
+            Piece::Said("He writes that it "),
+            Piece::Quoted {
+                words: "is best suited for firms growing at a rate comparable to or lower than \
+                        the nominal growth in the economy and which have well established \
+                        dividend payout policies that they intend to continue into the future",
+                cited: dividend_discount_models_cited!("4"),
+            },
+            // Page 5.
+            Piece::Said(". He also writes that it "),
+            Piece::Quoted {
+                words: "will under estimate the value of the stock in firms that consistently \
+                        pay out less than they can afford and accumulate cash in the process",
+                cited: dividend_discount_models_cited!("5"),
+            },
+            // The survey, page 14.
+            Piece::Said(". For a company that pays out far more than it has, he writes, it "),
+            Piece::Quoted {
+                words: "can generate value estimates that are too optimistic",
+                cited: survey_cited!("14"),
+            },
+            // D, "What no check can see", "A filer outside the form."
+            Piece::Said(
+                ". Nothing here says which kind a company is. Cash spent on buying back shares \
+                 is not counted. ",
+            ),
+            // D, "What no check can see", "A grower under the presets."; and
+            // "What it costs a grower."
+            Piece::Said(
+                "A company that raises its dividend reads low. The average of past years is below \
+                 its latest dividend, and at the rates the tool starts with the dividend is taken \
+                 to grow no faster than prices in general. ",
+            ),
+            // D, "What the mean does with an excess."; and "What a year inside
+            // the window gives", "A zero."
+            Piece::Said(
+                "A special dividend, one a company does not mean to repeat, is spread over the \
+                 years averaged and not removed, so it raises the figure in every year whose \
+                 average holds it. A year with no dividend among those averaged lowers it. ",
+            ),
+            // D, "What no check can see", "A split inside the window."
+            Piece::Said(
+                "If the shares were split within the years averaged, dividends from before the \
+                 split can be averaged with dividends from after it. The figure is then wrong, \
+                 most often too high, and nothing marks it. ",
+            ),
+            // D, "The presets and their reasons", "What it is not."
+            Piece::Said(
+                "The required return the tool starts with is the whole market's, and not one \
+                 worked out for this company. ",
+            ),
+            // D, "By kind".
+            Piece::Said(
+                "For an investment company the tool still works the figure out, but no source it \
+                 has read speaks of one, and it does not know which way the figure is wrong. ",
+            ),
+            // D, "What no check can see", "The value at Y beside a price at
+            // T."; and "Which periods".
+            Piece::Said(
+                "It is an estimate as of the end of its year, and is not brought up to today. It \
+                 is worked out for a whole year alone, because a quarter's dividend would be \
+                 taken for a year's. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure where the company declared no dividend in that year, or where \
+                 the required return is not above the growth rate. There is none either where the \
+                 tool has too few years to average, could not read the dividend of one of \
+                 them, read one below zero, or read them in more than one currency. It needs no share price.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // Page 2.
+            Piece::Said(
+                "Damodaran's book Investment Valuation, its chapter on dividend discount models. \
+                 The one used here ",
+            ),
+            Piece::Quoted {
+                words: "relates the value of a stock to its expected dividends in the next time \
+                        period, the cost of equity and the expected growth rate in dividends",
+                cited: dividend_discount_models_cited!("2"),
+            },
+            // The same page, "Required rate of return for equity investors";
+            // D, "The base dividend", "No source fixes this base.", "A zero at
+            // Y is a condition, and not a figure of zero."; and D, "Sources",
+            // "The origins".
+            Piece::Said(
+                ". The cost of equity is the return a share's owners require. Starting from the \
+                 average of several years is the tool's own choice, and so is showing no figure \
+                 for a year with no dividend. The model is older than his book. The tool's record \
+                 of it names books by Gordon and by Williams, and neither has been read for this \
+                 tool. The form is one author's account.",
+            ),
+        ]),
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Duration,

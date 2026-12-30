@@ -11,7 +11,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -612,4 +613,145 @@ fn adding_the_margin_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// Dividends of 3.01 from 2019: the close of the day chosen stands over each
+/// year, and the close at an earlier year's own end over none.
+#[test]
+fn an_older_years_value_stands_beside_the_price_of_the_day_chosen() {
+    let rows = (2019..=2024)
+        .map(|year| row(calendar(year), value("3.01")))
+        .collect();
+    let prices = crossing(
+        traded(T),
+        vec![
+            answered(E, E, "50"),
+            answered("2023-12-31", "2023-12-31", "40"),
+        ],
+        listed(&[]),
+    );
+    let hand_over = handed(rows, &Settings::preset(), Some(prices));
+    for year in [2023, 2024] {
+        assert_eq!(
+            outcome_at(&hand_over, MARGIN, &calendar(year)),
+            Some(figure("0.25")),
+            "{year}"
+        );
+    }
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks with the place they are cited to.
+fn shown(words: &Words) -> String {
+    let Words::Written(runs) = words else {
+        panic!("the words are written");
+    };
+    runs.iter()
+        .map(|run| match run {
+            Run::Said(said) => said.to_string(),
+            Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+            Run::Place(place) => format!("{place:?}"),
+        })
+        .collect()
+}
+
+/// The six parts a reader is shown of the metric: its name, what it measures,
+/// a high figure, a low one, where it misleads and its source.
+fn six() -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == MARGIN)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(shown)
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(MARGIN), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// How the chapter is cited, up to the number of a page.
+const CHAPTER: &str = "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, \
+                       chapter 13, \"Dividend Discount Models\", the author's own copy, \
+                       https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch13.pdf, 37 pages, \
+                       sha256 bf8fbef1797f91f8a8cc24aeb4de12ca0d7e746d7257c946e6e3a37189ef98c1, \
+                       page ";
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let rows = (2020..=2024)
+        .map(|year| row(calendar(year), value("3.01")))
+        .collect();
+    let (_, margin) = outcomes(rows, Some(closing_at("38.25")));
+    let figure = as_shown(margin);
+    let [_, measures, ..] = six();
+    let expected = format!(
+        "declared a dividend of $3.01 a share in every year averaged. At a share price of $38.25 \
+         and the settings the tool starts with, its margin of safety is {figure}."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+#[test]
+fn a_high_and_a_low_figure_are_the_authors_account_and_not_advice() {
+    let [name, _, high, low, ..] = six();
+    assert_eq!(name, "Dividend discount margin of safety");
+    for part in [&high, &low] {
+        for (words, page) in [
+            (
+                "There are three possible explanations for this deviation. One is that you are \
+                 right and the market is wrong",
+                "6",
+            ),
+            (
+                "that the market is right and you are wrong or that the difference is too small \
+                 to draw any conclusions",
+                "6",
+            ),
+        ] {
+            let cited = format!("\"{words}\" ({CHAPTER}{page})");
+            assert!(part.contains(&cited), "{cited}: {part}");
+        }
+        for told in [
+            "one author's account, and not advice to buy or sell",
+            "The tool gives no level of its own.",
+        ] {
+            assert!(part.contains(told), "{part}");
+        }
+    }
+    assert!(high.contains("a wide margin over an estimate that is wrong is no safety"));
+}
+
+#[test]
+fn the_source_says_the_form_is_the_tools_own_and_the_terms_book_is_not_read() {
+    let [.., misleads, source] = six();
+    for told in [
+        "The form is the tool's own",
+        "\"The Intelligent Investor\"",
+        "That book has not been read for this tool.",
+    ] {
+        assert!(source.contains(told), "{source}");
+    }
+    for told in [
+        "None of these is a fault of the company.",
+        "the value per share is still shown",
+    ] {
+        assert!(misleads.contains(told), "{misleads}");
+    }
 }

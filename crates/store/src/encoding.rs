@@ -1366,9 +1366,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Answer, CloseCurrency, Concept, HandOver, Kind, Lines, Outcome, Prices, Resolution, SetBy,
-        Silence, Splits, Word, concept_word, decode, encode, kind_word, named, no_answer,
-        note_shape, period_shape, reason_shape, silence_word, v2_text,
+        Answer, Attempt, Attempted, Attempts, BasisUnproven, CloseCurrency, Concept, CoveredRange,
+        Crossing, CurrencyUnproven, HandOver, Kind, Lines, Metric, Names, NoPrice, Noted, Notes,
+        Outcome, Period, Prices, Reason, Reasons, Resolution, Results, Rule, SetBy, Silence,
+        SplitFactor, Splits, StatedOtherwise, Unstated, Word, Writer, concept_word, decode, encode,
+        fetch_analyze, kind_word, named, no_answer, note_shape, period_shape, reason_shape,
+        silence_word, v2_text,
     };
 
     #[test]
@@ -1589,6 +1592,387 @@ mod tests {
                 Some(*silence)
             );
         }
+    }
+
+    /// Every case whose word here is not the name the contracts crate offers
+    /// for it: the set, the name offered and the word written.
+    const SPELLED_OTHERWISE: [(&str, &str, &str); 5] = [
+        ("Resolution", "Value", "value"),
+        ("Resolution", "NotApplicable", "not_applicable"),
+        ("Resolution", "Unknown", "unknown"),
+        ("Answer", "absence", "absent"),
+        ("Splits", "absence", "absent"),
+    ];
+
+    /// The token at `at` on line `line` of what `write` writes.
+    fn token(line: usize, at: usize, write: impl FnOnce(&mut Writer)) -> String {
+        let mut writer = Writer::default();
+        write(&mut writer);
+        writer
+            .text
+            .lines()
+            .nth(line)
+            .and_then(|line| line.split_whitespace().nth(at))
+            .unwrap_or_else(|| panic!("no token {at} on line {line} of {:?}", writer.text))
+            .to_owned()
+    }
+
+    /// The cases of one set whose word is not the name offered. `cases` holds
+    /// one value of each case, in the order the contract declares them, and
+    /// one left out stops the test here.
+    fn spelled_otherwise<T>(
+        set: &'static str,
+        offered: &[&'static str],
+        cases: &[T],
+        name: fn(&T) -> &'static str,
+        word: impl Fn(&T) -> String,
+    ) -> Vec<(&'static str, &'static str, String)> {
+        assert_eq!(
+            cases.iter().map(name).collect::<Vec<_>>(),
+            offered,
+            "the cases of `{set}` walked here are not the ones the contracts crate offers"
+        );
+        cases
+            .iter()
+            .map(|case| (set, name(case), word(case)))
+            .filter(|(_, name, word)| name != word)
+            .collect()
+    }
+
+    #[test]
+    fn every_word_is_the_name_the_contracts_crate_offers_but_for_those_listed() {
+        use fetch_analyze::Reason as Why;
+
+        let day = || Box::<str>::from("2023-12-31");
+        let text = || Box::<str>::from("invented");
+        let concept = Concept::Revenue;
+        let instant = || Period::Instant { at: day() };
+        let rule = || Rule {
+            registry: text(),
+            id: text(),
+        };
+        let silence = |reading| SetBy::Silence {
+            reading,
+            registry: text(),
+        };
+        let set = |set_by: &SetBy| Resolution::Value {
+            amount: "1".into(),
+            set_by: set_by.clone(),
+        };
+        let absence = |reason: &Why| Answer::Absence {
+            date_asked: day(),
+            reason: reason.clone(),
+        };
+        let asked = |splits: &Splits, close_currency: &CloseCurrency| Prices::Asked {
+            crossing: Crossing {
+                cik: "9999999901".into(),
+                ticker: text(),
+                at_valuation_date: absence(&Why::NoKey {}),
+                at_earlier_dates: Vec::new(),
+                splits: splits.clone(),
+                close_currency: close_currency.clone(),
+            },
+        };
+        let listed = Splits::Listed {
+            factors: Vec::new(),
+        };
+        let unstated = |reason| CloseCurrency::Unstated { reason };
+        let no_row = unstated(Unstated::NoRow {});
+
+        let state = |at, state: &Resolution| token(0, at, |out| out.resolution(concept, state));
+        let reason = |at, names: &Names| token(0, at, |out| out.reason(names));
+        let note = |at, noted: &Noted| token(0, at, |out| out.note(noted));
+        let prices = |line, at, prices: &Prices| token(line, at, |out| out.prices(prices));
+        let answer = |at, answer: &Answer| token(0, at, |out| out.answer("valuation", answer));
+
+        let mut found = Vec::new();
+        found.extend(spelled_otherwise(
+            "Period",
+            Period::PUBLISHED_NAMES,
+            &[
+                instant(),
+                Period::Duration {
+                    start: day(),
+                    end: day(),
+                },
+            ],
+            Period::published_name,
+            |period| period_shape(period).to_owned(),
+        ));
+        found.extend(spelled_otherwise(
+            "Concept",
+            Concept::PUBLISHED_NAMES,
+            Concept::ALL,
+            Concept::published_name,
+            |concept| concept_word(*concept).to_owned(),
+        ));
+        found.extend(spelled_otherwise(
+            "Kind",
+            Kind::PUBLISHED_NAMES,
+            Kind::ALL,
+            Kind::published_name,
+            |kind| kind_word(*kind).to_owned(),
+        ));
+        found.extend(spelled_otherwise(
+            "Silence",
+            Silence::PUBLISHED_NAMES,
+            Silence::ALL,
+            Silence::published_name,
+            |reading| silence_word(*reading).to_owned(),
+        ));
+        found.extend(spelled_otherwise(
+            "Resolution",
+            Resolution::PUBLISHED_NAMES,
+            &[
+                set(&silence(Silence::Zero)),
+                Resolution::NotApplicable {
+                    excluded: Concept::GrossProfit
+                        .definition()
+                        .applies_to
+                        .excluding(Kind::Bank)
+                        .expect("a bank states no gross profit"),
+                },
+                Resolution::Unknown {
+                    attempted: Attempts::in_filings(
+                        Attempted::in_filing(text(), Attempt::that_ran(Vec::new())),
+                        Vec::new(),
+                    ),
+                },
+            ],
+            Resolution::published_name,
+            |case| state(1, case),
+        ));
+        found.extend(spelled_otherwise(
+            "SetBy",
+            SetBy::PUBLISHED_NAMES,
+            &[
+                SetBy::Read {
+                    source_tags: Vec::new(),
+                    filing: text(),
+                    rule: rule(),
+                    kept_beside: Vec::new(),
+                },
+                SetBy::Asserted {
+                    rule: rule(),
+                    filing: text(),
+                },
+                silence(Silence::Zero),
+            ],
+            SetBy::published_name,
+            |way| state(3, &set(way)),
+        ));
+
+        found.extend(spelled_otherwise(
+            "Prices",
+            Prices::PUBLISHED_NAMES,
+            &[asked(&listed, &no_row), Prices::NotAsked {}],
+            Prices::published_name,
+            |case| prices(0, 1, case),
+        ));
+        found.extend(spelled_otherwise(
+            "Answer",
+            Answer::PUBLISHED_NAMES,
+            &[
+                Answer::Price {
+                    date_asked: day(),
+                    trading_date: day(),
+                    close: "1".into(),
+                    retrieved_from: text(),
+                },
+                absence(&Why::NoKey {}),
+            ],
+            Answer::published_name,
+            |case| answer(1, case),
+        ));
+        found.extend(spelled_otherwise(
+            "fetch_analyze::Reason",
+            Why::PUBLISHED_NAMES,
+            &[
+                Why::NoKey {},
+                Why::KeyNotAHeaderValue {},
+                Why::AllowanceSpent { allowance: text() },
+                Why::Refused { status: 503 },
+                Why::Unreachable { why: text() },
+                Why::Unreadable { why: text() },
+                Why::NoClose {},
+                Why::CloseTooOld { last_traded: day() },
+            ],
+            Why::published_name,
+            |why| answer(3, &absence(why)),
+        ));
+        found.extend(spelled_otherwise(
+            "Splits",
+            Splits::PUBLISHED_NAMES,
+            &[
+                listed.clone(),
+                Splits::Absence {
+                    reason: Why::NoKey {},
+                },
+            ],
+            Splits::published_name,
+            |splits| prices(2, 1, &asked(splits, &no_row)),
+        ));
+        found.extend(spelled_otherwise(
+            "CloseCurrency",
+            CloseCurrency::PUBLISHED_NAMES,
+            &[
+                CloseCurrency::Stated {
+                    code: "USD".into(),
+                    retrieved_from: text(),
+                },
+                no_row.clone(),
+            ],
+            CloseCurrency::published_name,
+            |currency| prices(3, 1, &asked(&listed, currency)),
+        ));
+        found.extend(spelled_otherwise(
+            "Unstated",
+            Unstated::PUBLISHED_NAMES,
+            &[Unstated::NoRow {}, Unstated::RowsDisagree {}],
+            Unstated::published_name,
+            |reason| prices(3, 2, &asked(&listed, &unstated(*reason))),
+        ));
+
+        found.extend(spelled_otherwise(
+            "Outcome",
+            Outcome::PUBLISHED_NAMES,
+            &[
+                Outcome::Value {
+                    figure: "1".into(),
+                    notes: Notes::none(),
+                },
+                Outcome::Absent {
+                    reasons: Reasons::of(Reason::declined(text()), Vec::new()),
+                },
+            ],
+            Outcome::published_name,
+            |outcome| {
+                let metric = Metric {
+                    name: text(),
+                    outcome: outcome.clone(),
+                };
+                let results = Results::at(instant(), vec![metric]).expect("one metric");
+                token(1, 2, |out| out.results(&results))
+            },
+        ));
+        let no_price = |no_price: &NoPrice| Names::NoPrice {
+            no_price: no_price.clone(),
+        };
+        let basis_unproven = |basis_unproven: &BasisUnproven| Names::BasisUnproven {
+            basis_unproven: basis_unproven.clone(),
+        };
+        let currency_unproven = |currency_unproven: &CurrencyUnproven| Names::CurrencyUnproven {
+            currency_unproven: currency_unproven.clone(),
+        };
+        found.extend(spelled_otherwise(
+            "Names",
+            Names::PUBLISHED_NAMES,
+            &[
+                Names::InputNotApplicable {
+                    concept,
+                    period: instant(),
+                },
+                Names::InputUnknown {
+                    concept,
+                    period: instant(),
+                },
+                Names::NoPeriod {
+                    computing_at: instant(),
+                    sought_by: text(),
+                },
+                no_price(&NoPrice::NotAsked {}),
+                basis_unproven(&BasisUnproven::SplitsAbsent {}),
+                Names::Declined { condition: text() },
+                currency_unproven(&CurrencyUnproven::CloseCurrencyUnstated {}),
+            ],
+            Names::published_name,
+            |names| reason(0, names),
+        ));
+        found.extend(spelled_otherwise(
+            "NoPrice",
+            NoPrice::PUBLISHED_NAMES,
+            &[
+                NoPrice::NotAsked {},
+                NoPrice::DateNotAsked { date: day() },
+                NoPrice::AnsweredAbsent { date_asked: day() },
+            ],
+            NoPrice::published_name,
+            |shape| reason(1, &no_price(shape)),
+        ));
+        found.extend(spelled_otherwise(
+            "BasisUnproven",
+            BasisUnproven::PUBLISHED_NAMES,
+            &[
+                BasisUnproven::SplitsAbsent {},
+                BasisUnproven::NotCovered {
+                    covered_range: CoveredRange {
+                        from: day(),
+                        through: day(),
+                    },
+                    period_end: day(),
+                    trading_date: day(),
+                },
+                BasisUnproven::SplitWithin {
+                    split: SplitFactor {
+                        date: day(),
+                        factor: "2:1".into(),
+                    },
+                    period_end: day(),
+                    trading_date: day(),
+                },
+            ],
+            BasisUnproven::published_name,
+            |shape| reason(1, &basis_unproven(shape)),
+        ));
+        found.extend(spelled_otherwise(
+            "CurrencyUnproven",
+            CurrencyUnproven::PUBLISHED_NAMES,
+            &[
+                CurrencyUnproven::CurrencyDiffers {
+                    concept,
+                    period: instant(),
+                },
+                CurrencyUnproven::CurrencyUnstated {
+                    concept,
+                    period: instant(),
+                },
+                CurrencyUnproven::CloseCurrencyUnstated {},
+            ],
+            CurrencyUnproven::published_name,
+            |shape| reason(1, &currency_unproven(shape)),
+        ));
+
+        let stated_otherwise = |stated_otherwise: &StatedOtherwise| Noted::StatedOtherwise {
+            stated_otherwise: stated_otherwise.clone(),
+        };
+        let other_sign = StatedOtherwise::OtherSign {
+            concept,
+            period: instant(),
+        };
+        let other_size = StatedOtherwise::OtherSize {
+            concept,
+            period: instant(),
+        };
+        found.extend(spelled_otherwise(
+            "Noted",
+            Noted::PUBLISHED_NAMES,
+            &[stated_otherwise(&other_sign)],
+            Noted::published_name,
+            |noted| note(0, noted),
+        ));
+        found.extend(spelled_otherwise(
+            "StatedOtherwise",
+            StatedOtherwise::PUBLISHED_NAMES,
+            &[other_sign, other_size],
+            StatedOtherwise::published_name,
+            |shape| note(1, &stated_otherwise(shape)),
+        ));
+
+        assert_eq!(
+            found,
+            SPELLED_OTHERWISE.map(|(set, name, word)| (set, name, word.to_owned())),
+            "the words that differ from the names offered (left) are not the ones listed (right)"
+        );
     }
 
     /// Each change leaves every line well spelled, so what fails is where a

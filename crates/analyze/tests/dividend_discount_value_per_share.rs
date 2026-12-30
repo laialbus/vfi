@@ -10,7 +10,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy, Silence,
@@ -547,4 +548,251 @@ fn adding_the_value_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+#[test]
+fn each_thing_said_to_make_the_figure_higher_does_and_its_opposite_lowers_it() {
+    let of = |rows, settings: &Settings| amount(valued(rows, &calendar(2024), settings));
+    let base = of(preset_row(), &Settings::preset());
+    assert!(of(years(["4"; 5]), &Settings::preset()) > base);
+    assert!(of(years(["2"; 5]), &Settings::preset()) < base);
+    let growing = |rate| growth_rate(Settings::preset(), rate);
+    assert!(of(preset_row(), &growing("0.03")) > base);
+    assert!(of(preset_row(), &growing("0.01")) < base);
+    let requiring = |rate| {
+        Settings::preset()
+            .with_dividend_discount_required_return(rate)
+            .expect("a rate above zero")
+    };
+    assert!(of(preset_row(), &requiring("0.07")) > base);
+    assert!(of(preset_row(), &requiring("0.09")) < base);
+}
+
+#[test]
+fn the_figure_grows_without_a_limit_as_growth_nears_the_required_return() {
+    let mut before = 51.0;
+    for rate in ["0.07", "0.079", "0.0801", "0.08019"] {
+        let settings = growth_rate(Settings::preset(), rate);
+        let found = amount(valued(preset_row(), &calendar(2024), &settings));
+        assert!(found > 5.0 * before, "{rate}: {found} after {before}");
+        before = found;
+    }
+}
+
+/// A dividend of 1 each year from 2012, and one of 6 in 2018: raised in each
+/// year whose average holds it, and in none before or after.
+#[test]
+fn a_special_dividend_raises_the_figure_in_every_year_whose_average_holds_it() {
+    let paying = |special: &str| {
+        let rows = (2012..=2024)
+            .map(|year| row(calendar(year), value("1")))
+            .collect();
+        handed(with(rows, 2018, value(special)), &Settings::preset())
+    };
+    let (plain, raised) = (paying("1"), paying("6"));
+    for year in 2016..=2024 {
+        let of = |hand_over| {
+            amount(outcome_at(hand_over, &calendar(year)).expect("stated at a duration"))
+        };
+        if (2018..=2022).contains(&year) {
+            assert!(of(&raised) > of(&plain), "{year}");
+        } else {
+            assert!(of(&raised) == of(&plain), "{year}");
+        }
+    }
+}
+
+#[test]
+fn a_year_with_no_dividend_among_those_averaged_lowers_the_figure() {
+    let whole = amount(at_2024(preset_row()));
+    let one_missed = amount(at_2024(with(preset_row(), 2022, value("0"))));
+    assert!(one_missed < whole);
+}
+
+/// The preset row's latest dividend is its highest, and the average is below
+/// it.
+#[test]
+fn a_dividend_raised_each_year_reads_below_its_latest_one_held_steady() {
+    assert!(amount(at_2024(preset_row())) < amount(at_2024(years(["3.21"; 5]))));
+}
+
+/// Two shares for one in 2022 halve the dividend of one share and change
+/// nothing of what an owner is paid.
+#[test]
+fn a_split_inside_the_years_averaged_reads_too_high() {
+    let as_declared = amount(at_2024(years(["1", "1", "1", "2", "2"])));
+    let on_the_shares_of_the_last_year = amount(at_2024(years(["1"; 5])));
+    assert!(as_declared > on_the_shares_of_the_last_year);
+}
+
+/// The figure of `outcome`, to be set beside another.
+fn amount(outcome: Outcome) -> f64 {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("a figure, and not {outcome:?}");
+    };
+    figure.parse().expect("the characters of a number")
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks with the place they are cited to.
+fn shown(words: &Words) -> String {
+    let Words::Written(runs) = words else {
+        panic!("the words are written");
+    };
+    runs.iter()
+        .map(|run| match run {
+            Run::Said(said) => said.to_string(),
+            Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+            Run::Place(place) => format!("{place:?}"),
+        })
+        .collect()
+}
+
+/// The six parts a reader is shown of the metric: its name, what it measures,
+/// a high figure, a low one, where it misleads and its source.
+fn six() -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(shown)
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let catalogue = catalogue();
+    let told = catalogue
+        .conditions
+        .iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said),
+        shown(told.account.as_ref().expect("the condition has an account")),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// How the chapter is cited, up to the number of a page.
+const CHAPTER: &str = "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, \
+                       chapter 13, \"Dividend Discount Models\", the author's own copy, \
+                       https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch13.pdf, 37 pages, \
+                       sha256 bf8fbef1797f91f8a8cc24aeb4de12ca0d7e746d7257c946e6e3a37189ef98c1, \
+                       page ";
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives_at_the_presets_it_names() {
+    let figure = as_shown(at_2024(years(["3.01"; 5])));
+    let [_, measures, ..] = six();
+    let expected = format!(
+        "declared a dividend of $3.01 a share in every year averaged. At the settings the tool \
+         starts with, its value per share is ${figure}. Those settings are an average over 5 \
+         years, growth of 0.02 a year and a required return of 0.0802 a year."
+    );
+    assert!(measures.contains(&expected), "{measures}");
+}
+
+#[test]
+fn a_high_and_a_low_figure_are_an_estimate_and_how_to_read_one_is_not_known() {
+    let [name, measures, high, low, ..] = six();
+    assert_eq!(name, "Dividend discount value per share");
+    let estimate = "It is an estimate under the rates chosen in the settings, and not a price the \
+                    share will reach.";
+    for part in [&measures, &high, &low] {
+        assert!(part.contains(estimate), "{part}");
+    }
+    assert!(high.contains("the tool does not know how to read a high figure"));
+    assert!(low.contains("the tool does not know how to read a low figure"));
+}
+
+/// Each passage of the chapter a reader is shown, with the page it was read
+/// on.
+#[test]
+fn each_passage_is_cited_to_the_page_it_stands_on() {
+    let parts = six().concat();
+    for (words, page) in [
+        (
+            "relates the value of a stock to its expected dividends in the next time period, the \
+             cost of equity and the expected growth rate in dividends",
+            "2",
+        ),
+        ("extremely sensitive to the inputs for the growth rate", "3"),
+        (
+            "is best suited for firms growing at a rate comparable to or lower than the nominal \
+             growth in the economy and which have well established dividend payout policies that \
+             they intend to continue into the future",
+            "4",
+        ),
+        (
+            "will under estimate the value of the stock in firms that consistently pay out less \
+             than they can afford and accumulate cash in the process",
+            "5",
+        ),
+    ] {
+        let cited = format!("\"{words}\" ({CHAPTER}{page})");
+        assert!(parts.contains(&cited), "{cited}");
+    }
+    let (_, survey) = parts
+        .split_once("\"can generate value estimates that are too optimistic\" (")
+        .expect("the survey's passage");
+    let (cited, _) = survey.split_once(')').expect("the citation ends");
+    assert!(
+        cited.contains("A Survey of the Theory and Evidence"),
+        "{cited}"
+    );
+    assert!(cited.ends_with(" page 14"), "{cited}");
+}
+
+#[test]
+fn the_condition_of_the_two_rates_is_said_to_be_of_the_settings() {
+    assert_eq!(
+        asking(NOT_ABOVE),
+        [NAME, "dividend_discount_margin_of_safety"]
+    );
+    let [said, account] = condition(NOT_ABOVE);
+    assert_eq!(
+        said,
+        "The required return is not above the growth rate set for the dividend."
+    );
+    assert!(account.starts_with("Both rates are settings, so this says nothing of the company."));
+    for (words, page) in [
+        (
+            "as the growth rate converges on the discount rate, the value goes to infinity",
+            "3",
+        ),
+        ("the value per share becomes negative", "4"),
+    ] {
+        let cited = format!("\"{words}\" ({CHAPTER}{page})");
+        assert!(account.contains(&cited), "{cited}");
+    }
 }
