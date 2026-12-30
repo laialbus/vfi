@@ -18,7 +18,9 @@ use std::path::Path;
 
 use pyo3::prelude::*;
 use vfi_analyze::Figure;
-use vfi_analyze::catalogue::{apart_named, apart_said, catalogue, range_named, struck_named};
+use vfi_analyze::catalogue::{
+    apart_named, apart_said, catalogue, order_named, range_named, struck_named,
+};
 use vfi_analyze::rank::{
     Answer, Apart, Company, Made, Only, Order, Placed, Request, Scored, ScreenedOut, Struck,
     Unplaced, Why,
@@ -108,17 +110,14 @@ impl Handing {
     }
 
     fn order(&self, order: &Order) -> Handed {
+        let kind = ("kind", Plain::text(order_named(order)));
         Ok(Plain::Record(match order {
-            Order::Passing(passing) => vec![
-                ("kind", Plain::text("passing")),
-                ("companies", self.each(passing, Self::company)?),
-            ],
-            Order::Scored(scored) => vec![
-                ("kind", Plain::text("scored")),
-                ("companies", self.each(scored, Self::scored)?),
-            ],
+            Order::Passing(passing) => {
+                vec![kind, ("companies", self.each(passing, Self::company)?)]
+            }
+            Order::Scored(scored) => vec![kind, ("companies", self.each(scored, Self::scored)?)],
             Order::Only(Only { company, figures }) => vec![
-                ("kind", Plain::text("only")),
+                kind,
                 ("company", self.company(company)?),
                 ("figures", self.each(figures, Self::unplaced)?),
             ],
@@ -258,13 +257,14 @@ fn read(company: &Company) -> [(&'static str, Plain); 2] {
 }
 
 fn period(period: &Period) -> Plain {
+    let shape = ("shape", Plain::text(period.published_name()));
     Plain::Record(match period {
         Period::Duration { start, end } => vec![
-            ("shape", Plain::text("duration")),
+            shape,
             ("start", Plain::text(start)),
             ("end", Plain::text(end)),
         ],
-        Period::Instant { at } => vec![("shape", Plain::text("instant")), ("at", Plain::text(at))],
+        Period::Instant { at } => vec![shape, ("at", Plain::text(at))],
     })
 }
 
