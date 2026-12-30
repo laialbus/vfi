@@ -19,7 +19,8 @@ use std::path::Path;
 use pyo3::prelude::*;
 use vfi_analyze::Figure;
 use vfi_analyze::catalogue::{
-    apart_named, apart_said, catalogue, order_named, range_named, struck_named,
+    apart_named, apart_said, catalogue, order_named, range_named, refusal_named, refusal_said,
+    struck_named,
 };
 use vfi_analyze::rank::{
     Answer, Apart, Company, Made, Only, Order, Placed, Request, Scored, ScreenedOut, Struck,
@@ -27,7 +28,7 @@ use vfi_analyze::rank::{
 };
 use vfi_analyze::settings::ShownDigits;
 use vfi_contracts::canonical_concepts::Period;
-use vfi_corpus::rank_stored;
+use vfi_corpus::{Unranked, rank_stored};
 use vfi_store::LocalStore;
 
 use crate::job::{self, Job, Refusal};
@@ -49,6 +50,8 @@ use crate::said::{self, Sentences};
 /// repository, before either is opened; store, where it cannot be opened or
 /// read; analyze, for a request it refuses and for a count of digits it does
 /// not admit; the ledger, where a journal that is there cannot be read.
+/// A request analyze refuses comes with two names more: `kind`, the name the
+/// catalogue holds the refusal's entry under, and `said`, its sentence.
 /// Where no file is at `journal`, none is made, and every company says that
 /// no name is held.
 #[pyfunction]
@@ -69,13 +72,26 @@ fn listed(store: &Path, journal: &Path, request: &Request, digits: u32) -> job::
     place::outside("journal", journal)?;
     let digits = ShownDigits::of(digits).map_err(Refusal::of)?;
     let store = LocalStore::open(store).map_err(Refusal::of)?;
-    let answer = rank_stored(&store, request).map_err(Refusal::of)?;
+    let answer = rank_stored(&store, request).map_err(unranked)?;
     let handing = Handing {
         names: Names::at(journal).map_err(Refusal::of)?,
         sentences: Sentences::of(catalogue()),
         digits,
     };
     handing.answer(&answer)
+}
+
+/// Why nothing was ranked. Only what analyze refused has an entry in its
+/// catalogue.
+fn unranked(why: Unranked) -> Refusal {
+    let refusal = Refusal::of(&why);
+    match why {
+        Unranked::Unread(_) => refusal,
+        Unranked::Refused(refused) => refusal.told(
+            refusal_named(&refused),
+            said::finished(refusal_said(&refused)),
+        ),
+    }
 }
 
 /// What an answer is joined to as it is handed over.
