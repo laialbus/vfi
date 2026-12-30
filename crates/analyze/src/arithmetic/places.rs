@@ -7,29 +7,58 @@
 //! offer whole numbers and characters for showing, and no function takes one
 //! in. The rule is `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`'s,
 //! under "A trend", read for a series on both sides of zero by the ruling in
-//! `sessions/2026-12-29-decider-1.md`, "M7-29's escalation, answered".
+//! `sessions/2026-12-29-decider-1.md`, "M7-29's escalation, answered". Which
+//! series share one scale is
+//! `docs/adr/which-currency-a-series-over-years-is-drawn-in.md`'s.
 
 use std::cmp::Ordering;
 use std::fmt;
 
-use vfi_contracts::canonical_concepts::SourceTag;
+use vfi_contracts::canonical_concepts::{self, Concept, SourceTag};
 
 use super::natural::Natural;
 use super::shorter::{Figure, Kind, grouped, kind_of, shown};
 use super::{Number, rounded};
 use crate::constants::figure::RADIX;
+use crate::metrics::{self, Unit};
 use crate::settings::ShownDigits;
 use crate::words::{Part, Piece, Sentence};
 
-/// What a series is of, which says whether it is placed and how the ends of
-/// its range are shown.
+/// What a series is of, which says whether it is of money, whether it is
+/// placed and how the ends of its range are shown.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SeriesOf<'name> {
     /// A figure analyze wrote, as [`shorter`](super::shorter::shorter) is
     /// told of one.
     Figure(Figure<'name>),
-    /// An amount of a statement, as its source published it.
-    Amount,
+    /// The amounts of a concept, a line of a statement, as their source
+    /// published them.
+    Amount(Concept),
+}
+
+impl SeriesOf<'_> {
+    /// Whether the series is of money, by the unit its entry or the
+    /// vocabulary states, or none where the catalogue holds no metric of the
+    /// name handed in.
+    fn is_of_money(self) -> Option<bool> {
+        match self {
+            SeriesOf::Figure(Figure::Metric(name)) => metrics::unit(name).map(|unit| match unit {
+                Unit::CurrencyPerShare => true,
+                Unit::FractionOfOne
+                | Unit::Multiple
+                | Unit::Years
+                | Unit::Signals
+                | Unit::DiscriminantScore => false,
+            }),
+            SeriesOf::Figure(Figure::Score | Figure::Share) => Some(false),
+            SeriesOf::Amount(concept) => Some(match concept.definition().unit {
+                canonical_concepts::Unit::Currency | canonical_concepts::Unit::CurrencyPerShare => {
+                    true
+                }
+                canonical_concepts::Unit::Shares => false,
+            }),
+        }
+    }
 }
 
 /// One figure of a series, as a caller hands it.
@@ -37,21 +66,30 @@ pub enum SeriesOf<'name> {
 pub struct Written<'series> {
     /// Its characters, in the reading grammar.
     pub figure: &'series str,
-    /// Every tag it was read from, each with the currency code of its fact.
-    /// A figure analyze wrote has none, and neither has an amount set another
-    /// way than by reading: such a figure is handed no code.
-    pub source_tags: &'series [SourceTag],
+    pub codes: Codes<'series>,
+}
+
+/// The currency codes a figure of a series carries.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Codes<'series> {
+    /// Those of every tag an amount was read from. An amount set another way
+    /// than by reading has no tag, and so no code.
+    OfTags(&'series [SourceTag]),
+    /// The one code a figure analyze wrote is in; or none, where it has no
+    /// currency or none is known.
+    One(Option<&'series str>),
 }
 
 impl<'series> Written<'series> {
     /// The currency code each of its tags carries, or none for a tag that
-    /// carries none, as for a figure with no tag.
+    /// carries none, as for a figure handed no code.
     fn codes(self) -> impl Iterator<Item = Option<&'series str>> {
-        let untagged = self.source_tags.is_empty().then_some(None);
-        self.source_tags
-            .iter()
-            .map(|tag| tag.currency.as_deref())
-            .chain(untagged)
+        let (tags, one) = match self.codes {
+            Codes::OfTags([]) => (&[][..], Some(None)),
+            Codes::OfTags(tags) => (tags, None),
+            Codes::One(code) => (&[][..], Some(code)),
+        };
+        tags.iter().map(|tag| tag.currency.as_deref()).chain(one)
     }
 }
 
@@ -62,10 +100,10 @@ pub enum Places {
     /// The series is of a whole number that counts. It has no place and no
     /// range, and its numbers are shown as written.
     ACount,
-    /// The figures were not all handed the same currency code, and two
-    /// currencies share no scale. One figure whose own tags carry two codes is
-    /// enough, and a figure handed none, beside one handed a code, differs from
-    /// it. There is no place and no range.
+    /// No one currency code holds every figure that is not zero, and two
+    /// currencies share no scale. One such figure whose own tags carry two
+    /// codes is enough, and so is one amount of money handed no code. There is
+    /// no place and no range.
     InMoreThanOneCurrency,
 }
 
@@ -95,8 +133,8 @@ const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
     name: "in_more_than_one_currency",
     carries: &[],
     // `what-each-view-shows-and-how-it-is-laid-out.md`, "A series in more than
-    // one currency is not placed". "Not all known", since a figure handed no
-    // code differs from one handed a code, by the ruling in
+    // one currency is not placed". "Not all known", since an amount that is not
+    // zero and is handed no code is in no known currency, by the ruling in
     // `sessions/2026-12-29-decider-1.md`: "Not known is not the same."
     said: Part::Written(&[Piece::Said(
         "Not drawn: these amounts are not all known to be in one currency, so no one scale fits \
@@ -110,9 +148,15 @@ const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
              scale, so that the length of each bar says how large its amount is. ",
         ),
         // The same record: "two currencies share no scale".
+        // `which-currency-a-series-over-years-is-drawn-in.md`, "The rule for
+        // any line of years": "placed where one code holds every figure in it
+        // that is not zero"; and, under "Why a zero passes", "its place, on
+        // the line, is right in any currency".
         Piece::Said(
-            "That works only where every amount is in the same currency, such as US dollars. \
-             Here the amounts are not all known to be. ",
+            "That works only where every amount that is not zero is in the same currency, such \
+             as US dollars. A zero is the same amount in every currency, so it never stops a \
+             drawing. Here the amounts that are not zero are not all known to be in one \
+             currency. ",
         ),
         // The same record: "A filer's amounts may change currency between
         // years". `figures-in-two-currencies-without-a-price.md`, under "The
@@ -120,8 +164,8 @@ const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
         // asserted one that "states no code".
         Piece::Said(
             "A company can change the currency it reports in, one amount can be made up of parts \
-             in different currencies, or the tool can have an amount with no currency stated for \
-             it. ",
+             in different currencies, or the tool can have an amount that is not zero and has no \
+             currency stated for it. ",
         ),
         // That record, "In plain words": "Converting would need an exchange
         // rate for each date, from a source the tool does not have."
@@ -143,6 +187,7 @@ pub struct Plot {
     places: Vec<Option<Place>>,
     line: u32,
     height: u64,
+    currency: Option<Box<str>>,
 }
 
 impl Plot {
@@ -175,6 +220,13 @@ impl Plot {
     /// most twice it for a series on both sides.
     pub fn height(&self) -> u64 {
         self.height
+    }
+
+    /// The one currency code that holds every figure that is not zero, or
+    /// none: where the series is of no money, and where it holds zeros or
+    /// absences alone.
+    pub fn currency(&self) -> Option<&str> {
+        self.currency.as_deref()
     }
 }
 
@@ -304,8 +356,14 @@ impl std::error::Error for RefusedSeries {}
 ///
 /// Every figure is read by the one reader, as the exact number its characters
 /// state, and every comparison is made on those numbers. A series of a whole
-/// number that counts is not placed, and neither is one whose figures were
-/// not all handed the same currency code, by every tag of each. For any other:
+/// number that counts is not placed. A series of money is placed only where
+/// one currency code holds every figure in it that is not zero: the figure
+/// carries at least one code, and each it carries, by every tag, is that one.
+/// A zero is asked nothing, however it was set, since it stands on the line in
+/// any currency. A ratio or a count of shares has no currency, so it is handed
+/// no code and is asked nothing; a series of one that is handed a code all the
+/// same is held to the rule, so two codes never share a scale. For a series
+/// that is placed:
 ///
 /// - the range holds zero: its least is zero or the lowest figure, and its
 ///   greatest zero or the highest. Each end is handed back as it was handed
@@ -322,7 +380,9 @@ impl std::error::Error for RefusedSeries {}
 ///   place below it, and at the foot where no figure is below zero;
 /// - the plot is as tall as the steps below the line and the steps above it
 ///   together, and `steps` tall where the series holds zeros or absences
-///   alone.
+///   alone;
+/// - a series of money comes with the one code that holds it, or with none
+///   where it holds zeros or absences alone.
 ///
 /// It reads nothing but what it is handed, and keeps nothing.
 pub fn places(
@@ -333,9 +393,10 @@ pub fn places(
 ) -> Result<Places, RefusedSeries> {
     let form = match of {
         SeriesOf::Figure(what) => Form::Of(kind_of(what).ok_or(RefusedSeries::NoSuchMetric)?),
-        SeriesOf::Amount => Form::Grouped,
+        SeriesOf::Amount(_) => Form::Grouped,
     };
-    placed(series, form, steps, digits)
+    let of_money = of.is_of_money().ok_or(RefusedSeries::NoSuchMetric)?;
+    placed(series, form, of_money, steps, digits)
 }
 
 /// How the ends of a range are shown.
@@ -354,6 +415,7 @@ struct Read<'series> {
 fn placed(
     series: &[Option<Written<'_>>],
     form: Form,
+    of_money: bool,
     steps: u32,
     digits: ShownDigits,
 ) -> Result<Places, RefusedSeries> {
@@ -375,10 +437,14 @@ fn placed(
         return Ok(Places::ACount);
     }
     let figures = || series.iter().flatten();
-    let mut codes = figures().flat_map(|figure| figure.written.codes());
-    if let Some(first) = codes.next()
-        && codes.any(|code| code != first)
-    {
+    let codes = || {
+        figures()
+            .filter(|figure| figure.number.sign() != Ordering::Equal)
+            .flat_map(|figure| figure.written.codes())
+    };
+    let holding = codes().flatten().next();
+    let asked = of_money || holding.is_some();
+    if asked && codes().any(|code| code.is_none() || code != holding) {
         return Ok(Places::InMoreThanOneCurrency);
     }
 
@@ -432,6 +498,7 @@ fn placed(
         places: series.iter().map(|at| at.as_ref().map(place)).collect(),
         line,
         height,
+        currency: holding.filter(|_| of_money).map(Into::into),
     }))
 }
 
@@ -450,7 +517,7 @@ fn counted(steps: &Natural) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Form, Kind, Places, Written, placed};
+    use super::{Codes, Form, Kind, Places, Written, placed};
     use crate::settings::ShownDigits;
 
     fn plot(figures: &[&str], kind: Kind) -> super::Plot {
@@ -459,12 +526,12 @@ mod tests {
             .map(|figure| {
                 Some(Written {
                     figure,
-                    source_tags: &[],
+                    codes: Codes::One(None),
                 })
             })
             .collect();
         let digits = ShownDigits::of(3).expect("the count is in the domain");
-        match placed(&series, Form::Of(kind), 8, digits) {
+        match placed(&series, Form::Of(kind), false, 8, digits) {
             Ok(Places::Placed(plot)) => plot,
             other => panic!("the series is not placed: {other:?}"),
         }

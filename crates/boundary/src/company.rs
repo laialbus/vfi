@@ -24,7 +24,7 @@ use vfi_analyze::catalogue::{
 };
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{
-    End, Figure, HeldYear, Place, Places, Plot, SeriesOf, Written, catalogue, places, years,
+    Codes, End, Figure, HeldYear, Place, Places, Plot, SeriesOf, Written, catalogue, places, years,
 };
 use vfi_contracts::analyze_store::{
     BasisUnproven, CurrencyUnproven, HandOver, Metric, Names as Named, NoPrice, Note, Noted,
@@ -89,7 +89,7 @@ fn read(store: &Path, journal: &Path, cik: &str, digits: u32, steps: u32) -> job
         steps,
     };
     // A series of nothing can be refused for its steps alone.
-    places(&[], SeriesOf::Amount, steps, showing.digits).map_err(Refusal::of)?;
+    places(&[], SeriesOf::Figure(Figure::Score), steps, showing.digits).map_err(Refusal::of)?;
 
     let kept = LocalStore::open(store)
         .map_err(Refusal::of)?
@@ -200,7 +200,7 @@ impl Showing {
                     .map(|outcome| match outcome {
                         Some(Outcome::Value { figure, .. }) => Some(Written {
                             figure,
-                            source_tags: &[],
+                            codes: Codes::One(None),
                         }),
                         Some(Outcome::Absent { .. }) | None => None,
                     })
@@ -237,7 +237,10 @@ impl Showing {
         Plain::Record(vec![
             ("concept", Plain::text(concept.published_name())),
             ("stated_at", Plain::text(shape_named(stated_at))),
-            ("drawn", self.drawn(&series, SeriesOf::Amount, &held)),
+            (
+                "drawn",
+                self.drawn(&series, SeriesOf::Amount(concept), &held),
+            ),
         ])
     }
 
@@ -297,10 +300,10 @@ fn amount(state: &Resolution) -> Option<Written<'_>> {
     match state {
         Resolution::Value { amount, set_by } => Some(Written {
             figure: amount,
-            source_tags: match set_by {
+            codes: Codes::OfTags(match set_by {
                 SetBy::Read { source_tags, .. } => source_tags,
                 SetBy::Asserted { .. } | SetBy::Silence { .. } => &[],
-            },
+            }),
         }),
         Resolution::NotApplicable { .. } | Resolution::Unknown { .. } => None,
     }
@@ -312,6 +315,7 @@ fn plotted<T>(plot: &Plot, held: &[Option<T>]) -> Fields {
         ("greatest", end(plot.greatest())),
         ("line", Plain::Whole(plot.line().into())),
         ("height", Plain::Whole(plot.height())),
+        ("currency", name_if_any(plot.currency())),
         (
             "places",
             Plain::list(held.iter().zip(plot.places()), |at| match at {

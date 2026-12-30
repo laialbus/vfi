@@ -2,17 +2,22 @@
 //! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md` words them under
 //! "A trend" and as the ruling in `sessions/2026-12-29-decider-1.md` reads
 //! them for a series on both sides of zero, through what analyze offers a
-//! caller. Every figure and every currency code here is invented.
+//! caller. Which series share one scale is as
+//! `docs/adr/which-currency-a-series-over-years-is-drawn-in.md` has it, and
+//! its cases worked by hand are held here. Every figure and every currency
+//! code here is invented.
 //!
 //! No entry of the catalogue states "per hundred" yet, so a caller reaches no
 //! range written per hundred. That is held beside the function, in
 //! `crates/analyze/src/arithmetic/places.rs`.
 
+use vfi_analyze::catalogue::Unit;
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{
-    Figure, Places, Plot, RefusedSeries, SeriesOf, Written, grouped, metric_names, places, shorter,
+    Codes, Figure, Places, Plot, RefusedSeries, SeriesOf, Written, catalogue, grouped,
+    metric_names, places, shorter,
 };
-use vfi_contracts::canonical_concepts::SourceTag;
+use vfi_contracts::canonical_concepts::{self, Concept, SourceTag};
 
 /// One metric of each unit a figure is written in.
 const A_FRACTION_OF_ONE: &str = "gross_margin";
@@ -34,16 +39,25 @@ const SHORTENED: [Figure<'static>; 6] = [
 ];
 
 /// Every kind of series that is drawn: those with a shorter form, and an
-/// amount of a statement.
-const DRAWN: [SeriesOf<'static>; 7] = [
+/// amount of a statement in each unit the vocabulary has.
+const DRAWN: [SeriesOf<'static>; 9] = [
     SeriesOf::Figure(SHORTENED[0]),
     SeriesOf::Figure(SHORTENED[1]),
     SeriesOf::Figure(SHORTENED[2]),
     SeriesOf::Figure(SHORTENED[3]),
     SeriesOf::Figure(SHORTENED[4]),
     SeriesOf::Figure(SHORTENED[5]),
-    SeriesOf::Amount,
+    AN_AMOUNT,
+    A_DIVIDEND,
+    A_COUNT_OF_SHARES,
 ];
+
+const AN_AMOUNT: SeriesOf<'static> = SeriesOf::Amount(Concept::Revenue);
+const A_DIVIDEND: SeriesOf<'static> = SeriesOf::Amount(Concept::DividendsDeclaredPerShare);
+const A_COUNT_OF_SHARES: SeriesOf<'static> = SeriesOf::Amount(Concept::SharesOutstanding);
+
+/// Those of `DRAWN` that are of money.
+const MONEY: [SeriesOf<'static>; 3] = [SeriesOf::Figure(SHORTENED[2]), AN_AMOUNT, A_DIVIDEND];
 
 /// The two kinds that are whole numbers that count.
 const COUNTED: [SeriesOf<'static>; 2] = [
@@ -53,7 +67,10 @@ const COUNTED: [SeriesOf<'static>; 2] = [
 
 const A_RATIO: SeriesOf<'static> = SeriesOf::Figure(Figure::Metric(A_MULTIPLE));
 
-const ABSENT: Option<Written<'static>> = None;
+/// One year of a series.
+type At<'series> = Option<Written<'series>>;
+
+const ABSENT: At<'static> = None;
 
 fn digits(count: u32) -> ShownDigits {
     ShownDigits::of(count).expect("the count is in the domain")
@@ -62,7 +79,15 @@ fn digits(count: u32) -> ShownDigits {
 fn figure(characters: &str) -> Option<Written<'_>> {
     Some(Written {
         figure: characters,
-        source_tags: &[],
+        codes: Codes::OfTags(&[]),
+    })
+}
+
+/// A figure analyze wrote, with the one code it is in, or none.
+fn written_in<'series>(characters: &'series str, code: Option<&'series str>) -> At<'series> {
+    Some(Written {
+        figure: characters,
+        codes: Codes::One(code),
     })
 }
 
@@ -82,7 +107,7 @@ fn read_from<'series>(
         .collect();
     Some(Written {
         figure: characters,
-        source_tags: Vec::leak(source_tags),
+        codes: Codes::OfTags(Vec::leak(source_tags)),
     })
 }
 
@@ -102,6 +127,16 @@ fn series<'series>(figures: &[&'series str]) -> Vec<Option<Written<'series>>> {
                 figure(characters)
             }
         })
+        .collect()
+}
+
+/// The same figures, each handed one currency code where the series is of
+/// money, and none where it has no currency.
+fn series_of<'series>(of: SeriesOf<'_>, figures: &[&'series str]) -> Vec<At<'series>> {
+    let of_money = MONEY.contains(&of);
+    series(figures)
+        .into_iter()
+        .map(|at| at.and_then(|at| read_from(at.figure, &[of_money.then_some("AAA")])))
         .collect()
 }
 
@@ -155,7 +190,7 @@ fn the_range_always_holds_zero() {
         (&["-7", "0"], "-7", "0"),
     ] {
         for of in DRAWN {
-            let plot = placed(&series(figures), of, 4);
+            let plot = placed(&series_of(of, figures), of, 4);
             assert_eq!(range(&plot), (least, greatest), "{figures:?} as {of:?}");
         }
     }
@@ -260,17 +295,24 @@ fn an_amount_whose_tags_carry_one_code_twice_is_in_that_currency_and_stands_once
     }
 }
 
-/// A count of shares is read from tags that carry no code.
+/// A count of shares is read from tags that carry no code, and is placed. An
+/// amount of money read so is in no known currency, and is not.
 #[test]
 fn an_amount_whose_tags_carry_no_code_is_as_one_with_no_tag() {
     let untagged = [figure("5"), figure("7")];
     let no_code = [read_from("5", &[None]), read_from("7", &[None, None])];
     let beside_one = [in_currency("5", "AAA"), read_from("7", &[None])];
     for of in DRAWN {
-        assert_eq!(placed(&no_code, of, 7), placed(&untagged, of, 7));
+        let handed_back = places(&untagged, of, 7, digits(3));
         assert_eq!(
-            placed(&[no_code[0], untagged[1]], of, 7),
-            placed(&untagged, of, 7)
+            handed_back == Ok(Places::InMoreThanOneCurrency),
+            MONEY.contains(&of),
+            "as {of:?}"
+        );
+        assert_eq!(places(&no_code, of, 7, digits(3)), handed_back);
+        assert_eq!(
+            places(&[no_code[0], untagged[1]], of, 7, digits(3)),
+            handed_back
         );
         assert_eq!(
             places(&beside_one, of, 7, digits(3)),
@@ -279,14 +321,287 @@ fn an_amount_whose_tags_carry_no_code_is_as_one_with_no_tag() {
     }
 }
 
+/// Handed no code at all, a series that has no currency is placed, and so is
+/// one of money that holds zeros and absences alone.
 #[test]
 fn a_series_handed_one_code_or_none_at_all_is_placed() {
     let no_code = [figure("5"), ABSENT, figure("-7")];
     let one_code = [in_currency("5", "AAA"), ABSENT, in_currency("-7", "AAA")];
     for of in DRAWN {
-        let plot = placed(&no_code, of, 7);
+        let plot = placed(&one_code, of, 7);
         assert_eq!(stands(&plot), [Some(5), None, Some(-7)]);
-        assert_eq!(placed(&one_code, of, 7), plot, "as {of:?}");
+        if MONEY.contains(&of) {
+            let zeros = placed(&[figure("0"), ABSENT, figure("0.00")], of, 7);
+            assert_eq!(stands(&zeros), [Some(0), None, Some(0)]);
+        } else {
+            assert_eq!(placed(&no_code, of, 7), plot, "as {of:?}");
+        }
+    }
+}
+
+/// A zero of each way of being set: by silence or by assertion, which leave
+/// it no tag; read, in the code of the figures beside it, in another, in two
+/// or in none; and written by analyze.
+fn zeros() -> [At<'static>; 10] {
+    [
+        figure("0"),
+        figure("0.00"),
+        figure("-0"),
+        in_currency("0", "AAA"),
+        in_currency("0", "BBB"),
+        in_currency("0.00", "BBB"),
+        read_from("0", &[Some("AAA"), Some("BBB")]),
+        read_from("0", &[None]),
+        written_in("0", None),
+        written_in("0", Some("BBB")),
+    ]
+}
+
+/// `one` put among `others` at each place there is, with where it stands.
+fn put_at_each_place<'series>(
+    one: At<'series>,
+    others: &[At<'series>],
+) -> Vec<(usize, Vec<At<'series>>)> {
+    (0..=others.len())
+        .map(|at| {
+            let mut series = others.to_vec();
+            series.insert(at, one);
+            (at, series)
+        })
+        .collect()
+}
+
+#[test]
+fn a_zero_however_it_was_set_keeps_no_series_from_being_placed() {
+    let others = [
+        in_currency("5", "AAA"),
+        in_currency("-7", "AAA"),
+        in_currency("2", "AAA"),
+    ];
+    for of in DRAWN {
+        let without = placed(&others, of, 7);
+        for zero in zeros() {
+            for (at, series) in put_at_each_place(zero, &others) {
+                let plot = placed(&series, of, 7);
+                let mut stood = vec![5, -7, 2];
+                stood.insert(at, 0);
+                assert_eq!(steps(&plot), stood, "{series:?} as {of:?}");
+                assert_eq!(range(&plot), range(&without));
+                assert_eq!(
+                    (plot.line(), plot.height(), plot.currency()),
+                    (without.line(), without.height(), without.currency())
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_least_amount_in_another_code_or_in_none_keeps_a_series_of_money_from_being_placed() {
+    let others = [
+        in_currency("5", "AAA"),
+        figure("0"),
+        in_currency("7", "AAA"),
+    ];
+    for amount in ["0.01", "-0.01", "0.000000000000000000000000000000000001"] {
+        for differs in [
+            in_currency(amount, "BBB"),
+            in_currency(amount, "aaa"),
+            read_from(amount, &[Some("AAA"), Some("BBB")]),
+            read_from(amount, &[None]),
+            figure(amount),
+            written_in(amount, None),
+            written_in(amount, Some("BBB")),
+        ] {
+            for of in MONEY {
+                for (_, series) in put_at_each_place(differs, &others) {
+                    assert_eq!(
+                        places(&series, of, 20, digits(3)),
+                        Ok(Places::InMoreThanOneCurrency),
+                        "{series:?} as {of:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn amounts_of_money_with_no_code_are_not_placed_though_every_one_is_alike() {
+    for one in [
+        figure("5"),
+        read_from("5", &[None]),
+        written_in("5", None),
+        figure("-0.01"),
+    ] {
+        for series in [&[one][..], &[one, one], &[figure("0"), one, ABSENT]] {
+            for of in DRAWN {
+                assert_eq!(
+                    places(series, of, 7, digits(3)) == Ok(Places::InMoreThanOneCurrency),
+                    MONEY.contains(&of),
+                    "{series:?} as {of:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A series is of money by the unit the vocabulary or the entry states, and
+/// not by whether a code came with it.
+#[test]
+fn every_concept_and_every_metric_is_of_money_as_its_unit_says() {
+    let refused_with_no_code = |of| {
+        places(&[figure("5"), figure("7")], of, 7, digits(3)) == Ok(Places::InMoreThanOneCurrency)
+    };
+    for concept in Concept::ALL {
+        assert_eq!(
+            refused_with_no_code(SeriesOf::Amount(*concept)),
+            concept.definition().unit != canonical_concepts::Unit::Shares,
+            "{concept:?}"
+        );
+    }
+    for metric in catalogue().metrics {
+        assert_eq!(
+            refused_with_no_code(SeriesOf::Figure(Figure::Metric(metric.name))),
+            metric.unit == Unit::CurrencyPerShare,
+            "{}",
+            metric.name
+        );
+    }
+}
+
+#[test]
+fn a_placed_series_says_the_one_code_that_holds_it_or_that_it_has_none() {
+    for of in DRAWN {
+        let code = MONEY.contains(&of).then_some("AAA");
+        let beside_zeros = [
+            in_currency("0", "BBB"),
+            ABSENT,
+            in_currency("5", "AAA"),
+            figure("0"),
+            in_currency("7", "AAA"),
+        ];
+        assert_eq!(placed(&beside_zeros, of, 7).currency(), code, "as {of:?}");
+
+        for of_nothing in [
+            &[][..],
+            &[ABSENT],
+            &[figure("0"), ABSENT],
+            &[in_currency("0", "AAA"), in_currency("0", "AAA")],
+        ] {
+            let plot = placed(of_nothing, of, 7);
+            assert_eq!(plot.currency(), None, "{of_nothing:?} as {of:?}");
+        }
+    }
+    for of in [A_RATIO, A_COUNT_OF_SHARES] {
+        assert_eq!(placed(&series(&["5", "7"]), of, 7).currency(), None);
+    }
+}
+
+/// The record's case 1, a dividend: two years no filing states, and then
+/// three read; and the dividend discount value of the three that have one.
+#[test]
+fn a_company_that_began_to_pay_has_its_line_drawn() {
+    let dividend = [
+        figure("0"),
+        figure("0"),
+        in_currency("0.20", "USD"),
+        in_currency("0.30", "USD"),
+        in_currency("0.50", "USD"),
+    ];
+    let plot = placed(&dividend, A_DIVIDEND, 20);
+    assert_eq!(steps(&plot), [0, 0, 8, 12, 20]);
+    assert_eq!(plot.currency(), Some("USD"));
+
+    let value = [
+        ABSENT,
+        ABSENT,
+        written_in("0.678", Some("USD")),
+        written_in("1.694", Some("USD")),
+        written_in("3.389", Some("USD")),
+    ];
+    let of = SeriesOf::Figure(Figure::Metric("dividend_discount_value_per_share"));
+    let plot = placed(&value, of, 20);
+    assert_eq!(stands(&plot), [None, None, Some(4), Some(10), Some(20)]);
+    assert_eq!(plot.currency(), Some("USD"));
+}
+
+/// Case 2, with the two years after no filing's, and then read as zero.
+#[test]
+fn a_company_that_stopped_paying_has_its_line_drawn() {
+    for zero in [figure("0"), in_currency("0", "USD")] {
+        let dividend = [
+            in_currency("0.50", "USD"),
+            in_currency("0.40", "USD"),
+            in_currency("0.10", "USD"),
+            zero,
+            zero,
+        ];
+        let plot = placed(&dividend, A_DIVIDEND, 20);
+        assert_eq!(steps(&plot), [20, 16, 4, 0, 0]);
+        assert_eq!(plot.currency(), Some("USD"));
+    }
+}
+
+/// Case 3.
+#[test]
+fn a_company_that_changed_its_reporting_currency_has_no_line_drawn() {
+    let dividend = [
+        in_currency("1.00", "CAD"),
+        in_currency("1.00", "CAD"),
+        in_currency("0.80", "USD"),
+        in_currency("0.84", "USD"),
+        in_currency("0.88", "USD"),
+    ];
+    assert_eq!(
+        places(&dividend, A_DIVIDEND, 20, digits(3)),
+        Ok(Places::InMoreThanOneCurrency)
+    );
+}
+
+/// Case 4, and the same with one hundredth in place of the zero.
+#[test]
+fn a_year_of_zero_read_in_the_other_currency_is_drawn_and_one_of_a_hundredth_is_not() {
+    let after = [
+        in_currency("0.25", "USD"),
+        in_currency("0.40", "USD"),
+        in_currency("0.50", "USD"),
+    ];
+    let from = |first: At<'static>| [&[first][..], &after].concat();
+    let plot = placed(&from(in_currency("0", "CAD")), A_DIVIDEND, 20);
+    assert_eq!(steps(&plot), [0, 10, 16, 20]);
+    assert_eq!(plot.currency(), Some("USD"));
+    assert_eq!(
+        places(&from(in_currency("0.01", "CAD")), A_DIVIDEND, 20, digits(3)),
+        Ok(Places::InMoreThanOneCurrency)
+    );
+}
+
+/// Case 5: a figure analyze wrote in a currency per share, handed with its
+/// one code, then with a year that has none, and with one whose code is not
+/// known.
+#[test]
+fn a_figure_per_share_handed_its_one_code_is_held_to_the_same_rule() {
+    let of = SeriesOf::Figure(Figure::Metric("graham_earnings_buying_point"));
+    let usd = |point| written_in(point, Some("USD"));
+    let mut points = ["14.00", "17.50", "8.75", "21.00", "28.00"].map(usd);
+    let plot = placed(&points, of, 20);
+    assert_eq!(steps(&plot), [10, 13, 6, 15, 20]);
+    assert_eq!(plot.currency(), Some("USD"));
+
+    points[2] = ABSENT;
+    assert_eq!(
+        stands(&placed(&points, of, 20)),
+        [Some(10), Some(13), None, Some(15), Some(20)]
+    );
+
+    for unlike in [None, Some("CAD")] {
+        points[2] = written_in("8.75", unlike);
+        assert_eq!(
+            places(&points, of, 20, digits(3)),
+            Ok(Places::InMoreThanOneCurrency),
+            "{unlike:?}"
+        );
     }
 }
 
@@ -435,9 +750,9 @@ fn at_a_count_of_one_each_figure_that_is_not_zero_stands_one_step_out() {
 
 #[test]
 fn each_unit_that_is_drawn_and_an_amount_are_placed_alike() {
-    let figures = series(&["-0.5", "", "2", "1.25", "0"]);
+    let figures = ["-0.5", "", "2", "1.25", "0"];
     for of in DRAWN {
-        let plot = placed(&figures, of, 8);
+        let plot = placed(&series_of(of, &figures), of, 8);
         assert_eq!(
             stands(&plot),
             [Some(-2), None, Some(8), Some(5), Some(0)],
@@ -474,9 +789,15 @@ fn a_whole_number_that_counts_is_handed_back_as_a_count_with_no_place() {
 /// it: only a whole number that counts is handed back as written.
 #[test]
 fn every_metric_of_the_catalogue_is_placed_or_is_a_count_as_its_unit_says() {
-    let figures = series(&["1234.5", "-200.25"]);
     let mut counts = 0;
     for name in metric_names() {
+        let unit = catalogue()
+            .metrics
+            .iter()
+            .find(|metric| metric.name == name)
+            .map(|metric| metric.unit);
+        let code = (unit == Some(Unit::CurrencyPerShare)).then_some("AAA");
+        let figures = ["1234.5", "-200.25"].map(|figure| written_in(figure, code));
         let as_written = shorter("1234.5", Figure::Metric(name), digits(3))
             .expect("the catalogue holds the metric")
             .characters()
@@ -616,7 +937,7 @@ fn the_four_series_of_the_ruling_stand_as_it_works_them() {
         (&["-0.001", "5", "10"], 10, &[-1, 5, 10], 11, 1),
     ] {
         for of in DRAWN {
-            let plot = placed(&series(figures), of, count);
+            let plot = placed(&series_of(of, figures), of, count);
             assert_eq!(steps(&plot), stood, "{figures:?} at {count} as {of:?}");
             assert_eq!(plot.height(), height, "{figures:?} at {count} as {of:?}");
             assert_eq!(plot.line(), line, "{figures:?} at {count} as {of:?}");
@@ -733,16 +1054,15 @@ fn the_plot_of_the_greatest_count_is_twice_it_tall_on_both_sides_of_zero() {
 
 #[test]
 fn each_end_of_a_range_is_shown_by_its_shorter_form_at_the_count_of_digits_handed_in() {
-    let figures = series(&["-0.4567", "14.3127", "1437.26", "0.87"]);
     for what in SHORTENED {
+        let of = SeriesOf::Figure(what);
+        let figures = series_of(of, &["-0.4567", "14.3127", "1437.26", "0.87"]);
         for (count, least, greatest) in [
             (3, "-0.457", "1,437"),
             (5, "-0.45670", "1,437.3"),
             (1, "-0.5", "1,437"),
         ] {
-            let Ok(Places::Placed(plot)) =
-                places(&figures, SeriesOf::Figure(what), 6, digits(count))
-            else {
+            let Ok(Places::Placed(plot)) = places(&figures, of, 6, digits(count)) else {
                 panic!("the series is placed");
             };
             assert_eq!(range(&plot), ("-0.4567", "1437.26"));
@@ -763,11 +1083,11 @@ fn each_end_of_a_range_is_shown_by_its_shorter_form_at_the_count_of_digits_hande
 #[test]
 fn an_end_that_is_zero_is_shown_as_zero_and_states_no_other_number() {
     for of in DRAWN {
-        let above = placed(&series(&["0.87", "4.2"]), of, 6);
+        let above = placed(&series_of(of, &["0.87", "4.2"]), of, 6);
         assert_eq!((above.least().written(), above.least().shown()), ("0", "0"));
         assert!(!above.least().states_another_number());
 
-        let below = placed(&series(&["-0.87", "-4.2"]), of, 6);
+        let below = placed(&series_of(of, &["-0.87", "-4.2"]), of, 6);
         assert_eq!(
             (below.greatest().written(), below.greatest().shown()),
             ("0", "0")
@@ -778,9 +1098,12 @@ fn an_end_that_is_zero_is_shown_as_zero_and_states_no_other_number() {
 
 #[test]
 fn each_end_of_a_range_of_amounts_is_grouped_and_no_digit_of_it_changed() {
-    let figures = series(&["-1234567.50", "0020", "987654321.123456", "15"]);
+    let figures = series_of(
+        AN_AMOUNT,
+        &["-1234567.50", "0020", "987654321.123456", "15"],
+    );
     for count in [1, 3, 34] {
-        let Ok(Places::Placed(plot)) = places(&figures, SeriesOf::Amount, 6, digits(count)) else {
+        let Ok(Places::Placed(plot)) = places(&figures, AN_AMOUNT, 6, digits(count)) else {
             panic!("the series is placed");
         };
         assert_eq!(range(&plot), ("-1234567.50", "987654321.123456"));
@@ -805,7 +1128,7 @@ fn an_end_is_handed_back_as_it_was_handed_in_and_is_the_first_of_equals() {
         (&["007500", "7500.0", "12"], "0", "007500"),
         (&["-7500.0", "-007500", "-12"], "-7500.0", "0"),
     ] {
-        let plot = placed(&series(figures), SeriesOf::Amount, 6);
+        let plot = placed(&series_of(AN_AMOUNT, figures), AN_AMOUNT, 6);
         assert_eq!(range(&plot), (least, greatest), "{figures:?}");
     }
 }

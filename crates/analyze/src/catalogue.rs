@@ -703,7 +703,7 @@ pub(crate) mod tests {
     use vfi_contracts::fetch_analyze::{self, SplitFactor, Unstated};
 
     use super::{ExplainedBy, ReadAs, Shape, Shaped, Told, Unit, Words, catalogue, kept, whole};
-    use crate::arithmetic::places::{self, SeriesOf, Written, places as placed};
+    use crate::arithmetic::places::{self, Codes, SeriesOf, Written, places as placed};
     use crate::arithmetic::shorter::{Figure, shorter};
     use crate::constants::figure::SIGNIFICANT_DIGITS;
     use crate::constants::ranking::RANKING_VERSION;
@@ -1490,15 +1490,15 @@ pub(crate) mod tests {
         let handed_back = |of: SeriesOf<'_>, source_tags: &[SourceTag]| {
             let written = Written {
                 figure: "3",
-                source_tags,
+                codes: Codes::OfTags(source_tags),
             };
             placed(&[Some(written)], of, 4, ShownDigits::preset()).expect("the figure is a number")
         };
         let count = SeriesOf::Figure(Figure::Metric("piotroski_f_score"));
         each_case!(places::Places:
-            places::Places::Placed(_) => handed_back(SeriesOf::Amount, &tags[..1]),
+            places::Places::Placed(_) => handed_back(SeriesOf::Amount(Concept::Revenue), &tags[..1]),
             places::Places::ACount => handed_back(count, &[]),
-            places::Places::InMoreThanOneCurrency => handed_back(SeriesOf::Amount, &tags),
+            places::Places::InMoreThanOneCurrency => handed_back(SeriesOf::Amount(Concept::Revenue), &tags),
         )
     }
 

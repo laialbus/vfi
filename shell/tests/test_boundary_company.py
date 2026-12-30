@@ -20,7 +20,7 @@ _BETWEEN_READS_S = 0.001
 _DIGITS = 3
 _STEPS = 100
 # Every place the stand-in's table names.
-_FILERS = 24
+_FILERS = 27
 
 # Places of the stand-in's table.
 _NOTED = 2
@@ -32,6 +32,9 @@ _ABSENT_UNPRICED = 21
 _ABSENT_PRICED = 22
 _ABSENT_UNLISTED = 23
 _LONG = 24
+_BEGAN_TO_PAY = 25
+_STOPPED_PAYING = 26
+_ZERO_IN_THE_OTHER = 27
 
 _PLAIN = {str, int, bool}
 _WHOLE = {
@@ -39,7 +42,10 @@ _WHOLE = {
     "history", "prices", "premises", "results", "series",
 }
 _FIGURE_NAMES = {"written", "shorter", "states_another_number"}
-_PLOT_NAMES = {"state", "least", "greatest", "line", "height", "places"}
+_PLOT_NAMES = {
+    "state", "least", "greatest", "line", "height", "currency", "places"}
+_NO_CURRENCY = {"state": "none"}
+_USD = {"state": "named", "name": "USD"}
 # What analyze names a series that has nothing missing, and the two states the
 # module has of its own.
 _DRAWN = "placed"
@@ -647,6 +653,86 @@ class SeriesTest(unittest.TestCase):
              ["set_by"]["source_tags"][0]["currency"]["name"]
              for year in (2022, 2023, 2024)],
             ["CAD", "USD", "USD"])
+
+    def test_a_year_of_zero_keeps_no_dividend_from_being_drawn(self):
+        read, silent = "read", "silence"
+        cad = {"state": "named", "name": "CAD"}
+        for place, first, amounts, ways, codes, stood in (
+                (_BEGAN_TO_PAY, 2020, ["0", "0", "0.20", "0.30", "0.50"],
+                 [silent, silent, read, read, read], [_USD] * 3,
+                 [0, 0, 8, 12, 20]),
+                (_STOPPED_PAYING, 2020, ["0.50", "0.40", "0.10", "0", "0"],
+                 [read, read, read, silent, silent], [_USD] * 3,
+                 [20, 16, 4, 0, 0]),
+                (_ZERO_IN_THE_OTHER, 2021, ["0", "0.25", "0.40", "0.50"],
+                 [read] * 4, [cad] + [_USD] * 3, [0, 10, 16, 20])):
+            with self.subTest(place=place):
+                company = _asked(place, steps=20)
+                years = [_duration(first + at) for at in range(len(amounts))]
+                lines = [_line(company, year, "dividends_declared_per_share")
+                         for year in years]
+
+                self.assertEqual(
+                    [year["year"] for year in company["years"]], years)
+                self.assertEqual(
+                    [line["amount"]["written"] for line in lines], amounts)
+                # Which years no filing states is told beside the drawing.
+                self.assertEqual(
+                    [line["set_by"]["way"] for line in lines], ways)
+                self.assertEqual(
+                    [tag["currency"] for line in lines
+                     for tag in line["set_by"].get("source_tags", [])], codes)
+
+                drawn = _drawn(
+                    company, "concepts", "dividends_declared_per_share")
+                self.assertEqual(drawn, {
+                    "state": _DRAWN,
+                    "least": {"written": "0", "shown": "0",
+                              "states_another_number": False},
+                    "greatest": {"written": "0.50", "shown": "0.50",
+                                 "states_another_number": False},
+                    "line": 0,
+                    "height": 20,
+                    "currency": _USD,
+                    "places": [{"state": "stands", "steps": steps,
+                                "below": False} for steps in stood],
+                })
+
+                for series in company["series"]["concepts"]:
+                    if series["concept"] != "dividends_declared_per_share":
+                        self.assertEqual(
+                            _places(series["drawn"]),
+                            ["none" if series["stated_at"] == "duration"
+                             else "not_held"] * len(years))
+                self.assertEqual(company["results"], [])
+
+    def test_a_series_placed_says_its_one_currency_or_that_it_has_none(self):
+        company = _company(_EVERY_STATE)
+
+        for name, currency in (
+                ("net_income", _USD),
+                ("total_assets", _USD),
+                # One year read beside four that no filing states.
+                ("dividends_declared_per_share", _USD),
+                # Zeros alone, and a count.
+                ("dividends_paid", _NO_CURRENCY),
+                ("diluted_shares_weighted_average", _NO_CURRENCY)):
+            with self.subTest(concept=name):
+                self.assertEqual(
+                    _drawn(company, "concepts", name)["currency"], currency)
+        self.assertEqual(
+            _drawn(company, "metrics", "return_on_assets")["currency"],
+            _NO_CURRENCY)
+
+    def test_an_amount_no_currency_is_stated_for_is_not_drawn(self):
+        company = _company(_ABSENT_UNPRICED)
+        [entry] = _made["catalogue"]["undrawn"]
+
+        self.assertEqual(
+            _line(company, _YEAR, "revenue")["set_by"]["way"], "asserted")
+        self.assertEqual(
+            _drawn(company, "concepts", "revenue"),
+            {"state": entry["name"], "said": entry["said"]})
 
     def test_a_metric_that_counts_has_no_place_and_every_other_is_drawn(self):
         for place in (_EVERY_STATE, _LONG):
