@@ -1,0 +1,258 @@
+"""One company's page over what the engine hands, all of it invented.
+
+The engine makes a store of invented companies in a folder that goes when the
+run ends, and hands each one over whole. What each is, by its place, is the
+table at the head of `crates/boundary/src/stand_in_corpus.rs`. Nothing here
+asks a network for anything or opens a store of anyone's, and no sentence of
+the engine's is pinned, so that this holds with a part written and without.
+"""
+
+import time
+import unittest
+
+import vfi_boundary
+from PySide6.QtCore import QTemporaryDir, QTimer, qInstallMessageHandler
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
+
+from vfi_shell import view_company, view_list, window
+
+_SETTLE_MS = 50
+_GIVE_UP_AFTER_S = 60
+_COMPANIES = 24
+_DIGITS = 3
+_STEPS = 24
+
+# The places of the stand-in's table that the page is opened over, and those
+# of them that hold a year.
+_PLACES = range(17, 25)
+_OF_NO_YEAR = (17, 18, 23)
+
+
+def _ended(job):
+    """What a job came to. No window is open while this waits."""
+    until = time.monotonic() + _GIVE_UP_AFTER_S
+    while not job.is_finished():
+        if time.monotonic() > until:
+            raise TimeoutError("the job never ended")
+        time.sleep(0.001)
+    return job.take()
+
+
+def _cik(place):
+    return f"999999{place:04}"
+
+
+def _under(item):
+    yield item
+    for child in item.childItems():
+        yield from _under(child)
+
+
+def _named(item, name):
+    return [found for found in _under(item)
+            if found.objectName() == name and found.isVisible()]
+
+
+def _says(item, name):
+    return [found.property("text") for found in _named(item, name)]
+
+
+class HeadingsOverTheEngineTest(unittest.TestCase):
+
+    def test_every_metric_the_catalogue_gives_is_under_one_heading(self):
+        catalogue = _ended(vfi_boundary.catalogue())
+
+        self.assertEqual(
+            sorted(name for names in view_company.HEADINGS.values()
+                   for name in names),
+            sorted(metric["name"] for metric in catalogue["metrics"]))
+
+
+class OverTheEngineTest(unittest.TestCase):
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.messages = []
+        qInstallMessageHandler(
+            lambda kind, context, text: cls.messages.append(
+                (context.category or "", text)))
+        QQuickWindow.setSceneGraphBackend("software")
+        cls.app = QGuiApplication.instance() or QGuiApplication(
+            ["vfi-shell-test", "-platform", "offscreen"])
+        cls.catalogue = _ended(vfi_boundary.catalogue())
+        cls.folder = QTemporaryDir()
+        cls.kept = _ended(vfi_boundary.stand_in_corpus(
+            cls.folder.path(), _COMPANIES))
+
+    @classmethod
+    def tearDownClass(cls):
+        qInstallMessageHandler(None)
+
+    @classmethod
+    def ask(cls, cik):
+        return vfi_boundary.company(
+            cls.kept["store"], cls.kept["journal"], cik, _DIGITS, _STEPS)
+
+    def setUp(self):
+        self.messages.clear()
+        self.ranked = view_list.View(catalogue=self.catalogue)
+        self.model = view_company.View(catalogue=self.catalogue, ask=self.ask)
+        self.view = window.load(self.ranked, self.model)
+        self.assertEqual(self.view.status(), QQuickView.Status.Ready)
+        self.view.show()
+        frame = self.view.rootObject()
+        self.page = frame.findChild(QQuickItem, "viewCompany")
+        self.assertTrue(frame.setProperty(
+            "shown", frame.findChild(QQuickItem, "companyPlace")))
+        self.settle()
+
+    def settle(self):
+        ends = QTimer()
+        ends.setSingleShot(True)
+        ends.setInterval(_SETTLE_MS)
+        ends.timeout.connect(self.app.quit)
+        ends.start()
+        self.app.exec()
+        ends.stop()
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def wait(self):
+        until = time.monotonic() + _GIVE_UP_AFTER_S
+        while self.model.running and time.monotonic() < until:
+            self.settle()
+        self.settle()
+
+    def list_of_all(self):
+        request = {
+            "as_of": "2026-12-17",
+            "premises": _ended(vfi_boundary.premises_held(
+                self.kept["store"]))["premises"][0],
+            "screen": [],
+            "ranking": {"criteria": [
+                {"metric": "return_on_assets", "better": "higher",
+                 "weight": "1"}]}}
+        listed = _ended(vfi_boundary.ranked_list(
+            self.kept["store"], self.kept["journal"], request, _DIGITS))
+        self.assertEqual(listed["state"], "done", listed)
+        return listed
+
+    def assert_words(self, text):
+        """Words, and neither a zero, a dash nor nothing in their place."""
+        self.assertGreater(
+            len([word for word in text.split()
+                 if any(letter.isalpha() for letter in word)]), 1, repr(text))
+
+    def test_every_cell_shows_a_figure_s_characters_or_words(self):
+        stated_at = {metric["name"]: metric["stated_at"]
+                     for metric in self.catalogue["metrics"]}
+        absences = 0
+        for place in _PLACES:
+            with self.subTest(place=place):
+                company = _ended(self.ask(_cik(place)))
+                held = {}
+                for at in company["results"]:
+                    for metric in at["metrics"]:
+                        held[tuple(at["period"].values()),
+                             metric["metric"]] = metric
+                self.model.pick({"company": company})
+                self.wait()
+                self.assertEqual(
+                    bool(company["years"]), place not in _OF_NO_YEAR)
+                for part, names in view_company.HEADINGS.items():
+                    self.model.open(part)
+                    self.settle()
+                    rows = _named(self.page, "row")
+                    if not company["years"]:
+                        self.assertEqual(rows, [])
+                        (says,) = _says(self.page, "says")
+                        self.assert_words(says)
+                        continue
+                    if part != view_company.STATEMENTS:
+                        self.assertEqual(
+                            _says(self.page, "title"),
+                            [year["closes_at"]["at"]
+                             for year in company["years"]])
+                    order = [name for name in stated_at if name in names]
+                    self.assertEqual(len(rows), len(order))
+                    for row, name in zip(rows, order):
+                        self.assertTrue(_says(row, "measure")[0].strip())
+                        cells = _named(row, "year")
+                        for cell, year in zip(
+                                cells, company["years"], strict=True):
+                            (period,) = [
+                                period for period in year.values()
+                                if period["shape"] == stated_at[name]]
+                            outcome = held.get(
+                                (tuple(period.values()), name))
+                            absences += self.assert_shown(cell, outcome)
+        self.assertGreater(absences, 0)
+        self.assertEqual([text for category, text in self.messages
+                          if not category.startswith("qt.")], [])
+
+    def assert_shown(self, cell, outcome):
+        """Holds that a cell shows an outcome, and says whether it is an
+        absence's."""
+        because = _says(cell, "because")
+        if outcome and outcome["state"] == "value":
+            self.assertEqual(
+                _says(cell, "figure"), [outcome["figure"]["shorter"]])
+            self.assertEqual(because, [])
+            return False
+        self.assertEqual(_named(cell, "figure"), [])
+        self.assertEqual(
+            len(because), len(outcome["reasons"]) if outcome else 1)
+        self.assertGreater(len(because), 0)
+        for words in because:
+            self.assert_words(words)
+            self.assertIs(
+                words == view_company.NOT_HELD, outcome is None)
+        return True
+
+    def facts(self):
+        return [text for fact in _named(self.page, "fact")
+                for text in _says(fact, "said") + _says(fact, "figure")]
+
+    def test_a_row_of_the_engine_s_list_opens_its_company(self):
+        listed = self.list_of_all()
+        self.ranked.show(listed)
+        scored = listed["order"]["companies"][0]
+        apart = listed["apart"][0]
+
+        self.ranked.pick(scored["company"]["cik"], "")
+        self.wait()
+
+        facts = self.facts()
+        self.assertEqual(len(facts), 6)
+        self.assertEqual(facts[1:4], [
+            scored["company"]["cik"], str(scored["place"]),
+            scored["score"]["shorter"]])
+        year = scored["company"]["year"]
+        self.assertEqual(facts[4], f"{year['start']} to {year['end']}")
+        self.assertTrue(facts[5][:1].isdigit())
+
+        self.ranked.pick(apart["cik"], "")
+        self.wait()
+        facts = self.facts()
+        self.assertEqual(facts[1], apart["cik"])
+        for words in facts[2:4]:
+            self.assert_words(words)
+
+    def test_a_company_the_store_does_not_hold_is_refused_in_its_words(self):
+        refused = _ended(self.ask("9999990099"))
+        self.assertEqual(refused["state"], "refused")
+
+        self.model.pick({"company": {
+            "cik": "9999990099", "name": {"state": "not_held"},
+            "ticker": {"state": "not_held"}}})
+        self.wait()
+
+        self.assertEqual(
+            _says(self.page, "engineWords"), [refused["cause"]])
+        self.assertEqual(_named(self.page, "row"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

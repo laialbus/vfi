@@ -32,7 +32,8 @@ def _window() -> QQuickView:
     return view
 
 
-def load(ranked: view_list.View | None = None) -> QQuickView:
+def load(ranked: view_list.View | None = None,
+         company: view_company.View | None = None) -> QQuickView:
     """Loads the frame that holds the six views into a view not yet shown.
 
     A QGuiApplication must exist before this is called. The names of the
@@ -42,6 +43,8 @@ def load(ranked: view_list.View | None = None) -> QQuickView:
     Args:
         ranked: The list's model, where the caller has one that can be handed
             a list. Without it the list says that none has been made.
+        company: The company's model, where the caller has one that can ask
+            for a company. A row picked in the list is handed to it.
 
     Returns:
         The view. Its status and errors say whether the file loaded.
@@ -50,12 +53,16 @@ def load(ranked: view_list.View | None = None) -> QQuickView:
     if ranked is None:
         ranked = view_list.View()
     ranked.setParent(view)
+    if company is None:
+        company = view_company.View()
+    company.setParent(view)
+    ranked.handedOn.connect(company.pick)
     view.setInitialProperties({
         "foldWords": FOLD_WORDS,
         "unfoldWords": UNFOLD_WORDS,
         "backWords": BACK_WORDS,
         "viewList": ranked,
-        "viewCompany": view_company.View(view),
+        "viewCompany": company,
         "viewAccount": view_account.View(view),
         "viewMadeUnder": view_made_under.View(view),
         "viewUpdate": view_update.View(view),

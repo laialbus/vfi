@@ -160,6 +160,7 @@ Rectangle {
                 look: theLook
                 view: frame.viewList
                 backWords: frame.backWords
+                onPicked: frame.shown = companyPlace
             }
         }
 
