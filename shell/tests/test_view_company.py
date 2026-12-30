@@ -817,7 +817,15 @@ class CompanyTest(unittest.TestCase):
                  at + QPointF(160, 0), _FREE)
         self.turn_until(
             lambda: not self.table.property("moving"), "it never came to rest")
-        self.assertLess(self.table.property("contentX"), scrolled)
+        moved = self.table.property("contentX")
+        self.assertLess(moved, scrolled)
+
+        # They stay where they were moved to as the room changes.
+        _press(self.view, self.found("fold"))
+        self.turn_until(
+            lambda: self.found("side").width() == 0,
+            "the names were never folded away")
+        self.assertEqual(self.table.property("contentX"), moved)
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_no_year_is_shown_in_part(self):
