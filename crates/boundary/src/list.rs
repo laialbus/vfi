@@ -256,7 +256,7 @@ fn read(company: &Company) -> [(&'static str, Plain); 2] {
     ]
 }
 
-fn period(period: &Period) -> Plain {
+pub(crate) fn period(period: &Period) -> Plain {
     let shape = ("shape", Plain::text(period.published_name()));
     Plain::Record(match period {
         Period::Duration { start, end } => vec![
