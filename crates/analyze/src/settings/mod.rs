@@ -45,7 +45,7 @@ mod dividend_streak;
 mod graham;
 mod relative_dividend_yield;
 mod shown_digits;
-mod sources;
+pub(crate) mod sources;
 
 /// A setting's value as the characters analyze writes it, which is how the
 /// premises carry it. How a value is written is under the method version, so

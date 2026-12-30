@@ -17,16 +17,11 @@ use std::num::NonZeroU32;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
+use vfi_analyze::catalogue::{better_named, condition_named};
 use vfi_analyze::rank::{self, Better, Condition, Criterion, Ranking, ReasonName, Request};
 use vfi_contracts::analyze_store::{Premises, Setting};
 
 use crate::plain::Plain;
-
-const HIGHER: &str = "higher";
-const LOWER: &str = "lower";
-const WITHIN: &str = "within";
-const ABSENT: &str = "absent";
-const NOT_HELD: &str = "not_held";
 
 /// A named record as Python handed it in, read by its names.
 struct Record<'a, 'py> {
@@ -144,8 +139,19 @@ fn condition_asked(asked: &Bound<'_, PyAny>) -> PyResult<Condition> {
     let metric = record.text("metric")?;
     let kind = record.text("kind")?;
     let own = |names: &[&str]| Record::of(asked, "a condition of its kind", names).map(|_| ());
-    match &*kind {
-        WITHIN => {
+    let Some(of_its_kind) = Condition::named(&kind, &metric) else {
+        let kinds: Vec<String> = Condition::of_each_kind(&metric)
+            .iter()
+            .map(|condition| format!("{:?}", condition_named(condition)))
+            .collect();
+        let (last, before) = kinds.split_last().expect("a condition is of some kind");
+        return Err(PyValueError::new_err(format!(
+            "a condition is of kind {} or {last}, and was handed {kind:?}",
+            before.join(", ")
+        )));
+    };
+    match of_its_kind {
+        Condition::Within { metric, .. } => {
             own(&["kind", "metric", "lower", "upper"])?;
             let end = |name: &str| record.named(name)?.map(|end| bound_asked(&end)).transpose();
             Ok(Condition::Within {
@@ -154,7 +160,7 @@ fn condition_asked(asked: &Bound<'_, PyAny>) -> PyResult<Condition> {
                 upper: end("upper")?,
             })
         }
-        ABSENT => {
+        Condition::Absent { metric, .. } => {
             own(&["kind", "metric", "reason"])?;
             let reason = record
                 .text_if_named("reason")?
@@ -166,13 +172,10 @@ fn condition_asked(asked: &Bound<'_, PyAny>) -> PyResult<Condition> {
                 .transpose()?;
             Ok(Condition::Absent { metric, reason })
         }
-        NOT_HELD => {
+        Condition::NotHeld { metric } => {
             own(&["kind", "metric"])?;
             Ok(Condition::NotHeld { metric })
         }
-        other => Err(PyValueError::new_err(format!(
-            "a condition is of kind {WITHIN:?}, {ABSENT:?} or {NOT_HELD:?}, and was handed {other:?}"
-        ))),
     }
 }
 
@@ -194,19 +197,20 @@ fn ranking_asked(asked: &Bound<'_, PyAny>) -> PyResult<Ranking> {
             let criterion = Record::of(criterion, "a criterion", &["metric", "better", "weight"])?;
             Ok(Criterion {
                 metric: criterion.text("metric")?,
-                better: match &*criterion.text("better")? {
-                    HIGHER => Better::Higher,
-                    LOWER => Better::Lower,
-                    other => {
-                        return Err(PyValueError::new_err(format!(
-                            "better of a criterion is {HIGHER:?} or {LOWER:?}, and was handed {other:?}"
-                        )));
-                    }
-                },
+                better: better_asked(&criterion.text("better")?)?,
                 weight: criterion.text("weight")?,
             })
         })?,
         valuation_date: record.text_if_named("valuation_date")?,
+    })
+}
+
+fn better_asked(name: &str) -> PyResult<Better> {
+    Better::named(name).ok_or_else(|| {
+        let [higher, lower] = [Better::Higher, Better::Lower].map(better_named);
+        PyValueError::new_err(format!(
+            "better of a criterion is {higher:?} or {lower:?}, and was handed {name:?}"
+        ))
     })
 }
 
@@ -242,15 +246,12 @@ pub(crate) fn premises_told(premises: &Premises) -> Plain {
 }
 
 pub(crate) fn condition_told(condition: &Condition) -> Plain {
-    let mut record = Vec::new();
+    let mut record = vec![
+        ("kind", Plain::text(condition_named(condition))),
+        ("metric", Plain::text(condition.metric())),
+    ];
     match condition {
-        Condition::Within {
-            metric,
-            lower,
-            upper,
-        } => {
-            record.push(("kind", Plain::text(WITHIN)));
-            record.push(("metric", Plain::text(metric)));
+        Condition::Within { lower, upper, .. } => {
             for (name, end) in [("lower", lower), ("upper", upper)] {
                 if let Some(end) = end {
                     record.push((
@@ -263,17 +264,12 @@ pub(crate) fn condition_told(condition: &Condition) -> Plain {
                 }
             }
         }
-        Condition::Absent { metric, reason } => {
-            record.push(("kind", Plain::text(ABSENT)));
-            record.push(("metric", Plain::text(metric)));
+        Condition::Absent { reason, .. } => {
             if let Some(reason) = reason {
                 record.push(("reason", Plain::text(reason.name())));
             }
         }
-        Condition::NotHeld { metric } => {
-            record.push(("kind", Plain::text(NOT_HELD)));
-            record.push(("metric", Plain::text(metric)));
-        }
+        Condition::NotHeld { .. } => {}
     }
     Plain::Record(record)
 }
@@ -284,13 +280,7 @@ fn ranking_told(ranking: &Ranking) -> Plain {
         Plain::list(&ranking.criteria, |criterion| {
             Plain::Record(vec![
                 ("metric", Plain::text(&criterion.metric)),
-                (
-                    "better",
-                    Plain::text(match criterion.better {
-                        Better::Higher => HIGHER,
-                        Better::Lower => LOWER,
-                    }),
-                ),
+                ("better", Plain::text(better_named(criterion.better))),
                 ("weight", Plain::text(&criterion.weight)),
             ])
         }),

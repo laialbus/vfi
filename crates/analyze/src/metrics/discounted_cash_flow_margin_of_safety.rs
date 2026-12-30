@@ -26,7 +26,13 @@ use vfi_contracts::analyze_store::Reasons;
 
 use super::discounted_cash_flow_value_per_share::{
     DISCOUNT_RATE_NOT_ABOVE_TERMINAL_GROWTH, DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE,
-    NON_POSITIVE_DILUTED_SHARES, NON_POSITIVE_FREE_CASH_FLOW,
+    INVENTED_ALL_YEAR, INVENTED_CASH_BROUGHT_IN, INVENTED_CASH_HELD, INVENTED_DEBT,
+    INVENTED_SHARES, INVENTED_SPENDING, INVENTED_YEAR, NON_POSITIVE_DILUTED_SHARES,
+    NON_POSITIVE_FREE_CASH_FLOW,
+};
+use super::dividend_discount_value_per_share::dividend_discount_models_cited;
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BLANK_WITHOUT_A_PRICE, ONE_ACCOUNT_AND_NOT_ADVICE,
 };
 use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
@@ -35,7 +41,80 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
+
+// Words the two margins of safety share. F is
+// `docs/adr/discounted-cash-flow-and-margin-of-safety.md`, and its form,
+// "The margin of safety", is adopted by the dividend discount record.
+
+/// F, "The margin of safety", "The form.", and what it is at zero.
+pub(super) const WHAT_A_MARGIN_IS: Piece = Piece::Said(
+    "The figure is how much of that estimate could be wrong, on the high side, before the price \
+     stops being below it. At 0 the price and the estimate are the same. ",
+);
+
+/// The form; and F, the same section: "It is at most one for any positive
+/// close."
+pub(super) const A_HIGH_MARGIN: Piece =
+    Piece::Said("A high figure means the price is well below the estimate. It is always below 1. ");
+
+/// The form; and F, the same section: "negative where the price is above it".
+pub(super) const A_LOW_MARGIN: Piece = Piece::Said(
+    "A low figure means the price is close to the estimate or above it. Below 0, the price is \
+     above the estimate. ",
+);
+
+/// What leads to the author's caution on a value that differs from a price.
+pub(super) const OF_A_VALUE_AND_A_PRICE: Piece =
+    Piece::Said("Damodaran writes of a value that differs from the market price: ");
+
+/// The chapter on dividend discount models, page 6.
+pub(super) const YOU_ARE_RIGHT: Piece = Piece::Quoted {
+    words: "There are three possible explanations for this deviation. One is that you are right \
+            and the market is wrong",
+    cited: dividend_discount_models_cited!("6"),
+};
+
+pub(super) const THE_OTHER_TWO: Piece = Piece::Said(". The other two are ");
+
+/// The same page.
+pub(super) const YOU_ARE_WRONG: Piece = Piece::Quoted {
+    words: "that the market is right and you are wrong or that the difference is too small to \
+            draw any conclusions",
+    cited: dividend_discount_models_cited!("6"),
+};
+
+/// What the second of the three comes to for a wide margin.
+pub(super) const NO_SAFETY_IF_WRONG: Piece =
+    Piece::Said(". So a wide margin over an estimate that is wrong is no safety.");
+
+/// The same, for a narrow margin or none.
+pub(super) const WRONG_EITHER_WAY: Piece = Piece::Said(
+    ". So a low figure can come from an estimate that is wrong, and the tool does not know \
+     whether it does.",
+);
+
+/// F, "What no check can see", "The value at Y's close beside a price at T."
+/// and "The share count at Y beside a price at T.", which holds for a
+/// dividend for each share too.
+pub(super) const NOT_BROUGHT_UP_TO_THE_PRICE: Piece = Piece::Said(
+    "The estimate is as of the end of its year, and is not brought up to the day of the price. ",
+);
+
+/// F, "The margin of safety": "The value per share is computed where the
+/// margin is absent."
+pub(super) const THE_VALUE_STILL_STANDS: Piece = Piece::Said(
+    " Where the price is all that is missing, the value per share is still shown, because it \
+     needs none.",
+);
+
+/// F, "The margin of safety", "The origin of the term."
+pub(super) const THE_FORM_IS_THE_TOOLS: Piece = Piece::Said(
+    "The form is the tool's own: no source it has read says what the gap between a value and a \
+     price should be divided by. The term is from Graham's book \"The Intelligent Investor\", the \
+     chapter \"Margin of Safety as the Central Concept of Investment\". That book has not been \
+     read for this tool. ",
+);
 
 /// The value per share is zero or below. Over a negative value the form reads
 /// above one for any positive close, and a zero value is a zero divisor.
@@ -44,8 +123,18 @@ const NON_POSITIVE_VALUE_PER_SHARE: &str = "non_positive_value_per_share";
 pub(super) const NON_POSITIVE_VALUE_PER_SHARE_SAID: Sentence = Sentence {
     name: NON_POSITIVE_VALUE_PER_SHARE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "The estimate of what one share is worth was zero or below.",
+    )]),
+    // F, "The `declined` conditions", "A negative equity value is a figure."
+    account: Some(Part::Written(&[Piece::Said(
+        "The company's debt, less its cash, came to as much as the estimate of what its cash \
+         flows are worth, or to more. The margin is a part of the estimate, and there is no part \
+         of zero to take. Over an estimate below zero it would come out above 1. That would look \
+         like the widest margin of all, for the company least able to bear one. The value per \
+         share is still shown.",
+    )])),
 };
 
 /// The close is zero or below. Over a zero or negative close the form gives
@@ -55,8 +144,20 @@ pub(super) const NON_POSITIVE_CLOSE: &str = "non_positive_close";
 pub(super) const NON_POSITIVE_CLOSE_SAID: Sentence = Sentence {
     name: NON_POSITIVE_CLOSE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank. It
+    // is said so as to hold for a figure that reads one price and for one that
+    // reads the price at the end of earlier years too.
+    said: Part::Written(&[Piece::Said(
+        "A share price read for this figure was zero or below.",
+    )]),
+    // F, "The `declined` conditions", "Why a non-positive close declines.": "A
+    // close is a price paid." It names no margin, multiple or yield, since
+    // every figure that reads a price asks this condition.
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure, or a part of it, rests on a share price. A share price is what was paid \
+         for a share, so one of zero or below is no price to work from. The tool puts no other \
+         price in its place.",
+    )])),
 };
 
 pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation {
@@ -73,12 +174,111 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                   records the four settings it is computed under: \
                   discounted_cash_flow_discount_rate, discounted_cash_flow_growth_rate, \
                   discounted_cash_flow_years and discounted_cash_flow_terminal_growth_rate.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // F, "Two metrics".
+        plain_name: Part::Written(&[Piece::Said("Discounted cash flow margin of safety")]),
+        measures: Part::Written(&[
+            // F, "Two metrics" and "The margin of safety".
+            Piece::Said(
+                "How far the share price on the day chosen for prices is below the tool's \
+                 estimate of what one share is worth, as a part of that estimate. The estimate \
+                 is the discounted cash flow value per share, which is made from the cash the \
+                 company's business brings in. ",
+            ),
+            WHAT_A_MARGIN_IS,
+            // F, "The proof the implementing tasks bring", its margin at a
+            // price, over the value's own example.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("In a year, an invented company's business brings in $"),
+                    Told::Shown(INVENTED_CASH_BROUGHT_IN),
+                    Told::Said(" of cash, and it spends $"),
+                    Told::Shown(INVENTED_SPENDING),
+                    Told::Said(" on equipment. All year it owes $"),
+                    Told::Shown(INVENTED_DEBT),
+                    Told::Said(" and holds $"),
+                    Told::Shown(INVENTED_CASH_HELD),
+                    Told::Said(" of cash, with no short-term investments. It has "),
+                    Told::Shown(INVENTED_SHARES),
+                    Told::Said(" shares, at a price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(
+                        " each. At the settings the tool starts with, its margin of safety is ",
+                    ),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &{
+                    let [a, b, c, d, e, f] = INVENTED_ALL_YEAR else {
+                        panic!("the value's example leaves out as many amounts as are named here");
+                    };
+                    let year_end = Invented::Close {
+                        asked: "2024-12-31",
+                        traded: "2024-12-31",
+                        close: "50",
+                    };
+                    [*a, *b, *c, *d, *e, *f, year_end]
+                },
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            A_HIGH_MARGIN,
+            OF_A_VALUE_AND_A_PRICE,
+            YOU_ARE_RIGHT,
+            THE_OTHER_TWO,
+            YOU_ARE_WRONG,
+            NO_SAFETY_IF_WRONG,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        low: Part::Written(&[
+            A_LOW_MARGIN,
+            OF_A_VALUE_AND_A_PRICE,
+            YOU_ARE_RIGHT,
+            THE_OTHER_TWO,
+            YOU_ARE_WRONG,
+            WRONG_EITHER_WAY,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        misleads: Part::Written(&[
+            // F, "The flow is free cash flow, and not the flow to the firm":
+            // "The margin of safety inherits both."
+            Piece::Said(
+                "It is only as good as the estimate. Everything said under where the discounted \
+                 cash flow value per share misleads holds here too, and where that estimate is \
+                 too high, this margin is too wide. ",
+            ),
+            // F, "Where it is stated."
+            AN_OLDER_FIGURE,
+            NOT_BROUGHT_UP_TO_THE_PRICE,
+            // F, "What no check can see", "The share count at Y beside a
+            // price at T."
+            Piece::Said("Shares issued or bought back after that year are not seen. "),
+            // The dividend discount record, "Consequences", "Harder", "Two
+            // margins".
+            Piece::Said(
+                "The dividend discount margin of safety rests on another estimate, so the two can \
+                 differ for one company. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure where there is no estimate, or where the estimate is zero or \
+                 below. ",
+            ),
+            BLANK_WITHOUT_A_PRICE,
+            THE_VALUE_STILL_STANDS,
+        ]),
+        source: Part::Written(&[
+            THE_FORM_IS_THE_TOOLS,
+            // The value's own source part.
+            Piece::Said(
+                "The estimate follows Damodaran's survey of the ways to value a company, as the \
+                 discounted cash flow value per share says.",
+            ),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

@@ -11,14 +11,16 @@
 //! apart for is whole in the answer, and its sentence is the one analyze
 //! finishes for it.
 
-use vfi_analyze::catalogue::{Catalogue, Run, Shaped, Unheld, Words, place_named};
+use vfi_analyze::catalogue::{
+    Catalogue, Run, Shaped, Unheld, Words, place_named, run_named, words_named,
+};
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{Figure, NoShorterForm, shorter};
 
 use crate::plain::Plain;
 
-const WRITTEN: &str = "written";
-const NOT_YET_WRITTEN: &str = "not_yet_written";
+/// The state of a sentence the catalogue does not hold: this module's own,
+/// and no case of [`Unheld`], which says what kind of thing was named.
 const UNHELD: &str = "unheld";
 
 /// What stands between a name store keeps and the shape it is kept with.
@@ -26,27 +28,26 @@ const NAME_FROM_SHAPE: char = '.';
 
 /// `words`, as a record that says whether they are written.
 fn sentence(words: &Words) -> Plain {
+    let state = words_named(words);
     match words {
-        Words::NotYetWritten => Plain::state(NOT_YET_WRITTEN),
+        Words::NotYetWritten => Plain::state(state),
         Words::Written(runs) => Plain::Record(vec![
-            ("state", Plain::text(WRITTEN)),
+            ("state", Plain::text(state)),
             ("runs", Plain::list(runs, one_run)),
         ]),
     }
 }
 
 fn one_run(run: &Run) -> Plain {
+    let kind = ("kind", Plain::text(run_named(run)));
     Plain::Record(match run {
-        Run::Said(words) => vec![("kind", Plain::text("said")), ("words", Plain::text(words))],
+        Run::Said(words) => vec![kind, ("words", Plain::text(words))],
         Run::Quoted { words, cited } => vec![
-            ("kind", Plain::text("quoted")),
+            kind,
             ("words", Plain::text(words)),
             ("cited", Plain::text(cited)),
         ],
-        Run::Place(place) => vec![
-            ("kind", Plain::text("place")),
-            ("place", Plain::text(place_named(*place))),
-        ],
+        Run::Place(place) => vec![kind, ("place", Plain::text(place_named(*place)))],
     })
 }
 

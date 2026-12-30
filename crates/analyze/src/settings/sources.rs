@@ -1,4 +1,5 @@
-//! The sources more than one file of settings cites, each named once.
+//! The sources more than one file of settings cites, each named once. A
+//! metric that cites the survey names it here too, by [`survey_cited`].
 //!
 //! The names, the addresses, the survey's date, page count and digest, and
 //! the statement's own words are those of
@@ -37,6 +38,8 @@ macro_rules! survey_cited {
         )
     };
 }
+
+pub(crate) use survey_cited;
 
 /// Where the survey says what makes a flow to the firm hard to estimate for a
 /// financial firm, and why the dividend discount model is used of one.

@@ -5,7 +5,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -452,4 +453,350 @@ fn the_premises_record_the_settings_the_value_was_computed_under() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// 110 more of free cash flow, a point more of growth, a point less of
+/// discount rate, 100 less of debt and two shares fewer, each alone.
+#[test]
+fn each_thing_said_to_make_the_figure_higher_does_and_its_opposite_lowers_it() {
+    let at = |stated: Stated, settings: &Settings| amount(outcome(stated.rows(), settings));
+    let base = at(preset_row(), &Settings::preset());
+    let bringing_in = |cash: &str| Stated {
+        operating_cash_flow: value(cash),
+        ..preset_row()
+    };
+    let owing = |debt: &str| {
+        let mut stated = preset_row();
+        stated.opening[1] = value(debt);
+        stated.closing[1] = value(debt);
+        stated
+    };
+    let shared_among = |shares: &str| Stated {
+        diluted_shares_weighted_average: value(shares),
+        ..preset_row()
+    };
+    for (higher, lower) in [
+        (bringing_in("910"), bringing_in("690")),
+        (owing("900"), owing("1100")),
+        (shared_among("118"), shared_among("122")),
+    ] {
+        assert!(at(higher, &Settings::preset()) > base);
+        assert!(at(lower, &Settings::preset()) < base);
+    }
+    let growing = |rate: &str| Settings::preset().with_discounted_cash_flow_growth_rate(rate);
+    let after =
+        |rate: &str| Settings::preset().with_discounted_cash_flow_terminal_growth_rate(rate);
+    let discounted = |rate: &str| Settings::preset().with_discounted_cash_flow_discount_rate(rate);
+    for (higher, lower) in [
+        (growing("0.03"), growing("0.01")),
+        (after("0.03"), after("0.01")),
+        (discounted("0.0672"), discounted("0.0872")),
+    ] {
+        let of = |settings: Result<Settings, _>| {
+            at(preset_row(), &settings.ok().expect("inside its domain"))
+        };
+        assert!(of(higher) > base);
+        assert!(of(lower) < base);
+    }
+}
+
+#[test]
+fn the_figure_grows_without_a_limit_as_growth_after_the_forecast_nears_the_discount_rate() {
+    let mut before = 80.0;
+    for rate in ["0.07", "0.077", "0.07719", "0.0771999"] {
+        let settings = Settings::preset()
+            .with_discounted_cash_flow_terminal_growth_rate(rate)
+            .expect("a rate above minus one");
+        let found = amount(outcome(preset_row().rows(), &settings));
+        assert!(found > 5.0 * before, "{rate}: {found} after {before}");
+        before = found;
+    }
+}
+
+/// Free cash flow of 72 in a year of heavy spending and 772 in the next.
+#[test]
+fn a_year_of_heavy_spending_is_low_and_the_year_after_it_high() {
+    let next = duration("2025-01-01", "2025-12-31");
+    let heavy = Stated {
+        capital_expenditure: value("728"),
+        ..preset_row()
+    };
+    let mut rows = heavy.rows();
+    rows.push(heavy.balances("2025-12-31", &heavy.closing));
+    rows.push(row(
+        next.clone(),
+        &[
+            (Concept::OperatingCashFlow, value("800")),
+            (Concept::CapitalExpenditure, value("28")),
+            (Concept::DilutedSharesWeightedAverage, value("120")),
+        ],
+    ));
+    let hand_over = handed(rows, &Settings::preset());
+    let of = |period: &Period| amount(outcome_at(&hand_over, period).expect("stated at a year"));
+    assert!(of(&year()) < 80.0);
+    assert!(of(&next) > 80.0);
+}
+
+/// Net debt 600 at both ends of the year, then 200 at its start alone, then
+/// 200 at its end alone.
+#[test]
+fn a_debt_that_rose_in_the_year_reads_above_one_held_at_its_closing_amount() {
+    let owing = |opening: &str, closing: &str| {
+        let mut stated = off_preset_row();
+        stated.opening[1] = value(opening);
+        stated.closing[1] = value(closing);
+        amount(outcome(stated.rows(), &off_preset()))
+    };
+    assert!(owing("300", "700") > owing("700", "700"));
+    assert!(owing("700", "300") < owing("300", "300"));
+}
+
+/// The interest is out of the operating cash flow already, and no read of it
+/// puts it back; and the preferred stake, which would lower the figure, is
+/// not read.
+#[test]
+fn interest_and_preferred_stock_move_nothing() {
+    for held in ["0", "500"] {
+        let mut given = vec![
+            (Concept::OperatingCashFlow, value("800")),
+            (Concept::CapitalExpenditure, value("228")),
+            (Concept::DilutedSharesWeightedAverage, value("120")),
+            (Concept::InterestExpense, value(held)),
+            (Concept::PreferredEquity, value(held)),
+        ];
+        let flows = row(year(), &given);
+        given.extend(BALANCES.into_iter().zip(preset_row().opening));
+        let rows = vec![
+            flows,
+            row(instant(OPENING), &given),
+            row(instant(CLOSING), &given),
+        ];
+        assert_eq!(outcome(rows, &Settings::preset()), figure("80"), "{held}");
+    }
+}
+
+#[test]
+fn a_debt_or_a_spending_the_filings_do_not_state_is_not_read_as_none() {
+    let mut no_debt = off_preset_row();
+    no_debt.opening[0] = value("0");
+    no_debt.closing[0] = value("0");
+    assert_eq!(outcome(no_debt.rows(), &off_preset()), figure("105"));
+    let mut debt_unknown = no_debt;
+    debt_unknown.opening[0] = unknown();
+    let spending_unknown = Stated {
+        capital_expenditure: unknown(),
+        ..off_preset_row()
+    };
+    for stated in [debt_unknown, spending_unknown] {
+        assert!(matches!(
+            outcome(stated.rows(), &off_preset()),
+            Outcome::Absent { .. }
+        ));
+    }
+}
+
+/// Each row holds what the kind can state, and the kind's own absence where
+/// it is excluded from a balance.
+#[test]
+fn an_insurer_and_an_investment_company_are_still_given_a_figure() {
+    for kind in [Kind::Bank, Kind::Insurer, Kind::InvestmentCompany] {
+        for flow in [
+            Concept::OperatingCashFlow,
+            Concept::CapitalExpenditure,
+            Concept::DilutedSharesWeightedAverage,
+        ] {
+            assert!(flow.definition().applies_to.excluding(kind).is_none());
+        }
+        let mut stated = off_preset_row();
+        for (at, concept) in BALANCES.into_iter().enumerate() {
+            if let Some(excluded) = concept.definition().applies_to.excluding(kind) {
+                stated.opening[at] = Resolution::NotApplicable { excluded };
+                stated.closing[at] = Resolution::NotApplicable { excluded };
+            }
+        }
+        assert!(
+            matches!(outcome(stated.rows(), &off_preset()), Outcome::Value { .. }),
+            "{kind:?}"
+        );
+    }
+}
+
+/// The figure of `outcome`, to be set beside another.
+fn amount(outcome: Outcome) -> f64 {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("a figure, and not {outcome:?}");
+    };
+    figure.parse().expect("the characters of a number")
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks with the place they are cited to.
+fn shown(words: &Words) -> String {
+    let Words::Written(runs) = words else {
+        panic!("the words are written");
+    };
+    runs.iter()
+        .map(|run| match run {
+            Run::Said(said) => said.to_string(),
+            Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+            Run::Place(place) => format!("{place:?}"),
+        })
+        .collect()
+}
+
+/// The six parts a reader is shown of the metric: its name, what it measures,
+/// a high figure, a low one, where it misleads and its source.
+fn six() -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(shown)
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let catalogue = catalogue();
+    let told = catalogue
+        .conditions
+        .iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said),
+        shown(told.account.as_ref().expect("the condition has an account")),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// How the survey is cited, up to the number of a page.
+const SURVEY: &str = "Damodaran, A., Valuation Approaches and Metrics: A Survey of the Theory and \
+                      Evidence";
+
+/// The example's company, whose balances are the same all year.
+#[test]
+fn the_example_shows_the_figure_analyze_gives_at_the_presets_it_names() {
+    let mut stated = preset_row();
+    stated.opening = ["0", "1000", "400", "0"].map(value);
+    stated.closing = stated.opening.clone();
+    let figure = as_shown(outcome(stated.rows(), &Settings::preset()));
+    let [_, measures, ..] = six();
+    let expected = format!(
+        "brings in $800 of cash, and it spends $228 on equipment. All year it owes $1,000 and \
+         holds $400 of cash, with no short-term investments. It has 120 shares. At the settings \
+         the tool starts with, its value per share is ${figure}. Those settings are growth of \
+         0.02 a year for a forecast of 5 years, growth of 0.02 a year after that, and a discount \
+         rate of 0.0772 a year."
+    );
+    assert!(measures.contains(&expected), "{measures}");
+}
+
+#[test]
+fn a_high_and_a_low_figure_are_an_estimate_and_how_to_read_one_is_not_known() {
+    let [name, measures, high, low, ..] = six();
+    assert_eq!(name, "Discounted cash flow value per share");
+    let estimate = "It is an estimate under the rates chosen in the settings, and not a price the \
+                    share will reach.";
+    for part in [&measures, &high, &low] {
+        assert!(part.contains(estimate), "{part}");
+    }
+    assert!(high.contains("the tool does not know how to read a high figure"));
+    assert!(low.contains("the tool does not know how to read a low figure"));
+}
+
+/// Each passage a reader is shown, with the page it was read on.
+#[test]
+fn each_passage_is_cited_to_the_page_it_stands_on() {
+    let parts = six().concat();
+    for (words, page) in [
+        (
+            "none of us ever gets to see what the true intrinsic value of an asset is",
+            "6",
+        ),
+        (
+            "Like all stable growth models, this one is sensitive to assumptions about the \
+             expected growth rate",
+            "27",
+        ),
+        (
+            "estimating capital expenditures and working capital for a bank, an investment bank \
+             or an insurance company is difficult to do",
+            "15",
+        ),
+        (
+            "the present value of expected free cashflows to the firm",
+            "28",
+        ),
+        (
+            "subtract out all non-equity claims that may be outstanding against the firm",
+            "29",
+        ),
+        ("a pre-debt cashflow", "29"),
+    ] {
+        let from = parts
+            .split_once(&format!("\"{words}\" ({SURVEY}"))
+            .unwrap_or_else(|| panic!("{words}: {parts}"))
+            .1;
+        let (cited, _) = from.split_once(')').expect("the citation ends");
+        assert!(
+            cited.ends_with(&format!(" page {page}")),
+            "{words}: {cited}"
+        );
+    }
+}
+
+#[test]
+fn each_condition_is_said_so_as_to_hold_for_the_value_and_the_margin_over_it() {
+    for (name, sentence) in [
+        (
+            "non_positive_free_cash_flow",
+            "Free cash flow for the year was zero or below.",
+        ),
+        (
+            "discount_rate_not_above_terminal_growth",
+            "The discount rate is not above the growth rate set for the years after the forecast.",
+        ),
+        (
+            "non_positive_diluted_shares",
+            "The number of shares for the year was zero or below.",
+        ),
+    ] {
+        assert_eq!(
+            asking(name),
+            [NAME, "discounted_cash_flow_margin_of_safety"]
+        );
+        let [said, account] = condition(name);
+        assert_eq!(said, sentence);
+        assert!(!account.contains("margin"), "{account}");
+    }
 }

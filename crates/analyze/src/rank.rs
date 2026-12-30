@@ -152,6 +152,21 @@ pub enum Better {
     Lower,
 }
 
+impl Better {
+    /// Both, each once. A test of the catalogue holds that neither is left
+    /// out.
+    const ALL: &[Better] = &[Better::Higher, Better::Lower];
+
+    /// The one whose name `name` is, as [`catalogue::better_named`] gives it,
+    /// or none where it is the name of neither.
+    pub fn named(name: &str) -> Option<Better> {
+        Better::ALL
+            .iter()
+            .copied()
+            .find(|better| catalogue::better_named(*better) == name)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Condition {
     /// A figure within the bounds given. A bound not given is open. A bound
@@ -173,6 +188,35 @@ pub enum Condition {
 }
 
 impl Condition {
+    /// One condition of each kind on `metric`, in the order the type declares
+    /// them, each asking nothing further: no bound, and an absence for any
+    /// reason. A test of the catalogue holds that no kind is left out.
+    pub fn of_each_kind(metric: &str) -> Vec<Condition> {
+        vec![
+            Condition::Within {
+                metric: metric.into(),
+                lower: None,
+                upper: None,
+            },
+            Condition::Absent {
+                metric: metric.into(),
+                reason: None,
+            },
+            Condition::NotHeld {
+                metric: metric.into(),
+            },
+        ]
+    }
+
+    /// The condition of [`Condition::of_each_kind`] on `metric` whose name
+    /// `name` is, as [`catalogue::condition_named`] gives it, or none where
+    /// it is the name of no kind.
+    pub fn named(name: &str, metric: &str) -> Option<Condition> {
+        Condition::of_each_kind(metric)
+            .into_iter()
+            .find(|condition| catalogue::condition_named(condition) == name)
+    }
+
     pub fn metric(&self) -> &str {
         match self {
             Condition::Within { metric, .. }

@@ -34,19 +34,29 @@ use std::cmp::Ordering;
 
 use vfi_contracts::analyze_store::Reasons;
 
-use super::discounted_cash_flow_margin_of_safety::{NON_POSITIVE_CLOSE, margin_of_safety};
+use super::discounted_cash_flow_margin_of_safety::{
+    A_HIGH_MARGIN, A_LOW_MARGIN, NO_SAFETY_IF_WRONG, NON_POSITIVE_CLOSE,
+    NOT_BROUGHT_UP_TO_THE_PRICE, OF_A_VALUE_AND_A_PRICE, THE_FORM_IS_THE_TOOLS, THE_OTHER_TWO,
+    THE_VALUE_STILL_STANDS, WHAT_A_MARGIN_IS, WRONG_EITHER_WAY, YOU_ARE_RIGHT, YOU_ARE_WRONG,
+    margin_of_safety,
+};
+use super::discounted_cash_flow_value_per_share::INVENTED_YEAR;
 use super::dividend_coverage_per_share::ZERO_DIVIDENDS_DECLARED_PER_SHARE;
 use super::dividend_discount_value_per_share::{
-    DIVIDEND_DISCOUNT_VALUE_PER_SHARE, REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE, read_at,
+    DIVIDEND_DISCOUNT_VALUE_PER_SHARE, INVENTED_YEARS_BEFORE,
+    REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE, invented_dividend, read_at,
 };
 use super::dividend_streak::NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE;
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BLANK_WITHOUT_A_PRICE, ONE_ACCOUNT_AND_NOT_ADVICE,
+};
 use super::reading::currency::NOT_IN_ONE_CURRENCY;
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
     entry: Entry {
@@ -58,12 +68,101 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                   dividend_discount_base_years years ending at this year, grown once at \
                   dividend_discount_growth_rate, over dividend_discount_required_return less \
                   that rate.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // D, here and below, is as the value's file has it. D, "Two metrics".
+        plain_name: Part::Written(&[Piece::Said("Dividend discount margin of safety")]),
+        measures: Part::Written(&[
+            // D, "Two metrics" and "The margin of safety".
+            Piece::Said(
+                "How far the share price on the day chosen for prices is below the tool's \
+                 estimate of what one share is worth, as a part of that estimate. The estimate \
+                 is the dividend discount value per share, which is made from the dividends \
+                 declared on the share. ",
+            ),
+            WHAT_A_MARGIN_IS,
+            // D, "The proof the implementing tasks bring", its margin at a
+            // price, over the value's own example.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company declared a dividend of $"),
+                    Told::Shown(invented_dividend(INVENTED_YEAR)),
+                    Told::Said(" a share in every year averaged. At a share price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "38.25",
+                    }),
+                    Told::Said(" and the settings the tool starts with, its margin of safety is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &{
+                    let [a, b, c, d] = INVENTED_YEARS_BEFORE else {
+                        panic!("the value's example leaves out as many years as are named here");
+                    };
+                    let year_end = Invented::Close {
+                        asked: "2024-12-31",
+                        traded: "2024-12-31",
+                        close: "50",
+                    };
+                    [*a, *b, *c, *d, year_end]
+                },
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            A_HIGH_MARGIN,
+            OF_A_VALUE_AND_A_PRICE,
+            YOU_ARE_RIGHT,
+            THE_OTHER_TWO,
+            YOU_ARE_WRONG,
+            NO_SAFETY_IF_WRONG,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        low: Part::Written(&[
+            A_LOW_MARGIN,
+            OF_A_VALUE_AND_A_PRICE,
+            YOU_ARE_RIGHT,
+            THE_OTHER_TWO,
+            YOU_ARE_WRONG,
+            WRONG_EITHER_WAY,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        misleads: Part::Written(&[
+            // D, "How absence composes", item 4: "The margin is built on the
+            // value."
+            Piece::Said(
+                "It is only as good as the estimate. Everything said under where the dividend \
+                 discount value per share misleads holds here too, and where that estimate is too \
+                 high, this margin is too wide. ",
+            ),
+            // D, "Where it is stated."
+            AN_OLDER_FIGURE,
+            // D, "What no check can see", "The value at Y beside a price at
+            // T."
+            NOT_BROUGHT_UP_TO_THE_PRICE,
+            // D, "What no check can see", "A split inside the window."
+            Piece::Said(
+                "The tool leaves a blank where the shares were split after the year ended, and \
+                 does not see a split within the years averaged. ",
+            ),
+            // D, "Consequences", "Harder", "Two margins".
+            Piece::Said(
+                "The discounted cash flow margin of safety rests on another estimate, so the two \
+                 can differ for one company. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said("There is no figure where there is no estimate. "),
+            BLANK_WITHOUT_A_PRICE,
+            THE_VALUE_STILL_STANDS,
+        ]),
+        source: Part::Written(&[
+            THE_FORM_IS_THE_TOOLS,
+            // The value's own source part.
+            Piece::Said(
+                "The estimate follows the chapter on dividend discount models in Damodaran's \
+                 book Investment Valuation, as the dividend discount value per share says.",
+            ),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
