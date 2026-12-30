@@ -55,6 +55,15 @@ pub(super) const A_QUARTER_BESIDE_A_YEAR: Piece = Piece::Said(
      only that quarter's profit, so comparing it with a year's misleads. ",
 );
 
+/// `registry/concepts/net_income.toml`, its stand-in, against the meaning
+/// `canonical-concepts` v4 gives net income; and
+/// `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`,
+/// "Decision": "where the company gives only a total, the total is used."
+pub(super) const A_DISCONTINUED_BUSINESS_COUNTED: Piece = Piece::Said(
+    "Where a company reports only a profit that counts a discontinued business, the tool takes \
+     that one. ",
+);
+
 pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
     entry: Entry {
         name: "return_on_assets",
@@ -115,6 +124,7 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
                  is the part of the profit that belongs to outside owners of companies it \
                  controls. ",
             ),
+            A_DISCONTINUED_BUSINESS_COUNTED,
             A_QUARTER_BESIDE_A_YEAR,
             // Follows from the definition: which period it reads.
             Piece::Said(
