@@ -1,12 +1,13 @@
 # A name a contract states is offered once, by the contracts crate, made from the type's own declaration; analyze offers the names of its own cases; `vfi-boundary` types neither; and what store keeps stays spelled as its schema spells it, held to the offered name by a test
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, for the names `vfi-contracts` would offer in
   public. Each reading of `ANCHORS.md` is the owner's, whatever the tier, and
   the decider does not accept those alone. Nothing is Constitutional in the
   form recommended (see "The tier, part by part")
 - **Proposed:** 2026-12-30, by `M7-46`
-- **Decided:**
+- **Decided:** 2026-12-30, by the owner for each reading of `ANCHORS.md`, in
+  the session; by the decider for the rest
 - **Touches:** the public interface of `vfi-contracts`, the crate every stage
   compiles against. It would gain, for each set of names a contract closes,
   the name of each case as text and the set's names in order. That is a new
@@ -761,7 +762,100 @@ GitHub: for the claim, for this pull request, and for the files and labels of
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for each reading of `ANCHORS.md` (the two
+  questions under "For the owner"); the decider's for the rest, which is
+  Structural for what `vfi-contracts` offers in public and Routine beyond it.
+  The owner answered in the session on 2026-12-30: "Accept all for the two
+  questions.", to the record's recommendation on each, which was the
+  decider's too. This review is merged by the owner, and that merge is the
+  signature on the readings.
+- **The owner's answers:**
+  1. **Yes.** `vfi-boundary`, which is no stage, may take a name a contract
+     states from `vfi-contracts`, where it already takes the types. Anchor
+     3's "A stage knows the contract on either side of it and nothing else
+     about its neighbors" is read of stages, as the owner read it on
+     2026-12-28.
+  2. **Yes.** A copy written by hand, which a check on every change fails
+     where it differs from the published file, meets "One source of truth
+     per value". The rule "does not ban duplication; it bans unchecked
+     duplication". It is read so for the type beside a published contract,
+     as the crate has stood since M4, and no further: a copy that nothing
+     compares is still the defect.
+- **The decider's answers:**
+  1. **Yes.** The ruling on #631 covers `Unit`, `Shape`, `ReadAs`, `Use`,
+     `Better`, `Condition`, `Order`, `Words`, `Run` and `Unheld` with no
+     record. Analyze alone defines each case, and the catalogue is the
+     interface it already offers the one crate that asks.
+  2. **Yes.** The three states are offered as published, `Value`,
+     `NotApplicable` and `Unknown`. One rule then holds in every set: what
+     is offered is what the published file spells, and one test compares
+     the two with nothing between. That the shell holds three names in
+     another case costs a reader nothing, since no view shows a name.
+  3. **Yes.** The three ways a value was set are offered, held by the test
+     that finds the three words in the contract's sentence.
+  4. **Yes,** at compile time, and how is the implementing task's, with the
+     names of the two things offered.
+  5. **Yes.** Store's test lists, by name, each case where store's word
+     differs from the name offered.
+  6. **Yes.** Task 5 is queued after the hand-overs.
+  7. **Yes.** The task that owns `crates/contracts/` is exclusive, and opens
+     no protected path.
+- **Conditions on the tasks:**
+  - **Task 1.** No file under `contracts/` changes and no contract's version
+    moves. The crate gains no dependency, a proc-macro crate among them, and
+    every public item it has on main stands as it is. Each test that
+    compares with the published bytes still walks every case of every set,
+    now over what is offered; none is narrowed. The pull request names a
+    fault planted in scratch for a name made wrongly, in a set of each
+    macro and in `SetBy`, and the test that turned red.
+  - **Task 1, of the three ways a value was set.** If the contract's
+    sentence holds a word more or a word fewer than the three offered, the
+    test fails: it compares the sets, and does not only look for each word.
+  - **Task 4.** Nothing under `crates/store/schema/` changes and a store
+    filled on main opens and reads the same. If a word of store's cannot be
+    held without a kept byte moving, the task stops.
+  - **The shell record's tasks 3 and 4.** No view shows a reader a name
+    offered here: what a reader is shown is the catalogue's plain words. A
+    test under `shell/tests/` holds that each name of a concept, a reason, a
+    shape and a unit in a company handed over is one the catalogue handed
+    over holds, as this record asks of them.
 - **Checked:**
-- **Verdict and why:**
+  - **The header, the Decision, the six ways weighed and the ways set aside,
+    the tier part by part, the tasks, both lists of questions, Consequences
+    and Enforcement** were read whole; "What main holds, place by place" by
+    its first part.
+  - **Against main, by the decider's own reading:**
+    `crates/contracts/src/lib.rs` offers `ALL` in public and keeps a case's
+    declared name, a set's shapes and the published spelling under
+    `#[cfg(test)]`; `contracts/canonical-concepts/v2.toml` names the states
+    `Value` and `NotApplicable`; store's `encoding.rs` writes `value`,
+    `not_applicable`, `unknown` and `absent`.
+  - **The four passages of `ANCHORS.md`** the record quotes stand there as
+    quoted, and so do the owner's third and fourth answers in
+    `how-the-shell-reaches-the-engine.md`.
+  - **That a task on `crates/contracts/` opens no protected path:**
+    `.claude/hooks/protected-paths.txt` holds `contracts/` and no path
+    under `crates/`, and `.github/workflows/protected-paths.yml` matches
+    from the root.
+  - **Not checked:** the counts of copies, which are the worker's reading
+    and on which no answer rests; the worker's trial of a macro, run outside
+    the tree and removed; what an `Unknown` carries case by case; and the
+    worker's *inferred* claim that a type written by a program needs a form
+    `secrets` refuses, which bears only on the "no" the owner did not give.
+    No gate or test was run, the record changing no code.
+- **Verdict and why:** accepted as proposed. It is the one way that types no
+  name again: every other way adds a copy, or leaves one held to nothing.
+  The contracts crate is the only place whose tests read the published
+  bytes, so it is the only place a name can be held to them. Nothing a
+  figure, a kept store or a published contract rests on moves. The cost is
+  a wider public surface on the crate every stage compiles against, which
+  is why its task runs alone.
 - **What would have changed it:**
+  - **A no from the owner to either question.** To the first, analyze or a
+    stage repeats each name; to the second, the type is written by a
+    program, which opens a gate and is the owner's again.
+  - **A published name the rule cannot make.** Then that set takes the
+    literal beside its case, the second way weighed, for that set alone.
+  - **A word of store's that cannot be held without a kept byte moving.**
+    That is a new schema version, on a protected path, with the owner's
+    label.
