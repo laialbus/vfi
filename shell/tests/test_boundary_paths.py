@@ -185,8 +185,11 @@ class DayTest(unittest.TestCase):
     def test_text_that_is_no_full_date_is_refused_as_an_as_of_date(self):
         listed = _list(_made["store"], _made["journal"], as_of="17 December")
 
-        self.assertEqual(listed, {
-            "state": "refused",
-            "cause": "the ranking was refused: "
-                     "the as-of date 17 December is no full-date",
-        })
+        self.assertEqual(sorted(listed), ["cause", "kind", "said", "state"])
+        self.assertEqual(listed["state"], "refused")
+        self.assertEqual(
+            listed["cause"],
+            "the ranking was refused: "
+            "the as-of date 17 December is no full-date")
+        self.assertEqual(listed["kind"], "as_of_not_a_date")
+        self.assertEqual(listed["said"]["state"], "written")
