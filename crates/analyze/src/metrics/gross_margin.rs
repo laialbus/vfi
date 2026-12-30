@@ -46,6 +46,7 @@ pub(super) const OPERATING_INCOME_CITED: &str = cited!("row \"Operating Income\"
 pub(super) const OPERATING_MARGIN_CITED: &str = cited!("row \"Operating Margin (Pre-tax)\"");
 pub(super) const NET_MARGIN_CITED: &str = cited!("row \"Net Margin\"");
 pub(super) const INTEREST_COVERAGE_CITED: &str = cited!("row \"Interest coverage ratio\"");
+pub(super) const DIVIDEND_PAYOUT_CITED: &str = cited!("row \"Dividend Payout\"");
 
 /// What the author calls his table, and what he says of such ratios: the
 /// words that tell a reader the account is one author's.

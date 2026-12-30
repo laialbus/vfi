@@ -8,6 +8,8 @@
 //! silence reading set to zero is a value of zero, and the payout is then
 //! zero. A net loss is a value that gives a negative figure.
 //!
+//! Source: the row [`DIVIDEND_PAYOUT_CITED`] names.
+//!
 //! Its one group, every amount it reads, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
@@ -15,11 +17,50 @@
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
+use super::gross_margin::{DEFINED_IN_MANY_WAYS, DIVIDEND_PAYOUT_CITED, HIS_ATTEMPT};
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
+use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
+
+// The page, here and below, is the one `gross_margin` names, and its row is
+// "Dividend Payout" unless another is said. V is the concepts' meanings in
+// `canonical-concepts`, O is `docs/adr/canonical-concepts-open-questions.md`
+// and D is `docs/adr/dividend-quality-heuristics.md`.
+
+/// V, `dividends_paid`; and the page, row "Dividends".
+pub(super) const DIVIDENDS_ARE: Piece =
+    Piece::Said("Dividends are cash a company hands to its shareholders. ");
+
+/// D, "Plain words for each figure", of the dividend raises: "It says nothing
+/// of whether the dividend is affordable. Payout and coverage do."
+pub(super) const AFFORDABLE: Piece =
+    Piece::Said("It is one way to ask whether the company can afford its dividend. ");
+
+/// O, "What supports the two zeroes" and "What the zero costs when it is
+/// wrong".
+pub(super) const ZERO_PAID: Piece = Piece::Said(
+    "A figure of 0 can mean that the company paid no dividend, or that it paid one the tool did \
+     not find in its filings. ",
+);
+
+/// Follows from V, `dividends_paid`: what the figure leaves out. And
+/// `docs/adr/declared-cash-dividends-stand-in.md`, "Decision".
+pub(super) const CASH_PAID: Piece = Piece::Said(
+    "It counts cash paid, and not a dividend declared and still to be paid. Where a filing does \
+     not state the cash paid, the tool can take the cash dividends declared instead. Those can \
+     differ from the cash paid, and can leave out preferred stock. ",
+);
+
+/// Follows from V, `net_income`: what the figure leaves out. And
+/// `registry/concepts/net_income.toml`, its stand-in.
+pub(super) const WHAT_PROFIT_LEAVES_OUT: Piece = Piece::Said(
+    "The profit leaves out the results of a business the company has discontinued, and the part \
+     that belongs to outside owners of companies it controls. Where a company reports only a \
+     profit that counts a discontinued business, the tool takes that one. ",
+);
 
 /// Net income is zero, and no fraction of zero is defined.
 const ZERO_NET_INCOME: &str = "zero_net_income";
@@ -27,8 +68,15 @@ const ZERO_NET_INCOME: &str = "zero_net_income";
 pub(super) const ZERO_NET_INCOME_SAID: Sentence = Sentence {
     name: ZERO_NET_INCOME,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said(
+        "Profit was zero, so there is nothing for a dividend to be a part of.",
+    )]),
+    // The same.
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure is the part of a company's profit paid out as dividends. The company made \
+         neither a profit nor a loss in the period, and nothing can be divided by zero.",
+    )])),
 };
 
 pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
@@ -36,12 +84,148 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
         name: "dividend_payout_on_earnings",
         meaning: "Dividends paid over net income for the period: the fraction of the \
                   period's profit paid out in cash to shareholders of every class.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // `docs/adr/common-shareholder-forms.md`, "Which metrics take a common
+        // form", here and in the other four names: which forms count every
+        // class, and which the common share alone.
+        plain_name: Part::Written(&[Piece::Said(
+            "Dividend payout on earnings (paid, all shareholders)",
+        )]),
+        measures: Part::Written(&[
+            // The page, what the figure measures.
+            Piece::Said("Payout is the part of its profit that a company pays out as dividends. "),
+            DIVIDENDS_ARE,
+            // V, `dividends_paid`.
+            Piece::Said(
+                "This figure counts the cash paid in the period to shareholders of every class, \
+                 common and preferred. ",
+            ),
+            AFFORDABLE,
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company makes a profit of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::NetIncome,
+                        at: INVENTED_YEAR,
+                        amount: "400",
+                    }),
+                    Told::Said(" and pays dividends of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::DividendsPaid,
+                        at: INVENTED_YEAR,
+                        amount: "100",
+                    }),
+                    Told::Said(". Its payout is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // The page, its definition and its comment. The first sentence is the
+        // form above 1. The last is the plain-words record's review, its third
+        // condition.
+        high: Part::Written(&[
+            Piece::Said(
+                "Above 1, the company paid out more than its profit for the period. Damodaran \
+                 writes that a payout ",
+            ),
+            Piece::Quoted {
+                words: "can be greater than 100%",
+                cited: DIVIDEND_PAYOUT_CITED,
+            },
+            Piece::Said(
+                ", which is a figure above 1 here. He calls the payout a widely followed sign of \
+                 a company's growth prospects and of how far along it is in its life. Of \
+                 companies that grow fast when young, he writes: ",
+            ),
+            Piece::Quoted {
+                words: "As they mature, they tend to return more of the cash back to investors \
+                        causing payout ratios to increase.",
+                cited: DIVIDEND_PAYOUT_CITED,
+            },
+            Piece::Said(
+                " That is his account, and not advice. It does not say whether a high payout can \
+                 last, so the tool does not know.",
+            ),
+        ]),
+        low: Part::Written(&[
+            // The page, its comment.
+            Piece::Said("Damodaran writes: "),
+            Piece::Quoted {
+                words: "High growth firms, early in their life cycles, generally have very low or \
+                        zero payout ratios.",
+                cited: DIVIDEND_PAYOUT_CITED,
+            },
+            Piece::Said(
+                " So by his account a low payout is usual for a young company that is growing \
+                 fast. That is his account, and not advice. ",
+            ),
+            // `docs/adr/how-a-ranking-scores-and-orders-companies.md`, "Which
+            // metrics a ranking or a screen can use", its row for the payouts.
+            Piece::Said(
+                "A figure below 0 is not a low payout. It means the company made a loss and still \
+                 paid a dividend.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // The page, row "Dividends", and V, `dividends_paid`: what the
+            // figure leaves out. Then the page, its comment.
+            Piece::Said(
+                "Buying back its own shares is another way for a company to hand cash to its \
+                 shareholders, and this figure does not count it. Damodaran writes: ",
+            ),
+            Piece::Quoted {
+                words: "In many markets, as companies have chosen to switch to stock buybacks as \
+                        an alternative to dividends, this ratio has become less meaningful.",
+                cited: DIVIDEND_PAYOUT_CITED,
+            },
+            // The page, its definition; and
+            // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
+            // "Left open" and "Decision", of the two payouts at a loss.
+            Piece::Said(" He also writes that a payout "),
+            Piece::Quoted {
+                words: "Usually cannot be compute for money losing companies",
+                cited: DIVIDEND_PAYOUT_CITED,
+            },
+            Piece::Said(
+                ". The tool still shows this one at a loss, and it is below 0 if a dividend was \
+                 paid. The payout per share is left blank at a loss instead. ",
+            ),
+            ZERO_PAID,
+            // O, answer 3: the total forms count every class.
+            Piece::Said(
+                "Dividends on preferred stock, which ranks ahead of common stock, are counted in. \
+                 The payout per share is the one for common shares alone. ",
+            ),
+            CASH_PAID,
+            WHAT_PROFIT_LEAVES_OUT,
+            // O, "What this does not decide", of an investment company's
+            // payout and coverage.
+            Piece::Said(
+                "An investment fund's profit counts the rise and fall in value of what it holds. \
+                 So the same dividend gives a lower figure in a rising market and a higher one in \
+                 a falling market, until a loss takes it below 0. ",
+            ),
+            // Follows from the definition: which period it reads, and for
+            // which company it is blank.
+            Piece::Said(
+                "It reads one period alone. There is no figure where the profit was exactly zero.",
+            ),
+        ]),
+        // The page, its definition, and the paragraph above its table.
+        source: Part::Written(&[
+            Piece::Said("Damodaran's own table of financial ratios, which has it as "),
+            Piece::Quoted {
+                words: "Dividends/ Net Income",
+                cited: DIVIDEND_PAYOUT_CITED,
+            },
+            Piece::Said(". It is one author's account. He calls the table "),
+            HIS_ATTEMPT,
+            Piece::Said(" and says such ratios are often "),
+            DEFINED_IN_MANY_WAYS,
+            Piece::Said("."),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
