@@ -14,7 +14,8 @@
 //!
 //! The operations are the ranked list ([`list`]), the premises a store's
 //! filers are held under ([`premises`]), which a list's request names one
-//! of, the day ([`day`]), and two stand-ins that read nothing of anyone's:
+//! of, the catalogue of what a reader is told ([`catalogue`]), the day
+//! ([`day`]), and two stand-ins that read nothing of anyone's:
 //! one for a long operation ([`stand_in`]) and one that writes an invented
 //! store and journal for the tests of the list ([`stand_in_corpus`]).
 //!
@@ -38,6 +39,7 @@
 //! a build of the workspace asks for none. Its tests are Python's, under
 //! `shell/tests/`, and they hold every name offered below to a committed list.
 
+mod catalogue;
 mod day;
 mod job;
 mod list;
@@ -55,6 +57,8 @@ pub use job::Job;
 /// The engine, as the shell reaches it.
 #[pyo3::pymodule]
 mod vfi_boundary {
+    #[pymodule_export]
+    use crate::catalogue::catalogue;
     #[pymodule_export]
     use crate::day::today;
     #[pymodule_export]
