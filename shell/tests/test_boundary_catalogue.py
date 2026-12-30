@@ -26,8 +26,8 @@ _PLAIN = {str, int, bool}
 _WHOLE = {
     "state", "method_version", "ranking_version", "shown", "metrics",
     "settings", "units", "shapes", "concepts", "reasons", "rules",
-    "conditions", "price_reasons", "unstated_currencies", "notes", "ranking",
-    "default_composite", "uses", "terms",
+    "conditions", "price_reasons", "unstated_currencies", "notes", "undrawn",
+    "ranking", "default_composite", "uses", "terms",
 }
 _SHOWN = {"digits", "full_digits", "rounded"}
 _METRIC = {
@@ -131,6 +131,7 @@ def _told_lists(catalogue):
         "conditions": catalogue["conditions"],
         "price reasons": catalogue["price_reasons"],
         "unstated currencies": catalogue["unstated_currencies"],
+        "undrawn": catalogue["undrawn"],
         "ranges": catalogue["ranking"]["ranges"],
     }
     for metric in catalogue["metrics"]:
@@ -275,6 +276,8 @@ class WholeTest(unittest.TestCase):
             ["no_row", "rows_disagree"])
         self.assertEqual(_names(catalogue["notes"]), ["stated_otherwise"])
         self.assertEqual(
+            _names(catalogue["undrawn"]), ["in_more_than_one_currency"])
+        self.assertEqual(
             _names(catalogue["ranking"]["apart"]),
             ["no_year", "out_of_date", "struck"])
         self.assertEqual(
@@ -304,6 +307,13 @@ class WholeTest(unittest.TestCase):
         self.assertEqual(catalogue["shown"]["full_digits"], 34)
         self.assertGreaterEqual(catalogue["method_version"], 1)
         self.assertGreaterEqual(catalogue["ranking_version"], 1)
+
+    def test_why_a_series_is_not_drawn_crosses_with_its_account(self):
+        [entry] = _made["catalogue"]["undrawn"]
+
+        self.assertEqual(entry["carries"], [])
+        self.assertIn("one currency", _words(entry["said"]))
+        self.assertIn("exchange rate", _words(entry["account"]))
 
     def test_every_name_an_entry_gives_is_one_the_catalogue_holds(self):
         catalogue = _made["catalogue"]

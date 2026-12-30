@@ -6,13 +6,13 @@
 
 use vfi_analyze::catalogue::{
     Catalogue, Place, Run, Shape, Unheld, Words, apart_said, price_reason_said, reason_said,
-    unstated_said,
+    series_named, undrawn_said, unstated_said,
 };
 use vfi_analyze::rank::{Struck, Why};
 use vfi_analyze::settings::ShownDigits;
-use vfi_analyze::{Figure, Settings, catalogue, metric_names, shorter};
+use vfi_analyze::{Figure, SeriesOf, Settings, Written, catalogue, metric_names, places, shorter};
 use vfi_contracts::analyze_store::Reason;
-use vfi_contracts::canonical_concepts::{Concept, Period};
+use vfi_contracts::canonical_concepts::{Concept, Period, SourceTag};
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
 fn year() -> Period {
@@ -165,6 +165,73 @@ fn a_reason_handed_in_comes_back_as_its_sentence_whole_or_as_not_yet_written() {
         let said = apart_said(&why).expect("the catalogue holds what the reason names");
         assert!(whole(&said), "{said:?}");
     }
+}
+
+/// The words of a part that holds the tool's own words alone, and names no
+/// term.
+fn own_words(words: &Words) -> &str {
+    match words {
+        Words::Written(runs) => match &runs[..] {
+            [Run::Said(said)] => said,
+            runs => panic!("the part holds more than its own words: {runs:?}"),
+        },
+        Words::NotYetWritten => panic!("the part is not yet written"),
+    }
+}
+
+/// `figure` in a series alone, read from one tag for each of `codes`.
+fn series_of(of: SeriesOf<'_>, codes: &[&str]) -> vfi_analyze::Places {
+    let source_tags: Vec<SourceTag> = codes
+        .iter()
+        .map(|code| SourceTag {
+            taxonomy: "invented".into(),
+            tag: "Invented".into(),
+            currency: Some((*code).into()),
+        })
+        .collect();
+    let written = Written {
+        figure: "3",
+        source_tags: &source_tags,
+    };
+    places(&[Some(written)], of, 4, ShownDigits::preset()).expect("the figure is a number")
+}
+
+#[test]
+fn a_series_is_named_by_its_case_and_one_in_more_than_one_currency_says_why_it_is_not_drawn() {
+    let placed = series_of(SeriesOf::Amount, &["AAA"]);
+    let counted = series_of(SeriesOf::Figure(Figure::Metric("piotroski_f_score")), &[]);
+    let undrawn = series_of(SeriesOf::Amount, &["AAA", "BBB"]);
+    assert_eq!(
+        [&placed, &counted, &undrawn].map(series_named),
+        ["placed", "counted", "in_more_than_one_currency"]
+    );
+    assert_eq!(undrawn_said(&placed), None);
+    assert_eq!(undrawn_said(&counted), None);
+
+    let catalogue = catalogue();
+    let [entry] = &catalogue.undrawn[..] else {
+        panic!("one case of three has something missing");
+    };
+    assert_eq!(entry.name, series_named(&undrawn));
+    assert_eq!(undrawn_said(&undrawn).as_ref(), Some(&entry.said));
+    assert_eq!(entry.carries, []);
+    assert_eq!(entry.terms_named, []);
+    assert_eq!(
+        own_words(&entry.said),
+        "Not drawn: these amounts are not all known to be in one currency, so no one scale fits \
+         them. The amounts themselves are still shown."
+    );
+    assert_eq!(
+        own_words(entry.account.as_ref().expect("the entry has an account")),
+        "A drawing of a company's amounts over the years stands them side by side on one scale, \
+         so that the length of each bar says how large its amount is. That works only where every \
+         amount is in the same currency, such as US dollars. Here the amounts are not all known \
+         to be. A company can change the currency it reports in, one amount can be made up of \
+         parts in different currencies, or the tool can have an amount with no currency stated \
+         for it. Putting them all in one currency would need an exchange rate for each date, from \
+         a source the tool does not have. So nothing is drawn. The amounts themselves are still \
+         shown."
+    );
 }
 
 #[test]

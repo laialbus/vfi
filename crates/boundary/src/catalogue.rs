@@ -80,6 +80,7 @@ fn whole(catalogue: &Catalogue) -> Fields {
             Plain::list(&catalogue.unstated_currencies, told),
         ),
         ("notes", Plain::list(&catalogue.notes, shaped)),
+        ("undrawn", Plain::list(&catalogue.undrawn, told)),
         ("ranking", ranking(&catalogue.ranking)),
         ("terms", Plain::list(&catalogue.terms, term)),
     ]

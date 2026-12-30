@@ -12,6 +12,7 @@ use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{
     Figure, Places, Plot, RefusedSeries, SeriesOf, Written, grouped, metric_names, places, shorter,
 };
+use vfi_contracts::canonical_concepts::SourceTag;
 
 /// One metric of each unit a figure is written in.
 const A_FRACTION_OF_ONE: &str = "gross_margin";
@@ -61,15 +62,32 @@ fn digits(count: u32) -> ShownDigits {
 fn figure(characters: &str) -> Option<Written<'_>> {
     Some(Written {
         figure: characters,
-        currency: None,
+        source_tags: &[],
     })
 }
 
-fn in_currency<'series>(characters: &'series str, code: &'series str) -> Option<Written<'series>> {
+/// A figure read from one tag for each of `codes`, each tag carrying its code
+/// or none.
+fn read_from<'series>(
+    characters: &'series str,
+    codes: &[Option<&str>],
+) -> Option<Written<'series>> {
+    let source_tags: Vec<SourceTag> = codes
+        .iter()
+        .map(|code| SourceTag {
+            taxonomy: "invented".into(),
+            tag: "Invented".into(),
+            currency: code.map(Into::into),
+        })
+        .collect();
     Some(Written {
         figure: characters,
-        currency: Some(code),
+        source_tags: Vec::leak(source_tags),
     })
+}
+
+fn in_currency<'series>(characters: &'series str, code: &str) -> Option<Written<'series>> {
+    read_from(characters, &[Some(code)])
 }
 
 /// A series of figures handed no currency code, with an absence where the
@@ -204,6 +222,60 @@ fn a_figure_handed_no_code_beside_one_handed_a_code_differs_from_it() {
                 "{series:?} as {of:?}"
             );
         }
+    }
+}
+
+#[test]
+fn one_amount_whose_tags_carry_two_codes_is_in_more_than_one_currency() {
+    let two_codes = read_from("5", &[Some("AAA"), Some("BBB")]);
+    let a_code_and_none = read_from("5", &[Some("AAA"), None]);
+    let beside = in_currency("7", "AAA");
+    for amount in [two_codes, a_code_and_none] {
+        for series in [&[amount][..], &[amount, beside], &[beside, ABSENT, amount]] {
+            for of in DRAWN {
+                assert_eq!(
+                    places(series, of, 4, digits(3)),
+                    Ok(Places::InMoreThanOneCurrency),
+                    "{series:?} as {of:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_amount_whose_tags_carry_one_code_twice_is_in_that_currency_and_stands_once() {
+    let once = [in_currency("5", "AAA"), ABSENT, in_currency("-7", "AAA")];
+    let twice = [
+        read_from("5", &[Some("AAA"), Some("AAA")]),
+        ABSENT,
+        read_from("-7", &[Some("AAA"), Some("AAA")]),
+    ];
+    let mixed = [twice[0], ABSENT, once[2]];
+    for of in DRAWN {
+        let plot = placed(&once, of, 7);
+        assert_eq!(stands(&plot), [Some(5), None, Some(-7)]);
+        assert_eq!(placed(&twice, of, 7), plot, "as {of:?}");
+        assert_eq!(placed(&mixed, of, 7), plot, "as {of:?}");
+    }
+}
+
+/// A count of shares is read from tags that carry no code.
+#[test]
+fn an_amount_whose_tags_carry_no_code_is_as_one_with_no_tag() {
+    let untagged = [figure("5"), figure("7")];
+    let no_code = [read_from("5", &[None]), read_from("7", &[None, None])];
+    let beside_one = [in_currency("5", "AAA"), read_from("7", &[None])];
+    for of in DRAWN {
+        assert_eq!(placed(&no_code, of, 7), placed(&untagged, of, 7));
+        assert_eq!(
+            placed(&[no_code[0], untagged[1]], of, 7),
+            placed(&untagged, of, 7)
+        );
+        assert_eq!(
+            places(&beside_one, of, 7, digits(3)),
+            Ok(Places::InMoreThanOneCurrency)
+        );
     }
 }
 
