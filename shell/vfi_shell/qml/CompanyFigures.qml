@@ -45,6 +45,14 @@ Item {
         }
     }
 
+    // The kinds of the list's that the page takes. It takes them from here:
+    // where a file takes kinds from a second file and a third does not load,
+    // Qt ends the process before the error is said.
+    component Remark: ViewList.Remark {}
+    component Figure: ViewList.Figure {}
+    component Sign: ViewList.Sign {}
+    component Sentence: ViewList.Sentence {}
+
     // What stands at one year: a figure with its signs and its notes, or the
     // words of an absence.
     component Year: Item {

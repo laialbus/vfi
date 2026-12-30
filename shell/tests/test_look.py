@@ -189,10 +189,16 @@ def _code(text):
             if not line.strip().startswith("//")]
 
 
-def _made_of(text):
-    """What each kind that a QML file makes inline is made of, by its name."""
-    return {words[1]: words[2] for words in map(_names, _code(text))
-            if words[:1] == ["component"]}
+def _made_of(names, text, files):
+    """The kind that a kind is made of in the end, where a QML file makes it
+    inline. It is named as in the file, with the file it is in before it where
+    that is another."""
+    *of, kind = names
+    text = files.get(".".join([*of[-1:], "qml"]), text)
+    for words in map(_names, _code(text)):
+        if words[:2] == ["component", kind]:
+            return _made_of(words[2:], text, files)
+    return kind
 
 
 def _colours_read(text, colours, files):
@@ -203,7 +209,6 @@ def _colours_read(text, colours, files):
     read = []
     kinds = []
     lines = _code(text)
-    made_of = _made_of(text)
     for at, line in enumerate(lines):
         value = _bound_to(lines, at, "olor")
         if value is not None:
@@ -211,12 +216,7 @@ def _colours_read(text, colours, files):
             read.append((kinds[-1], len(kinds) == 1, bound,
                          [name for name in _names(value) if name in colours]))
         if line.strip().endswith("{"):
-            *of, kind = _names(line)
-            elsewhere = ".".join([*of[-1:], "qml"])
-            if "." in line and elsewhere in files:
-                kinds.append(_made_of(files[elsewhere])[kind])
-            else:
-                kinds.append(made_of.get(kind, kind))
+            kinds.append(_made_of(_names(line), text, files))
         elif line.strip().startswith("}"):
             kinds.pop()
     return read

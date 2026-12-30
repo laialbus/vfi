@@ -40,7 +40,7 @@ Item {
             font.italic: !page.view.titleHeld
         }
 
-        ViewList.Remark {
+        CompanyFigures.Remark {
             objectName: "notice"
             look: page.look
             width: parent.width
@@ -91,14 +91,14 @@ Item {
                     Row {
                         visible: fact.modelData.figure
 
-                        ViewList.Figure {
+                        CompanyFigures.Figure {
                             id: figure
 
                             look: page.look
                             text: fact.modelData.text
                         }
 
-                        ViewList.Sign {
+                        CompanyFigures.Sign {
                             look: page.look
                             anchors.baseline: figure.baseline
                             visible: fact.modelData.rounded
@@ -136,7 +136,7 @@ Item {
             width: parent.width
             height: says.height
 
-            ViewList.Remark {
+            CompanyFigures.Remark {
                 id: says
 
                 objectName: "says"
@@ -146,7 +146,7 @@ Item {
             }
         }
 
-        ViewList.Sentence {
+        CompanyFigures.Sentence {
             objectName: "engineWords"
             look: page.look
             visible: text.length > 0
@@ -187,7 +187,7 @@ Item {
         topPadding: page.look.spaceClose
         bottomPadding: page.look.spaceNear
 
-        ViewList.Sign {
+        CompanyFigures.Sign {
             look: page.look
             anchors.baseline: digits.baseline
             text: look.signRounded
@@ -195,7 +195,7 @@ Item {
             color: look.quietInk
         }
 
-        ViewList.Sentence {
+        CompanyFigures.Sentence {
             id: digits
 
             look: page.look
