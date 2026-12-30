@@ -15,15 +15,12 @@
 //! setting, no count and no other concept. The dividend is the filing's and
 //! never the provider's, and it is never formed from `dividends_paid`.
 //!
-//! Source of the form and the year: Damodaran, A., *Applied Corporate
-//! Finance: A User's Manual*, 3rd ed., John Wiley and Sons, chapter 10,
-//! "Dividend Policy", read from the author's own copy of the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch10.pdf>, 27
-//! sheets, 4,678,827 bytes, sha256
-//! `48ee94e4a9f200d5afc5ae51a0d9c876068c715aebd3992360ca136b648117d6`. The
-//! file prints "CHAPTER 10" and "DIVIDEND POLICY" and names no book, edition
-//! or year. What ties it to the book is its path on the author's site and the
-//! author's page for that edition,
+//! Source of the form and the year: the chapter `cited` names, once, for
+//! these comments, for those of the metrics that stand on this one and for the
+//! source a reader is shown. The copy is 4,678,827 bytes and was read again on
+//! 2026-12-30. The file prints "CHAPTER 10" and "DIVIDEND POLICY" and names
+//! no book, edition or year. What ties it to the book is its path on the
+//! author's site and the author's page for that edition,
 //! <https://pages.stern.nyu.edu/~adamodar/New_Home_Page/ACF3E/appldCF3E.htm>,
 //! which reads "This web site is designed to support the third edition of
 //! "Applied Corporate Finance: A User's Manual". The publisher is John Wiley
@@ -74,20 +71,181 @@ use super::reading::read_at;
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::constants::select_blue_chip::INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Dated, Example, Invented, Part, Piece, Told};
+
+/// Where a passage of the chapter stands, by its printed page.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., Applied Corporate Finance: A User's Manual, 3rd ed., John Wiley and ",
+            "Sons, chapter 10, \"Dividend Policy\", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch10.pdf, 27 sheets, ",
+            "sha256 48ee94e4a9f200d5afc5ae51a0d9c876068c715aebd3992360ca136b648117d6, printed ",
+            "page ",
+            $page,
+        )
+    };
+}
+
+/// Where the chapter states the yield's form and says what it measures.
+const DIVIDEND_YIELD_CITED: &str = cited!("3");
+
+/// Where the chapter sets each year's dividend over that year's own price.
+pub(super) const YEAR_END_PRICE_CITED: &str = cited!("16");
+
+/// The form, in the chapter's own words.
+pub(super) const DIVIDEND_YIELD_FORM: Piece = Piece::Quoted {
+    words: "Dividend Yield = Annual Dividends per Share/Price per Share",
+    cited: DIVIDEND_YIELD_CITED,
+};
+
+/// The publisher's caution, in its own words.
+pub(super) const UNUSUALLY_HIGH: Piece = Piece::Quoted {
+    words: "A yield that is unusually high may indicate a company has a problem and is being \
+            sold off.",
+    cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
+};
+
+/// The year the example is worked over.
+const INVENTED_YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
 
 pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
     entry: Entry {
         name: "dividend_yield_per_share",
         meaning: "The dividends declared per common share for a year, regular and special \
                   together, over the unadjusted close at the valuation date.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, its title and "The name"; the chapter, page 3.
+        plain_name: Part::Written(&[Piece::Said("Dividend yield")]),
+        measures: Part::Written(&[
+            // The record, "The derivation, in formula order".
+            Piece::Said(
+                "How much a company declared in dividends on one share in a year, compared with \
+                 the share's price on the day chosen for prices. Damodaran writes: ",
+            ),
+            // The chapter, page 3.
+            Piece::Quoted {
+                words: "The dividend yield is significant because it provides a measure of that \
+                        component of the total return that comes from dividends, with the \
+                        balance coming from price appreciation.",
+                cited: DIVIDEND_YIELD_CITED,
+            },
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(" So it leaves out any rise or fall in the share's price. "),
+            // The record, "The `declined` conditions", a dividend of zero,
+            // and the form, at one dividend over a lower price.
+            Piece::Said(
+                "It is 0 when the company declared no dividend in the year. The same dividend \
+                 at a lower share price gives a higher figure. ",
+            ),
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company that declared $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::DividendsDeclaredPerShare,
+                        at: INVENTED_YEAR,
+                        amount: "2",
+                    }),
+                    Told::Said(" a share, at a share price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "50",
+                    }),
+                    Told::Said(", has a dividend yield of "),
+                    Told::Result,
+                    Told::Said(", which is $"),
+                    Told::Result,
+                    Told::Said(" of dividends for each $1 of the price."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "45",
+                }],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // The publisher's page on its tables, what it says of the yield.
+        high: Part::Written(&[
+            Piece::Said(
+                "Investment Quality Trends, a newsletter on dividend shares, gives a good \
+                 reading and a bad one. The good one: ",
+            ),
+            Piece::Quoted {
+                words: "High yields can translate into income and a safety cushion to comfort \
+                        investors (even when the price may drop slightly).",
+                cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
+            },
+            Piece::Said(" The bad one: "),
+            UNUSUALLY_HIGH,
+            Piece::Said(" The newsletter also says "),
+            Piece::Quoted {
+                words: "There are no black and white guidelines on what yields are acceptable.",
+                cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
+            },
+            Piece::Said(" The tool gives no level of its own either."),
+        ]),
+        // The same page, the sentence after its caution.
+        low: Part::Written(&[
+            Piece::Said("Investment Quality Trends, a newsletter on dividend shares, writes that "),
+            Piece::Quoted {
+                words: "a very low yield will be a good indication that a company is being \
+                        over-purchased and doesn't have a lot of remaining value or upside",
+                cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
+            },
+            Piece::Said(
+                ". That is one publisher's view, and it speaks only of a yield that is very low.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // The record, "What no check can see", "A high yield from a
+            // fallen price."
+            Piece::Said(
+                "It cannot tell a generous dividend from a share price that has collapsed. Both \
+                 give a high figure. ",
+            ),
+            // The same, "A special dividend.", and the chapter, page 3.
+            Piece::Said("A special dividend, which Damodaran says is "),
+            Piece::Quoted {
+                words: "paid in addition to the regular dividend",
+                cited: DIVIDEND_YIELD_CITED,
+            },
+            Piece::Said(
+                ", lifts one year's figure and falls out of the next, and nothing here marks \
+                 it. ",
+            ),
+            // The same, "The figure is a fiscal year's declared dividend".
+            Piece::Said(
+                "The dividend is the one declared for a year that has ended, and not what the \
+                 company will pay in the next. A cut announced after that year is not in it. ",
+            ),
+            // The same, "The age of a past year's yield."
+            Piece::Said(
+                "An older year's dividend is also set against the share price on the day chosen \
+                 for prices, so an older year's figure is not the yield a buyer had in that \
+                 year. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure without a share price, or for a company that split its \
+                 shares between the end of the year and the day of the price.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // The chapter, page 3.
+            Piece::Said("Damodaran's own book, which has it as "),
+            DIVIDEND_YIELD_FORM,
+            // The record, "Source", "Where no source fixes a period or a
+            // condition".
+            Piece::Said(
+                ". He speaks of the dividend paid. Taking the dividend declared, over the \
+                 company's own financial year, is the tool's choice. The form is one author's \
+                 account, and how a high or a low figure is read is one publisher's, Investment \
+                 Quality Trends.",
+            ),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

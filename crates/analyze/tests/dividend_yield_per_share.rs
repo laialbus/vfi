@@ -11,7 +11,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -627,4 +628,128 @@ fn adding_the_yield_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, .. } => format!("\"{words}\""),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of the metric named `name`, in the order a reader is shown
+/// them.
+fn parts(name: &str) -> [Words; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        metric.plain_name,
+        metric.measures,
+        metric.high,
+        metric.low,
+        metric.misleads,
+        metric.source,
+    ]
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// Whether `words` hold the publisher's caution, as its own words and never
+/// as the tool's.
+fn cautions(words: &Words) -> bool {
+    let Words::Written(runs) = words else {
+        return false;
+    };
+    runs.iter().any(|run| {
+        matches!(run, Run::Quoted { words, cited }
+            if words.starts_with("A yield that is unusually high may indicate")
+                && cited.starts_with("Investment Quality Trends"))
+    })
+}
+
+#[test]
+fn every_part_of_the_yield_is_written_and_its_source_says_whose_account_it_is() {
+    let [.., source] = parts(NAME).map(|part| shown(&part).expect("the part is written"));
+    for whose in ["one author's account", "one publisher's"] {
+        assert!(source.contains(whose), "{source}");
+    }
+}
+
+#[test]
+fn how_a_high_yield_is_read_holds_the_publishers_caution_as_its_own_words() {
+    let [_, _, high, ..] = parts(NAME);
+    assert!(cautions(&high), "{high:?}");
+}
+
+#[test]
+fn the_example_of_the_yield_shows_the_figure_analyze_gives() {
+    let figure = as_shown(yielded(declaring("2"), Some(closing_at("50"))));
+    let [_, measures, ..] = parts(NAME);
+    let measures = shown(&measures).expect("the part is written");
+    let expected = format!(
+        "declared $2 a share, at a share price of $50, has a dividend yield of {figure}, which \
+         is ${figure} of dividends for each $1 of the price."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+/// 1.5 ÷ 60, 1.5 ÷ 30 and 3 ÷ 60: a halved price and a doubled dividend give
+/// one figure, and nothing in it says which it was.
+#[test]
+fn a_lower_close_gives_a_higher_yield_and_the_one_a_larger_dividend_gives() {
+    assert_eq!(yielded(worked(), Some(closing_at("60"))), figure("0.025"));
+    assert_eq!(yielded(worked(), Some(closing_at("30"))), figure("0.05"));
+    assert_eq!(
+        yielded(declaring("3"), Some(closing_at("60"))),
+        figure("0.05")
+    );
+}
+
+/// So a special dividend lifts its own year's yield and no other's, and a cut
+/// the year after is not in the yield of the year before.
+#[test]
+fn a_years_dividend_moves_that_years_yield_alone() {
+    for (before, at, yield_before, yield_at) in [
+        ("1.2", "1.5", "0.02", "0.025"),
+        ("2.4", "1.5", "0.04", "0.025"),
+        ("1.2", "0.3", "0.02", "0.005"),
+    ] {
+        let prices = crossing(
+            valued_at("60"),
+            vec![earlier(E), earlier("2023-12-31")],
+            listed(&[]),
+        );
+        let rows = vec![row(year_before(), value(before)), row(year(), value(at))];
+        let hand_over = handed(rows, &Settings::preset(), Some(prices));
+        assert_eq!(
+            outcome_of(&hand_over, NAME, &year_before()),
+            Some(figure(yield_before))
+        );
+        assert_eq!(
+            outcome_of(&hand_over, NAME, &year()),
+            Some(figure(yield_at))
+        );
+    }
 }

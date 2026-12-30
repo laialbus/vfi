@@ -5,6 +5,7 @@ use std::num::NonZeroU16;
 
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
+use crate::constants::select_blue_chip::INVESTMENT_QUALITY_TRENDS_YIELDS_CITED;
 use crate::words::{Described, Part, Piece};
 
 /// `relative_dividend_yield_years`. Its meaning, its unit and its preset's
@@ -30,14 +31,6 @@ pub(crate) struct RelativeYieldYears(NonZeroU16);
 
 /// The values `relative_dividend_yield_years` admits.
 const DOMAIN: &str = "the positive integers";
-
-/// Where the publisher says over what its own areas of yield were
-/// established, which the preset is not shown to span.
-const MARKET_CYCLES_CITED: &str = concat!(
-    "Investment Quality Trends, \"Dividend Increases & Yields to Watch\", ",
-    "https://www.iqtrends.com/dividends_yields.php, live HTML with no stable digest, read on ",
-    "2026-12-14",
-);
 
 impl Says for RelativeYieldYears {
     const SAID: Described = Described {
@@ -75,7 +68,7 @@ impl Says for RelativeYieldYears {
             Piece::Quoted {
                 words: "The dividend yields indicating the Undervalue area have been \
                         established over multiple market cycles.",
-                cited: MARKET_CYCLES_CITED,
+                cited: INVESTMENT_QUALITY_TRENDS_YIELDS_CITED,
             },
             Piece::Said(" "),
             Piece::Preset("relative_dividend_yield_years"),
