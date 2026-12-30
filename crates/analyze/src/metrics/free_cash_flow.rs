@@ -81,6 +81,7 @@ mod tests {
         entry: Entry {
             name: "free_cash_flow",
             meaning: "Operating cash flow less capital expenditure for the period.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,

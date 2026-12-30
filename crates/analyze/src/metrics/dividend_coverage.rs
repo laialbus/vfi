@@ -61,6 +61,7 @@ pub(super) const DIVIDEND_COVERAGE: Derivation = Derivation {
         name: "dividend_coverage",
         meaning: "Net income over dividends paid for the period: the times the period's \
                   profit covers the cash paid to shareholders of every class.",
+        meaning_terms: &[],
         plain_name: Part::Written(&[Piece::Said("Dividend coverage (paid, all shareholders)")]),
         measures: Part::Written(&[
             // The `meaning` above.

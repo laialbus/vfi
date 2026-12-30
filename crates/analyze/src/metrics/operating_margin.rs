@@ -31,6 +31,7 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
         meaning: "Operating income over revenue for the period: the fraction of each unit of \
                   revenue left once the costs of running the business are met, before \
                   interest and tax.",
+        meaning_terms: &[],
         // The page `gross_margin` names, here and below, row "Operating
         // Margin (Pre-tax)".
         plain_name: Part::Written(&[Piece::Said("Operating margin")]),

@@ -91,6 +91,7 @@ mod tests {
         entry: Entry {
             name: "ebitda",
             meaning: "Operating income plus depreciation and amortisation for the period.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,

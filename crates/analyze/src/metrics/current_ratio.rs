@@ -28,6 +28,7 @@ pub(super) const CURRENT_RATIO: Derivation = Derivation {
         meaning: "Current assets over current liabilities at the period's end: what the \
                   business expects to turn into cash within a year for each unit it owes \
                   within one.",
+        meaning_terms: &[],
         // C, here and below, is "In plain words" of
         // `docs/adr/which-criteria-the-default-composite-weighs.md`. C, the
         // measure's heading.

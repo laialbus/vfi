@@ -185,6 +185,7 @@ pub(super) const ENTERPRISE_VALUE_TO_EBITDA: Derivation = Derivation {
                   date times common shares outstanding, plus net debt, short-term and long-term \
                   debt less cash and equivalents and short-term investments; the preferred claim \
                   and non-controlling interests are not counted.",
+        meaning_terms: &[],
         // E, its title and "The names".
         plain_name: Part::Written(&[Piece::Said("Enterprise value to EBITDA")]),
         measures: Part::Written(&[

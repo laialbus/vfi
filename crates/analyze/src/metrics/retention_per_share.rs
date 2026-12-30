@@ -45,6 +45,7 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
         meaning: "One less dividends declared per share over diluted earnings per share for \
                   the period, the complement of the per-share payout: the fraction of each \
                   common share's earnings kept rather than declared to it as dividends.",
+        meaning_terms: &[],
         // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
         // is as `return_on_equity.rs` has it. F, "Retention".
         plain_name: Part::Written(&[Piece::Said("Retention rate")]),

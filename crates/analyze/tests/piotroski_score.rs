@@ -620,7 +620,9 @@ fn shown(words: &Words) -> String {
     runs(words)
         .iter()
         .map(|run| match run {
-            Run::Said(text) | Run::Quoted { words: text, .. } => &**text,
+            Run::Said(text) | Run::Quoted { words: text, .. } | Run::Term { words: text, .. } => {
+                &**text
+            }
             Run::Place(place) => panic!("the words hold a place for {place:?}"),
         })
         .collect()
@@ -714,7 +716,7 @@ fn every_passage_quoted_is_cited_to_the_one_paper_by_its_section_and_page() {
             .flat_map(|part| runs(part))
             .filter_map(|run| match run {
                 Run::Quoted { cited, .. } => Some(&**cited),
-                Run::Said(_) | Run::Place(_) => None,
+                Run::Said(_) | Run::Term { .. } | Run::Place(_) => None,
             })
             .collect();
         assert!(

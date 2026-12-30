@@ -34,6 +34,7 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         meaning: "Revenue over the duration, divided by the average of total assets at the \
                   instants it opens and closes at: how many times over the business turned \
                   what it held into revenue.",
+        meaning_terms: &[],
         // The period record, "Which reading each metric reads", its table.
         plain_name: Part::Written(&[Piece::Said("Asset turnover")]),
         measures: Part::Written(&[

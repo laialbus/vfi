@@ -52,6 +52,7 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                   less preferred equity, at the instants it opens and closes at: the profit \
                   the business earned for its common owners for each unit of their claim \
                   while earning it.",
+        meaning_terms: &[],
         // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
         // is as `return_on_equity.rs` has it. F, "Which metrics take a common
         // form".

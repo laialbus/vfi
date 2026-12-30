@@ -336,7 +336,8 @@ class ValuesTest(unittest.TestCase):
         for sentence in said:
             self.assertIn(sentence["state"], _SENTENCE_STATES)
             if sentence["state"] == "written":
-                self.assertEqual(sorted(sentence), ["runs", "state"])
+                self.assertEqual(
+                    sorted(sentence), ["runs", "state", "terms_named"])
                 self.assertTrue(sentence["runs"])
             else:
                 self.assertEqual(list(sentence), ["state"])

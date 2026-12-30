@@ -70,6 +70,7 @@ pub(super) const INTEREST_COVERAGE: Derivation = Derivation {
         name: "interest_coverage",
         meaning: "Operating income over interest expense for the period: the times the \
                   income from running the business covers the interest owed on its debt.",
+        meaning_terms: &[],
         // The page, row "Interest coverage ratio".
         plain_name: Part::Written(&[Piece::Said("Interest coverage")]),
         measures: Part::Written(&[

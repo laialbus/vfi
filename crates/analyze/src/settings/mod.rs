@@ -26,7 +26,7 @@ use vfi_contracts::analyze_store::Setting;
 
 use crate::arithmetic::Number;
 use crate::catalogue;
-use crate::words::{Described, HELD, plain};
+use crate::words::{Described, HELD, named_in, plain};
 use discounted_cash_flow::{DiscountRate, ForecastYears, GrowthRate, TerminalGrowthRate};
 use dividend_discount::{BaseYears, PerpetualGrowthRate, RequiredReturn};
 use dividend_growth_rate::DividendGrowthYears;
@@ -150,15 +150,27 @@ pub(crate) fn catalogued() -> Vec<catalogue::Setting> {
         .used()
         .into_iter()
         .zip(Settings::described())
-        .map(|(used, said)| catalogue::Setting {
-            name: used.name,
-            plain_name: plain(said.plain_name).expect(HELD),
-            meaning: plain(said.meaning).expect(HELD),
-            unit: plain(said.unit).expect(HELD),
-            domain: said.domain,
-            preset_value: used.value,
-            reason: plain(said.reason).expect(HELD),
-            source: said.source.map(|source| plain(source).expect(HELD)),
+        .map(|(used, said)| {
+            let plain_name = plain(said.plain_name).expect(HELD);
+            let meaning = plain(said.meaning).expect(HELD);
+            let unit = plain(said.unit).expect(HELD);
+            let reason = plain(said.reason).expect(HELD);
+            let source = said.source.map(|source| plain(source).expect(HELD));
+            catalogue::Setting {
+                name: used.name,
+                terms_named: named_in(
+                    [&plain_name, &meaning, &unit, &reason]
+                        .into_iter()
+                        .chain(&source),
+                ),
+                plain_name,
+                meaning,
+                unit,
+                domain: said.domain,
+                preset_value: used.value,
+                reason,
+                source,
+            }
         })
         .collect()
 }

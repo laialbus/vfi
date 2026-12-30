@@ -68,6 +68,7 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                   dividend_discount_base_years years ending at this year, grown once at \
                   dividend_discount_growth_rate, over dividend_discount_required_return less \
                   that rate.",
+        meaning_terms: &[],
         // D, here and below, is as the value's file has it. D, "Two metrics".
         plain_name: Part::Written(&[Piece::Said("Dividend discount margin of safety")]),
         measures: Part::Written(&[

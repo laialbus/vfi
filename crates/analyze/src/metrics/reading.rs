@@ -776,6 +776,7 @@ mod tests {
             entry: Entry {
                 name: "over_total_assets",
                 meaning: "Net income over total assets as the reading reads them.",
+                meaning_terms: &[],
                 plain_name: Part::NotYetWritten,
                 measures: Part::NotYetWritten,
                 high: Part::NotYetWritten,

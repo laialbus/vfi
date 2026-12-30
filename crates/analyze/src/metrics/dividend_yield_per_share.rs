@@ -116,6 +116,7 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
         name: "dividend_yield_per_share",
         meaning: "The dividends declared per common share for a year, regular and special \
                   together, over the unadjusted close at the valuation date.",
+        meaning_terms: &[],
         // The record, its title and "The name"; the chapter, page 3.
         plain_name: Part::Written(&[Piece::Said("Dividend yield")]),
         measures: Part::Written(&[

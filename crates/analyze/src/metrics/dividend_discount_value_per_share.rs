@@ -199,6 +199,7 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                   share, regular and special together, over the dividend_discount_base_years \
                   years ending at this year, grown once at dividend_discount_growth_rate, over \
                   dividend_discount_required_return less that rate.",
+        meaning_terms: &[],
         // D, its title and "Two metrics".
         plain_name: Part::Written(&[Piece::Said("Dividend discount value per share")]),
         measures: Part::Written(&[

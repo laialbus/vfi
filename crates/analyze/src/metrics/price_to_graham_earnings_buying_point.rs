@@ -43,6 +43,7 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
         name: "price_to_graham_earnings_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's earnings buying point \
                   for a year. At 1 or below, the price is at or under the point.",
+        meaning_terms: &[],
         // The record, "The catalogue entries' meanings", the close said as G
         // says it.
         plain_name: Part::Written(&[Piece::Said("Price over Graham's earnings buying point")]),

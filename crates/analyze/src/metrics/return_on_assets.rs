@@ -70,6 +70,7 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
         meaning: "Net income over the duration, divided by the average of total assets at \
                   the instants it opens and closes at: the profit the business earned for \
                   each unit of what it held while earning it.",
+        meaning_terms: &[],
         // C, here and below, is "In plain words" of
         // `docs/adr/which-criteria-the-default-composite-weighs.md`. C, the
         // measure's heading.

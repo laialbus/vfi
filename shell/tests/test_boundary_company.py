@@ -232,6 +232,8 @@ class ValuesTest(unittest.TestCase):
                 if said["state"] == "unheld":
                     unheld.append(record)
                 elif said["state"] == "written":
+                    self.assertEqual(
+                        set(said), {"state", "runs", "terms_named"})
                     self.assertTrue(said["runs"])
                     # Analyze filled every place, so none is left to fill.
                     self.assertNotIn(

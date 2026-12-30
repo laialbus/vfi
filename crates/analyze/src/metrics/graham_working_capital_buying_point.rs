@@ -105,6 +105,7 @@ pub(super) const GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
         meaning: "Graham's working capital buying point: two-thirds of current assets less \
                   current liabilities, per common share outstanding, at one instant. No other \
                   liability is subtracted.",
+        meaning_terms: &[],
         // The record, "The catalogue entries' meanings".
         plain_name: Part::Written(&[Piece::Said("Graham's working capital buying point")]),
         measures: Part::Written(&[

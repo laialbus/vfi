@@ -33,6 +33,7 @@ pub(super) const ALTMAN_RETAINED_EARNINGS_TO_TOTAL_ASSETS: Derivation = Derivati
         name: "altman_retained_earnings_to_total_assets",
         meaning: "Altman's second ratio, as a fraction of one: retained earnings over total \
                   assets, each at the instant the year closes at.",
+        meaning_terms: &[],
         // The copy's page 9, X2.
         plain_name: Part::Written(&[Piece::Said("Altman's retained earnings to total assets")]),
         measures: Part::Written(&[

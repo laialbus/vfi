@@ -28,6 +28,7 @@ pub(super) const NET_MARGIN: Derivation = Derivation {
         name: "net_margin",
         meaning: "Net income over revenue for the period: the fraction of each unit of \
                   revenue left as profit once every cost, interest and tax is met.",
+        meaning_terms: &[],
         // The page `gross_margin` names, here and below, row "Net Margin".
         plain_name: Part::Written(&[Piece::Said("Net margin")]),
         measures: Part::Written(&[

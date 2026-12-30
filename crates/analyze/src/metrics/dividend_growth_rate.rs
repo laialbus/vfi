@@ -146,6 +146,7 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                   it, to the root of dividend_growth_years, less one. It is stated over a \
                   year, and reads this year and that year, finding each year between and \
                   reading none of them.",
+        meaning_terms: &[],
         // G, its title.
         plain_name: Part::Written(&[Piece::Said("Dividend growth rate")]),
         measures: Part::Written(&[
