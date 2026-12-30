@@ -17,16 +17,9 @@
 //! dividend read at a found year and the price read at that year's end, and
 //! the term's reasons are theirs: no outcome says the term was absent.
 //!
-//! Source of a past year's yield at that year's own close: Damodaran, A.,
-//! *Applied Corporate Finance: A User's Manual*, 3rd ed., John Wiley and
-//! Sons, chapter 10, "Dividend Policy", read from the author's own copy of
-//! the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch10.pdf>, 27
-//! sheets, 4,678,827 bytes, sha256
-//! `48ee94e4a9f200d5afc5ae51a0d9c876068c715aebd3992360ca136b648117d6`. Each
-//! sheet carries two printed pages side by side, and printed page 16 is the
-//! right half of sheet 8. Page 16, "Illustration 10.1 Dividends, Dividend
-//! Yields, and Payout Ratios": "For each year we will also compute the
+//! Source of a past year's yield at that year's own close: the chapter
+//! [`super::dividend_yield_per_share`] names, printed page 16, the right half
+//! of its sheet 8. Page 16, "Illustration 10.1 Dividends, Dividend Yields, and Payout Ratios": "For each year we will also compute the
 //! dividend yield and dividend payout ratio for each firm." Its table has the
 //! rows "Dividends per share" and "Stock price at end of year", and its first
 //! firm reads $0.35 and $32.28 beside 1.08%, which 0.35 over 32.28 gives.

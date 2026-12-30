@@ -8,7 +8,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -788,5 +789,238 @@ fn adding_relative_yield_adds_no_setting_and_keeps_the_version() {
             ("relative_dividend_yield_years", "5"),
             ("graham_aaa_bond_yield", "0.08"),
         ]
+    );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, .. } => format!("\"{words}\""),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of the metric named `name`, in the order a reader is shown
+/// them.
+fn parts(name: &str) -> [Words; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        metric.plain_name,
+        metric.measures,
+        metric.high,
+        metric.low,
+        metric.misleads,
+        metric.source,
+    ]
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// Whether `words` hold the publisher's caution, as its own words and never
+/// as the tool's.
+fn cautions(words: &Words) -> bool {
+    let Words::Written(runs) = words else {
+        return false;
+    };
+    runs.iter().any(|run| {
+        matches!(run, Run::Quoted { words, cited }
+            if words.starts_with("A yield that is unusually high may indicate")
+                && cited.starts_with("Investment Quality Trends"))
+    })
+}
+
+#[test]
+fn every_part_of_relative_yield_is_written_and_its_source_says_whose_account_it_is() {
+    let [.., source] = parts(NAME).map(|part| shown(&part).expect("the part is written"));
+    assert!(
+        source.contains("It is one publisher's account."),
+        "{source}"
+    );
+}
+
+#[test]
+fn where_relative_yield_misleads_holds_the_publishers_caution_as_its_own_words() {
+    let [.., misleads, _] = parts(NAME);
+    assert!(cautions(&misleads), "{misleads:?}");
+}
+
+#[test]
+fn a_past_year_that_declared_nothing_has_a_sentence_and_an_account_that_says_the_figure_is_blank() {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == ZERO_PAST_YEAR)
+        .expect("the catalogue holds the condition");
+    assert!(shown(&condition.said).is_some());
+    let account = condition
+        .account
+        .as_ref()
+        .and_then(shown)
+        .expect("the account is written");
+    assert!(
+        account.contains("the tool leaves the figure blank"),
+        "{account}"
+    );
+}
+
+/// The words say that every year averaged declared the same and ended at the
+/// same price, so the rows here do.
+#[test]
+fn the_example_of_relative_yield_shows_the_figure_analyze_gives() {
+    let past = [2023, 2022, 2021, 2020, 2019].map(|year| (year, "2"));
+    let rows = declaring(&[&[(2024, "3")], &past[..]].concat());
+    let ends = WORKED
+        .iter()
+        .map(|(_, _, end, ..)| answered(end, end, "50"))
+        .collect();
+    let figure = as_shown(relative(rows, Some(crossing(valued_at("60"), ends))));
+    let [_, measures, ..] = parts(NAME);
+    let measures = shown(&measures).expect("the part is written");
+    let expected = format!(
+        "a share price of $60 and declared $3 a share this year. In every year averaged it \
+         declared $2 a share, and its share price ended the year at $50. Its relative dividend \
+         yield is {figure}."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+/// The past yields' mean is 0.02, and 1.2 ÷ 60 is 0.02.
+#[test]
+fn the_figure_is_one_where_the_yield_equals_its_past_mean_and_moves_with_it_either_way() {
+    for (dividend, expected) in [("1.2", "1"), ("1.5", "1.25"), ("0.6", "0.5")] {
+        assert_eq!(
+            relative(declaring(&[(2024, dividend)]), Some(prices())),
+            figure(expected),
+            "{dividend}"
+        );
+    }
+}
+
+/// 1.5 ÷ 30 is 0.05, over the mean of 0.02.
+#[test]
+fn a_lower_close_at_the_valuation_date_gives_a_higher_figure() {
+    let halved = crossing(valued_at("30"), year_ends(WORKED.len()));
+    assert_eq!(relative(worked(), Some(halved)), figure("2.5"));
+}
+
+/// 3 ÷ 60 is 0.05, over 0.02. And 6 ÷ 50 in 2021 is 0.12, which makes the
+/// mean 0.04, under 0.025.
+#[test]
+fn a_larger_dividend_this_year_lifts_the_figure_and_one_in_a_year_averaged_lowers_it() {
+    assert_eq!(
+        relative(declaring(&[(2024, "3")]), Some(prices())),
+        figure("2.5")
+    );
+    assert_eq!(
+        relative(declaring(&[(2021, "6")]), Some(prices())),
+        figure("0.625")
+    );
+}
+
+/// 1.2 ÷ 30 is 0.04, over 2022's 0.025. At 2023's own close of 60 the figure
+/// would be `0.8`.
+#[test]
+fn an_older_years_dividend_is_set_over_the_valuation_dates_close() {
+    let halved = crossing(valued_at("30"), year_ends(WORKED.len()));
+    let hand_over = handed(worked(), &years(1), Some(halved));
+    assert_eq!(
+        outcome_of(&hand_over, NAME, &year(2023)),
+        Some(figure("1.6"))
+    );
+}
+
+/// Without 2021 among the years averaged, the figure is the one of
+/// `the_setting_is_how_many_years_are_averaged`.
+#[test]
+fn a_year_that_declared_nothing_outside_the_years_averaged_leaves_the_figure() {
+    assert_eq!(
+        relative_under(declaring(&[(2021, "0")]), Some(prices()), &years(2)),
+        figure(&format!("1.{}", "1".repeat(33)))
+    );
+}
+
+/// Where each source's words in `words` stand.
+fn cited(words: &Words) -> Vec<String> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .filter_map(|run| match run {
+            Run::Quoted { cited, .. } => Some(cited.to_string()),
+            Run::Said(_) | Run::Place(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_setting_and_the_figure_cite_the_publishers_page_on_yields_alike() {
+    let on_yields = |cited: Vec<String>| -> Vec<String> {
+        cited
+            .into_iter()
+            .filter(|cited| cited.contains("dividends_yields.php"))
+            .collect()
+    };
+    let of_the_figure = on_yields(parts(NAME).iter().flat_map(cited).collect());
+    let setting = catalogue()
+        .settings
+        .into_iter()
+        .find(|setting| &*setting.name == "relative_dividend_yield_years")
+        .expect("the catalogue holds the setting");
+    let of_the_setting = on_yields(cited(&setting.reason));
+    let [once] = &of_the_setting[..] else {
+        panic!("the setting's reason quotes the page once: {of_the_setting:?}");
+    };
+    assert!(!of_the_figure.is_empty());
+    assert!(
+        of_the_figure.iter().all(|cited| cited == once),
+        "{of_the_figure:?}"
+    );
+}
+
+#[test]
+fn the_two_yields_cite_the_chapter_alike_but_for_the_page() {
+    let but_for_the_page = |name: &str| -> Vec<String> {
+        parts(name)
+            .iter()
+            .flat_map(cited)
+            .filter(|cited| cited.contains("ch10.pdf"))
+            .map(|cited| {
+                let (chapter, page) = cited
+                    .rsplit_once("printed page ")
+                    .expect("a citation of the chapter names its printed page");
+                assert!(page.parse::<u16>().is_ok(), "{page}");
+                chapter.to_string()
+            })
+            .collect()
+    };
+    let (of_the_yield, of_relative_yield) = (but_for_the_page(YIELD), but_for_the_page(NAME));
+    assert!(!of_the_yield.is_empty() && !of_relative_yield.is_empty());
+    assert!(
+        of_the_yield
+            .iter()
+            .chain(&of_relative_yield)
+            .all(|chapter| *chapter == of_the_yield[0])
     );
 }
