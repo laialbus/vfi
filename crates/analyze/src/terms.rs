@@ -1,6 +1,6 @@
 //! The terms of the trade a reader is shown: one entry for each, and which
-//! entry explains each. A term is explained once, here, and a part that uses
-//! it names it. Why is
+//! entry explains each. A term is explained once, and a part that uses it names
+//! it. Why is
 //! `docs/adr/where-a-term-of-the-trade-is-explained-once.md`'s.
 //!
 //! A term that is the name of one concept, one metric or one setting has no
@@ -10,11 +10,24 @@
 //! The writer of a sentence names the term. Nothing here searches a sentence
 //! for a reader: the forms a term is written in are read by a test alone,
 //! which holds that a part that uses one names it.
+//!
+//! This file keeps the list and the tests over it. The words of an entry stand
+//! in `explained`, one file for each group of the list, and what is excused
+//! from naming a term stands in `awaiting`, one file for each family.
 
 use vfi_contracts::canonical_concepts::Concept;
 
 use crate::catalogue;
 use crate::words::{Fault, HELD, Part, named_in, plain};
+
+#[cfg(test)]
+mod awaiting;
+mod explained;
+
+use explained::{
+    accounts, dividends, forms_in_words, kinds_of_company, periods_and_filings,
+    ranking_and_counting, shares_prices_and_bonds, turns_of_phrase, valuation_and_rates,
+};
 
 /// The entry of the catalogue that explains a term.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,30 +67,19 @@ struct Defined {
     /// reads it.
     forms: &'static [&'static str],
     explained: Explained,
-    /// Where a form stands in another sense than the term's.
-    #[cfg(test)]
-    excused: &'static [Excused],
-}
-
-/// A part that holds a form of a term in another sense, and so does not name
-/// the term.
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Excused {
-    form: &'static str,
-    /// The entry and the part, as the walk of every part names them.
-    of: &'static str,
-    part: &'static str,
-    reason: &'static str,
 }
 
 /// An entry whose explanation is not yet written.
-const fn unexplained(name: &'static str) -> Explained {
-    Explained::Here(Explanation {
+const fn unexplained(name: &'static str) -> Explanation {
+    Explanation {
         name,
         explanation: Part::NotYetWritten,
         source: Part::NotYetWritten,
-    })
+    }
+}
+
+const fn here(entry: Explanation) -> Explained {
+    Explained::Here(entry)
 }
 
 const fn concept(concept: Concept) -> Explained {
@@ -96,8 +98,7 @@ const fn setting(name: &'static str) -> Explained {
 /// stated of each, so that a term with nothing stated of it does not build.
 macro_rules! terms {
     ($(
-        $term:ident: $explained:expr, [$($form:literal),+ $(,)?]
-        $(, excused [$($excused:expr),+ $(,)?])?;
+        $term:ident: $explained:expr, [$($form:literal),+ $(,)?];
     )+) => {
         /// A term of the trade the owner picked.
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -114,8 +115,6 @@ macro_rules! terms {
                     $( Term::$term => Defined {
                         forms: &[$( $form, )+],
                         explained: $explained,
-                        #[cfg(test)]
-                        excused: &[$( $( $excused, )+ )?],
                     }, )+
                 }
             }
@@ -125,149 +124,117 @@ macro_rules! terms {
 
 terms! {
     // The accounts.
-    AnnualReport: unexplained("annual_report"), ["annual report", "annual reports"];
-    Accounts: unexplained("accounts"), ["accounts"];
-    Filing: unexplained("filing"), ["filing", "filings", "filed"];
-    BalanceSheet: unexplained("balance_sheet"), ["balance sheet", "balance sheets"];
+    AnnualReport: here(accounts::ANNUAL_REPORT), ["annual report", "annual reports"];
+    Accounts: here(accounts::ACCOUNTS), ["accounts"];
+    Filing: here(accounts::FILING), ["filing", "filings", "filed"];
+    BalanceSheet: here(accounts::BALANCE_SHEET), ["balance sheet", "balance sheets"];
     CurrentAssets: concept(Concept::CurrentAssets), ["current assets"];
     CurrentLiabilities: concept(Concept::CurrentLiabilities), ["current liabilities"];
-    CurrentSubtotals: unexplained("current_subtotals"), ["current subtotals"];
-    WorkingCapital: unexplained("working_capital"), ["working capital"];
+    CurrentSubtotals: here(accounts::CURRENT_SUBTOTALS), ["current subtotals"];
+    WorkingCapital: here(accounts::WORKING_CAPITAL), ["working capital"];
     Inventory: concept(Concept::Inventory), ["inventory", "seasonal inventory"];
-    Receivables: unexplained("receivables"), ["receivables"];
-    AtBook: unexplained("at_book"), ["at book"];
+    Receivables: here(accounts::RECEIVABLES), ["receivables"];
+    AtBook: here(accounts::AT_BOOK), ["at book"];
     LongTermDebt: concept(Concept::LongTermDebt), ["long-term debt"];
-    Debt: unexplained("debt"), ["debt", "debts"];
+    Debt: here(accounts::DEBT), ["debt", "debts"];
     DebtToEquity: metric("debt_to_equity"), ["debt-to-equity", "debt to equity"];
-    Lender: unexplained("lender"), ["lender", "lenders"];
+    Lender: here(accounts::LENDER), ["lender", "lenders"];
     PreferredStock: concept(Concept::PreferredEquity), ["preferred stock", "preferred equity"];
-    Plant: unexplained("plant"), ["plant"];
+    Plant: here(accounts::PLANT), ["plant"];
     Revenue: concept(Concept::Revenue), ["revenue", "revenues"];
-    Margin: unexplained("margin"), ["margin", "margins"];
-    Profit: unexplained("profit"), ["profit", "profits"];
-    Loss: unexplained("loss"), ["loss", "losses", "losing money"];
-    Earnings: unexplained("earnings"), ["earnings"];
-    EarningsPerShare: unexplained("earnings_per_share"), ["earnings per share"];
-    Diluted: unexplained("diluted"), ["diluted"];
-    ContinuingOperations: unexplained("continuing_operations"), ["continuing operations"];
-    DiscontinuedBusiness: unexplained("discontinued_business"),
+    Margin: here(accounts::MARGIN), ["margin", "margins"];
+    Profit: here(accounts::PROFIT), ["profit", "profits"];
+    Loss: here(accounts::LOSS), ["loss", "losses", "losing money"];
+    Earnings: here(accounts::EARNINGS), ["earnings"];
+    EarningsPerShare: here(accounts::EARNINGS_PER_SHARE), ["earnings per share"];
+    Diluted: here(accounts::DILUTED), ["diluted"];
+    ContinuingOperations: here(accounts::CONTINUING_OPERATIONS), ["continuing operations"];
+    DiscontinuedBusiness: here(accounts::DISCONTINUED_BUSINESS),
         ["discontinued business", "businesses discontinued"];
-    OneTimeGain: unexplained("one_time_gain"),
+    OneTimeGain: here(accounts::ONE_TIME_GAIN),
         ["one-time gain", "one-off sale", "one-off sale or loss", "one-off loss"];
-    Restated: unexplained("restated"), ["restated"];
-    AsReported: unexplained("as_reported"), ["as reported"];
-    FreeCashFlow: unexplained("free_cash_flow"), ["free cash flow", "free cash flows"];
-    Liquidity: unexplained("liquidity"), ["liquidity"];
-    Capital: unexplained("capital"), ["capital"];
+    Restated: here(accounts::RESTATED), ["restated"];
+    AsReported: here(accounts::AS_REPORTED), ["as reported"];
+    FreeCashFlow: here(accounts::FREE_CASH_FLOW), ["free cash flow", "free cash flows"];
+    Liquidity: here(accounts::LIQUIDITY), ["liquidity"];
+    Capital: here(accounts::CAPITAL), ["capital"];
     CapitalExpenditure: concept(Concept::CapitalExpenditure),
         ["capital expenditure", "capital expenditures"];
 
     // Dividends.
-    Dividend: unexplained("dividend"), ["dividend", "dividends"];
-    DividendPerShare: unexplained("dividend_per_share"),
+    Dividend: here(dividends::DIVIDEND), ["dividend", "dividends"];
+    DividendPerShare: here(dividends::DIVIDEND_PER_SHARE),
         ["dividend per share", "dividends per share"];
-    Declared: unexplained("declared"), ["declared"];
-    Board: unexplained("board"), ["the board", "board", "boards"];
-    SpecialDividend: unexplained("special_dividend"), ["special dividend", "special dividends"];
-    Raise: unexplained("raise"), ["raise", "raises", "raised"],
-        excused [
-            Excused {
-                form: "raises",
-                of: "metric earnings_per_share_increase_years",
-                part: "misleads",
-                reason: "said of earnings per share, which buying back shares makes higher",
-            },
-            Excused {
-                form: "raises",
-                of: "metric graham_earnings_buying_point",
-                part: "misleads",
-                reason: "said of the buying point, which a gain or a peak year makes higher",
-            },
-        ];
-    SkippedRaise: unexplained("skipped_raise"), ["skipped raise", "skipped raises"];
-    Cut: unexplained("cut"), ["cut", "cuts"];
-    DividendDecision: unexplained("dividend_decision"),
+    Declared: here(dividends::DECLARED), ["declared"];
+    Board: here(dividends::BOARD), ["the board", "board", "boards"];
+    SpecialDividend: here(dividends::SPECIAL_DIVIDEND), ["special dividend", "special dividends"];
+    Raise: here(dividends::RAISE), ["raise", "raises", "raised"];
+    SkippedRaise: here(dividends::SKIPPED_RAISE), ["skipped raise", "skipped raises"];
+    Cut: here(dividends::CUT), ["cut", "cuts"];
+    DividendDecision: here(dividends::DIVIDEND_DECISION),
         ["dividend decision", "dividend decisions"];
-    ConsecutivePayingYears: unexplained("consecutive_paying_years"),
+    ConsecutivePayingYears: here(dividends::CONSECUTIVE_PAYING_YEARS),
         ["consecutive paying years"];
-    Payout: unexplained("payout"), ["payout", "payouts"];
-    Coverage: unexplained("coverage"), ["coverage"];
+    Payout: here(dividends::PAYOUT), ["payout", "payouts"];
+    Coverage: here(dividends::COVERAGE), ["coverage"];
     DividendGrowthRate: metric("dividend_growth_rate"), ["dividend growth rate", "growth rate"];
     DividendStreak: metric("dividend_streak"), ["dividend streak"];
-    BaseDividend: unexplained("base_dividend"), ["base dividend", "the base"];
+    BaseDividend: here(dividends::BASE_DIVIDEND), ["base dividend", "the base"];
     DividendYield: metric("dividend_yield_per_share"),
         ["dividend yield", "dividend yields", "current yield", "yield", "yields"];
     RelativeDividendYield: metric("relative_dividend_yield_per_share"),
         ["relative dividend yield"];
 
     // Shares, prices and bonds.
-    Share: unexplained("share"), ["share", "shares", "per share"],
-        excused [Excused {
-            form: "share",
-            of: "share",
-            part: "plain_name",
-            reason: "a part of the other companies, and not of a company's stock",
-        }];
-    SharePrice: unexplained("share_price"), ["share price", "share prices", "price per share"];
-    Stock: unexplained("stock"), ["stock", "stocks"];
-    BuyingBackShares: unexplained("buying_back_shares"),
+    Share: here(shares_prices_and_bonds::SHARE), ["share", "shares", "per share"];
+    SharePrice: here(shares_prices_and_bonds::SHARE_PRICE), ["share price", "share prices", "price per share"];
+    Stock: here(shares_prices_and_bonds::STOCK), ["stock", "stocks"];
+    BuyingBackShares: here(shares_prices_and_bonds::BUYING_BACK_SHARES),
         ["buying back shares", "repurchase", "repurchases"];
-    Split: unexplained("split"),
-        ["split", "splits", "forward split", "forward splits", "reverse split", "reverse splits"],
-        excused [Excused {
-            form: "split",
-            of: "share",
-            part: "measures",
-            reason: "said of a tie, which is shared evenly between the companies in it",
-        }];
-    SplitExposure: unexplained("split_exposure"), ["split exposure"];
+    Split: here(shares_prices_and_bonds::SPLIT),
+        ["split", "splits", "forward split", "forward splits", "reverse split", "reverse splits"];
+    SplitExposure: here(shares_prices_and_bonds::SPLIT_EXPOSURE), ["split exposure"];
     PriceToEarnings: metric("price_to_earnings_per_share"),
         ["price/earnings ratio", "price/earnings multiple"];
-    Multiple: unexplained("multiple"), ["multiple", "multiples", "multiplier"];
-    BondYield: unexplained("bond_yield"), ["bond yield", "bond yields", "yield", "yields"];
-    Bond: unexplained("bond"), ["bond", "bonds", "corporate bond", "corporate bonds"];
-    Aaa: unexplained("aaa"), ["AAA"];
-    InterestRate: unexplained("interest_rate"), ["interest rate", "interest rates"];
-    Equity: unexplained("equity"), ["equity"];
-    Undervaluation: unexplained("undervaluation"), ["undervaluation"];
+    Multiple: here(shares_prices_and_bonds::MULTIPLE), ["multiple", "multiples", "multiplier"];
+    BondYield: here(shares_prices_and_bonds::BOND_YIELD), ["bond yield", "bond yields", "yield", "yields"];
+    Bond: here(shares_prices_and_bonds::BOND), ["bond", "bonds", "corporate bond", "corporate bonds"];
+    Aaa: here(shares_prices_and_bonds::AAA), ["AAA"];
+    InterestRate: here(shares_prices_and_bonds::INTEREST_RATE), ["interest rate", "interest rates"];
+    Equity: here(shares_prices_and_bonds::EQUITY), ["equity"];
+    Undervaluation: here(shares_prices_and_bonds::UNDERVALUATION), ["undervaluation"];
 
     // Valuation and rates.
-    DiscountedCashFlow: unexplained("discounted_cash_flow"), ["discounted cash flow"];
-    Flow: unexplained("flow"),
+    DiscountedCashFlow: here(valuation_and_rates::DISCOUNTED_CASH_FLOW), ["discounted cash flow"];
+    Flow: here(valuation_and_rates::FLOW),
         ["flow", "flows", "base flow", "flow to equity", "flow to the firm"];
-    Discounted: unexplained("discounted"), ["discounted", "discounts"];
+    Discounted: here(valuation_and_rates::DISCOUNTED), ["discounted", "discounts"];
     DiscountRate: setting("discounted_cash_flow_discount_rate"),
         ["discount rate", "discount rates"];
     RequiredReturn: setting("dividend_discount_required_return"),
         ["required return", "return required"];
-    TerminalValue: unexplained("terminal_value"), ["terminal value"];
+    TerminalValue: here(valuation_and_rates::TERMINAL_VALUE), ["terminal value"];
     TerminalGrowthRate: setting("discounted_cash_flow_terminal_growth_rate"),
         ["terminal growth rate", "terminal rate"];
-    Perpetuity: unexplained("perpetuity"), ["perpetuity"];
-    Forecast: unexplained("forecast"), ["forecast", "forecasts"];
-    ExcessGrowth: unexplained("excess_growth"), ["excess growth"];
-    CostOfCapital: unexplained("cost_of_capital"), ["cost of capital"];
-    CostOfEquity: unexplained("cost_of_equity"), ["cost of equity"];
-    Beta: unexplained("beta"), ["beta", "betas"];
-    RisklessRate: unexplained("riskless_rate"), ["riskless rate"];
-    RiskPremium: unexplained("risk_premium"), ["risk premium"];
-    Nominal: unexplained("nominal"), ["nominal"];
-    Real: unexplained("real"), ["real"],
-        excused [Excused {
-            form: "real",
-            of: "condition negative_working_capital",
-            part: "account",
-            reason: "a ratio that means what it says, and no rate with inflation taken off",
-        }];
-    Inflation: unexplained("inflation"), ["inflation", "expected inflation"];
-    PurchasingPower: unexplained("purchasing_power"), ["purchasing power"];
-    Compounding: unexplained("compounding"), ["compounds", "compound rate"];
-    Mean: unexplained("mean"), ["the mean"];
-    DividendDiscount: unexplained("dividend_discount"),
+    Perpetuity: here(valuation_and_rates::PERPETUITY), ["perpetuity"];
+    Forecast: here(valuation_and_rates::FORECAST), ["forecast", "forecasts"];
+    ExcessGrowth: here(valuation_and_rates::EXCESS_GROWTH), ["excess growth"];
+    CostOfCapital: here(valuation_and_rates::COST_OF_CAPITAL), ["cost of capital"];
+    CostOfEquity: here(valuation_and_rates::COST_OF_EQUITY), ["cost of equity"];
+    Beta: here(valuation_and_rates::BETA), ["beta", "betas"];
+    RisklessRate: here(valuation_and_rates::RISKLESS_RATE), ["riskless rate"];
+    RiskPremium: here(valuation_and_rates::RISK_PREMIUM), ["risk premium"];
+    Nominal: here(valuation_and_rates::NOMINAL), ["nominal"];
+    Real: here(valuation_and_rates::REAL), ["real"];
+    Inflation: here(valuation_and_rates::INFLATION), ["inflation", "expected inflation"];
+    PurchasingPower: here(valuation_and_rates::PURCHASING_POWER), ["purchasing power"];
+    Compounding: here(valuation_and_rates::COMPOUNDING), ["compounds", "compound rate"];
+    Mean: here(valuation_and_rates::MEAN), ["the mean"];
+    DividendDiscount: here(valuation_and_rates::DIVIDEND_DISCOUNT),
         ["dividend discount", "dividend discount model"];
-    Valuation: unexplained("valuation"), ["valuation", "valued"];
-    Market: unexplained("market"), ["the market", "market"];
-    FinancialFirm: unexplained("financial_firm"),
+    Valuation: here(valuation_and_rates::VALUATION), ["valuation", "valued"];
+    Market: here(valuation_and_rates::MARKET), ["the market", "market"];
+    FinancialFirm: here(valuation_and_rates::FINANCIAL_FIRM),
         [
             "financial firm",
             "financial firms",
@@ -276,58 +243,58 @@ terms! {
             "financial service companies",
             "financials",
         ];
-    BusinessCycle: unexplained("business_cycle"), ["business cycle"];
-    Downturn: unexplained("downturn"), ["downturn", "downturns"];
-    MarketCycle: unexplained("market_cycle"), ["market cycle", "market cycles"];
-    UndervalueArea: unexplained("undervalue_area"), ["Undervalue area"];
-    ConsumptionPriceIndex: unexplained("consumption_price_index"),
+    BusinessCycle: here(valuation_and_rates::BUSINESS_CYCLE), ["business cycle"];
+    Downturn: here(valuation_and_rates::DOWNTURN), ["downturn", "downturns"];
+    MarketCycle: here(valuation_and_rates::MARKET_CYCLE), ["market cycle", "market cycles"];
+    UndervalueArea: here(valuation_and_rates::UNDERVALUE_AREA), ["Undervalue area"];
+    ConsumptionPriceIndex: here(valuation_and_rates::CONSUMPTION_PRICE_INDEX),
         ["price index for personal consumption expenditures"];
-    FederalReserveMandates: unexplained("federal_reserve_mandates"),
+    FederalReserveMandates: here(valuation_and_rates::FEDERAL_RESERVE_MANDATES),
         ["maximum employment and price stability mandates"];
 
     // Periods and filings.
-    FiscalYear: unexplained("fiscal_year"), ["fiscal year", "fiscal years"];
-    CalendarYear: unexplained("calendar_year"), ["calendar year", "calendar years"];
-    Quarter: unexplained("quarter"), ["quarter", "quarters"];
-    PeriodEnd: unexplained("period_end"), ["period end", "period ends", "period's end"];
-    YearEnd: unexplained("year_end"), ["year-end", "year's end"];
-    Filer: unexplained("filer"), ["filer", "filers"];
-    StructuredHistory: unexplained("structured_history"), ["structured history"];
-    Xbrl: unexplained("xbrl"), ["XBRL"];
-    PhaseIn: unexplained("phase_in"), ["phase-in"];
+    FiscalYear: here(periods_and_filings::FISCAL_YEAR), ["fiscal year", "fiscal years"];
+    CalendarYear: here(periods_and_filings::CALENDAR_YEAR), ["calendar year", "calendar years"];
+    Quarter: here(periods_and_filings::QUARTER), ["quarter", "quarters"];
+    PeriodEnd: here(periods_and_filings::PERIOD_END), ["period end", "period ends", "period's end"];
+    YearEnd: here(periods_and_filings::YEAR_END), ["year-end", "year's end"];
+    Filer: here(periods_and_filings::FILER), ["filer", "filers"];
+    StructuredHistory: here(periods_and_filings::STRUCTURED_HISTORY), ["structured history"];
+    Xbrl: here(periods_and_filings::XBRL), ["XBRL"];
+    PhaseIn: here(periods_and_filings::PHASE_IN), ["phase-in"];
 
     // Kinds of company and of business.
-    Utility: unexplained("utility"), ["utility", "utilities"];
-    Bank: unexplained("bank"), ["bank", "banks"];
-    InvestmentBank: unexplained("investment_bank"), ["investment bank", "investment banks"];
-    Insurer: unexplained("insurer"),
+    Utility: here(kinds_of_company::UTILITY), ["utility", "utilities"];
+    Bank: here(kinds_of_company::BANK), ["bank", "banks"];
+    InvestmentBank: here(kinds_of_company::INVESTMENT_BANK), ["investment bank", "investment banks"];
+    Insurer: here(kinds_of_company::INSURER),
         ["insurer", "insurers", "insurance company", "insurance companies"];
-    InvestmentCompany: unexplained("investment_company"),
+    InvestmentCompany: here(kinds_of_company::INVESTMENT_COMPANY),
         ["investment company", "investment companies"];
-    Reit: unexplained("reit"), ["REIT", "REITs"];
-    Cyclical: unexplained("cyclical"), ["cyclical"];
-    MatureBusiness: unexplained("mature_business"), ["mature business", "mature businesses"];
-    Industry: unexplained("industry"), ["industry", "industries"];
-    BlueChip: unexplained("blue_chip"), ["Blue Chip", "Blue Chips"];
+    Reit: here(kinds_of_company::REIT), ["REIT", "REITs"];
+    Cyclical: here(kinds_of_company::CYCLICAL), ["cyclical"];
+    MatureBusiness: here(kinds_of_company::MATURE_BUSINESS), ["mature business", "mature businesses"];
+    Industry: here(kinds_of_company::INDUSTRY), ["industry", "industries"];
+    BlueChip: here(kinds_of_company::BLUE_CHIP), ["Blue Chip", "Blue Chips"];
 
     // A ranking, and counting.
-    Screen: unexplained("screen"), ["screen", "screens"];
-    Weight: unexplained("weight"), ["weight", "weights", "weighted"];
-    StandardizedScore: unexplained("standardized_score"), ["z-score", "z-scores"];
-    Standardize: unexplained("standardize"), ["standardize", "standardized"];
-    AccountingVariable: unexplained("accounting_variable"),
+    Screen: here(ranking_and_counting::SCREEN), ["screen", "screens"];
+    Weight: here(ranking_and_counting::WEIGHT), ["weight", "weights", "weighted"];
+    StandardizedScore: here(ranking_and_counting::STANDARDIZED_SCORE), ["z-score", "z-scores"];
+    Standardize: here(ranking_and_counting::STANDARDIZE), ["standardize", "standardized"];
+    AccountingVariable: here(ranking_and_counting::ACCOUNTING_VARIABLE),
         ["accounting variable", "accounting variables", "variable", "variables"];
 
     // The tool's own turns of phrase.
-    YearComputedAt: unexplained("year_computed_at"),
+    YearComputedAt: here(turns_of_phrase::YEAR_COMPUTED_AT),
         ["the year computed at", "year computed at", "computed at"];
-    YearStatedAt: unexplained("year_stated_at"),
+    YearStatedAt: here(turns_of_phrase::YEAR_STATED_AT),
         ["the year stated at", "year stated at"];
-    MeasuredRatherThanAbsent: unexplained("measured_rather_than_absent"),
+    MeasuredRatherThanAbsent: here(turns_of_phrase::MEASURED_RATHER_THAN_ABSENT),
         ["measured rather than absent"];
-    AbsentFigure: unexplained("absent_figure"),
+    AbsentFigure: here(turns_of_phrase::ABSENT_FIGURE),
         ["makes the figure absent", "figure absent", "makes more filers absent"];
-    FractionOfOne: unexplained("fraction_of_one"), ["a fraction of one", "fraction of one"];
+    FractionOfOne: here(turns_of_phrase::FRACTION_OF_ONE), ["a fraction of one", "fraction of one"];
 
     // What stands in a form in words alone.
     GrossProfit: concept(Concept::GrossProfit), ["gross profit"];
@@ -337,14 +304,14 @@ terms! {
     IncomeTaxExpense: concept(Concept::IncomeTaxExpense),
         ["income tax expense", "tax", "taxes"];
     PretaxIncome: concept(Concept::PretaxIncome), ["pretax income", "profit before tax"];
-    EffectiveTaxRate: unexplained("effective_tax_rate"), ["effective tax rate"];
-    Shareholder: unexplained("shareholder"), ["shareholder", "shareholders"];
+    EffectiveTaxRate: here(forms_in_words::EFFECTIVE_TAX_RATE), ["effective tax rate"];
+    Shareholder: here(forms_in_words::SHAREHOLDER), ["shareholder", "shareholders"];
     ShareholdersEquity: concept(Concept::ShareholdersEquity), ["shareholders' equity"];
-    Common: unexplained("common"),
+    Common: here(forms_in_words::COMMON),
         ["common", "common share", "common shares", "common stock", "common equity"];
-    IncomeAvailableToCommon: unexplained("income_available_to_common"),
+    IncomeAvailableToCommon: here(forms_in_words::INCOME_AVAILABLE_TO_COMMON),
         ["income available to common"];
-    PreferredClaim: unexplained("preferred_claim"), ["preferred claim"];
+    PreferredClaim: here(forms_in_words::PREFERRED_CLAIM), ["preferred claim"];
     PreferredDividends: concept(Concept::PreferredDividends), ["preferred dividends"];
     TotalLiabilities: concept(Concept::TotalLiabilities),
         ["total liabilities", "liabilities", "liability"];
@@ -356,13 +323,13 @@ terms! {
     DividendsPaid: concept(Concept::DividendsPaid), ["dividends paid"];
     OperatingCashFlow: concept(Concept::OperatingCashFlow),
         ["operating cash flow", "cash flow from operations", "cash from operations"];
-    CapitalEmployed: unexplained("capital_employed"), ["capital employed"];
-    InvestedCapital: unexplained("invested_capital"), ["invested capital", "invested"];
-    Netted: unexplained("netted"), ["netted"];
-    NetDebt: unexplained("net_debt"), ["net debt"];
-    NonControllingInterests: unexplained("non_controlling_interests"),
+    CapitalEmployed: here(forms_in_words::CAPITAL_EMPLOYED), ["capital employed"];
+    InvestedCapital: here(forms_in_words::INVESTED_CAPITAL), ["invested capital", "invested"];
+    Netted: here(forms_in_words::NETTED), ["netted"];
+    NetDebt: here(forms_in_words::NET_DEBT), ["net debt"];
+    NonControllingInterests: here(forms_in_words::NON_CONTROLLING_INTERESTS),
         ["non-controlling interests"];
-    EquityValue: unexplained("equity_value"), ["equity value"];
+    EquityValue: here(forms_in_words::EQUITY_VALUE), ["equity value"];
     DilutedShares: concept(Concept::DilutedSharesWeightedAverage),
         [
             "weighted average diluted shares",
@@ -370,31 +337,31 @@ terms! {
             "diluted shares",
             "diluted weighted average share count",
         ];
-    WeightedAverage: unexplained("weighted_average"), ["weighted average", "weighted over the year"];
-    UnadjustedClose: unexplained("unadjusted_close"), ["unadjusted close"];
-    ValuationDate: unexplained("valuation_date"), ["valuation date"];
-    TradingDay: unexplained("trading_day"), ["trading day", "trading days"];
-    MarketCapitalisation: unexplained("market_capitalisation"), ["market capitalisation"];
+    WeightedAverage: here(forms_in_words::WEIGHTED_AVERAGE), ["weighted average", "weighted over the year"];
+    UnadjustedClose: here(forms_in_words::UNADJUSTED_CLOSE), ["unadjusted close"];
+    ValuationDate: here(forms_in_words::VALUATION_DATE), ["valuation date"];
+    TradingDay: here(forms_in_words::TRADING_DAY), ["trading day", "trading days"];
+    MarketCapitalisation: here(forms_in_words::MARKET_CAPITALISATION), ["market capitalisation"];
     SharesOutstanding: concept(Concept::SharesOutstanding),
         ["shares outstanding", "common shares outstanding"];
-    EnterpriseValue: unexplained("enterprise_value"), ["enterprise value"];
+    EnterpriseValue: here(forms_in_words::ENTERPRISE_VALUE), ["enterprise value"];
     DepreciationAndAmortisation: concept(Concept::DepreciationAndAmortization),
         ["depreciation and amortization", "depreciation and amortisation"];
-    EarningsBeforeInterestAndTax: unexplained("earnings_before_interest_and_tax"),
+    EarningsBeforeInterestAndTax: here(forms_in_words::EARNINGS_BEFORE_INTEREST_AND_TAX),
         ["earnings before interest and tax", "earnings before interest and taxes"];
     RetainedEarnings: concept(Concept::RetainedEarnings), ["retained earnings"];
-    Regular: unexplained("regular"), ["regular"];
+    Regular: here(forms_in_words::REGULAR), ["regular"];
     Retention: metric("retention_per_share"), ["retention rate", "retention"];
-    Return: unexplained("return"), ["return", "returns"];
-    Signal: unexplained("signal"), ["signal", "signals"];
-    ScaledBy: unexplained("scaled_by"), ["scaled by"];
-    Issue: unexplained("issue"), ["issue", "issued", "issues"];
-    CurrentPortion: unexplained("current_portion"), ["current portion"];
-    DiscriminantFunction: unexplained("discriminant_function"), ["discriminant function"];
+    Return: here(forms_in_words::RETURN), ["return", "returns"];
+    Signal: here(forms_in_words::SIGNAL), ["signal", "signals"];
+    ScaledBy: here(forms_in_words::SCALED_BY), ["scaled by"];
+    Issue: here(forms_in_words::ISSUE), ["issue", "issued", "issues"];
+    CurrentPortion: here(forms_in_words::CURRENT_PORTION), ["current portion"];
+    DiscriminantFunction: here(forms_in_words::DISCRIMINANT_FUNCTION), ["discriminant function"];
     AltmanZScore: metric("altman_z_score"), ["Altman's Z-score", "Z-score"];
-    Distress: unexplained("distress"), ["distress"];
-    Instant: unexplained("instant"), ["instant", "instants"];
-    Duration: unexplained("duration"), ["duration", "stated over a year"];
+    Distress: here(forms_in_words::DISTRESS), ["distress"];
+    Instant: here(forms_in_words::INSTANT), ["instant", "instants"];
+    Duration: here(forms_in_words::DURATION), ["duration", "stated over a year"];
 }
 
 impl Term {
@@ -432,380 +399,14 @@ fn said(forms: &[&'static str], entry: &Explanation) -> Result<catalogue::TermSa
     })
 }
 
-/// The parts written before terms had entries, by entry and by the names of
-/// its parts. Each is excused for one reason: it has not had its pass yet, in
-/// which the terms it uses are named. That pass is the record's task 3, and a
-/// part that has had it leaves this list. No part written since joins it.
-#[cfg(test)]
-const NOT_YET_PASSED: &[(&str, &str)] = &[
-    (
-        "metric gross_margin",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric operating_margin",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric net_margin",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric interest_coverage",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric debt_to_equity",
-        "measures low misleads source meaning",
-    ),
-    (
-        "metric liabilities_to_assets",
-        "plain_name measures misleads source meaning",
-    ),
-    ("metric current_ratio", "misleads source meaning"),
-    (
-        "metric dividend_payout_on_earnings",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_payout_on_free_cash_flow",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_coverage",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_payout_per_share",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_coverage_per_share",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric return_on_assets",
-        "plain_name measures high low misleads source meaning",
-    ),
-    ("metric asset_turnover", "high misleads source meaning"),
-    (
-        "metric return_on_equity",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric return_on_common_equity",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric return_on_capital_employed",
-        "plain_name measures high low misleads meaning",
-    ),
-    (
-        "metric return_on_invested_capital",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric retention_per_share",
-        "measures high misleads source meaning",
-    ),
-    (
-        "metric sustainable_growth_on_common_equity",
-        "plain_name measures low misleads source meaning",
-    ),
-    (
-        "metric dividend_streak",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric discounted_cash_flow_value_per_share",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric discounted_cash_flow_margin_of_safety",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_growth_rate",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_discount_value_per_share",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_discount_margin_of_safety",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric price_to_earnings_per_share",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric price_to_common_book",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric price_to_sales",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric price_to_free_cash_flow",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_yield_per_share",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric enterprise_value_to_ebit",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric enterprise_value_to_ebitda",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric relative_dividend_yield_per_share",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_roa",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_cfo",
-        "plain_name high misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_accrual",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_delta_roa",
-        "plain_name measures high misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_delta_margin",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_delta_turn",
-        "plain_name measures misleads source meaning",
-    ),
-    (
-        "metric piotroski_eq_offer",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_delta_lever",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric piotroski_f_delta_liquid",
-        "plain_name high misleads meaning",
-    ),
-    (
-        "metric piotroski_f_score",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric altman_working_capital_to_total_assets",
-        "plain_name measures misleads source meaning",
-    ),
-    (
-        "metric altman_retained_earnings_to_total_assets",
-        "plain_name measures misleads source meaning",
-    ),
-    (
-        "metric altman_ebit_to_total_assets",
-        "plain_name measures misleads source meaning",
-    ),
-    (
-        "metric altman_market_value_of_equity_to_total_liabilities",
-        "plain_name measures misleads source meaning",
-    ),
-    (
-        "metric altman_z_score",
-        "measures high low misleads source meaning",
-    ),
-    (
-        "metric dividend_per_share_increase_years",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric earnings_per_share_increase_years",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric graham_earnings_buying_point",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric price_to_graham_earnings_buying_point",
-        "plain_name measures high misleads source meaning",
-    ),
-    (
-        "metric graham_working_capital_buying_point",
-        "plain_name measures high low misleads source meaning",
-    ),
-    (
-        "metric price_to_graham_working_capital_buying_point",
-        "plain_name measures high misleads source meaning",
-    ),
-    ("setting dividend_streak_years", "plain_name meaning reason"),
-    (
-        "setting discounted_cash_flow_discount_rate",
-        "plain_name meaning unit reason source",
-    ),
-    (
-        "setting discounted_cash_flow_growth_rate",
-        "plain_name meaning unit reason",
-    ),
-    (
-        "setting discounted_cash_flow_years",
-        "plain_name meaning reason",
-    ),
-    (
-        "setting discounted_cash_flow_terminal_growth_rate",
-        "plain_name meaning unit reason source",
-    ),
-    ("setting dividend_growth_years", "plain_name meaning reason"),
-    (
-        "setting dividend_discount_required_return",
-        "plain_name meaning unit reason source",
-    ),
-    (
-        "setting dividend_discount_growth_rate",
-        "plain_name meaning unit reason source",
-    ),
-    (
-        "setting dividend_discount_base_years",
-        "plain_name meaning reason",
-    ),
-    (
-        "setting relative_dividend_yield_years",
-        "plain_name meaning reason",
-    ),
-    (
-        "setting graham_aaa_bond_yield",
-        "plain_name meaning unit reason",
-    ),
-    ("unit FractionOfOne", "said"),
-    ("unit Multiple", "said"),
-    ("unit CurrencyPerShare", "said"),
-    ("unit Signals", "said"),
-    ("concept net_income", "plain_name"),
-    ("concept earnings_per_share_diluted", "plain_name"),
-    ("concept dividends_declared_per_share", "plain_name"),
-    ("concept short_term_debt", "plain_name"),
-    (
-        "condition discount_rate_not_above_terminal_growth",
-        "said account",
-    ),
-    ("condition negative_average_shareholders_equity", "account"),
-    ("condition negative_capital_employed", "account"),
-    ("condition negative_common_equity", "said account"),
-    (
-        "condition negative_dividends_declared_per_share",
-        "said account",
-    ),
-    (
-        "condition negative_earnings_per_share_diluted",
-        "said account",
-    ),
-    ("condition negative_ebitda", "said account"),
-    ("condition negative_free_cash_flow", "said account"),
-    ("condition negative_invested_capital", "said account"),
-    ("condition negative_operating_income", "said account"),
-    ("condition negative_revenue", "account"),
-    ("condition negative_total_assets", "said account"),
-    ("condition negative_total_liabilities", "said account"),
-    ("condition negative_working_capital", "said account"),
-    ("condition non_positive_close", "said account"),
-    ("condition non_positive_diluted_shares", "said account"),
-    ("condition non_positive_enterprise_value", "said account"),
-    ("condition non_positive_free_cash_flow", "said account"),
-    ("condition non_positive_pretax_income", "said account"),
-    ("condition non_positive_shares_outstanding", "said account"),
-    ("condition non_positive_value_per_share", "said account"),
-    (
-        "condition required_return_not_above_growth_rate",
-        "said account",
-    ),
-    ("condition tax_rate_outside_zero_to_one", "said account"),
-    ("condition zero_average_shareholders_equity", "account"),
-    ("condition zero_average_total_assets", "said account"),
-    (
-        "condition zero_base_year_dividends_declared_per_share",
-        "said account",
-    ),
-    ("condition zero_capital_employed", "account"),
-    ("condition zero_common_equity", "said account"),
-    ("condition zero_current_liabilities", "said account"),
-    (
-        "condition zero_dividends_declared_per_share",
-        "said account",
-    ),
-    ("condition zero_dividends_paid", "said account"),
-    ("condition zero_earnings_per_share_diluted", "said account"),
-    ("condition zero_ebitda", "said account"),
-    ("condition zero_free_cash_flow", "said account"),
-    ("condition zero_interest_expense", "said account"),
-    ("condition zero_invested_capital", "said account"),
-    ("condition zero_net_income", "said account"),
-    ("condition zero_opening_total_assets", "said account"),
-    ("condition zero_operating_income", "said account"),
-    (
-        "condition zero_past_year_dividends_declared_per_share",
-        "said account",
-    ),
-    (
-        "condition zero_preceding_average_total_assets",
-        "said account",
-    ),
-    (
-        "condition zero_preceding_current_liabilities",
-        "said account",
-    ),
-    (
-        "condition zero_preceding_opening_total_assets",
-        "said account",
-    ),
-    ("condition zero_preceding_revenue", "said account"),
-    ("condition zero_revenue", "said account"),
-    ("condition zero_shareholders_equity", "account"),
-    ("condition zero_total_assets", "said account"),
-    ("condition zero_total_liabilities", "said account"),
-    ("condition zero_working_capital", "said"),
-    ("score", "measures high misleads source"),
-    ("share", "measures high low misleads source"),
-    ("listed apart no_year", "account"),
-    ("listed apart out_of_date", "said account"),
-    ("listed apart struck", "account"),
-    ("listed apart absent", "account"),
-    ("listed apart outside_range", "account"),
-    ("listed apart other_valuation_date", "said"),
-    ("listed apart never_priced", "said"),
-    ("range any", "account"),
-    ("range at_zero_or_above", "account"),
-    ("range above_zero", "account"),
-    ("refused valuation_date_not_a_date", "said"),
-    ("refused priced", "said"),
-    ("refused screened", "account"),
-    ("refused no", "account"),
-    ("refused weight_not_above_zero", "said account"),
-    ("refused no_valuation_date", "said"),
-    ("metric quick_ratio", "meaning"),
-    ("metric cash_ratio", "meaning"),
-];
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use vfi_contracts::canonical_concepts::Concept;
 
-    use super::{Excused, Explained, ExplainedBy, NOT_YET_PASSED, Term};
+    use super::awaiting::{Excused, excused, not_yet_passed};
+    use super::{Explained, ExplainedBy, Term};
     use crate::catalogue::tests::{Held, every_part};
     use crate::catalogue::{
         Catalogue, Run, Words, catalogue, explained_by_named, explaining_entry_named,
@@ -920,9 +521,7 @@ mod tests {
         }
 
         fn awaits_its_pass(&self) -> bool {
-            NOT_YET_PASSED
-                .iter()
-                .any(|(of, parts)| parts.split(' ').any(|part| self.is(of, part)))
+            not_yet_passed().any(|(of, parts)| parts.split(' ').any(|part| self.is(of, part)))
         }
     }
 
@@ -941,17 +540,9 @@ mod tests {
             .collect()
     }
 
-    fn excused() -> Vec<Excused> {
-        Term::ALL
-            .iter()
-            .flat_map(|term| term.defined().excused)
-            .copied()
-            .collect()
-    }
-
     #[test]
     fn a_part_that_uses_a_term_names_it_or_is_excused() {
-        let (catalogue, forms, excused) = (catalogue(), forms(), excused());
+        let (catalogue, forms, excused) = (catalogue(), forms(), excused().collect::<Vec<_>>());
         for shown in shown(&catalogue) {
             let unexplained = shown.unexplained(&forms, &excused);
             assert!(
@@ -1000,10 +591,12 @@ mod tests {
 
     #[test]
     fn every_excuse_is_still_needed_and_says_why() {
-        let (catalogue, forms, excused) = (catalogue(), forms(), excused());
+        let (catalogue, forms, excused) = (catalogue(), forms(), excused().collect::<Vec<_>>());
         let shown = shown(&catalogue);
         for excuse in &excused {
             assert!(!excuse.reason.trim().is_empty(), "{excuse:?}");
+            let forms_of = excuse.term.defined().forms;
+            assert!(forms_of.contains(&excuse.form), "{excuse:?}");
             let others: Vec<Excused> = excused
                 .iter()
                 .copied()
@@ -1019,7 +612,7 @@ mod tests {
         }
 
         let mut listed = BTreeSet::new();
-        for (of, parts) in NOT_YET_PASSED {
+        for (of, parts) in not_yet_passed() {
             for part in parts.split(' ') {
                 assert!(listed.insert((of, part)), "{of}, {part} is listed twice");
                 let needed = shown.iter().any(|shown| {
@@ -1033,7 +626,7 @@ mod tests {
     /// A term nothing names and no part uses explains a word no reader meets.
     #[test]
     fn every_term_is_named_or_stands_in_a_part_that_awaits_its_pass() {
-        let (catalogue, forms, excused) = (catalogue(), forms(), excused());
+        let (catalogue, forms, excused) = (catalogue(), forms(), excused().collect::<Vec<_>>());
         let shown = shown(&catalogue);
         let awaited: BTreeSet<&str> = shown
             .iter()
