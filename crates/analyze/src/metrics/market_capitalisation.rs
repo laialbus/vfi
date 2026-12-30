@@ -25,7 +25,7 @@ use super::declined;
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::reading::Reads;
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 
 /// A count of shares outstanding that was read is zero or below, and where a
 /// reader averages, either count is. A zero count makes the market value
@@ -40,9 +40,78 @@ pub(super) const NON_POSITIVE_SHARES_OUTSTANDING: &str = "non_positive_shares_ou
 pub(super) const NON_POSITIVE_SHARES_OUTSTANDING_SAID: Sentence = Sentence {
     name: NON_POSITIVE_SHARES_OUTSTANDING,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank. It
+    // is said so as to hold for a count at each end of a year and for one at a
+    // single day, since both kinds of metric ask this condition.
+    said: Part::Written(&[Piece::Said(
+        "A number of shares read for this figure was zero or below.",
+    )]),
+    // The record, "Market capitalisation, formed once", its conditions; and
+    // `docs/adr/graham-simple-criteria.md`, "Conditions, periods and the
+    // share-basis rule", for an amount for each share.
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure, or a part of it, rests on how many common shares the company has. With no \
+         shares, all of them together are worth nothing, and there is nothing to share an amount \
+         among. A number of shares below zero is no count at all.",
+    )])),
 };
+
+// Words the four multiples share. M, here and in their files, is
+// `docs/adr/market-capitalisation-and-the-equity-multiples.md`.
+
+/// M, "What no check can see", "A figure at Y beside a close at T", and
+/// "Where each is stated".
+pub(super) const AN_OLDER_FIGURE: Piece = Piece::Said(
+    "An older figure also uses the share price on the day chosen for prices, and nothing marks \
+     it. So it does not show what a buyer paid at that time. ",
+);
+
+/// M, "What no check can see", "The class of a share."
+pub(super) const MORE_THAN_ONE_CLASS: Piece = Piece::Said(
+    "A company can have more than one class of common share. The number of shares may then take \
+     in every class while the price is of one, and nothing here shows it. ",
+);
+
+/// M, "Which instant the count and the common equity are read at", "What it
+/// costs"; and "The share-basis rule", "What it does not see: the opening
+/// count."
+pub(super) const THE_COUNT_IS_AN_AVERAGE: Piece = Piece::Said(
+    "The number of shares is the average of the start and the end of the year, and not the number \
+     on the day of the price. Where a company issued shares in the year, the figure reads low. \
+     Where it bought shares back, the figure reads high. If the shares were split inside the \
+     year, the average can mix a number from before the split with one from after it. The figure \
+     is then wrong, and nothing marks it. ",
+);
+
+/// Follows from the definition: for which company the figure is blank. The
+/// price read's reasons are M's, "How absence composes", and the currency's
+/// are `docs/adr/which-currency-a-close-may-stand-beside.md`'s.
+pub(super) const BLANK_WITHOUT_A_PRICE: Piece = Piece::Said(
+    "It is also blank where the tool has no share price for the day chosen for prices, where the \
+     shares were split on or after the last day the company's figures cover, or the tool cannot \
+     rule that out, and where the tool cannot show that the price and the filings are in one \
+     currency. None of these is a fault of the company.",
+);
+
+/// M, "Market capitalisation, formed once": "The product is the record's
+/// reading of these pages."
+pub(super) const THE_PRODUCT_IS_THE_TOOLS_READING: Piece = Piece::Said(
+    "Working out what the shares are worth as the share price times the number of common shares \
+     is the tool's own reading of him. ",
+);
+
+/// Whose reading a reader has been given, and what it is not.
+pub(super) const ONE_ACCOUNT_AND_NOT_ADVICE: Piece = Piece::Said(
+    " This is one author's account, and not advice to buy or sell. The tool gives no level of \
+     its own.",
+);
+
+/// M, "The `declined` conditions", "The one reason."
+pub(super) const BELOW_EVERY_REAL_FIGURE: Piece = Piece::Said(
+    "The figure would come out below zero because of what the price is set against, and not \
+     because of the price. In a list it would stand below every real figure, as if it were the \
+     lowest price of all.",
+);
 
 /// Market capitalisation: `close`, the close at the valuation date, times
 /// `shares_outstanding` at each instant the count was read at; or the first

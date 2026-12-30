@@ -20,12 +20,10 @@
 //! instant the count was read at and before the mean, so it is the mean of
 //! the two terms. The product is not written here.
 //!
-//! Source of the form and the year: Damodaran, A., *Investment Valuation*,
-//! 2nd ed., John Wiley and Sons, 2002, chapter 20, "Revenue Multiples and
-//! Sector-Specific Multiples", read from the author's own copy of the
-//! chapter, <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch20.pdf>,
-//! 42 pages whose printed numbers match their positions, 103,261 bytes,
-//! sha256 `995b0d71d0a5b69322ae5ebcf3384fe6d8cb41accdb9abfd50be32546e61d246`.
+//! Source of the form and the year: the chapter `cited` names, once, for
+//! these comments, for those of [`super::price_to_free_cash_flow`] and for the
+//! source a reader is shown. Its printed page numbers match their positions.
+//! The copy is 103,261 bytes and was read again on 2026-12-30.
 //! Page 2: "The first, and more popular one, is the multiple of the market
 //! value of equity to the revenues of a firm – this is termed the price to
 //! sales ratio." The equation that follows is set as an object whose words
@@ -71,14 +69,59 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
-use super::market_capitalisation::{NON_POSITIVE_SHARES_OUTSTANDING, market_capitalisation};
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BELOW_EVERY_REAL_FIGURE, BLANK_WITHOUT_A_PRICE, MORE_THAN_ONE_CLASS,
+    NON_POSITIVE_SHARES_OUTSTANDING, ONE_ACCOUNT_AND_NOT_ADVICE, THE_COUNT_IS_AN_AVERAGE,
+    THE_PRODUCT_IS_THE_TOOLS_READING, market_capitalisation,
+};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
+
+/// Where a passage of the chapter stands, by its page.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, chapter ",
+            "20, \"Revenue Multiples and Sector-Specific Multiples\", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch20.pdf, 42 pages, ",
+            "sha256 995b0d71d0a5b69322ae5ebcf3384fe6d8cb41accdb9abfd50be32546e61d246, page ",
+            $page,
+        )
+    };
+}
+
+/// Where the chapter says how a low multiple of revenue is viewed.
+const LOW_MULTIPLES_OF_REVENUE_CITED: &str = cited!("1");
+
+/// Where the chapter states the form, and its cautions on costs and on debt.
+const PRICE_TO_SALES_RATIO_CITED: &str = cited!("2");
+
+/// Where the chapter says what a higher net margin does to the ratio.
+const NET_MARGIN_AND_THE_RATIO_CITED: &str = cited!("6");
+
+/// The author's caution on setting one company's ratio beside another's.
+const COSTS_AND_PROFIT_MARGINS: Piece = Piece::Quoted {
+    words: "the failure to control for differences across firms in costs and profit margins can \
+            lead to misleading valuations",
+    cited: PRICE_TO_SALES_RATIO_CITED,
+};
+
+/// The author's caution on debt, said of price to sales.
+pub(super) const LOWER_FOR_MORE_LEVERED: Piece = Piece::Quoted {
+    words: "will yield lower values for more highly levered firms",
+    cited: PRICE_TO_SALES_RATIO_CITED,
+};
+
+/// The year an example of the two multiples over a year's flow is worked at,
+/// and the instants it opens and closes at.
+pub(super) const INVENTED_YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
+pub(super) const INVENTED_OPENING: Dated = Dated::At("2023-12-31");
+pub(super) const INVENTED_CLOSING: Dated = Dated::At("2024-12-31");
 
 /// Revenue over the year is below zero. No source states the multiple at a
 /// negative denominator. Page 1 of the chapter cited above says of the other
@@ -94,8 +137,16 @@ const NEGATIVE_REVENUE: &str = "negative_revenue";
 pub(super) const NEGATIVE_REVENUE_SAID: Sentence = Sentence {
     name: NEGATIVE_REVENUE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said("Sales for the year were below zero.")]),
+    // M, "The `declined` conditions", "The one reason."
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "This figure is the price paid for each $1 of sales, and here there were none to pay \
+             for. ",
+        ),
+        BELOW_EVERY_REAL_FIGURE,
+    ])),
 };
 
 pub(super) const PRICE_TO_SALES: Derivation = Derivation {
@@ -104,12 +155,146 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         meaning: "Market capitalisation, the unadjusted close at the valuation date times the \
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over revenue for the year.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // M, here and below, is as `market_capitalisation.rs` has it, and V is
+        // the vocabulary's own `meaning` of a concept. M, "The derivations, in
+        // formula order", and the chapter, page 2.
+        plain_name: Part::Written(&[Piece::Said("Price to sales")]),
+        measures: Part::Written(&[
+            // M, "Four metrics and one term"; V, `revenue`, as it is read for
+            // an operating company; and the form, at 1.
+            Piece::Said(
+                "What all of a company's common shares are worth at the share price, compared \
+                 with its sales in a year. For most companies sales are what it sold in the \
+                 year, before any cost is taken off. At 1 the two are the same. ",
+            ),
+            // M, "The proof the implementing tasks bring", its worked case.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company has "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_OPENING,
+                        amount: "90",
+                    }),
+                    Told::Said(" shares at the start of the year and "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_CLOSING,
+                        amount: "110",
+                    }),
+                    Told::Said(" at its end. Its sales in the year are $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::Revenue,
+                        at: INVENTED_YEAR,
+                        amount: "12000",
+                    }),
+                    Told::Said(". At a share price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(", its price to sales is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "50",
+                }],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            // The form; then the chapter, page 6.
+            Piece::Said(
+                "A high figure means a high price for each $1 of sales. Damodaran writes: ",
+            ),
+            Piece::Quoted {
+                words: "Firms with higher net margins, other things remaining equal, should \
+                        trade at higher price to sales ratios.",
+                cited: NET_MARGIN_AND_THE_RATIO_CITED,
+            },
+            // As `net_margin` says what it measures; then the chapter, page 2.
+            Piece::Said(
+                " Net margin is the part of its sales a company keeps as profit after every \
+                 cost. He also writes that ",
+            ),
+            COSTS_AND_PROFIT_MARGINS,
+            Piece::Said("."),
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        low: Part::Written(&[
+            // The form; then the chapter, page 1.
+            Piece::Said("A low figure means a low price for each $1 of sales. Damodaran writes: "),
+            Piece::Quoted {
+                words: "other things remaining equal, firms that trade at low multiples of \
+                        revenues are viewed as cheap relative to firms that trade at high \
+                        multiples of revenues",
+                cited: LOW_MULTIPLES_OF_REVENUE_CITED,
+            },
+            // The chapter, page 2.
+            Piece::Said(". Revenues are sales. He also writes that "),
+            COSTS_AND_PROFIT_MARGINS,
+            Piece::Said("."),
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out. Then the
+            // chapter, page 2.
+            Piece::Said(
+                "It leaves out every cost, so it does not show whether the company made a \
+                 profit. Damodaran writes: ",
+            ),
+            Piece::Quoted {
+                words: "Ultimately, a firm has to generate earnings and cash flows for it to have \
+                        value.",
+                cited: PRICE_TO_SALES_RATIO_CITED,
+            },
+            // M, "What no check can see", "Leverage."; the chapter, page 2.
+            Piece::Said(
+                " A company with more debt reads lower, because the price is of the shares alone \
+                 and the sales are of the whole company. He writes that the figure ",
+            ),
+            LOWER_FOR_MORE_LEVERED,
+            Piece::Said(". "),
+            THE_COUNT_IS_AN_AVERAGE,
+            MORE_THAN_ONE_CLASS,
+            // M, "By kind", and V, `revenue`, as it is read for a bank.
+            Piece::Said(
+                "A bank's sales are counted after the interest it pays, and a shop's before any \
+                 cost, so the two do not compare. ",
+            ),
+            AN_OLDER_FIGURE,
+            // M, "Which periods".
+            Piece::Said(
+                "It is worked out for a whole year alone, because a quarter's sales against the \
+                 same price would give a much higher figure with nothing to mark it. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure where sales were zero or below, or where the filings do not \
+                 give the number of shares at both ends of the year. ",
+            ),
+            BLANK_WITHOUT_A_PRICE,
+        ]),
+        source: Part::Written(&[
+            // The chapter, page 2.
+            Piece::Said("Damodaran's book Investment Valuation, which has it as "),
+            Piece::Quoted {
+                words: "the multiple of the market value of equity to the revenues of a firm",
+                cited: PRICE_TO_SALES_RATIO_CITED,
+            },
+            Piece::Said(". "),
+            THE_PRODUCT_IS_THE_TOOLS_READING,
+            // M, "Which periods", and "Which instant the count and the common
+            // equity are read at".
+            Piece::Said(
+                "So is taking a whole year's sales. Averaging the number of shares over the year \
+                 is the tool's own rule. The form is one author's account.",
+            ),
+        ]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,
