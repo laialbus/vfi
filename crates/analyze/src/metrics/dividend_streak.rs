@@ -20,6 +20,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::constants::select_blue_chip::SELECT_BLUE_CHIP_UNINTERRUPTED_DIVIDENDS_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 // S, here and below, is "A series of years" of
@@ -40,6 +41,8 @@ const SHORTER_TRACK_RECORDS: Piece = Piece::Quoted {
             payments.",
     cited: SELECT_BLUE_CHIP_UNINTERRUPTED_DIVIDENDS_CITED,
 };
+
+const SHORTER_TRACK_RECORDS_TERMS: Piece = Piece::Beside(&[Term::Earnings, Term::Dividend]);
 
 const BUT_IT_ALSO_WRITES: Piece = Piece::Said(" But it also writes: ");
 
@@ -80,19 +83,51 @@ pub(super) const NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence
     carries: &[],
     // `docs/adr/dividend-growth-rate.md`, "A zero, and a negative", the
     // condition's meaning.
-    said: Part::Written(&[Piece::Said(
-        "In a year this figure rests on, the dividend for each share was below zero.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("In a year this figure rests on, the "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" for each "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(" was below zero."),
+    ]),
     // The same; and D, "`dividend_per_share_increase_years`": "No rise or fall
     // is defined across a dividend no share received." It is said so as to
     // hold for every metric that asks it: over one year or several, and
     // reading the dividend itself or a figure worked out from it.
-    account: Some(Part::Written(&[Piece::Said(
-        "This figure, or a part of it, is worked out from the dividend a company declared for \
-         each common share. In at least one year it reads, that dividend stands as an amount \
-         below zero. No share receives such a dividend, so the tool works nothing out from it \
-         and leaves the figure blank.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("This figure, or a part of it, is worked out from the "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" a company "),
+        Piece::Term {
+            words: "declared",
+            of: Term::Declared,
+        },
+        Piece::Said(" for each "),
+        Piece::Term {
+            words: "common share",
+            of: Term::Common,
+        },
+        Piece::Said(
+            ". In at least one year it reads, that dividend stands as an amount below zero. No ",
+        ),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(
+            " receives such a dividend, so the tool works nothing out from it and leaves the \
+             figure blank.",
+        ),
+    ])),
 };
 
 pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
@@ -103,16 +138,29 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                   dividend_streak_years years. It is stated over a year, and reads this year, \
                   then each year before it in turn, until a year that is not above zero or \
                   the last of those years.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::Dividend, Term::Declared, Term::Common, Term::Duration],
         // S, "The dividend streak".
         plain_name: Part::Written(&[Piece::Said("Dividend streak")]),
         measures: Part::Written(&[
             // S, "The dividend streak", its first sentence.
             Piece::Said(
-                "How many years in a row, ending with the year the figure is for, the company \
-                 declared a dividend on its common shares. It counts to a limit, which is a \
-                 setting and starts at ",
+                "How many years in a row, ending with the year the figure is for, the company ",
             ),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" on its "),
+            Piece::Term {
+                words: "common shares",
+                of: Term::Common,
+            },
+            Piece::Said(". It counts to a limit, which is a setting and starts at "),
             YEARS,
             // S, "A run longer than N" and "A zero".
             Piece::Said(
@@ -123,7 +171,12 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                 said: &[
                     Told::Said("An invented company declared $"),
                     invented_dividend(Dated::Over("2021-01-01", "2021-12-31"), "0"),
-                    Told::Said(" a share in one year, then $"),
+                    Told::Said(" a "),
+                    Told::Term {
+                        words: "share",
+                        of: Term::Share,
+                    },
+                    Told::Said(" in one year, then $"),
                     invented_dividend(Dated::Over("2022-01-01", "2022-12-31"), "0.50"),
                     Told::Said(", then $"),
                     invented_dividend(Dated::Over("2023-01-01", "2023-12-31"), "0.60"),
@@ -140,15 +193,30 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
         high: Part::Written(&[
             // S, "The dividend streak", its first sentence; then the
             // publisher's page, its criterion.
+            Piece::Said("A high figure means that the company "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
             Piece::Said(
-                "A high figure means that the company declared a dividend in every one of many \
-                 years in a row. Investment Quality Trends, a newsletter on dividend shares, \
-                 looks for a long run. What it asks for is ",
+                " in every one of many years in a row. Investment Quality Trends, a newsletter on \
+                 dividend ",
             ),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", looks for a long run. What it asks for is "),
             Piece::Quoted {
                 words: "At Least 25 Years of Uninterrupted Dividends",
                 cited: SELECT_BLUE_CHIP_UNINTERRUPTED_DIVIDENDS_CITED,
             },
+            Piece::Beside(&[Term::Dividend]),
             // D, "The three unread criteria", its criterion 5: "A streak of 10
             // says ten years. It says nothing of twenty-five."
             Piece::Said(". This figure starts out counting to "),
@@ -158,29 +226,52 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                  reason is what it says of short runs: ",
             ),
             SHORTER_TRACK_RECORDS,
+            SHORTER_TRACK_RECORDS_TERMS,
             BUT_IT_ALSO_WRITES,
             WHAT_THE_PUBLISHER_LACKS,
             ONE_PUBLISHERS_VIEW,
         ]),
         low: Part::Written(&[
             // S, "A zero"; and O, "What the zero costs when it is wrong".
+            Piece::Said("A low figure means that not many years ago there was a year with no "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
             Piece::Said(
-                "A low figure means that not many years ago there was a year with no dividend, \
-                 or one whose dividend the tool did not find. The dividend may be new, or it may \
+                ", or one whose dividend the tool did not find. The dividend may be new, or it may \
                  have stopped and started again. At 0, the year with none is the year the figure \
-                 is for. Investment Quality Trends, a newsletter on dividend shares, writes: ",
+                 is for. Investment Quality Trends, a newsletter on dividend ",
             ),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", writes: "),
             SHORTER_TRACK_RECORDS,
+            SHORTER_TRACK_RECORDS_TERMS,
             BUT_IT_ALSO_WRITES,
             WHAT_THE_PUBLISHER_LACKS,
             ONE_PUBLISHERS_VIEW,
         ]),
         misleads: Part::Written(&[
             // S, "It counts paying years, not raising ones."
-            Piece::Said(
-                "It counts the years with a dividend, and not the years in which the dividend was \
-                 raised. A cut does not end the streak unless it is a cut to nothing. ",
-            ),
+            Piece::Said("It counts the years with a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(", and not the years in which the dividend was "),
+            Piece::Term {
+                words: "raised",
+                of: Term::Raise,
+            },
+            Piece::Said(". A "),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
+            Piece::Said(" does not end the streak unless it is a cut to nothing. "),
             // Follows from the definition: what the figure leaves out.
             Piece::Said(
                 "It does not show how large the dividend is, or whether the company can afford \
@@ -188,20 +279,34 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
             ),
             // O, answer 6, "regular and special together", and its movers "for
             // filers that declare a special only".
-            Piece::Said("A year with a special dividend alone counts like any other. "),
+            Piece::Said("A year with a "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(" alone counts like any other. "),
             // S, "A run longer than N"; and the same record's "What no check
             // can see", "A capped streak."
             Piece::Said("The count stops at its limit, which starts at "),
             YEARS,
+            Piece::Said(" years. A company that has "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
             Piece::Said(
-                " years. A company that has declared a dividend for far longer shows the same \
-                 figure, so the longest streak shown here is not the longest there is. ",
+                " a dividend for far longer shows the same figure, so the longest streak shown \
+                 here is not the longest there is. ",
             ),
             // S, "A zero"; and O, "What supports the two zeroes".
+            Piece::Said("Where a company's "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
             Piece::Said(
-                "Where a company's filings for a year say nothing at all of dividends, the tool \
-                 reads that year as one with none. If that is wrong, the streak reads shorter \
-                 than it was, and never longer. ",
+                " for a year say nothing at all of dividends, the tool reads that year as one with \
+                 none. If that is wrong, the streak reads shorter than it was, and never longer. ",
             ),
             // S, "The reads" and "A gap"; and the same record's
             // "Consequences": "A streak shorter than N needs a break inside
@@ -213,7 +318,12 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                  dividend in every year of it has a blank here, and not a short streak. ",
             ),
             // The same record, "A duration that is not a year".
-            Piece::Said("There is a figure for a whole year alone, and none for a quarter."),
+            Piece::Said("There is a figure for a whole year alone, and none for a "),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
+            Piece::Said("."),
         ]),
         source: Part::Written(&[
             // The plain-words record, "How the missing words come to be
@@ -225,8 +335,13 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
             // is not this criterion".
             Piece::Said(
                 "Investment Quality Trends, whose words are given above, asks for a run of years \
-                 with a dividend too, but this figure is not its count.",
+                 with a ",
             ),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" too, but this figure is not its count."),
         ]),
         unit: Unit::Years,
         read_as: None,
@@ -278,6 +393,7 @@ mod tests {
     use super::{DIVIDEND_STREAK, NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE};
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -309,5 +425,23 @@ mod tests {
             NEGATIVE_DIVIDENDS_DECLARED_PER_SHARE,
             "negative_dividends_declared_per_share"
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_STREAK.entry;
+        let used = [
+            ("dividend", Term::Dividend),
+            ("declared", Term::Declared),
+            ("common share", Term::Common),
+            ("stated over a year", Term::Duration),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

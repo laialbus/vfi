@@ -103,6 +103,7 @@ use crate::constants::select_blue_chip::{
     INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED, INVESTMENT_QUALITY_TRENDS_YIELDS_CITED,
 };
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 /// How many earlier years are averaged, as a sentence fills it in.
@@ -154,25 +155,51 @@ pub(super) const ZERO_PAST_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Se
     name: ZERO_PAST_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
     carries: &[],
     // The record, "The `declined` conditions", the condition's meaning.
-    said: Part::Written(&[Piece::Said(
-        "The company declared no dividend in at least one of the earlier years this figure \
-         averages.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company "),
+        Piece::Term {
+            words: "declared",
+            of: Term::Declared,
+        },
+        Piece::Said(" no "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" in at least one of the earlier years this figure averages."),
+    ]),
     account: Some(Part::Written(&[
         // The same section, "A past year that declared nothing declines. It
         // is not counted as a yield of zero."
+        Piece::Said("This figure compares a company's "),
+        Piece::Term {
+            words: "dividend yield",
+            of: Term::DividendYield,
+        },
+        Piece::Said(" with its own average over earlier years. A year with no "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
         Piece::Said(
-            "This figure compares a company's dividend yield with its own average over earlier \
-             years. A year with no dividend, counted as 0, would pull that average down and \
-             make the figure look high. That would say that the dividend is new, or had stopped \
-             for a time, and nothing of the share's price. So the tool leaves the figure blank. \
-             It comes back once every year it averages has a dividend. ",
+            ", counted as 0, would pull that average down and make the figure look high. That \
+             would say that the dividend is new, or had stopped for a time, and nothing of the ",
+        ),
+        Piece::Term {
+            words: "share's price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(
+            ". So the tool leaves the figure blank. It comes back once every year it averages has \
+             a dividend. ",
         ),
         // The record, "By kind", the zero arm of the conditional silence.
-        Piece::Said(
-            "A year in which the company's filings say nothing of dividends is read as a year \
-             with none.",
-        ),
+        Piece::Said("A year in which the company's "),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(" say nothing of dividends is read as a year with none."),
     ])),
 };
 
@@ -185,27 +212,64 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                   relative_dividend_yield_years years before it, each of those a year's \
                   dividends declared per common share over the unadjusted close on the last \
                   trading day on or before that year's own end.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::DividendYield,
+            Term::Common,
+            Term::Dividend,
+            Term::Declared,
+            Term::Regular,
+            Term::SpecialDividend,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::Mean,
+            Term::Filer,
+            Term::TradingDay,
+        ],
         // The record, "The name".
         plain_name: Part::Written(&[Piece::Said("Relative dividend yield")]),
         measures: Part::Written(&[
             // The record, "The derivation, in formula order" and "Why the
             // mean".
+            Piece::Said("How a company's "),
+            Piece::Term {
+                words: "dividend yield",
+                of: Term::DividendYield,
+            },
             Piece::Said(
-                "How a company's dividend yield for this year compares with its own average over \
-                 earlier years. A dividend yield is a year's dividends on one share, compared \
-                 with the share's price. This year's is set against the share price on the day \
-                 chosen for prices, and each earlier year's against the price at the end of that \
-                 year. How many earlier years are averaged is a setting, which starts at ",
+                " for this year compares with its own average over earlier years. A dividend yield \
+                 is a year's ",
+            ),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(" on one "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(", compared with the "),
+            Piece::Term {
+                words: "share's price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(
+                ". This year's is set against the share price on the day chosen for prices, and \
+                 each earlier year's against the price at the end of that year. How many earlier \
+                 years are averaged is a setting, which starts at ",
             ),
             YEARS,
             // The record, "Why the mean", its last item, and "A zero at Y
             // gives the figure `0`."
             Piece::Said(
                 ". At 1 the yield equals that average. Above 1 it is higher, and below 1 it is \
-                 lower. It is 0 when the company declared no dividend this year and did in every \
-                 year averaged. ",
+                 lower. It is 0 when the company ",
             ),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" no dividend this year and did in every year averaged. "),
             Piece::Example(Example {
                 said: &[
                     Told::Said("An invented company has a share price of $"),
@@ -247,19 +311,38 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
             // Lo Pr", "the low price (Undervalue price) that the stock will
             // reach when undervalued based on its historical high yield
             // profile".
+            Piece::Said("Investment Quality Trends, a newsletter on "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", reads a share's "),
+            Piece::Term {
+                words: "yield",
+                of: Term::DividendYield,
+            },
             Piece::Said(
-                "Investment Quality Trends, a newsletter on dividend shares, reads a share's \
-                 yield against that share's own past yields. What it looks for at the high end is ",
+                " against that share's own past yields. What it looks for at the high end is ",
             ),
             Piece::Quoted {
                 words: "the historical yield at Undervalue (or high yield)",
                 cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
             },
+            Piece::Beside(&[Term::DividendYield, Term::UndervalueArea]),
             // The record, "Why the mean", "What the figure is not."
+            Piece::Said(". Undervalue is its word for where it takes the "),
+            Piece::Term {
+                words: "share's price",
+                of: Term::SharePrice,
+            },
             Piece::Said(
-                ". Undervalue is its word for where it takes the share's price to be low. The \
-                 tool does not work out that point, so a figure above 1 does not say that a \
-                 share is cheap.",
+                " to be low. The tool does not work out that point, so a figure above 1 does not \
+                 say that a share is cheap.",
             ),
         ]),
         low: Part::Written(&[
@@ -267,19 +350,38 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
             // (Overvalue price) that the stock will reach when overvalued
             // based on the current dividend and its historical low yield
             // profile".
+            Piece::Said("Investment Quality Trends, a newsletter on "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", reads a share's "),
+            Piece::Term {
+                words: "yield",
+                of: Term::DividendYield,
+            },
             Piece::Said(
-                "Investment Quality Trends, a newsletter on dividend shares, reads a share's \
-                 yield against that share's own past yields. What it looks for at the low end is ",
+                " against that share's own past yields. What it looks for at the low end is ",
             ),
             Piece::Quoted {
                 words: "the historical yield at Overvalue (or low yield)",
                 cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
             },
+            Piece::Beside(&[Term::DividendYield]),
             // The record, as above.
+            Piece::Said(". Overvalue is its word for where it takes the "),
+            Piece::Term {
+                words: "share's price",
+                of: Term::SharePrice,
+            },
             Piece::Said(
-                ". Overvalue is its word for where it takes the share's price to be high. The \
-                 tool does not work out that point, so a figure below 1 does not say that a \
-                 share is expensive.",
+                " to be high. The tool does not work out that point, so a figure below 1 does not \
+                 say that a share is expensive.",
             ),
         ]),
         misleads: Part::Written(&[
@@ -287,9 +389,20 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
             // newsletter's." and "The past closes are fiscal period ends'".
             Piece::Said(
                 "This figure follows an idea of Investment Quality Trends, but it is not that \
-                 newsletter's own figure. The tool sees one share price a year, the last of each \
-                 year averaged, so a high or a low yield between those days is missed. The \
-                 newsletter says of its own areas of high yield that ",
+                 newsletter's own figure. The tool sees one ",
+            ),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" a year, the last of each year averaged, so a high or a low "),
+            Piece::Term {
+                words: "yield",
+                of: Term::DividendYield,
+            },
+            Piece::Said(
+                " between those days is missed. The newsletter says of its own areas of high yield \
+                 that ",
             ),
             // The publisher's page on yields.
             Piece::Quoted {
@@ -298,15 +411,28 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
             },
             // The record, the same section, "A high figure from a fallen
             // price before a cut."
-            Piece::Said(
-                ". A high figure can come from a share price that fell before a dividend was \
-                 cut. The newsletter warns: ",
-            ),
+            Piece::Said(". A high figure can come from a share price that fell before a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" was "),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
+            Piece::Said(". The newsletter warns: "),
             UNUSUALLY_HIGH,
+            Piece::Beside(&[Term::DividendYield]),
             // The same, "A special dividend."
+            Piece::Said(" A "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
             Piece::Said(
-                " A special dividend this year lifts the figure, one in a year averaged lowers \
-                 it, and nothing here marks either. ",
+                " this year lifts the figure, one in a year averaged lowers it, and nothing here \
+                 marks either. ",
             ),
             // The same, "The age of a figure at a past year."
             Piece::Said(
@@ -315,39 +441,81 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
             ),
             // Follows from the definition: for which company it is blank.
             Piece::Said(
-                "There is no figure without every share price it needs, for a company that has \
-                 split its shares since the end of the earliest year averaged, for one with too \
-                 few earlier years, or for one that declared no dividend in at least one of them.",
+                "There is no figure without every share price it needs, for a company that has ",
             ),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
+            Piece::Said(" its "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(
+                " since the end of the earliest year averaged, for one with too few earlier years, \
+                 or for one that ",
+            ),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" no dividend in at least one of them."),
         ]),
         source: Part::Written(&[
             // The record, "Source", "The notion."
+            Piece::Said("An idea of Investment Quality Trends, a newsletter on "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", which reads a share's "),
+            Piece::Term {
+                words: "yield",
+                of: Term::DividendYield,
+            },
             Piece::Said(
-                "An idea of Investment Quality Trends, a newsletter on dividend shares, which \
-                 reads a share's yield against that share's own past yields. It is one \
-                 publisher's account. It says: ",
+                " against that share's own past yields. It is one publisher's account. It says: ",
             ),
             Piece::Quoted {
                 words: "The dividend yields indicating the Undervalue area have been \
                         established over multiple market cycles.",
                 cited: INVESTMENT_QUALITY_TRENDS_YIELDS_CITED,
             },
+            Piece::Beside(&[Term::DividendYield, Term::UndervalueArea, Term::MarketCycle]),
             // The record, "Source", "What these pages do not state." and
             // "The origin."
             Piece::Said(
                 " Its pages that the tool goes by give no formula, so taking an average, the \
-                 number of years and the price at each year's end are the tool's own choices. \
-                 The book behind the idea, Dividends Don't Lie by Weiss and Lowe, has not been \
-                 opened for this tool. The yield itself is from Damodaran's own book, which has \
-                 it as ",
+                 number of years and the price at each ",
+            ),
+            Piece::Term {
+                words: "year's end",
+                of: Term::YearEnd,
+            },
+            Piece::Said(
+                " are the tool's own choices. The book behind the idea, Dividends Don't Lie by \
+                 Weiss and Lowe, has not been opened for this tool. The yield itself is from \
+                 Damodaran's own book, which has it as ",
             ),
             DIVIDEND_YIELD_FORM,
+            Piece::Beside(&[
+                Term::DividendYield,
+                Term::DividendPerShare,
+                Term::SharePrice,
+            ]),
             // The chapter, page 16.
             Piece::Said(" and in one table sets a year's dividend beside the "),
             Piece::Quoted {
                 words: "Stock price at end of year",
                 cited: YEAR_END_PRICE_CITED,
             },
+            Piece::Beside(&[Term::Stock]),
             Piece::Said("."),
         ]),
         unit: Unit::Multiple,
@@ -438,6 +606,7 @@ mod tests {
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -518,5 +687,30 @@ mod tests {
             })
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &RELATIVE_DIVIDEND_YIELD_PER_SHARE.entry;
+        let used = [
+            ("dividend yield", Term::DividendYield),
+            ("common share", Term::Common),
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("regular", Term::Regular),
+            ("special", Term::SpecialDividend),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("mean", Term::Mean),
+            ("filer", Term::Filer),
+            ("trading day", Term::TradingDay),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

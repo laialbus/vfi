@@ -2,6 +2,7 @@
 //! the consecutive paying years ending there, counted to at most
 //! `dividend_streak_years`, or the one reason it has none.
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -633,4 +634,127 @@ fn the_condition_below_zero_is_said_so_as_to_hold_for_every_metric_that_asks_it(
             assert!(!words.contains(of_some_alone), "{words}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// After the terms of its parts stand those its `meaning` alone uses.
+#[test]
+fn the_streak_names_each_term_it_uses() {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    let parts = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    let expected: [&[(&str, ExplainedBy)]; 6] = [
+        &[],
+        &[
+            ("declared", Term("declared")),
+            ("dividend", Term("dividend")),
+            ("common shares", Term("common")),
+            ("share", Term("share")),
+        ],
+        &[
+            ("declared", Term("declared")),
+            ("dividend", Term("dividend")),
+            ("shares", Term("share")),
+            (PASSAGE, Term("dividend")),
+            (PASSAGE, Term("earnings")),
+            (PASSAGE, Term("dividend")),
+        ],
+        &[
+            ("dividend", Term("dividend")),
+            ("shares", Term("share")),
+            (PASSAGE, Term("earnings")),
+            (PASSAGE, Term("dividend")),
+        ],
+        &[
+            ("dividend", Term("dividend")),
+            ("raised", Term("raise")),
+            ("cut", Term("cut")),
+            ("special dividend", Term("special_dividend")),
+            ("declared", Term("declared")),
+            ("filings", Term("filing")),
+            ("quarter", Term("quarter")),
+        ],
+        &[("dividend", Term("dividend"))],
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(expected) {
+        assert_eq!(named(words), expected, "{part}");
+    }
+    assert_eq!(
+        metric.terms_named,
+        [
+            Term("declared"),
+            Term("dividend"),
+            Term("common"),
+            Term("share"),
+            Term("earnings"),
+            Term("raise"),
+            Term("cut"),
+            Term("special_dividend"),
+            Term("filing"),
+            Term("quarter"),
+            Term("duration")
+        ]
+    );
+}
+
+#[test]
+fn the_condition_below_zero_names_each_term_it_uses() {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == "negative_dividends_declared_per_share")
+        .expect("the catalogue holds the condition");
+    let account = condition.account.as_ref().expect("the account is written");
+    let [said, told]: [&[(&str, ExplainedBy)]; 2] = [
+        &[("dividend", Term("dividend")), ("share", Term("share"))],
+        &[
+            ("dividend", Term("dividend")),
+            ("declared", Term("declared")),
+            ("common share", Term("common")),
+            ("share", Term("share")),
+        ],
+    ];
+    assert_eq!(named(&condition.said), said);
+    assert_eq!(named(account), told, "its account");
+    assert_eq!(
+        condition.terms_named,
+        [
+            Term("dividend"),
+            Term("share"),
+            Term("declared"),
+            Term("common")
+        ]
+    );
 }
