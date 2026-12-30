@@ -4,7 +4,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row,
@@ -392,4 +393,130 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// The dividend declared is 0.5 a share, so earnings of 0.4 are a profit paid
+/// out in full and more.
+#[test]
+fn paying_out_more_than_a_profit_gives_a_growth_below_zero() {
+    let rows = year_with("0.4");
+    assert_eq!(outcome_of(rows.clone(), RETURN), figure("0.125"));
+    assert_eq!(outcome_of(rows.clone(), RETENTION), figure("-0.25"));
+    assert_eq!(outcome(rows), figure("-0.03125"));
+}
+
+/// Ten times the shares stand at the closing as at the opening.
+#[test]
+fn new_shares_sold_are_not_counted() {
+    let with_shares = |closing: &str| {
+        let at = |at: &str, count: &str| {
+            row(
+                instant(at),
+                &[
+                    (Concept::ShareholdersEquity, value("1000")),
+                    (Concept::PreferredEquity, value("200")),
+                    (Concept::SharesOutstanding, value(count)),
+                ],
+            )
+        };
+        vec![
+            flows(year(), value("2")),
+            at(OPENING, "100"),
+            at(CLOSING, closing),
+        ]
+    };
+    assert_eq!(outcome(with_shares("100")), figure("0.09375"));
+    assert_eq!(outcome(with_shares("1000")), figure("0.09375"));
+}
+
+/// The quarter's profit left for common is 25 and the year's 100.
+#[test]
+fn a_quarter_and_its_year_are_each_a_figure_of_their_own_profit() {
+    let quarter = duration("2024-10-01", CLOSING);
+    let mut rows = year_with("2");
+    rows.push(balances("2024-09-30", value("1000"), value("200")));
+    rows.push(row(
+        quarter.clone(),
+        &[
+            (Concept::NetIncome, value("30")),
+            (Concept::PreferredDividends, value("5")),
+            (Concept::DividendsDeclaredPerShare, value("0.125")),
+            (Concept::EarningsPerShareDiluted, value("0.5")),
+        ],
+    ));
+    let hand_over = handed(rows);
+    assert_eq!(
+        outcome_at(&hand_over, &year(), NAME),
+        Some(figure("0.09375"))
+    );
+    assert_eq!(
+        outcome_at(&hand_over, &quarter, NAME),
+        Some(figure("0.0234375"))
+    );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+#[test]
+fn every_part_is_written_and_the_source_is_its_own_item_and_says_which_return_is_taken() {
+    let [said, .., source] = six(NAME);
+    assert_eq!(said, "Sustainable growth rate");
+    assert!(
+        source.contains(
+            "\"Sustainable growth rate = Retention rate × Return on equity\" (CFA Institute, CFA \
+             Program Level II Financial Ratio List, item 37, "
+        ),
+        "{source}"
+    );
+    assert_eq!(
+        source.matches("not read from the workspace").count(),
+        2,
+        "{source}"
+    );
+    assert!(
+        source.contains("The tool takes the one on common equity"),
+        "{source}"
+    );
+}
+
+#[test]
+fn a_high_and_a_low_figure_say_the_tool_does_not_know() {
+    let [_, _, high, low, ..] = six(NAME);
+    assert!(high.starts_with("The tool does not know"), "{high}");
+    assert!(low.contains("the tool does not know"), "{low}");
 }

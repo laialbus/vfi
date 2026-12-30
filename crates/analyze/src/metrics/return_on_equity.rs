@@ -16,14 +16,7 @@
 //! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
 //! decides.
 //!
-//! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
-//! *International Financial Statement Analysis*, 3rd ed., CFA Institute
-//! Investment Series, Wiley, 2015, the chapter "Financial Analysis
-//! Techniques", not read from the workspace. Beside it, the CFA Institute's
-//! own definition, which the list's preface makes the one to use where
-//! definitions differ: *CFA Program Level II Financial Ratio List*,
-//! <https://www.cfainstitute.org/sites/default/files/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
-//! item 21, "Return on equity = Net income ÷ Average shareholders' equity".
+//! Source: the origin and the item [`RETURN_ON_EQUITY_CITED`] names.
 //!
 //! Its one group, every amount it reads, each balance at both instants, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
@@ -36,10 +29,30 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
+use super::return_on_assets::{
+    A_QUARTER_BESIDE_A_YEAR, INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR,
+};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::constants::financial_ratio_list::RETURN_ON_EQUITY_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
+
+// R, here and below, is "In plain words" of
+// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`.
+
+/// Follows from the definition: which period a return on equity reads.
+pub(super) const THE_STAKE_IS_AN_AVERAGE: Piece = Piece::Said(
+    "The stake is the average of the start and the end of the period, so a change that came and \
+     went in between is not seen.",
+);
+
+/// R's record, "Left open": "A capital just above zero gives a very large
+/// return of the right sign".
+pub(super) const A_STAKE_JUST_ABOVE_ZERO: Piece = Piece::Said(
+    "A stake just above zero gives a very large figure, above zero for a profit and below zero \
+     for a loss. ",
+);
 
 /// The average of shareholders' equity at the instants a duration opens and
 /// closes at is zero, and no ratio to zero is defined.
@@ -48,8 +61,16 @@ const ZERO_AVERAGE_SHAREHOLDERS_EQUITY: &str = "zero_average_shareholders_equity
 pub(super) const ZERO_AVERAGE_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
     name: ZERO_AVERAGE_SHAREHOLDERS_EQUITY,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // R, "What you see instead", said of a stake of zero.
+    said: Part::Written(&[Piece::Said(
+        "The owners' stake was zero on average over the period.",
+    )]),
+    // R, "What a return on equity is", and its record, under Alternatives: at
+    // zero, "an undefined division".
+    account: Some(Part::Written(&[Piece::Said(
+        "The owners' stake in a company is what it owns, less what it owes. A return on equity is \
+         the profit for each dollar of that stake, and nothing can be divided by zero.",
+    )])),
 };
 
 /// The average of shareholders' equity at the instants a duration opens and
@@ -61,8 +82,22 @@ const NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY: &str = "negative_average_shareholder
 pub(super) const NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
     name: NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // R, "What you see instead".
+    said: Part::Written(&[Piece::Said(
+        "The owners' stake was below zero on average over the period.",
+    )]),
+    account: Some(Part::Written(&[
+        // R, "Why one over a negative equity misleads".
+        Piece::Said(
+            "A company that owes more than it owns has a stake below zero. Dividing by a number \
+             below zero flips the sign, so a loss comes out as a gain. ",
+        ),
+        // R, "What you see instead".
+        Piece::Said(
+            "The profit or loss itself, the dividend, and debt measures such as liabilities to \
+             assets are still shown.",
+        ),
+    ])),
 };
 
 pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
@@ -72,12 +107,85 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                   equity, preferred claim included, at the instants it opens and closes at: \
                   the profit the business earned for each unit of its owners' claim while \
                   earning it.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // R, "What a return on equity is".
+        plain_name: Part::Written(&[Piece::Said("Return on equity")]),
+        measures: Part::Written(&[
+            // R, "What a return on equity is".
+            Piece::Said(
+                "Equity is the owners' stake in a company: what it owns, less what it owes. A \
+                 return on equity is the year's profit for each dollar of that stake. ",
+            ),
+            // R, the second company under "Why one over a negative equity
+            // misleads", which gives the stake at both ends.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company's stake goes from $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::ShareholdersEquity,
+                        at: INVENTED_OPENING,
+                        amount: "225",
+                    }),
+                    Told::Said(" to $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::ShareholdersEquity,
+                        at: INVENTED_CLOSING,
+                        amount: "275",
+                    }),
+                    Told::Said(" on a profit of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::NetIncome,
+                        at: INVENTED_YEAR,
+                        amount: "50",
+                    }),
+                    Told::Said(", and its return is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // R's record, "The average, not each balance": "Over a positive
+        // divisor the figure's sign is the profit's". And the plain-words
+        // record's review, its third condition. So too the low figure.
+        high: Part::Written(&[Piece::Said(
+            "A figure above zero means the company made a profit. Beyond that, the tool does not \
+             know how to read a high figure. No source it has read says.",
+        )]),
+        low: Part::Written(&[Piece::Said(
+            "A figure below zero means the company made a loss. Beyond that, the tool does not \
+             know how to read a low figure. No source it has read says.",
+        )]),
+        misleads: Part::Written(&[
+            // R, "Why one over a negative equity misleads" and "What you see
+            // instead".
+            Piece::Said(
+                "There is no figure where the owners' stake was zero or below zero on average \
+                 over the period. A company that owes more than it owns has a stake below zero, \
+                 and dividing by it would make a loss come out as a gain. ",
+            ),
+            // R, "What still shows a sign".
+            Piece::Said(
+                "If equity was below zero at the start of the year but above zero on average, the \
+                 return is shown, and a loss reads as a loss. ",
+            ),
+            A_STAKE_JUST_ABOVE_ZERO,
+            // `docs/adr/common-shareholder-forms.md`, "Which metrics take a
+            // common form" and "The three terms, each formed once".
+            Piece::Said(
+                "It counts preferred stock, which ranks ahead of common stock, together with the \
+                 common. The return on common equity leaves the preferred out. ",
+            ),
+            A_QUARTER_BESIDE_A_YEAR,
+            THE_STAKE_IS_AN_AVERAGE,
+        ]),
+        source: Part::Written(&[
+            Piece::Said("The CFA Institute's list of financial ratios: "),
+            Piece::Quoted {
+                words: "Return on equity = Net income ÷ Average shareholders’ equity",
+                cited: RETURN_ON_EQUITY_CITED,
+            },
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

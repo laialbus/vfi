@@ -9,7 +9,7 @@
 
 use super::reading::Reads;
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 
 /// The common equity a metric divides by is zero, and no ratio to zero is
 /// defined. Every metric over common equity is undefined under this one
@@ -19,8 +19,21 @@ pub(super) const ZERO_COMMON_EQUITY: &str = "zero_common_equity";
 pub(super) const ZERO_COMMON_EQUITY_SAID: Sentence = Sentence {
     name: ZERO_COMMON_EQUITY,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank. It
+    // is said so as to hold for a stake averaged over a period and for one at
+    // a single day, since both kinds of metric ask this condition.
+    said: Part::Written(&[Piece::Said(
+        "The common shareholders' stake that this figure is measured against was zero.",
+    )]),
+    // `docs/adr/common-shareholder-forms.md`, "The three terms, each formed
+    // once", with equity said as "In plain words" of
+    // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
+    // says it, and that record's "an undefined division".
+    account: Some(Part::Written(&[Piece::Said(
+        "The common shareholders' stake is what a company owns, less what it owes, less the part \
+         that belongs to preferred stock, which ranks ahead of common stock. Nothing can be \
+         divided by zero.",
+    )])),
 };
 
 /// Common equity: shareholders' equity less preferred equity, at each instant
@@ -28,10 +41,9 @@ pub(super) const ZERO_COMMON_EQUITY_SAID: Sentence = Sentence {
 ///
 /// Source: Penman, S. H., *Financial Statement Analysis and Security
 /// Valuation*, 5th ed., McGraw-Hill Education, 2013, not read from the
-/// workspace. Beside it, the denominator of item 24 of the CFA Institute's
-/// *CFA Program Level II Financial Ratio List*,
-/// <https://www.cfainstitute.org/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
-/// "Average common shareholders’ equity".
+/// workspace. Beside it, the denominator of the item
+/// `RETURN_ON_COMMON_EQUITY_CITED` in `constants/financial_ratio_list.rs`
+/// names, "Average common shareholders’ equity".
 pub(super) fn common_equity(shareholders_equity: &Reads, preferred_equity: &Reads) -> Reads {
     shareholders_equity.with(preferred_equity, Number::minus)
 }

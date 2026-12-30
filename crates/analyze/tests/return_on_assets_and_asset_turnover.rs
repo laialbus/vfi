@@ -5,7 +5,10 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::rank::Better;
+use vfi_analyze::settings::default_composite;
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -434,4 +437,197 @@ fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// Net income `income` and revenue `revenue` over the year, and total assets
+/// `opening` and `closing` at the instants it opens and closes at.
+fn year_of(income: &str, revenue: &str, opening: &str, closing: &str) -> Vec<Row> {
+    vec![
+        row(
+            year(),
+            &[
+                (Concept::NetIncome, value(income)),
+                (Concept::Revenue, value(revenue)),
+            ],
+        ),
+        total_assets("2023-12-31", value(opening)),
+        total_assets("2024-12-31", value(closing)),
+    ]
+}
+
+#[test]
+fn more_profit_from_the_same_assets_gives_a_higher_return() {
+    for (income, expected) in [("10", "0.1"), ("20", "0.2"), ("30", "0.3")] {
+        assert_eq!(
+            outcome(year_of(income, "50", "90", "110"), "return_on_assets"),
+            figure(expected),
+            "{income}"
+        );
+    }
+}
+
+#[test]
+fn a_company_that_makes_a_loss_can_show_a_high_turnover() {
+    let rows = || year_of("-40", "900", "90", "110");
+    assert_eq!(outcome(rows(), "return_on_assets"), figure("-0.4"));
+    assert_eq!(outcome(rows(), "asset_turnover"), figure("9"));
+}
+
+/// Total assets are 100 at each end of the year and 900 in the middle of it.
+#[test]
+fn a_balance_between_the_two_instants_is_not_read() {
+    let rows = || {
+        let mut rows = year_of("10", "50", "100", "100");
+        rows.push(total_assets("2024-06-30", value("900")));
+        rows
+    };
+    assert_eq!(outcome(rows(), "return_on_assets"), figure("0.1"));
+    assert_eq!(outcome(rows(), "asset_turnover"), figure("0.5"));
+}
+
+#[test]
+fn a_quarter_and_its_year_are_each_a_figure_of_their_own_flow() {
+    let quarter = duration("2024-10-01", "2024-12-31");
+    let mut rows = year_of("40", "200", "100", "100");
+    rows.push(total_assets("2024-09-30", value("100")));
+    rows.push(row(
+        quarter.clone(),
+        &[
+            (Concept::NetIncome, value("10")),
+            (Concept::Revenue, value("50")),
+        ],
+    ));
+    let hand_over = handed(rows);
+    for (period, name, expected) in [
+        (year(), "return_on_assets", "0.4"),
+        (quarter.clone(), "return_on_assets", "0.1"),
+        (year(), "asset_turnover", "2"),
+        (quarter, "asset_turnover", "0.5"),
+    ] {
+        assert_eq!(
+            outcome_at(&hand_over, &period, name),
+            Some(figure(expected)),
+            "{name} at {period:?}"
+        );
+    }
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the year");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+#[test]
+fn every_part_of_both_is_written_and_each_source_is_its_own_item_of_the_list() {
+    for (name, plain_name, item) in [
+        (
+            "return_on_assets",
+            "Return on assets",
+            "\"Return on assets = Net income ÷ Average total assets\" (CFA Institute, CFA Program \
+             Level II Financial Ratio List, item 20, ",
+        ),
+        (
+            "asset_turnover",
+            "Asset turnover",
+            "\"Total asset turnover ratio = Total revenue ÷ Average total assets\" (CFA Institute, \
+             CFA Program Level II Financial Ratio List, item 14, ",
+        ),
+    ] {
+        let [said, .., source] = six(name);
+        assert_eq!(said, plain_name);
+        assert!(source.contains(item), "{name}: {source}");
+        assert!(source.contains("not read from the workspace"), "{name}");
+    }
+}
+
+#[test]
+fn a_high_return_on_assets_is_called_better_only_as_the_default_ranking_counts_it() {
+    let better = default_composite()
+        .criteria
+        .into_iter()
+        .find(|criterion| &*criterion.metric == "return_on_assets")
+        .map(|criterion| criterion.better);
+    assert_eq!(better, Some(Better::Higher));
+    let [_, _, high, ..] = six("return_on_assets");
+    assert!(
+        high.starts_with("In the tool's default ranking, higher is better."),
+        "{high}"
+    );
+    assert!(high.contains("not advice to buy or sell"), "{high}");
+}
+
+#[test]
+fn the_turnover_says_the_tool_does_not_know_how_a_high_or_a_low_figure_is_read() {
+    let [_, _, high, low, ..] = six("asset_turnover");
+    for part in [high, low] {
+        assert!(part.starts_with("The tool does not know"), "{part}");
+    }
+}
+
+/// The amounts each example invents, handed to analyze as a filer's.
+#[test]
+fn each_example_shows_the_figure_analyze_gives() {
+    let rows = || year_of("80", "1500", "900", "1100");
+    for (name, example) in [
+        (
+            "return_on_assets",
+            "An invented company owns $900 at the start of the year and $1,100 at the end, and \
+             makes a profit of $80. Its return on assets is ",
+        ),
+        (
+            "asset_turnover",
+            "An invented company owns $900 at the start of the year and $1,100 at the end, and has \
+             sales of $1,500. Its asset turnover is ",
+        ),
+    ] {
+        let [_, measures, ..] = six(name);
+        let worked = as_shown(outcome(rows(), name), name);
+        assert!(
+            measures.ends_with(&format!("{example}{worked}.")),
+            "{name}: {measures}"
+        );
+    }
 }

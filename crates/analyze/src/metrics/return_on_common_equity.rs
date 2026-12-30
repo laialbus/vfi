@@ -16,15 +16,7 @@
 //! `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
 //! decides and `price_to_common_book` already names.
 //!
-//! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
-//! *International Financial Statement Analysis*, 3rd ed., CFA Institute
-//! Investment Series, Wiley, 2015, the chapter "Financial Analysis
-//! Techniques", not read from the workspace. Beside it, the CFA Institute's
-//! own definition, which the list's preface makes the one to use where
-//! definitions differ: *CFA Program Level II Financial Ratio List*,
-//! <https://www.cfainstitute.org/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
-//! item 24, "Return on common equity = (Net income – Preferred dividends) ÷
-//! Average common shareholders’ equity".
+//! Source: the origin and the item [`RETURN_ON_COMMON_EQUITY_CITED`] names.
 //!
 //! Its one group, every amount it reads, each balance at both instants, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
@@ -39,10 +31,15 @@ use super::common_shareholder::{ZERO_COMMON_EQUITY, common_equity, income_availa
 use super::price_to_common_book::NEGATIVE_COMMON_EQUITY;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::{read_at, reads};
+use super::return_on_assets::{
+    A_QUARTER_BESIDE_A_YEAR, INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR,
+};
+use super::return_on_equity::{A_STAKE_JUST_ABOVE_ZERO, THE_STAKE_IS_AN_AVERAGE};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
+use crate::constants::financial_ratio_list::RETURN_ON_COMMON_EQUITY_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
     entry: Entry {
@@ -52,12 +49,109 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                   less preferred equity, at the instants it opens and closes at: the profit \
                   the business earned for its common owners for each unit of their claim \
                   while earning it.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
+        // is as `return_on_equity.rs` has it. F, "Which metrics take a common
+        // form".
+        plain_name: Part::Written(&[Piece::Said("Return on common equity")]),
+        measures: Part::Written(&[
+            // R, "What a return on equity is", over the terms of F, "The
+            // three terms, each formed once".
+            Piece::Said(
+                "The year's profit for each dollar of the common shareholders' stake. That stake \
+                 is what the company owns, less what it owes, less the part that belongs to \
+                 preferred stock, which ranks ahead of common stock. The profit is what is left \
+                 once the preferred dividends are taken off. ",
+            ),
+            // F, "The proof the implementing tasks bring", its first case.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company's equity is $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::ShareholdersEquity,
+                        at: INVENTED_OPENING,
+                        amount: "1000",
+                    }),
+                    Told::Said(" at the start and at the end of the year, $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::PreferredEquity,
+                        at: INVENTED_OPENING,
+                        amount: "200",
+                    }),
+                    Told::Said(" of it preferred stock. It makes a profit of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::NetIncome,
+                        at: INVENTED_YEAR,
+                        amount: "120",
+                    }),
+                    Told::Said(", and its preferred dividends are $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::PreferredDividends,
+                        at: INVENTED_YEAR,
+                        amount: "20",
+                    }),
+                    Told::Said(". Its return on common equity is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[
+                    Invented::Amount {
+                        of: Concept::ShareholdersEquity,
+                        at: INVENTED_CLOSING,
+                        amount: "1000",
+                    },
+                    Invented::Amount {
+                        of: Concept::PreferredEquity,
+                        at: INVENTED_CLOSING,
+                        amount: "200",
+                    },
+                ],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // R's record, "The average, not each balance", of the income F forms.
+        // And the plain-words record's review, its third condition. So too
+        // the low figure.
+        high: Part::Written(&[Piece::Said(
+            "A figure above zero means some profit was left for the common shareholders. Beyond \
+             that, the tool does not know how to read a high figure. No source it has read says.",
+        )]),
+        low: Part::Written(&[Piece::Said(
+            "A figure below zero means the company made a loss, or that its preferred dividends \
+             came to more than its profit. Beyond that, the tool does not know how to read a low \
+             figure. No source it has read says.",
+        )]),
+        misleads: Part::Written(&[
+            // R, "Why one over a negative equity misleads" and "What you see
+            // instead", of the common stake.
+            Piece::Said(
+                "There is no figure where the common shareholders' stake was zero or below zero \
+                 on average over the period. Dividing by a stake below zero would make a loss \
+                 come out as a gain. ",
+            ),
+            A_STAKE_JUST_ABOVE_ZERO,
+            // F, "How absence composes".
+            Piece::Said(
+                "Where a company's filings say nothing of preferred stock or of its dividends, \
+                 the tool does not read that as none. There is then no figure here, while the \
+                 return on equity is still shown. ",
+            ),
+            // F, "What no check can see", its item on a stand-in.
+            Piece::Said(
+                "Some filings give the preferred dividends alone, without the other amounts taken \
+                 off for preferred stock. The profit left for the common shareholders is then \
+                 overstated, and so is this figure. ",
+            ),
+            A_QUARTER_BESIDE_A_YEAR,
+            THE_STAKE_IS_AN_AVERAGE,
+        ]),
+        source: Part::Written(&[
+            Piece::Said("The CFA Institute's list of financial ratios: "),
+            Piece::Quoted {
+                words: "Return on common equity = (Net income – Preferred dividends) ÷ Average \
+                        common shareholders’ equity",
+                cited: RETURN_ON_COMMON_EQUITY_CITED,
+            },
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

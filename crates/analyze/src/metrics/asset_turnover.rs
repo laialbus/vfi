@@ -8,15 +8,7 @@
 //! `docs/adr/which-other-period-a-metric-reads.md` fixes for asset turnover in
 //! its table.
 //!
-//! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
-//! *International Financial Statement Analysis*, 3rd ed., CFA Institute
-//! Investment Series, Wiley, 2015, the chapter "Financial Analysis
-//! Techniques", not read from the workspace. Beside it, the CFA Institute's
-//! own definition, which the list's preface makes the one to use where
-//! definitions differ: *CFA Program Level II Financial Ratio List*,
-//! <https://www.cfainstitute.org/sites/default/files/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
-//! item 14, "Total asset turnover ratio = Total revenue ÷ Average total
-//! assets".
+//! Source: the origin and the item [`ASSET_TURNOVER_CITED`] names.
 //!
 //! Its one group, every amount it reads, each balance at both instants, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
@@ -27,12 +19,14 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
+use super::return_on_assets::{INVENTED_CLOSING_ASSETS, INVENTED_OPENING_ASSETS, INVENTED_YEAR};
 use super::{
     Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS, declined, read,
 };
 use crate::arithmetic::Number;
+use crate::constants::financial_ratio_list::ASSET_TURNOVER_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const ASSET_TURNOVER: Derivation = Derivation {
     entry: Entry {
@@ -40,12 +34,84 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         meaning: "Revenue over the duration, divided by the average of total assets at the \
                   instants it opens and closes at: how many times over the business turned \
                   what it held into revenue.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The period record, "Which reading each metric reads", its table.
+        plain_name: Part::Written(&[Piece::Said("Asset turnover")]),
+        measures: Part::Written(&[
+            // The `meaning` above, said for each dollar as C says a return on
+            // assets.
+            Piece::Said("The year's sales for each dollar the company owns. "),
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company owns $"),
+                    Told::Shown(INVENTED_OPENING_ASSETS),
+                    Told::Said(" at the start of the year and $"),
+                    Told::Shown(INVENTED_CLOSING_ASSETS),
+                    Told::Said(" at the end, and has sales of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::Revenue,
+                        at: INVENTED_YEAR,
+                        amount: "1500",
+                    }),
+                    Told::Said(". Its asset turnover is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // The plain-words record's review, its third condition: no record and
+        // no source opened says, here and in the low figure.
+        high: Part::Written(&[
+            Piece::Said(
+                "The tool does not know how to read a high figure. No source it has read says. ",
+            ),
+            // `docs/adr/piotroski-signals-and-score.md`, "The nine signals, in
+            // formula order", 6.
+            Piece::Said(
+                "Piotroski speaks of a rise from one year to the next, and the tool shows that as \
+                 a signal of its own.",
+            ),
+        ]),
+        low: Part::Written(&[Piece::Said(
+            "The tool does not know how to read a low figure. No source it has read says.",
+        )]),
+        misleads: Part::Written(&[
+            // `docs/adr/altman-z-score.md`, on X5 as no metric of its own,
+            // which quotes page 12 of the copy that record read.
+            Piece::Said(
+                "It varies widely from one industry to another. The paper the tool takes \
+                 Altman's score from says so. ",
+            ),
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It counts sales and not what they cost, so a company that makes a loss can still \
+                 show a high figure. ",
+            ),
+            // `docs/adr/canonical-concepts-open-questions.md`, "What
+            // `revenue` names for a `bank` and an `insurer`".
+            Piece::Said(
+                "Sales are not the same thing for every kind of company. For a bank they are the \
+                 interest it earns less the interest it pays, together with its other income. ",
+            ),
+            // As `A_QUARTER_BESIDE_A_YEAR` in `return_on_assets.rs`, of sales.
+            Piece::Said(
+                "The tool works this out for a quarter as well as for a year. A quarter's figure \
+                 counts only that quarter's sales, so comparing it with a year's misleads. ",
+            ),
+            // Follows from the definition: which period it reads.
+            Piece::Said(
+                "What the company owns is the average of the start and the end of the period, so \
+                 a change that came and went in between is not seen.",
+            ),
+        ]),
+        source: Part::Written(&[
+            Piece::Said("The CFA Institute's list of financial ratios: "),
+            Piece::Quoted {
+                words: "Total asset turnover ratio = Total revenue ÷ Average total assets",
+                cited: ASSET_TURNOVER_CITED,
+            },
+        ]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,
