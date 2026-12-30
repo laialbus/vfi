@@ -760,6 +760,53 @@ fn every_part_is_written_and_the_source_says_where_the_tool_differs_from_the_pap
     }
 }
 
+/// Each passage of the paper a reader is shown, with the page it was read on.
+#[test]
+fn each_passage_is_cited_to_the_page_it_stands_on() {
+    let parts = six(NAME).concat();
+    for (words, page) in [
+        (
+            "a measure of the return earned on the capital invested on all of the projects that \
+             the firm has on its books",
+            "page 11",
+        ),
+        (
+            "can then be compared to the firm’s cost of capital to conclude whether the firm has \
+             collectively invested in good projects",
+            "page 11",
+        ),
+        (
+            "can be a poor measure of the quality of a firm’s assets in place",
+            "page 11",
+        ),
+        (
+            "a restructuring charge taken 10 years ago can result in a lower book value of equity \
+             and a higher return on capital",
+            "page 14",
+        ),
+        (
+            "can inflate capital invested in subsequent years and reduce both returns on equity \
+             and capital",
+            "page 40",
+        ),
+        (
+            "EBIT (1-t)/ (BV of Debt + BV of Equity – Cash)",
+            "page 65, Table 3",
+        ),
+        (
+            "the capital invested is from the end of the prior year",
+            "page 7",
+        ),
+        ("some analysts", "pages 10 and 11"),
+    ] {
+        let cited = format!(
+            "\"{words}\" ({PAPER}, Stern School of Business, New York University, July 2007, \
+             {page}, read on "
+        );
+        assert!(parts.contains(&cited), "{cited}");
+    }
+}
+
 #[test]
 fn the_names_for_a_reader_tell_the_four_returns_on_capital_apart() {
     let names = [
