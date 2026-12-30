@@ -1,11 +1,12 @@
 # A line of years shares one scale where one currency code holds every figure in it that is not zero; a zero never keeps a line from being drawn; and analyze says a figure per share's code from the amounts at the figure's own period
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural for the rule and for what analyze would offer in
   public. Two readings of `GOALS.md` and one of `ANCHORS.md` are the owner's,
   whatever the tier (see "The tier, part by part")
 - **Proposed:** 2026-12-30, by `M7-88`
-- **Decided:**
+- **Decided:** 2026-12-31, by the owner for the three questions under "For
+  the owner" and by the decider for the rest (see "Decision review")
 - **Touches:** which series `vfi_analyze::places` places; one new public
   function of `vfi-analyze`; and what the placing hands back, by addition. No
   anchor's words, contract, storage schema, gate, dependency, setting,
@@ -492,3 +493,77 @@ The heights above were worked by hand, and then again by a short script
 outside the repository.
 
 ## Decision review
+
+By the decider, not the proposer.
+
+- **Authority:** the owner's for the three questions under "For the owner":
+  two readings of `GOALS.md` and one of anchor 2. The decider's for the
+  rest, which is Structural. The owner answered in the session on
+  2026-12-31: "I accept your recommendations for all 3 questions", to the
+  decider's recommendation on each as put to them, which was the record's.
+  This review is merged by the owner, and that merge is the signature on
+  the readings.
+- **The owner's answers:**
+  1. **Yes.** A year in which no report says anything of a dividend is
+     drawn as zero, with a mark that no report states it. "Absent data is
+     shown as absence, with the reason" is read so: the tool already takes
+     such a year as zero and counts it, so it is an answer, and the mark is
+     its reason.
+  2. **Yes.** Analyze may be handed a company's stored amounts back, to say
+     which currency a drawing is in. "A later stage never calls an earlier
+     one" is read as the owner read it for shortening, ranking and placing:
+     nothing is worked out again and no figure changes.
+  3. **Yes, with one sentence beside every such drawing.** A figure per
+     share is drawn over years though the tool cannot tell whether the
+     shares were split in between. The sentence says that a sudden halving
+     may be a split and not a cut. "Where it misleads" is met by it.
+- **The decider's answers:**
+  1. **Yes.** The ruling of 2026-12-29 is narrowed as the record says: a
+     zero passes however it was set, and an amount that is not zero and has
+     no known currency does not.
+  2. **Yes.** A series whose every amount is asserted and not zero is left
+     undrawn. No file under `registry/` asserts a value today: every rule
+     there is a tag, a sum or a difference.
+  3. **Yes.** A figure's code is read from its own row and the figure is
+     not derived again. Task 2's test is what holds it, for the four and
+     for any metric added later.
+  4. **Yes.** `graham_earnings_buying_point` goes on asking nothing about
+     currency, and no version moves. The drawing refuses what the metric
+     does not.
+  5. **Yes.** A placed series hands back its one code, or that it has none.
+     A view names the money its bars are in and chooses nothing.
+  6. **Yes.** No drawing of these reaches a person before the words for a
+     zero set by silence do, and before the sentence on splits does.
+- **What the decider checked:** every worked case by hand, and the presets
+  they rest on, read on main; all 29 quoted passages of twenty-five
+  characters or more, each found on main outside this record; that the
+  rules under `registry/` are of three forms and none asserts; in the four
+  metrics' files, that the three that read more than one amount ask
+  `in_one_currency` before anything else, that
+  `graham_earnings_buying_point` does not, and that each declines at zero
+  and below as the table under "One row is enough" says, a working capital
+  of exactly zero among them.
+- **Not checked:** that no store today's code opens holds a figure from
+  before the rule of declining, which the record marks as inferred; how
+  many companies gain a drawing, since no store was read; and how a marked
+  zero looks, which is the view's and the owner's to see.
+- **What would have changed it:** a metric of the four whose figure can
+  stand while every amount at its own row is zero. Then one row would not
+  be enough, and the second way, the contract carrying the code, would be
+  the answer.
+- **Conditions on the tasks:**
+  - **Task 1** shows that every series placed on main is placed the same
+    after it, and lists each series that gains a place in the invented
+    corpus. It reads the names of the tests it adds beside from main:
+    M7-83 renamed `test_a_series_in_two_currencies_has_no_place` to end
+    `_and_says_why`, and gave the sentence for a series not drawn.
+  - **That sentence is M7-83's,** and says the amounts "are not all known
+    to be in one currency". Task 1 holds it true of what is still refused,
+    and changes its account where a zero no longer stops a drawing.
+  - **Task 2** moves no stored figure and no version, and its test fails
+    for a metric whose code cannot be told from its own row.
+  - **Task 3's sentence** is listed at the top of its pull request, with
+    its origin. It names the terms it uses.
+  - **The task that draws a trend** waits on tasks 1 and 3, on M7-83 and on
+    M7-86, and its picture goes to the owner: a marked zero, a gap and the
+    currency named.
