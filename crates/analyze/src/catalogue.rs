@@ -18,12 +18,12 @@ use std::fmt;
 use std::num::NonZeroU32;
 
 use vfi_contracts::analyze_store::{Note, Reason};
-use vfi_contracts::canonical_concepts::Concept;
+use vfi_contracts::canonical_concepts::{Concept, Period};
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
 use crate::arithmetic::shorter::ROUNDED;
 use crate::constants::figure::SIGNIFICANT_DIGITS;
-use crate::rank::{self, Refusal, Why};
+use crate::rank::{self, Better, Condition, Order, Refusal, Use, Why};
 use crate::settings::{self, ShownDigits};
 use crate::words::{Fault, HELD, Of, Part, Parts, Places, Sentence, finish, plain};
 use crate::{concepts, metrics, reasons};
@@ -435,6 +435,104 @@ pub fn place_named(place: Place) -> &'static str {
     }
 }
 
+/// The name a hand-over carries `unit` by, the unit a figure is written in.
+pub fn unit_named(unit: Unit) -> &'static str {
+    match unit {
+        Unit::FractionOfOne => "fraction_of_one",
+        Unit::Multiple => "multiple",
+        Unit::Years => "years",
+        Unit::CurrencyPerShare => "currency_per_share",
+        Unit::Signals => "signals",
+        Unit::DiscriminantScore => "discriminant_score",
+    }
+}
+
+/// The name a hand-over carries `shape` by, the shape of period a metric is
+/// stated at: the name the contract states for a period of that shape.
+pub fn shape_named(shape: Shape) -> &'static str {
+    // The contract names a period and no bare shape, so it is asked of one
+    // that states no date.
+    let period = match shape {
+        Shape::Instant => Period::Instant { at: Box::default() },
+        Shape::Duration => Period::Duration {
+            start: Box::default(),
+            end: Box::default(),
+        },
+    };
+    period.published_name()
+}
+
+/// The name a hand-over carries `read_as` by, how a reader is shown a
+/// fraction of one.
+pub fn read_as_named(read_as: ReadAs) -> &'static str {
+    match read_as {
+        ReadAs::Fraction => "fraction",
+        ReadAs::PerHundred => "per_hundred",
+    }
+}
+
+/// The name of the entry the catalogue holds for `held`, what a ranking or a
+/// screen may do with a metric.
+pub fn use_named(held: Use) -> &'static str {
+    held.told().name
+}
+
+/// The name a hand-over carries `better` by, the end of a metric's figures a
+/// criterion prefers. [`Better::named`] reads it back.
+pub fn better_named(better: Better) -> &'static str {
+    match better {
+        Better::Higher => "higher",
+        Better::Lower => "lower",
+    }
+}
+
+/// The name a hand-over carries the kind of `condition` by, a condition of a
+/// screen and no `declined` one. [`Condition::named`] reads it back.
+pub fn condition_named(condition: &Condition) -> &'static str {
+    match condition {
+        Condition::Within { .. } => "within",
+        Condition::Absent { .. } => "absent",
+        Condition::NotHeld { .. } => "not_held",
+    }
+}
+
+/// The name a hand-over carries the kind of `order` by, what a screen or a
+/// ranking came to.
+pub fn order_named(order: &Order) -> &'static str {
+    match order {
+        Order::Passing(_) => "passing",
+        Order::Scored(_) => "scored",
+        Order::Only(_) => "only",
+    }
+}
+
+/// The name a hand-over carries the state of `words` by.
+pub fn words_named(words: &Words) -> &'static str {
+    match words {
+        Words::NotYetWritten => "not_yet_written",
+        Words::Written(_) => "written",
+    }
+}
+
+/// The name a hand-over carries the kind of `run` by.
+pub fn run_named(run: &Run) -> &'static str {
+    match run {
+        Run::Said(_) => "said",
+        Run::Quoted { .. } => "quoted",
+        Run::Place(_) => "place",
+    }
+}
+
+/// The name a hand-over carries `unheld` by, the kind of thing that was named
+/// and that the catalogue does not hold.
+pub fn unheld_named(unheld: Unheld) -> &'static str {
+    match unheld {
+        Unheld::Condition => "condition",
+        Unheld::Rule => "rule",
+        Unheld::Metric => "metric",
+    }
+}
+
 /// Why a sentence that names no condition, rule or metric is always held.
 const NAMES_NOTHING: &str = "the sentence names nothing by a name the catalogue might not hold";
 
@@ -482,12 +580,12 @@ mod tests {
     use vfi_contracts::canonical_concepts::{Concept, Period};
     use vfi_contracts::fetch_analyze::{self, SplitFactor, Unstated};
 
-    use super::{Shaped, Told, Words, catalogue, kept, whole};
+    use super::{ReadAs, Shape, Shaped, Told, Unit, Words, catalogue, kept, whole};
     use crate::arithmetic::shorter::{Figure, shorter};
     use crate::constants::figure::SIGNIFICANT_DIGITS;
     use crate::constants::ranking::RANKING_VERSION;
     use crate::method::METHOD_VERSION;
-    use crate::rank::{Range, Refusal, Struck, Use, Why};
+    use crate::rank::{Better, Company, Condition, Only, Order, Range, Refusal, Struck, Use, Why};
     use crate::settings::ShownDigits;
     use crate::words::{Fault, Of, Part, Piece, Place, Run, Sentence, Unheld};
     use crate::{metrics, rank, reasons};
@@ -1194,6 +1292,194 @@ mod tests {
                 .all(|character| character.is_ascii_lowercase() || character == '_');
             assert!(!name.is_empty() && spelled, "{name:?}");
             assert!(!names[..at].contains(name), "{name} names two places");
+        }
+    }
+
+    /// One value of each case of an enumeration, each beside the pattern of
+    /// its case. The patterns are the arms of a match with no catch-all, so a
+    /// case left out does not build, and a value beside another's pattern is
+    /// caught when the list is made.
+    macro_rules! each_case {
+        ($type:ty: $( $case:pat => $value:expr, )+) => {{
+            fn listed(value: &$type) -> &'static str {
+                match value {
+                    $( $case => stringify!($case), )+
+                }
+            }
+            let values: Vec<$type> = vec![$( $value, )+];
+            assert_eq!(
+                values.iter().map(listed).collect::<Vec<_>>(),
+                [$( stringify!($case), )+]
+            );
+            values
+        }};
+    }
+
+    fn shapes_of_period() -> Vec<Shape> {
+        each_case!(Shape:
+            Shape::Instant => Shape::Instant,
+            Shape::Duration => Shape::Duration,
+        )
+    }
+
+    fn betters() -> Vec<Better> {
+        each_case!(Better:
+            Better::Higher => Better::Higher,
+            Better::Lower => Better::Lower,
+        )
+    }
+
+    fn conditions_of_a_screen() -> Vec<Condition> {
+        each_case!(Condition:
+            Condition::Within { .. } => Condition::Within {
+                metric: "gross_margin".into(),
+                lower: None,
+                upper: None,
+            },
+            Condition::Absent { .. } => Condition::Absent {
+                metric: "gross_margin".into(),
+                reason: None,
+            },
+            Condition::NotHeld { .. } => Condition::NotHeld {
+                metric: "gross_margin".into(),
+            },
+        )
+    }
+
+    /// The name of every case of each enumeration that is analyze's own and
+    /// that a hand-over spells, beside the enumeration's.
+    fn names_of_analyzes_own() -> [(&'static str, Vec<&'static str>); 10] {
+        fn named<T>(cases: Vec<T>, name: impl Fn(&T) -> &'static str) -> Vec<&'static str> {
+            cases.iter().map(name).collect()
+        }
+        let units = each_case!(Unit:
+            Unit::FractionOfOne => Unit::FractionOfOne,
+            Unit::Multiple => Unit::Multiple,
+            Unit::Years => Unit::Years,
+            Unit::CurrencyPerShare => Unit::CurrencyPerShare,
+            Unit::Signals => Unit::Signals,
+            Unit::DiscriminantScore => Unit::DiscriminantScore,
+        );
+        let ways_read = each_case!(ReadAs:
+            ReadAs::Fraction => ReadAs::Fraction,
+            ReadAs::PerHundred => ReadAs::PerHundred,
+        );
+        let uses = each_case!(Use:
+            Use::Ranked { .. } => Use::Ranked { range: Range::Any },
+            Use::Priced => Use::Priced,
+            Use::Screened => Use::Screened,
+            Use::No => Use::No,
+        );
+        let orders = each_case!(Order:
+            Order::Passing(_) => Order::Passing(Vec::new()),
+            Order::Scored(_) => Order::Scored(Vec::new()),
+            Order::Only(_) => Order::Only(Only {
+                company: Company {
+                    cik: "0000000003".into(),
+                    year: over(),
+                    passed_over: Vec::new(),
+                },
+                figures: Vec::new(),
+            }),
+        );
+        let words = each_case!(Words:
+            Words::NotYetWritten => Words::NotYetWritten,
+            Words::Written(_) => Words::Written(Vec::new()),
+        );
+        let runs = each_case!(Run:
+            Run::Said(_) => Run::Said("invented".into()),
+            Run::Quoted { .. } => Run::Quoted {
+                words: "invented".into(),
+                cited: "an invented page".into(),
+            },
+            Run::Place(_) => Run::Place(Place::Date),
+        );
+        let unheld = each_case!(Unheld:
+            Unheld::Condition => Unheld::Condition,
+            Unheld::Rule => Unheld::Rule,
+            Unheld::Metric => Unheld::Metric,
+        );
+        [
+            ("Unit", named(units, |unit| super::unit_named(*unit))),
+            (
+                "Shape",
+                named(shapes_of_period(), |shape| super::shape_named(*shape)),
+            ),
+            (
+                "ReadAs",
+                named(ways_read, |read_as| super::read_as_named(*read_as)),
+            ),
+            ("Use", named(uses, |held| super::use_named(*held))),
+            (
+                "Better",
+                named(betters(), |better| super::better_named(*better)),
+            ),
+            (
+                "Condition",
+                named(conditions_of_a_screen(), super::condition_named),
+            ),
+            ("Order", named(orders, super::order_named)),
+            ("Words", named(words, super::words_named)),
+            ("Run", named(runs, super::run_named)),
+            (
+                "Unheld",
+                named(unheld, |unheld| super::unheld_named(*unheld)),
+            ),
+        ]
+    }
+
+    #[test]
+    fn no_two_cases_of_one_enumeration_share_a_name() {
+        for (of, names) in names_of_analyzes_own() {
+            for (at, name) in names.iter().enumerate() {
+                let spelled = name
+                    .chars()
+                    .all(|character| character.is_ascii_lowercase() || character == '_');
+                assert!(!name.is_empty() && spelled, "{of}: {name:?}");
+                assert!(
+                    !names[..at].contains(name),
+                    "{name} names two cases of {of}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_shape_of_period_has_the_name_the_contract_states_for_a_period_of_it() {
+        assert_eq!(super::shape_named(Shape::Instant), at().published_name());
+        assert_eq!(super::shape_named(Shape::Duration), over().published_name());
+
+        let named: Vec<&str> = shapes_of_period()
+            .into_iter()
+            .map(super::shape_named)
+            .collect();
+        assert_eq!(named.len(), Period::PUBLISHED_NAMES.len());
+        for name in Period::PUBLISHED_NAMES {
+            assert!(named.contains(name), "no shape is named {name}");
+        }
+    }
+
+    #[test]
+    fn the_name_offered_for_a_use_is_its_entrys() {
+        let used: Vec<&str> = uses().into_iter().map(super::use_named).collect();
+        let refused = catalogue().ranking.refusals;
+        assert_eq!(used, names_of(shapes_of(&refused, "not_usable")));
+    }
+
+    #[test]
+    fn a_name_offered_is_read_back_as_its_case_and_any_other_as_none() {
+        for better in betters() {
+            assert_eq!(Better::named(super::better_named(better)), Some(better));
+        }
+        for condition in conditions_of_a_screen() {
+            assert_eq!(
+                Condition::named(super::condition_named(&condition), "gross_margin"),
+                Some(condition)
+            );
+        }
+        for name in ["", "Higher", "Within", "within ", "an_invented_name"] {
+            assert_eq!(Better::named(name), None, "{name:?}");
+            assert_eq!(Condition::named(name, "gross_margin"), None, "{name:?}");
         }
     }
 
