@@ -52,7 +52,6 @@ pub(crate) enum Piece {
     },
     /// Words typed here that use a term, held as `Said` is. They read on from
     /// what stands before them and into what follows.
-    #[allow(dead_code, reason = "no part on main names its terms yet")]
     Term { words: &'static str, of: Term },
     /// The terms the passage quoted just before this uses, named beside it. It
     /// adds no word.
