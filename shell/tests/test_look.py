@@ -38,9 +38,8 @@ _COLOUR_MAKERS = ("rgba", "hsla", "hsva", "color", "darker", "lighter",
                   "tint", "alpha")
 
 
-# The two properties of the look that may be set, whole: which type, which
-# opens as the revised, and which mode, bound to what the system states.
-_TYPE = "property bool earlierType: false"
+# The one property of the look that may be set, whole: which mode, bound to
+# what the system states.
 _MODE = "property int mode: Application.styleHints.colorScheme"
 
 # The family the look asks for by name, and one that no machine has.
@@ -411,19 +410,19 @@ class LookTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.planted(line), [])
 
-    def test_every_property_of_the_look_is_named_and_two_may_be_set(self):
+    def test_every_property_of_the_look_is_named_and_one_may_be_set(self):
         properties = [line.strip()
                       for line in self.files[_LOOK].splitlines()
                       if " property " in " " + line.strip()
                       and not line.strip().startswith("//")]
 
         self.assertGreater(len(properties), 0)
-        # The two that may be set say which type and which mode, and neither
-        # is a colour, a size or a family.
+        # The one that may be set says which mode, and is no colour, size or
+        # family.
         self.assertEqual(
             [line for line in properties
              if not line.startswith("readonly property ")],
-            [_TYPE, _MODE])
+            [_MODE])
         named = [line.removeprefix("readonly ").split()[2].rstrip(":")
                  for line in properties]
         self.assertEqual(len(set(named)), len(named))
@@ -435,7 +434,7 @@ class LookTest(unittest.TestCase):
                     not _numbers_and_hex_colours(line)
                     or line.strip().startswith("readonly property "), line)
 
-    def test_the_page_of_samples_alone_sets_mode_and_type_and_none_reads(self):
+    def test_the_page_of_samples_alone_sets_the_mode_and_none_reads_it(self):
         sets = {}
         for name, text in self.files.items():
             if name == _LOOK:
@@ -446,15 +445,12 @@ class LookTest(unittest.TestCase):
                 for of_the_mode in ("dark", "colorScheme", "ColorScheme",
                                     "styleHints"):
                     self.assertNotIn(of_the_mode, names, name)
-                if {"mode", "otherMode", "earlierType", "otherType"} & set(
-                        names):
+                if "mode" in names or "otherMode" in names:
                     sets.setdefault(name, []).append(line.strip())
 
         self.assertEqual(
             sets,
-            {"Samples.qml": [
-                "onPressed: theLook.mode = theLook.otherMode",
-                "onPressed: theLook.earlierType = theLook.otherType"]})
+            {"Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
 
     def test_the_look_has_nine_colours_in_each_mode_and_two_families(self):
         properties = [line.split() for line in self.files[_LOOK].splitlines()
@@ -529,18 +525,6 @@ class LookTest(unittest.TestCase):
                 weights, {look.property("weightPlain"),
                           look.property("weightFigure")})
             self.assertEqual(len(weights), 2)
-
-    def test_the_earlier_type_is_one_family_and_one_weight(self):
-        self.assertTrue(self.look.setProperty("earlierType", True))
-
-        family, plain, small, body = (self.look.property(name) for name in (
-            "family", "weightPlain", "typeSmall", "typeBody"))
-        self.assertEqual(self.voices(self.look), {
-            "heading": (family, small, plain),
-            "label": (family, small, plain),
-            "figure": (family, body, plain),
-            "note": (family, small, plain),
-        })
 
     def test_a_family_the_machine_lacks_falls_back_to_the_system_s_own(self):
         has = QFontDatabase.families()

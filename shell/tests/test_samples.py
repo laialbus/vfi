@@ -8,9 +8,8 @@ by a person, from `shell/`, it opens the page:
 
     .venv/bin/python -m tests.test_samples
 
-The page opens in the mode the system states, light or dark, and in the revised
-type. Its second line holds two presses: the first shows it in the other mode
-and the second in the other type, for as long as it is open.
+The page opens in the mode the system states, light or dark, and a press on
+its second line shows it in the other for as long as it is open.
 """
 
 import sys
@@ -85,8 +84,6 @@ SAMPLES = {
         "figure and sentence on it is invented. Nothing here is read from a "
         "filing, a store or the engine."),
     "lightOrDark": "Show this invented page in the other mode, light or dark",
-    "revisedOrEarlier": (
-        "Show this invented page in the other type, revised or earlier"),
     "type": {
         "heading": "Four kinds of text, over invented words",
         "aHeadingName": "A heading",
@@ -309,15 +306,13 @@ class _Heard(QObject):
 
 
 class SamplesTest(unittest.TestCase):
-    """The page in the light mode and the revised type. Every test sets the
-    mode and the type it is of, and none rests on what the machine it runs on
-    states."""
+    """The page in the light mode. Every test sets the mode it is of, and
+    none rests on what the machine it runs on states."""
 
     maxDiff = None
 
     MODE = Qt.ColorScheme.Light
     OTHER_MODE = Qt.ColorScheme.Dark
-    EARLIER_TYPE = False
 
     @classmethod
     def setUpClass(cls):
@@ -343,8 +338,6 @@ class SamplesTest(unittest.TestCase):
         self.page = self.view.rootObject()
         self.look = self.page.findChild(QObject, "look")
         self.assertTrue(self.look.setProperty("mode", self.MODE.value))
-        self.assertTrue(
-            self.look.setProperty("earlierType", self.EARLIER_TYPE))
         self.view.show()
         self.settle()
 
@@ -411,7 +404,7 @@ class SamplesTest(unittest.TestCase):
         look's own sign wherever a cell, a note or the line on the digits
         shown is handed one."""
         texts = [SAMPLES["notice"], SAMPLES["lightOrDark"],
-                 SAMPLES["revisedOrEarlier"], *SAMPLES["type"].values()]
+                 *SAMPLES["type"].values()]
         titles = SAMPLES["rows"]["titles"]
         for group in SAMPLES["rows"]["groups"]:
             texts.append(group["heading"])
@@ -549,9 +542,16 @@ class SamplesTest(unittest.TestCase):
     def test_the_page_opens_on_the_revised_type(self):
         view = window.load_samples(SAMPLES)
         self.assertEqual(view.status(), QQuickView.Status.Ready)
-        look = view.rootObject().findChild(QObject, "look")
+        self.look = view.rootObject().findChild(QObject, "look")
 
-        self.assertIs(look.property("earlierType"), False)
+        family, words, small, body, large, plain, heavy = (
+            self.look.property(name) for name in (
+                "family", "wordsFamily", "typeSmall", "typeBody",
+                "typeLarge", "weightPlain", "weightFigure"))
+        self.assertEqual(self.voice("heading"), (words, large, plain))
+        self.assertEqual(self.voice("label"), (family, small, plain))
+        self.assertEqual(self.voice("figure"), (family, body, heavy))
+        self.assertEqual(self.voice("note"), (words, body, plain))
 
     def test_each_voice_is_set_as_the_look_says_and_named_in_words(self):
         for name, texts in self.voices_shown().items():
@@ -572,40 +572,6 @@ class SamplesTest(unittest.TestCase):
             self.assertTrue(specimen.isVisible())
             self.assertIs(name.parentItem(), specimen.parentItem())
             self.assertLess(self.ends(name), self.begins(specimen))
-
-    def test_a_press_shows_the_other_type_and_a_second_the_first_again(self):
-        (to_other,) = _named(self.page, "toOtherType")
-        (to_other_mode,) = _named(self.page, "toOtherMode")
-        self.assertIs(to_other.parentItem(), to_other_mode.parentItem())
-        texts = [text for text in _texts(self.page) if text.isVisible()]
-        voiced = {name: self.voice(name) for name in self.voices_shown()}
-        was = [_set_in(text) for text in texts]
-        colours = self.colours_shown()
-
-        _press(self.view, to_other)
-        self.settle()
-
-        self.assertIs(
-            self.look.property("earlierType"), not self.EARLIER_TYPE)
-        for name, shown in self.voices_shown().items():
-            for text in shown:
-                self.assertEqual(
-                    _set_in(text), self.voice(name), text.property("text"))
-            # A label is the one voice the two types set alike.
-            (self.assertEqual if name == "label" else self.assertNotEqual)(
-                self.voice(name), voiced[name], name)
-        # The type changes no word, no colour and not the mode.
-        self.assertEqual(self.shown(), self.handed())
-        self.assertEqual(self.colours_shown(), colours)
-        self.assertEqual(self.look.property("mode"), self.MODE.value)
-
-        _press(self.view, to_other)
-        self.settle()
-
-        self.assertIs(self.look.property("earlierType"), self.EARLIER_TYPE)
-        self.assertEqual([_set_in(text) for text in texts], was)
-        self.assertEqual(self.shown(), self.handed())
-        self.assertEqual(self.said_by_the_qml(), [])
 
     def test_a_figure_s_ten_digits_are_of_one_width_on_this_machine(self):
         for figure in self.voices_shown()["figure"]:
@@ -1199,18 +1165,6 @@ class SamplesInTheDarkTest(SamplesTest):
 
     MODE = Qt.ColorScheme.Dark
     OTHER_MODE = Qt.ColorScheme.Light
-
-
-class SamplesInTheEarlierTypeTest(SamplesTest):
-    """The page in the light mode and the earlier type."""
-
-    EARLIER_TYPE = True
-
-
-class SamplesInTheDarkAndTheEarlierTypeTest(SamplesInTheDarkTest):
-    """The page in the dark mode and the earlier type."""
-
-    EARLIER_TYPE = True
 
 
 def main() -> int:

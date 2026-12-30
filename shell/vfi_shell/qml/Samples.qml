@@ -209,24 +209,13 @@ Rectangle {
                 font.pixelSize: theLook.typeBody
             }
 
-            // The page in the other mode or the other type, for as long as it
-            // is open: the look is told, and nothing is kept.
-            Row {
-                spacing: theLook.spaceApart
-
-                Press {
-                    objectName: "toOtherMode"
-                    look: theLook
-                    words: page.samples.lightOrDark
-                    onPressed: theLook.mode = theLook.otherMode
-                }
-
-                Press {
-                    objectName: "toOtherType"
-                    look: theLook
-                    words: page.samples.revisedOrEarlier
-                    onPressed: theLook.earlierType = theLook.otherType
-                }
+            // The page in the other mode, for as long as it is open: the
+            // look is told, and nothing is kept.
+            Press {
+                objectName: "toOtherMode"
+                look: theLook
+                words: page.samples.lightOrDark
+                onPressed: theLook.mode = theLook.otherMode
             }
 
             Column {

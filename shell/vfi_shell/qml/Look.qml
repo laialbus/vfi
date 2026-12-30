@@ -43,20 +43,13 @@ QtObject {
     // be seen at a row's size, and short of the family's bold.
     readonly property int weightFigure: Font.DemiBold
 
-    // Whether the four voices are set as they were before the owner's
-    // correction of 2026-12-30, in one family and one weight. The page of
-    // samples alone sets it, to show both, until the owner has chosen.
-    property bool earlierType: false
-    // The type the look is not in, which the page of samples changes to.
-    readonly property bool otherType: !earlierType
-
     // The four voices. No two are alike in family, size and weight together,
     // and that stays so where the second family is the system's.
     //
     // A heading: the second family at the largest size, so that it is found
     // first by its shape and its size, and stays light.
-    readonly property string headingFamily: earlierType ? family : wordsFamily
-    readonly property int headingSize: earlierType ? typeSmall : typeLarge
+    readonly property string headingFamily: wordsFamily
+    readonly property int headingSize: typeLarge
     readonly property int headingWeight: weightPlain
     // A label, which is the title of a column or a date: the smallest and
     // plainest of the four, since it is read only to learn what a figure is.
@@ -68,12 +61,12 @@ QtObject {
     // row's size, so that the longest still fits its column.
     readonly property string figureFamily: family
     readonly property int figureSize: typeBody
-    readonly property int figureWeight: earlierType ? weightPlain : weightFigure
+    readonly property int figureWeight: weightFigure
     // A note, which is a remark in a sentence: the second family, as a
     // heading's words are, at a row's size, since a sentence is read through
     // and not glanced at.
-    readonly property string noteFamily: earlierType ? family : wordsFamily
-    readonly property int noteSize: earlierType ? typeSmall : typeBody
+    readonly property string noteFamily: wordsFamily
+    readonly property int noteSize: typeBody
     readonly property int noteWeight: weightPlain
 
     // Mode: the light or the dark. It is what the system states, as Qt
