@@ -250,14 +250,15 @@ class OverTheEngineTest(unittest.TestCase):
                         met.add(self.assert_line_shown(cell, held.get(
                             (tuple(period.values()), name))))
         self.assertLessEqual(
-            {None, "Unknown", "read", "asserted", "silence"}, met)
+            {None, "Unknown", "NotApplicable", "read", "read_beside",
+             "asserted", "silence"}, met)
         self.assertEqual([text for category, text in self.messages
                           if not category.startswith("qt.")], [])
 
     def assert_line_shown(self, cell, line):
         """Holds that a cell shows a line as handed, and says how the line
-        stands: its state, the way its amount was set, or None where nothing
-        is held."""
+        stands: its state, the way its amount was set and whether another is
+        beside it, or None where nothing is held."""
         def said(kind, name, otherwise):
             (told,) = [told for told in self.catalogue[kind]
                        if told["name"] == name]
@@ -289,7 +290,8 @@ class OverTheEngineTest(unittest.TestCase):
         self.assertEqual(
             _says(cell, "way"), [] if set_by["way"] == "read"
             else [said("ways", set_by["way"], view_company.WAY_NOT_WRITTEN)])
-        return set_by["way"]
+        return (f"{set_by['way']}_beside" if set_by.get("kept_beside")
+                else set_by["way"])
 
     def assert_shown(self, cell, outcome):
         """Holds that a cell shows an outcome, and says whether it is an
