@@ -27,8 +27,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::num::NonZeroU32;
 
-use vfi_contracts::analyze_store::{Names, Premises};
-use vfi_contracts::canonical_concepts::Period;
+use vfi_contracts::analyze_store::{BasisUnproven, CurrencyUnproven, Names, NoPrice, Premises};
+use vfi_contracts::canonical_concepts::{Concept, Period};
 
 use crate::arithmetic::Number;
 use crate::catalogue;
@@ -280,16 +280,38 @@ impl ReasonName {
         }
     }
 
-    /// The name, as `contracts/analyze-store/v6.toml` spells it.
+    /// The name the contract states for the reason, as the contracts crate
+    /// offers it.
     pub fn name(self) -> &'static str {
+        self.bare().published_name()
+    }
+
+    /// The contract's reason of this name. The contracts crate names a reason
+    /// only with what it carries, and the name reads none of that, so what
+    /// this one carries says nothing. It is asked its name and handed to no
+    /// one.
+    fn bare(self) -> Names {
+        let concept = Concept::Revenue;
+        let period = Period::Instant { at: Box::default() };
         match self {
-            ReasonName::InputNotApplicable => "input_not_applicable",
-            ReasonName::InputUnknown => "input_unknown",
-            ReasonName::NoPeriod => "no_period",
-            ReasonName::NoPrice => "no_price",
-            ReasonName::BasisUnproven => "basis_unproven",
-            ReasonName::Declined => "declined",
-            ReasonName::CurrencyUnproven => "currency_unproven",
+            ReasonName::InputNotApplicable => Names::InputNotApplicable { concept, period },
+            ReasonName::InputUnknown => Names::InputUnknown { concept, period },
+            ReasonName::NoPeriod => Names::NoPeriod {
+                computing_at: period,
+                sought_by: Box::default(),
+            },
+            ReasonName::NoPrice => Names::NoPrice {
+                no_price: NoPrice::NotAsked {},
+            },
+            ReasonName::BasisUnproven => Names::BasisUnproven {
+                basis_unproven: BasisUnproven::SplitsAbsent {},
+            },
+            ReasonName::Declined => Names::Declined {
+                condition: Box::default(),
+            },
+            ReasonName::CurrencyUnproven => Names::CurrencyUnproven {
+                currency_unproven: CurrencyUnproven::CloseCurrencyUnstated {},
+            },
         }
     }
 

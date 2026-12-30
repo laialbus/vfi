@@ -590,47 +590,6 @@ mod tests {
     use crate::words::{Fault, Of, Part, Piece, Place, Run, Sentence, Unheld};
     use crate::{metrics, rank, reasons};
 
-    /// A case's name as a contract publishes it: the words of the name the
-    /// type gives it, in lower case with a line between them.
-    fn as_published(name: &str) -> String {
-        name.chars()
-            .enumerate()
-            .flat_map(|(at, character)| {
-                (at > 0 && character.is_uppercase())
-                    .then_some('_')
-                    .into_iter()
-                    .chain(character.to_lowercase())
-            })
-            .collect()
-    }
-
-    /// The name the contracts crate's own type gives the case `value` is,
-    /// as the contract publishes it.
-    fn named(value: &impl Debug) -> String {
-        let shown = format!("{value:?}");
-        let name: String = shown
-            .chars()
-            .take_while(|character| character.is_alphanumeric())
-            .collect();
-        as_published(&name)
-    }
-
-    #[test]
-    fn a_case_is_named_as_its_contract_publishes_it() {
-        assert_eq!(as_published("InputNotApplicable"), "input_not_applicable");
-        assert_eq!(named(&NoPrice::NotAsked {}), "not_asked");
-        assert_eq!(
-            named(&NoPrice::DateNotAsked {
-                date: "2025-06-30".into()
-            }),
-            "date_not_asked"
-        );
-        assert_eq!(
-            named(&Concept::EarningsPerShareDiluted),
-            "earnings_per_share_diluted"
-        );
-    }
-
     fn at() -> Period {
         Period::Instant {
             at: "2024-12-31".into(),
@@ -1018,14 +977,23 @@ mod tests {
             .shapes
     }
 
-    /// The catalogue's entries `told`, each once, against one value of each
-    /// case the contracts crate's type has: every case has the entry of its
-    /// name, in the type's order, and no entry is of another name.
-    fn each_named<T: Debug>(told: &[Told], cases: &[T], entry: impl Fn(&T) -> &'static Sentence) {
-        let published: Vec<String> = cases.iter().map(named).collect();
-        assert_eq!(names_of(told), published);
-        for (case, name) in cases.iter().zip(&published) {
-            assert_eq!(entry(case).name, name, "{case:?}");
+    /// The catalogue's entries `told`, each once, against `offered`, every
+    /// name the contracts crate offers of a set: every name has its entry, in
+    /// the set's order, and no entry is of another name. `cases` is one value
+    /// of each case of the set, and each has the entry of the name `published`
+    /// offers for it.
+    fn each_named<T: Debug>(
+        told: &[Told],
+        offered: &[&str],
+        cases: &[T],
+        published: impl Fn(&T) -> &'static str,
+        entry: impl Fn(&T) -> &'static Sentence,
+    ) {
+        assert_eq!(names_of(told), offered);
+        let walked: Vec<&str> = cases.iter().map(published).collect();
+        assert_eq!(walked, offered, "the cases walked are not the whole set");
+        for (case, name) in cases.iter().zip(offered) {
+            assert_eq!(entry(case).name, *name, "{case:?}");
         }
     }
 
@@ -1037,20 +1005,32 @@ mod tests {
             .iter()
             .map(|shaped| shaped.told.clone())
             .collect();
-        each_named(&reasons, &reasons_named(), reasons::reason);
+        each_named(
+            &reasons,
+            Names::PUBLISHED_NAMES,
+            &reasons_named(),
+            Names::published_name,
+            reasons::reason,
+        );
         each_named(
             shapes_of(&catalogue.reasons, "no_price"),
+            NoPrice::PUBLISHED_NAMES,
             &no_prices(),
+            NoPrice::published_name,
             reasons::no_price,
         );
         each_named(
             shapes_of(&catalogue.reasons, "basis_unproven"),
+            BasisUnproven::PUBLISHED_NAMES,
             &bases_unproven(),
+            BasisUnproven::published_name,
             reasons::basis_unproven,
         );
         each_named(
             shapes_of(&catalogue.reasons, "currency_unproven"),
+            CurrencyUnproven::PUBLISHED_NAMES,
             &currencies_unproven(),
+            CurrencyUnproven::published_name,
             reasons::currency_unproven,
         );
         for shaped in &catalogue.reasons {
@@ -1068,12 +1048,18 @@ mod tests {
         let catalogue = catalogue();
         each_named(
             &catalogue.price_reasons,
+            fetch_analyze::Reason::PUBLISHED_NAMES,
             &price_reasons(),
+            fetch_analyze::Reason::published_name,
             reasons::price_reason,
         );
-        each_named(&catalogue.unstated_currencies, &unstated(), |unstated| {
-            reasons::unstated(*unstated)
-        });
+        each_named(
+            &catalogue.unstated_currencies,
+            Unstated::PUBLISHED_NAMES,
+            &unstated(),
+            Unstated::published_name,
+            |unstated| reasons::unstated(*unstated),
+        );
     }
 
     #[test]
@@ -1084,10 +1070,18 @@ mod tests {
             .iter()
             .map(|shaped| shaped.told.clone())
             .collect();
-        each_named(&noted, &notes()[..1], metrics::noted);
+        each_named(
+            &noted,
+            Noted::PUBLISHED_NAMES,
+            &notes()[..1],
+            Noted::published_name,
+            metrics::noted,
+        );
         each_named(
             shapes_of(&catalogue.notes, "stated_otherwise"),
+            StatedOtherwise::PUBLISHED_NAMES,
             &notes_shaped(),
+            StatedOtherwise::published_name,
             metrics::note_shaped,
         );
     }
@@ -1100,16 +1094,28 @@ mod tests {
             .map(|input| input.concept)
             .collect();
         assert_eq!(held, Concept::ALL);
+        let named: Vec<&str> = held.iter().map(Concept::published_name).collect();
+        assert_eq!(named, Concept::PUBLISHED_NAMES);
     }
 
     #[test]
     fn a_name_the_contract_states_with_no_entry_and_an_entry_of_no_name_are_both_caught() {
         let catalogue = catalogue();
-        let short: Vec<fetch_analyze::Reason> = price_reasons().into_iter().skip(1).collect();
-        let dropped = std::panic::catch_unwind(|| {
-            each_named(&catalogue.price_reasons, &short, reasons::price_reason);
-        });
-        assert!(dropped.is_err());
+        let held = |told: &[Told], cases: &[fetch_analyze::Reason]| {
+            std::panic::catch_unwind(|| {
+                each_named(
+                    told,
+                    fetch_analyze::Reason::PUBLISHED_NAMES,
+                    cases,
+                    fetch_analyze::Reason::published_name,
+                    reasons::price_reason,
+                );
+            })
+        };
+        let (told, cases) = (&catalogue.price_reasons, price_reasons());
+        assert!(held(told, &cases).is_ok());
+        assert!(held(&told[1..], &cases).is_err());
+        assert!(held(told, &cases[1..]).is_err());
 
         let renamed = Sentence {
             name: "an_invented_name",
@@ -1120,9 +1126,13 @@ mod tests {
             catalogue.unstated_currencies[1].clone(),
         ];
         let misnamed = std::panic::catch_unwind(|| {
-            each_named(&planted, &unstated(), |unstated| {
-                reasons::unstated(*unstated)
-            });
+            each_named(
+                &planted,
+                Unstated::PUBLISHED_NAMES,
+                &unstated(),
+                Unstated::published_name,
+                |unstated| reasons::unstated(*unstated),
+            );
         });
         assert!(misnamed.is_err());
     }
