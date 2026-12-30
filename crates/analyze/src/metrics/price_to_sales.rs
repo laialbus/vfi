@@ -155,6 +155,7 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         meaning: "Market capitalisation, the unadjusted close at the valuation date times the \
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over revenue for the year.",
+        meaning_terms: &[],
         // M, here and below, is as `market_capitalisation.rs` has it, and V is
         // the vocabulary's own `meaning` of a concept. M, "The derivations, in
         // formula order", and the chapter, page 2.

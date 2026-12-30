@@ -11,6 +11,9 @@
 //! a setting's preset, a source's own words given as the source's, or an
 //! example that says it is invented and whose result the metric's own
 //! derivation gives. A month is such a constant, and is said by its name.
+//!
+//! A part does not explain a term of the trade. It names the term where it
+//! uses it, and the entry `terms` holds for that term explains it.
 
 use vfi_contracts::analyze_store::{
     BasisUnproven, CurrencyUnproven, Names, NoPrice, Noted, StatedOtherwise,
@@ -22,6 +25,7 @@ use crate::arithmetic::shorter::grouped;
 use crate::constants::calendar::MONTH_NAMES;
 use crate::rank::{Range, Refusal, Struck, Use, Why};
 use crate::settings;
+use crate::terms::{ExplainedBy, Term};
 
 /// A part of an entry: its words, or that they are not yet written.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,6 +50,14 @@ pub(crate) enum Piece {
         words: &'static str,
         cited: &'static str,
     },
+    /// Words typed here that use a term, held as `Said` is. They read on from
+    /// what stands before them and into what follows.
+    #[allow(dead_code, reason = "no part on main names its terms yet")]
+    Term { words: &'static str, of: Term },
+    /// The terms the passage quoted just before this uses, named beside it. It
+    /// adds no word.
+    #[allow(dead_code, reason = "no part on main names its terms yet")]
+    Beside(&'static [Term]),
     /// An example over invented amounts. Only a metric's part holds one.
     Example(Example),
     /// What the thing the sentence is of carries there.
@@ -80,6 +92,9 @@ pub(crate) struct Example {
 pub(crate) enum Told {
     /// Words typed here, held as [`Piece::Said`] is.
     Said(&'static str),
+    /// Words typed here that use a term, held as [`Piece::Term`] is.
+    #[allow(dead_code, reason = "no part on main names its terms yet")]
+    Term { words: &'static str, of: Term },
     /// What is invented, its number shown where this stands.
     Shown(Invented),
     /// The figure the derivation gives, as a reader is shown a figure of the
@@ -122,7 +137,7 @@ impl Example {
             .iter()
             .filter_map(|told| match told {
                 Told::Shown(invented) => Some(*invented),
-                Told::Said(_) | Told::Result => None,
+                Told::Said(_) | Told::Term { .. } | Told::Result => None,
             })
             .chain(self.unshown.iter().copied())
     }
@@ -252,12 +267,62 @@ pub enum Words {
 pub enum Run {
     /// The tool's own words.
     Said(Box<str>),
-    /// A source's own words, and where they stand.
-    Quoted { words: Box<str>, cited: Box<str> },
+    /// A source's own words, where they stand, and the entry that explains
+    /// each term they use.
+    Quoted {
+        words: Box<str>,
+        cited: Box<str>,
+        terms_named: Vec<ExplainedBy>,
+    },
+    /// The tool's own words where they use a term, and the entry that explains
+    /// it.
+    Term {
+        words: Box<str>,
+        explained_by: ExplainedBy,
+    },
     /// A place analyze fills from what one reason carries. Only a sentence
     /// the catalogue gives holds one: a sentence handed back for one reason,
     /// one note, one company or one refusal holds none.
     Place(Place),
+}
+
+impl Words {
+    /// The entries that explain the terms the words use, each once, in the
+    /// order they first stand there. Words not yet written name none.
+    pub fn terms_named(&self) -> Vec<ExplainedBy> {
+        named_in([self])
+    }
+}
+
+/// The entries that explain the terms `parts` use, each once, in the order
+/// they first stand there.
+pub(crate) fn named_in<'a>(parts: impl IntoIterator<Item = &'a Words>) -> Vec<ExplainedBy> {
+    let named = parts
+        .into_iter()
+        .flat_map(|words| match words {
+            Words::NotYetWritten => &[][..],
+            Words::Written(runs) => &runs[..],
+        })
+        .flat_map(|run| match run {
+            Run::Term { explained_by, .. } => std::slice::from_ref(explained_by),
+            Run::Quoted { terms_named, .. } => terms_named,
+            Run::Said(_) | Run::Place(_) => &[],
+        });
+    each_once(named.copied())
+}
+
+/// The entries that explain `terms`, each once, in order.
+pub(crate) fn explaining(terms: &[Term]) -> Vec<ExplainedBy> {
+    each_once(terms.iter().map(|term| term.explained_by()))
+}
+
+pub(crate) fn each_once(named: impl IntoIterator<Item = ExplainedBy>) -> Vec<ExplainedBy> {
+    named.into_iter().fold(Vec::new(), |mut once, entry| {
+        if !once.contains(&entry) {
+            once.push(entry);
+        }
+        once
+    })
 }
 
 /// Why a part cannot be finished.
@@ -269,6 +334,8 @@ pub(crate) enum Fault {
     NumberTyped,
     /// A name from the code, or a backtick, typed into the words.
     NameFromTheCode,
+    /// Terms named beside a passage where none was quoted just before.
+    BesideNoPassage,
     /// A preset of no setting.
     NoSuchSetting,
     /// A constant, an amount or a close whose characters state no number.
@@ -465,10 +532,14 @@ pub(crate) fn finish(
             Piece::Quoted { words, cited } => runs.push(Run::Quoted {
                 words: (*words).into(),
                 cited: (*cited).into(),
+                terms_named: Vec::new(),
             }),
-            Piece::Example(example) => {
-                say(&mut runs, &example_said(example, worked)?);
-            }
+            Piece::Term { words, of } => runs.push(naming(words, *of)?),
+            Piece::Beside(terms) => match runs.last_mut() {
+                Some(Run::Quoted { terms_named, .. }) => *terms_named = explaining(terms),
+                _ => return Err(Fault::BesideNoPassage),
+            },
+            Piece::Example(example) => append(&mut runs, &example_said(example, worked)?),
             Piece::Place(place) => match places {
                 Places::Kept(carried) if carried.contains(place) => runs.push(Run::Place(*place)),
                 Places::Kept(_) => return Err(Fault::PlaceNotCarried(*place)),
@@ -511,16 +582,29 @@ fn append(runs: &mut Vec<Run>, words: &[Run]) {
     for run in words {
         match run {
             Run::Said(text) => say(runs, text),
-            Run::Quoted { .. } | Run::Place(_) => runs.push(run.clone()),
+            Run::Quoted { .. } | Run::Term { .. } | Run::Place(_) => runs.push(run.clone()),
         }
     }
 }
 
 fn blank(run: &Run) -> bool {
     match run {
-        Run::Said(text) | Run::Quoted { words: text, .. } => text.trim().is_empty(),
+        Run::Said(text) | Run::Quoted { words: text, .. } | Run::Term { words: text, .. } => {
+            text.trim().is_empty()
+        }
         Run::Place(_) => false,
     }
+}
+
+/// `words` as they use `of`. A term is named by words, and never by none.
+fn naming(words: &str, of: Term) -> Result<Run, Fault> {
+    if words.trim().is_empty() {
+        return Err(Fault::Empty);
+    }
+    Ok(Run::Term {
+        words: typed(words)?.into(),
+        explained_by: of.explained_by(),
+    })
 }
 
 /// `text`, where it is words a sentence may hold as typed.
@@ -592,9 +676,9 @@ fn number(characters: &str) -> Result<Box<str>, Fault> {
         .ok_or(Fault::NotANumber)
 }
 
-fn example_said(example: &Example, worked: Option<Worked<'_>>) -> Result<String, Fault> {
+fn example_said(example: &Example, worked: Option<Worked<'_>>) -> Result<Vec<Run>, Fault> {
     let says_invented = example.said.iter().any(|told| match told {
-        Told::Said(text) => text.to_lowercase().contains(INVENTED),
+        Told::Said(text) | Told::Term { words: text, .. } => text.to_lowercase().contains(INVENTED),
         Told::Shown(_) | Told::Result => false,
     });
     if !says_invented {
@@ -602,15 +686,16 @@ fn example_said(example: &Example, worked: Option<Worked<'_>>) -> Result<String,
     }
     let figure =
         worked.ok_or(Fault::ExampleOfNoMetric)?(example).ok_or(Fault::ExampleGivesNoFigure)?;
-    example
-        .said
-        .iter()
-        .map(|told| match told {
-            Told::Said(text) => typed(text).map(Into::into),
-            Told::Shown(invented) => number(invented.number()),
-            Told::Result => Ok(figure.clone()),
-        })
-        .collect()
+    let mut runs = Vec::new();
+    for told in example.said {
+        match told {
+            Told::Said(text) => say(&mut runs, typed(text)?),
+            Told::Term { words, of } => runs.push(naming(words, *of)?),
+            Told::Shown(invented) => say(&mut runs, &number(invented.number())?),
+            Told::Result => say(&mut runs, &figure),
+        }
+    }
+    Ok(runs)
 }
 
 #[cfg(test)]
@@ -621,6 +706,7 @@ mod tests {
     };
     use crate::constants::calendar::{MONTH_NAMES, MONTHS};
     use crate::constants::select_blue_chip::SELECT_BLUE_CHIP_YEARS;
+    use crate::terms::{ExplainedBy, Term};
     use vfi_contracts::canonical_concepts::Concept;
 
     /// A part of the pieces a test puts together as it runs.
@@ -635,7 +721,8 @@ mod tests {
                 .iter()
                 .map(|run| match run {
                     Run::Said(text) => text.to_string(),
-                    Run::Quoted { words, cited } => format!("<{words}|{cited}>"),
+                    Run::Quoted { words, cited, .. } => format!("<{words}|{cited}>"),
+                    Run::Term { words, .. } => format!("[{words}]"),
                     Run::Place(place) => format!("{{{place:?}}}"),
                 })
                 .collect(),
@@ -792,9 +879,76 @@ mod tests {
                 Run::Quoted {
                     words: "an invented level of 2.5 or more, 9 years in 12".into(),
                     cited: "an invented page 42".into(),
+                    terms_named: Vec::new(),
                 },
             ]))
         );
+    }
+
+    #[test]
+    fn a_part_names_each_term_it_uses_once_in_the_order_they_first_stand() {
+        let quoted = Piece::Quoted {
+            words: "an invented passage on margins and shares",
+            cited: "an invented page",
+        };
+        let words = plain(part(vec![
+            Piece::Said("An invented sentence on "),
+            Piece::Term {
+                words: "working capital",
+                of: Term::WorkingCapital,
+            },
+            Piece::Said(": "),
+            quoted,
+            Piece::Beside(&[Term::Margin, Term::CurrentAssets, Term::WorkingCapital]),
+            Piece::Said(", and "),
+            Piece::Term {
+                words: "Margins",
+                of: Term::Margin,
+            },
+            Piece::Said(" again."),
+        ]))
+        .expect("the part holds what a part may");
+        assert_eq!(
+            said(&words),
+            "An invented sentence on [working capital]: \
+             <an invented passage on margins and shares|an invented page>, and [Margins] again."
+        );
+        assert_eq!(
+            words.terms_named(),
+            [
+                ExplainedBy::Term("working_capital"),
+                ExplainedBy::Term("margin"),
+                ExplainedBy::Concept(Concept::CurrentAssets),
+            ]
+        );
+        assert_eq!(Words::NotYetWritten.terms_named(), []);
+
+        for astray in [
+            vec![Piece::Beside(&[Term::Margin])],
+            vec![quoted, Piece::Said(", "), Piece::Beside(&[Term::Margin])],
+        ] {
+            assert_eq!(plain(part(astray)), Err(Fault::BesideNoPassage));
+        }
+    }
+
+    #[test]
+    fn a_sentence_filled_into_another_brings_the_terms_it_names() {
+        let named = plain(Part::Written(&[
+            Piece::Said("an invented "),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+        ]))
+        .expect("the part holds what a part may");
+        let whole = finish(
+            Part::Written(&[Piece::Said("On "), Piece::Place(Place::Metric)]),
+            Places::Filled(&[(Place::Metric, Filling::Words(named))]),
+            None,
+        )
+        .expect("the place is filled");
+        assert_eq!(said(&whole), "On an invented [margin]");
+        assert_eq!(whole.terms_named(), [ExplainedBy::Term("margin")]);
     }
 
     #[test]
@@ -874,6 +1028,27 @@ mod tests {
             said(&finish(part, Places::Kept(&[]), Some(&worked)).expect("the example is worked")),
             "In an invented year, a profit of 4,000 gives 0.400."
         );
+
+        const NAMING: Example = Example {
+            said: &[
+                Told::Said("In an invented year, a "),
+                Told::Term {
+                    words: "profit",
+                    of: Term::Profit,
+                },
+                Told::Said(" gives "),
+                Told::Result,
+            ],
+            ..EXAMPLE
+        };
+        let named = finish(
+            Part::Written(&[Piece::Example(NAMING)]),
+            Places::Kept(&[]),
+            Some(&|_| Some("0.400".into())),
+        )
+        .expect("the example is worked");
+        assert_eq!(said(&named), "In an invented year, a [profit] gives 0.400");
+        assert_eq!(named.terms_named(), [ExplainedBy::Term("profit")]);
     }
 
     #[test]

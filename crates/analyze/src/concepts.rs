@@ -9,7 +9,7 @@
 use vfi_contracts::canonical_concepts::Concept;
 
 use crate::catalogue;
-use crate::words::{Fault, HELD, Part, Piece, plain};
+use crate::words::{Fault, HELD, Part, Piece, named_in, plain};
 
 /// The name a person reads for `concept`: a name and no sentence, which stands
 /// at the head of a line and inside a sentence. Each comes from the concept's
@@ -64,9 +64,11 @@ pub(crate) fn plain_name(concept: Concept) -> Part {
 
 /// `concept` with its name for a reader, as the catalogue states it.
 pub(crate) fn catalogued(concept: Concept) -> Result<catalogue::Input, Fault> {
+    let plain_name = plain(plain_name(concept))?;
     Ok(catalogue::Input {
         concept,
-        plain_name: plain(plain_name(concept))?,
+        terms_named: named_in([&plain_name]),
+        plain_name,
     })
 }
 

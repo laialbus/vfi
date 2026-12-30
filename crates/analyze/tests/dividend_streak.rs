@@ -316,7 +316,7 @@ fn shown(words: &Words) -> Option<String> {
         Words::Written(runs) => Some(
             runs.iter()
                 .map(|run| match run {
-                    Run::Said(said) => said.to_string(),
+                    Run::Said(said) | Run::Term { words: said, .. } => said.to_string(),
                     Run::Quoted { words, .. } => format!("\"{words}\""),
                     Run::Place(place) => format!("{place:?}"),
                 })
@@ -544,7 +544,7 @@ fn the_publishers_claim_never_stands_without_its_caution_next() {
                 runs.iter()
                     .filter_map(|run| match run {
                         Run::Quoted { words, .. } => Some(words.to_string()),
-                        Run::Said(_) | Run::Place(_) => None,
+                        Run::Said(_) | Run::Term { .. } | Run::Place(_) => None,
                     })
                     .collect::<Vec<_>>(),
             ),

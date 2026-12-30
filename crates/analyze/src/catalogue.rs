@@ -11,6 +11,12 @@
 //! and hand back its sentence whole, every place filled, so a caller joins no
 //! text.
 //!
+//! A term of the trade is explained once, in an entry of its own or in the
+//! entry of the one thing it is the name of. Everything else the catalogue
+//! holds says which entries explain the terms its parts use, and so does a
+//! sentence handed back, by [`Words::terms_named`]. Why is
+//! `docs/adr/where-a-term-of-the-trade-is-explained-once.md`'s.
+//!
 //! Nothing here reads a history, a price or a stored result, and nothing a
 //! figure is worked out from reads a word.
 
@@ -25,10 +31,11 @@ use crate::arithmetic::shorter::ROUNDED;
 use crate::constants::figure::SIGNIFICANT_DIGITS;
 use crate::rank::{self, Better, Condition, Order, Refusal, Use, Why};
 use crate::settings::{self, ShownDigits};
-use crate::words::{Fault, HELD, Of, Part, Parts, Places, Sentence, finish, plain};
-use crate::{concepts, metrics, reasons};
+use crate::words::{Fault, HELD, Of, Part, Parts, Places, Sentence, finish, named_in, plain};
+use crate::{concepts, metrics, reasons, terms};
 
 pub use crate::metrics::{ReadAs, Shape, Unit};
+pub use crate::terms::ExplainedBy;
 pub use crate::words::{Place, Run, Unheld, Words};
 
 /// Everything analyze says for a reader, under the method version and the
@@ -64,6 +71,8 @@ pub struct Catalogue {
     /// Every note, each with the shapes it takes.
     pub notes: Vec<Shaped>,
     pub ranking: Ranking,
+    /// Every term of the trade that has an entry of its own.
+    pub terms: Vec<TermSaid>,
 }
 
 /// How a figure is shown, said once for every figure.
@@ -111,6 +120,9 @@ pub struct Metric {
     pub inputs: Vec<Input>,
     /// Each `declined` condition the metric can be absent under.
     pub conditions: Vec<Told>,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there, and then those `meaning` alone uses.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 /// A concept with its name for a reader.
@@ -119,6 +131,9 @@ pub struct Metric {
 pub struct Input {
     pub concept: Concept,
     pub plain_name: Words,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 /// What the catalogue states of a setting.
@@ -139,6 +154,9 @@ pub struct Setting {
     pub reason: Words,
     /// The preset's source, or none where none exists.
     pub source: Option<Words>,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 /// The words for a unit.
@@ -147,6 +165,9 @@ pub struct Setting {
 pub struct UnitSaid {
     pub unit: Unit,
     pub said: Words,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 /// The words for a shape of period.
@@ -160,6 +181,9 @@ pub struct ShapeSaid {
     /// How one period of the shape is said, where a sentence has a place for
     /// a period.
     pub dated: Words,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 /// What a reader is told of a reason, a shape of one, a rule, a condition, a
@@ -178,6 +202,9 @@ pub struct Told {
     /// A longer account of what it usually means, or none where none is
     /// written. An account holds no place.
     pub account: Option<Words>,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 /// A reason, a note, a reason a company is listed apart or a reason a request
@@ -218,15 +245,38 @@ pub struct Explained {
     pub low: Words,
     pub misleads: Words,
     pub source: Words,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
+}
+
+/// What the catalogue states of a term of the trade that has an entry of its
+/// own.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct TermSaid {
+    /// The name [`ExplainedBy::Term`] names the entry by.
+    pub name: &'static str,
+    /// The term, as a person reads it.
+    pub term: &'static str,
+    pub explanation: Words,
+    /// Where the explanation came from.
+    pub source: Words,
+    /// The entries that explain the terms its parts use, each once, in the
+    /// order they first stand there.
+    pub terms_named: Vec<ExplainedBy>,
 }
 
 impl Told {
     pub(crate) fn of(sentence: &Sentence) -> Result<Told, Fault> {
+        let said = finish(sentence.said, Places::Kept(sentence.carries), None)?;
+        let account = sentence.account.map(plain).transpose()?;
         Ok(Told {
             name: sentence.name,
             carries: sentence.carries,
-            said: finish(sentence.said, Places::Kept(sentence.carries), None)?,
-            account: sentence.account.map(plain).transpose()?,
+            terms_named: named_in(std::iter::once(&said).chain(&account)),
+            said,
+            account,
         })
     }
 }
@@ -245,13 +295,20 @@ impl Shaped {
 
 impl Explained {
     pub(crate) fn of(parts: Parts) -> Result<Explained, Fault> {
+        let plain_name = plain(parts.plain_name)?;
+        let measures = plain(parts.measures)?;
+        let high = plain(parts.high)?;
+        let low = plain(parts.low)?;
+        let misleads = plain(parts.misleads)?;
+        let source = plain(parts.source)?;
         Ok(Explained {
-            plain_name: plain(parts.plain_name)?,
-            measures: plain(parts.measures)?,
-            high: plain(parts.high)?,
-            low: plain(parts.low)?,
-            misleads: plain(parts.misleads)?,
-            source: plain(parts.source)?,
+            terms_named: named_in([&plain_name, &measures, &high, &low, &misleads, &source]),
+            plain_name,
+            measures,
+            high,
+            low,
+            misleads,
+            source,
         })
     }
 }
@@ -301,6 +358,7 @@ pub fn catalogue() -> Catalogue {
         unstated_currencies: reasons::unstated_currencies(),
         notes: metrics::notes(),
         ranking: rank::told_of_a_ranking(),
+        terms: terms::catalogued(),
     }
 }
 
@@ -519,7 +577,28 @@ pub fn run_named(run: &Run) -> &'static str {
     match run {
         Run::Said(_) => "said",
         Run::Quoted { .. } => "quoted",
+        Run::Term { .. } => "term",
         Run::Place(_) => "place",
+    }
+}
+
+/// The name a hand-over carries the kind of `entry` by, the kind of thing
+/// whose entry explains a term.
+pub fn explained_by_named(entry: ExplainedBy) -> &'static str {
+    match entry {
+        ExplainedBy::Term(_) => "term",
+        ExplainedBy::Concept(_) => "concept",
+        ExplainedBy::Metric(_) => "metric",
+        ExplainedBy::Setting(_) => "setting",
+    }
+}
+
+/// The name of the entry the catalogue holds that is `entry`, among those of
+/// its kind.
+pub fn explaining_entry_named(entry: ExplainedBy) -> &'static str {
+    match entry {
+        ExplainedBy::Term(name) | ExplainedBy::Metric(name) | ExplainedBy::Setting(name) => name,
+        ExplainedBy::Concept(concept) => concept.published_name(),
     }
 }
 
@@ -571,7 +650,7 @@ fn whole(finished: Result<Words, Fault>) -> Result<Words, Unheld> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fmt::Debug;
 
     use vfi_contracts::analyze_store::{
@@ -580,13 +659,14 @@ mod tests {
     use vfi_contracts::canonical_concepts::{Concept, Period};
     use vfi_contracts::fetch_analyze::{self, SplitFactor, Unstated};
 
-    use super::{ReadAs, Shape, Shaped, Told, Unit, Words, catalogue, kept, whole};
+    use super::{ExplainedBy, ReadAs, Shape, Shaped, Told, Unit, Words, catalogue, kept, whole};
     use crate::arithmetic::shorter::{Figure, shorter};
     use crate::constants::figure::SIGNIFICANT_DIGITS;
     use crate::constants::ranking::RANKING_VERSION;
     use crate::method::METHOD_VERSION;
     use crate::rank::{Better, Company, Condition, Only, Order, Range, Refusal, Struck, Use, Why};
     use crate::settings::ShownDigits;
+    use crate::terms::Term;
     use crate::words::{Fault, Of, Part, Piece, Place, Run, Sentence, Unheld};
     use crate::{metrics, rank, reasons};
 
@@ -1358,7 +1438,7 @@ mod tests {
 
     /// The name of every case of each enumeration that is analyze's own and
     /// that a hand-over spells, beside the enumeration's.
-    fn names_of_analyzes_own() -> [(&'static str, Vec<&'static str>); 10] {
+    fn names_of_analyzes_own() -> [(&'static str, Vec<&'static str>); 11] {
         fn named<T>(cases: Vec<T>, name: impl Fn(&T) -> &'static str) -> Vec<&'static str> {
             cases.iter().map(name).collect()
         }
@@ -1401,8 +1481,19 @@ mod tests {
             Run::Quoted { .. } => Run::Quoted {
                 words: "invented".into(),
                 cited: "an invented page".into(),
+                terms_named: Vec::new(),
+            },
+            Run::Term { .. } => Run::Term {
+                words: "invented".into(),
+                explained_by: ExplainedBy::Term("invented"),
             },
             Run::Place(_) => Run::Place(Place::Date),
+        );
+        let explained_by = each_case!(ExplainedBy:
+            ExplainedBy::Term(_) => ExplainedBy::Term("invented"),
+            ExplainedBy::Concept(_) => ExplainedBy::Concept(Concept::Revenue),
+            ExplainedBy::Metric(_) => ExplainedBy::Metric("gross_margin"),
+            ExplainedBy::Setting(_) => ExplainedBy::Setting("dividend_streak_years"),
         );
         let unheld = each_case!(Unheld:
             Unheld::Condition => Unheld::Condition,
@@ -1431,6 +1522,10 @@ mod tests {
             ("Order", named(orders, super::order_named)),
             ("Words", named(words, super::words_named)),
             ("Run", named(runs, super::run_named)),
+            (
+                "ExplainedBy",
+                named(explained_by, |entry| super::explained_by_named(*entry)),
+            ),
             (
                 "Unheld",
                 named(unheld, |unheld| super::unheld_named(*unheld)),
@@ -1536,72 +1631,86 @@ mod tests {
         }
     }
 
-    /// Every part the catalogue holds, each with what it is a part of.
-    fn every_part(catalogue: &super::Catalogue) -> Vec<(String, &Words)> {
-        fn told<'a>(kind: &str, told: &'a Told) -> Vec<(String, &'a Words)> {
-            std::iter::once(&told.said)
-                .chain(&told.account)
-                .map(|words| (format!("{kind} {}", told.name), words))
+    /// A part the catalogue holds: what it is a part of, which part, and its
+    /// words.
+    pub(crate) type Held<'a> = (String, &'static str, &'a Words);
+
+    /// Every part the catalogue holds.
+    pub(crate) fn every_part(catalogue: &super::Catalogue) -> Vec<Held<'_>> {
+        fn told<'a>(kind: &str, told: &'a Told) -> Vec<Held<'a>> {
+            let of = format!("{kind} {}", told.name);
+            std::iter::once((of.clone(), "said", &told.said))
+                .chain(
+                    told.account
+                        .iter()
+                        .map(|words| (of.clone(), "account", words)),
+                )
                 .collect()
         }
-        fn shaped<'a>(kind: &str, shaped: &'a [Shaped]) -> Vec<(String, &'a Words)> {
+        fn shaped<'a>(kind: &str, shaped: &'a [Shaped]) -> Vec<Held<'a>> {
             shaped
                 .iter()
                 .flat_map(|shaped| std::iter::once(&shaped.told).chain(&shaped.shapes))
                 .flat_map(|each| told(kind, each))
                 .collect()
         }
-        fn explained<'a>(kind: &str, explained: &'a super::Explained) -> Vec<(String, &'a Words)> {
+        fn explained<'a>(kind: &str, explained: &'a super::Explained) -> Vec<Held<'a>> {
             [
-                &explained.plain_name,
-                &explained.measures,
-                &explained.high,
-                &explained.low,
-                &explained.misleads,
-                &explained.source,
+                ("plain_name", &explained.plain_name),
+                ("measures", &explained.measures),
+                ("high", &explained.high),
+                ("low", &explained.low),
+                ("misleads", &explained.misleads),
+                ("source", &explained.source),
             ]
-            .map(|words| (kind.to_string(), words))
+            .map(|(part, words)| (kind.to_string(), part, words))
             .into()
         }
-        fn all<'a>(kind: &str, each: &'a [Told]) -> Vec<(String, &'a Words)> {
+        fn all<'a>(kind: &str, each: &'a [Told]) -> Vec<Held<'a>> {
             each.iter().flat_map(|each| told(kind, each)).collect()
         }
 
         let metrics = catalogue.metrics.iter().flat_map(|metric| {
             [
-                &metric.plain_name,
-                &metric.measures,
-                &metric.high,
-                &metric.low,
-                &metric.misleads,
-                &metric.source,
+                ("plain_name", &metric.plain_name),
+                ("measures", &metric.measures),
+                ("high", &metric.high),
+                ("low", &metric.low),
+                ("misleads", &metric.misleads),
+                ("source", &metric.source),
             ]
-            .map(|words| (format!("metric {}", metric.name), words))
+            .map(|(part, words)| (format!("metric {}", metric.name), part, words))
         });
         let settings = catalogue.settings.iter().flat_map(|setting| {
             [
-                &setting.plain_name,
-                &setting.meaning,
-                &setting.unit,
-                &setting.reason,
+                ("plain_name", &setting.plain_name),
+                ("meaning", &setting.meaning),
+                ("unit", &setting.unit),
+                ("reason", &setting.reason),
             ]
             .into_iter()
-            .chain(&setting.source)
-            .map(|words| (format!("setting {}", setting.name), words))
+            .chain(setting.source.iter().map(|source| ("source", source)))
+            .map(|(part, words)| (format!("setting {}", setting.name), part, words))
         });
         let units = catalogue
             .units
             .iter()
-            .map(|unit| (format!("unit {:?}", unit.unit), &unit.said));
+            .map(|unit| (format!("unit {:?}", unit.unit), "said", &unit.said));
         let shapes = catalogue.shapes.iter().flat_map(|shape| {
-            [&shape.said, &shape.dated].map(|words| (format!("shape {:?}", shape.shape), words))
+            [("said", &shape.said), ("dated", &shape.dated)]
+                .map(|(part, words)| (format!("shape {:?}", shape.shape), part, words))
         });
-        let concepts = catalogue
-            .concepts
-            .iter()
-            .map(|input| (format!("concept {:?}", input.concept), &input.plain_name));
+        let concepts = catalogue.concepts.iter().map(|input| {
+            let of = format!("concept {}", input.concept.published_name());
+            (of, "plain_name", &input.plain_name)
+        });
+        let terms = catalogue.terms.iter().flat_map(|term| {
+            [("explanation", &term.explanation), ("source", &term.source)]
+                .map(|(part, words)| (format!("term {}", term.name), part, words))
+        });
+        let rounded = &catalogue.shown.rounded;
 
-        std::iter::once(("the rounded figure".to_string(), &catalogue.shown.rounded))
+        std::iter::once(("the rounded figure".to_string(), "said", rounded))
             .chain(metrics)
             .chain(settings)
             .chain(units)
@@ -1618,6 +1727,7 @@ mod tests {
             .chain(shaped("listed apart", &catalogue.ranking.apart))
             .chain(all("range", &catalogue.ranking.ranges))
             .chain(shaped("refused", &catalogue.ranking.refusals))
+            .chain(terms)
             .collect()
     }
 
@@ -1629,11 +1739,13 @@ mod tests {
             return true;
         };
         let blank = runs.iter().all(|run| match run {
-            Run::Said(text) | Run::Quoted { words: text, .. } => text.trim().is_empty(),
+            Run::Said(text) | Run::Quoted { words: text, .. } | Run::Term { words: text, .. } => {
+                text.trim().is_empty()
+            }
             Run::Place(_) => false,
         });
         let typed = runs.iter().all(|run| match run {
-            Run::Said(text) => !text.contains(['`', '_']),
+            Run::Said(text) | Run::Term { words: text, .. } => !text.contains(['`', '_']),
             Run::Quoted { .. } | Run::Place(_) => true,
         });
         !blank && typed
@@ -1643,8 +1755,8 @@ mod tests {
     fn every_part_the_catalogue_holds_is_words_or_not_yet_written_and_never_a_blank() {
         let catalogue = catalogue();
         let parts = every_part(&catalogue);
-        for (of, words) in &parts {
-            assert!(shown_to_a_reader(words), "{of}: {words:?}");
+        for (of, part, words) in &parts {
+            assert!(shown_to_a_reader(words), "{of}, {part}: {words:?}");
         }
 
         let per_metric = 6;
@@ -1652,16 +1764,24 @@ mod tests {
         assert_eq!(
             parts
                 .iter()
-                .filter(|(of, _)| of.starts_with("metric "))
+                .filter(|(of, ..)| of.starts_with("metric "))
                 .count(),
             crate::metric_names().count() * per_metric
         );
         assert_eq!(
             parts
                 .iter()
-                .filter(|(of, _)| of.starts_with("setting "))
+                .filter(|(of, ..)| of.starts_with("setting "))
                 .count(),
             crate::Settings::preset().used().len() * per_setting
+        );
+        let per_term = 2;
+        assert_eq!(
+            parts
+                .iter()
+                .filter(|(of, ..)| of.starts_with("term "))
+                .count(),
+            catalogue.terms.len() * per_term
         );
 
         assert!(!shown_to_a_reader(&Words::Written(vec![Run::Said(
@@ -1732,6 +1852,37 @@ mod tests {
         ] {
             assert_eq!(Told::of(&refused), Err(fault), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn a_sentence_says_which_terms_it_and_its_account_name() {
+        let naming = Sentence {
+            name: "an_invented_sentence",
+            carries: &[],
+            said: Part::Written(&[Piece::Term {
+                words: "Invented earnings.",
+                of: Term::Earnings,
+            }]),
+            account: Some(Part::Written(&[
+                Piece::Term {
+                    words: "Invented revenue",
+                    of: Term::Revenue,
+                },
+                Piece::Term {
+                    words: " and earnings.",
+                    of: Term::Earnings,
+                },
+            ])),
+        };
+        let told = Told::of(&naming).expect("the sentence holds what a sentence may");
+        assert_eq!(
+            told.terms_named,
+            [
+                ExplainedBy::Term("earnings"),
+                ExplainedBy::Concept(Concept::Revenue),
+            ]
+        );
+        assert_eq!(told.said.terms_named(), [ExplainedBy::Term("earnings")]);
     }
 
     /// A sentence a test plants for `of`: a word for what it is of, and a

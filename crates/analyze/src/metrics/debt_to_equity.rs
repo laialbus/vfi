@@ -58,6 +58,7 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
         meaning: "Short-term and long-term debt together over shareholders' equity at the \
                   period's end: the borrowing the business carries for each unit of its \
                   owners' claim.",
+        meaning_terms: &[],
         // K, "Some figures read the wrong way".
         plain_name: Part::Written(&[Piece::Said("Debt to equity")]),
         measures: Part::Written(&[

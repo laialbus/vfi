@@ -521,7 +521,7 @@ fn shown(words: &Words) -> Option<String> {
         Words::Written(runs) => Some(
             runs.iter()
                 .map(|run| match run {
-                    Run::Said(said) => said.to_string(),
+                    Run::Said(said) | Run::Term { words: said, .. } => said.to_string(),
                     Run::Quoted { words, .. } => format!("\"{words}\""),
                     Run::Place(place) => format!("{place:?}"),
                 })
@@ -607,7 +607,7 @@ fn quotes(words: &Words, passage: &str, place: &str) -> bool {
         return false;
     };
     runs.iter().any(|run| {
-        matches!(run, Run::Quoted { words, cited }
+        matches!(run, Run::Quoted { words, cited, .. }
             if words.starts_with(passage)
                 && cited.starts_with("Damodaran, A., Investment Valuation, 2nd ed.")
                 && cited.contains("chapter 18,")

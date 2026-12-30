@@ -502,8 +502,8 @@ fn shown(words: &Words) -> Option<String> {
         Words::Written(runs) => Some(
             runs.iter()
                 .map(|run| match run {
-                    Run::Said(said) => said.to_string(),
-                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Said(said) | Run::Term { words: said, .. } => said.to_string(),
+                    Run::Quoted { words, cited, .. } => format!("\"{words}\" ({cited})"),
                     Run::Place(place) => format!("{place:?}"),
                 })
                 .collect(),
@@ -519,7 +519,7 @@ fn numbers_said(words: &Words) -> Vec<String> {
     };
     runs.iter()
         .filter_map(|run| match run {
-            Run::Said(said) => Some(said),
+            Run::Said(said) | Run::Term { words: said, .. } => Some(said),
             Run::Quoted { .. } | Run::Place(_) => None,
         })
         .flat_map(|said| {

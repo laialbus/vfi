@@ -115,6 +115,7 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                   equity, preferred claim included, at the instants it opens and closes at: \
                   the profit the business earned for each unit of its owners' claim while \
                   earning it.",
+        meaning_terms: &[],
         // R, "What a return on equity is".
         plain_name: Part::Written(&[Piece::Said("Return on equity")]),
         measures: Part::Written(&[

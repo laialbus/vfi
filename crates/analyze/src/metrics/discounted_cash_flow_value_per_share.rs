@@ -243,6 +243,7 @@ pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
                   settings it is computed under: discounted_cash_flow_discount_rate, \
                   discounted_cash_flow_growth_rate, discounted_cash_flow_years and \
                   discounted_cash_flow_terminal_growth_rate.",
+        meaning_terms: &[],
         // F, its title and "Two metrics".
         plain_name: Part::Written(&[Piece::Said("Discounted cash flow value per share")]),
         measures: Part::Written(&[

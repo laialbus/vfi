@@ -179,6 +179,7 @@ pub(super) const ENTERPRISE_VALUE_TO_EBIT: Derivation = Derivation {
                   outstanding, plus net debt, short-term and long-term debt less cash and \
                   equivalents and short-term investments; the preferred claim and \
                   non-controlling interests are not counted.",
+        meaning_terms: &[],
         // E, its title and "The names".
         plain_name: Part::Written(&[Piece::Said("Enterprise value to operating income")]),
         measures: Part::Written(&[

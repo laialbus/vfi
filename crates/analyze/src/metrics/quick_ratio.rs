@@ -27,6 +27,7 @@ pub(super) const QUICK_RATIO: Derivation = Derivation {
         meaning: "Current assets less inventory over current liabilities at the period's \
                   end: what the business could turn into cash within a year without \
                   selling its stock, for each unit it owes within one.",
+        meaning_terms: &[],
         plain_name: Part::NotYetWritten,
         measures: Part::NotYetWritten,
         high: Part::NotYetWritten,

@@ -56,6 +56,7 @@ pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
         name: "liabilities_to_assets",
         meaning: "Total liabilities over total assets at the period's end: the fraction of \
                   what the business holds that is owed to others.",
+        meaning_terms: &[],
         // C, the measure's heading.
         plain_name: Part::Written(&[Piece::Said("Liabilities to assets")]),
         // C, "Liabilities to assets", its worked case with it.

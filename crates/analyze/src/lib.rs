@@ -48,7 +48,10 @@
 //! is asked: every metric with its parts, every setting, unit, shape of
 //! period and concept, and the sentence of every reason, condition and note,
 //! under the method version and the ranking version it describes. A part is
-//! its words, or it says that they are not yet written.
+//! its words, or it says that they are not yet written. It also holds one
+//! entry for each term of the trade, and says of everything else which
+//! entries explain the terms its parts use. Why is
+//! `docs/adr/where-a-term-of-the-trade-is-explained-once.md`.
 //! [`catalogue::reason_said`], [`catalogue::note_said`],
 //! [`catalogue::price_reason_said`], [`catalogue::unstated_said`] and
 //! [`catalogue::apart_said`] are handed one reason, note or reason a company
@@ -74,6 +77,7 @@ mod metrics;
 pub mod rank;
 mod reasons;
 pub mod settings;
+mod terms;
 mod words;
 mod years;
 

@@ -48,6 +48,7 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
                   less current liabilities at the instants it opens and closes at: the \
                   profit the business earned before tax for each unit of the long-term \
                   capital it employed while earning it.",
+        meaning_terms: &[],
         // K and R, here and below, are as `capital.rs` has them. K, "The two
         // metrics".
         plain_name: Part::Written(&[Piece::Said("Return on capital employed")]),

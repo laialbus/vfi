@@ -35,6 +35,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
         meaning: "Dividends paid over operating cash flow less capital expenditure for \
                   the period: the fraction of the cash the business generated after \
                   investing in itself that was paid out to shareholders of every class.",
+        meaning_terms: &[],
         plain_name: Part::Written(&[Piece::Said(
             "Dividend payout on free cash flow (paid, all shareholders)",
         )]),

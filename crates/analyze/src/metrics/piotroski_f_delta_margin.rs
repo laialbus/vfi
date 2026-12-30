@@ -28,6 +28,7 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
         name: "piotroski_f_delta_margin",
         meaning: "One where gross profit over a year divided by revenue over it, less the same \
                   over the year before it, is above zero; zero otherwise.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said("Piotroski's signal for a higher gross margin")]),
         measures: Part::Written(&[

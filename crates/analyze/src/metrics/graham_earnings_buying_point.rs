@@ -44,6 +44,7 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                   as the filer reports it, times the price/earnings multiple his 1976 rule \
                   allows at the set AAA bond yield, one over twice the yield, kept between 7 \
                   and 10.",
+        meaning_terms: &[],
         // The record, "The catalogue entries' meanings".
         plain_name: Part::Written(&[Piece::Said("Graham's earnings buying point")]),
         measures: Part::Written(&[

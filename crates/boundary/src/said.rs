@@ -11,9 +11,13 @@
 //! apart for is whole in the answer, and its sentence is the one analyze
 //! finishes for it. So is each reason and each note of a company handed over
 //! whole.
+//!
+//! A sentence is handed over with the entries that explain the terms of the
+//! trade it uses, as analyze names them. No sentence is searched for one.
 
 use vfi_analyze::catalogue::{
-    Catalogue, Run, Shaped, Unheld, Words, place_named, run_named, words_named,
+    Catalogue, ExplainedBy, Run, Shaped, Unheld, Words, explained_by_named, explaining_entry_named,
+    place_named, run_named, words_named,
 };
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{Figure, NoShorterForm, grouped, shorter};
@@ -42,6 +46,7 @@ pub(crate) fn sentence(words: &Words) -> Plain {
         Words::Written(runs) => Plain::Record(vec![
             ("state", Plain::text(state)),
             ("runs", Plain::list(runs, one_run)),
+            ("terms_named", terms_named(&words.terms_named())),
         ]),
     }
 }
@@ -63,14 +68,42 @@ pub(crate) fn name_if_any(name: Option<&str>) -> Plain {
     }
 }
 
+/// The entries that explain the terms something uses, in the order analyze
+/// gives them.
+pub(crate) fn terms_named(named: &[ExplainedBy]) -> Plain {
+    Plain::list(named, |entry| explained_by(*entry))
+}
+
+/// An entry of the catalogue, by which kind of thing it is of and by its name
+/// among those.
+fn explained_by(entry: ExplainedBy) -> Plain {
+    Plain::Record(vec![
+        ("kind", Plain::text(explained_by_named(entry))),
+        ("name", Plain::text(explaining_entry_named(entry))),
+    ])
+}
+
 fn one_run(run: &Run) -> Plain {
     let kind = ("kind", Plain::text(run_named(run)));
     Plain::Record(match run {
         Run::Said(words) => vec![kind, ("words", Plain::text(words))],
-        Run::Quoted { words, cited } => vec![
+        Run::Quoted {
+            words,
+            cited,
+            terms_named: named,
+        } => vec![
             kind,
             ("words", Plain::text(words)),
             ("cited", Plain::text(cited)),
+            ("terms_named", terms_named(named)),
+        ],
+        Run::Term {
+            words,
+            explained_by: entry,
+        } => vec![
+            kind,
+            ("words", Plain::text(words)),
+            ("explained_by", explained_by(*entry)),
         ],
         Run::Place(place) => vec![kind, ("place", Plain::text(place_named(*place)))],
     })

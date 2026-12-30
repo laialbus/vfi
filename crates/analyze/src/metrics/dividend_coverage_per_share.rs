@@ -59,6 +59,7 @@ pub(super) const DIVIDEND_COVERAGE_PER_SHARE: Derivation = Derivation {
         meaning: "Diluted earnings per share over dividends declared per share for the \
                   period: the times each common share's earnings cover the dividend \
                   declared to it.",
+        meaning_terms: &[],
         plain_name: Part::Written(&[Piece::Said(
             "Dividend coverage per share (declared, common shares)",
         )]),

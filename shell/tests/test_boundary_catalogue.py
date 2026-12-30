@@ -27,22 +27,23 @@ _WHOLE = {
     "state", "method_version", "ranking_version", "shown", "metrics",
     "settings", "units", "shapes", "concepts", "reasons", "rules",
     "conditions", "price_reasons", "unstated_currencies", "notes", "ranking",
-    "default_composite", "uses",
+    "default_composite", "uses", "terms",
 }
 _SHOWN = {"digits", "full_digits", "rounded"}
 _METRIC = {
     "name", "plain_name", "meaning", "measures", "high", "low", "misleads",
     "source", "unit", "shortened", "read_as", "stated_at", "inputs",
-    "conditions",
+    "conditions", "terms_named",
 }
 _SETTING = {
     "name", "plain_name", "meaning", "unit", "domain", "preset_value",
-    "reason", "source",
+    "reason", "source", "terms_named",
 }
-_UNIT = {"unit", "said"}
-_SHAPE = {"shape", "said", "carries", "dated"}
-_CONCEPT = {"concept", "plain_name"}
-_TOLD = {"name", "carries", "said", "account"}
+_UNIT = {"unit", "said", "terms_named"}
+_SHAPE = {"shape", "said", "carries", "dated", "terms_named"}
+_CONCEPT = {"concept", "plain_name", "terms_named"}
+_TOLD = {"name", "carries", "said", "account", "terms_named"}
+_TERM = {"name", "term", "explanation", "source", "terms_named"}
 _SHAPED = _TOLD | {"shapes"}
 _RANKING = {"score", "share", "apart", "ranges", "refusals"}
 _EXPLAINED = {
@@ -51,7 +52,8 @@ _USE = {"metric", "use", "range"}
 
 _RUNS = {
     "said": {"kind", "words"},
-    "quoted": {"kind", "words", "cited"},
+    "quoted": {"kind", "words", "cited", "terms_named"},
+    "term": {"kind", "words", "explained_by"},
     "place": {"kind", "place"},
 }
 
@@ -98,6 +100,19 @@ def _entry(entries, name):
 
 def _words(sentence):
     return "".join(run["words"] for run in sentence["runs"])
+
+
+def _run_terms(run):
+    """The entries that explain the terms one run uses."""
+    if run["kind"] == "term":
+        return [run["explained_by"]]
+    return run.get("terms_named", [])
+
+
+def _once(entries):
+    """`entries`, each where it first stands."""
+    return [entry for at, entry in enumerate(entries)
+            if entry not in entries[:at]]
 
 
 def _shaped_lists(catalogue):
@@ -157,7 +172,9 @@ class ValuesTest(unittest.TestCase):
             always += _names(told, "said")
             if_any += _names(told, "account")
         for name in ("score", "share"):
-            always += catalogue["ranking"][name].values()
+            always += [catalogue["ranking"][name][part] for part in _EXPLAINED]
+        for term in catalogue["terms"]:
+            always += [term["explanation"], term["source"]]
 
         for sentence in always:
             self.assertIn(sentence["state"], ("written", "not_yet_written"))
@@ -168,7 +185,8 @@ class ValuesTest(unittest.TestCase):
             if sentence["state"] != "written":
                 self.assertEqual(list(sentence), ["state"])
                 continue
-            self.assertEqual(set(sentence), {"state", "runs"})
+            self.assertEqual(
+                set(sentence), {"state", "runs", "terms_named"})
             self.assertTrue(sentence["runs"])
             for run in sentence["runs"]:
                 self.assertEqual(set(run), _RUNS[run["kind"]])
@@ -200,7 +218,8 @@ class WholeTest(unittest.TestCase):
         self.assertEqual(set(catalogue["shown"]), _SHOWN)
         self.assertEqual(set(catalogue["ranking"]), _RANKING)
         for name in ("score", "share"):
-            self.assertEqual(set(catalogue["ranking"][name]), _EXPLAINED)
+            self.assertEqual(
+                set(catalogue["ranking"][name]), _EXPLAINED | {"terms_named"})
         lists = [
             (catalogue["metrics"], _METRIC),
             (catalogue["settings"], _SETTING),
@@ -208,6 +227,7 @@ class WholeTest(unittest.TestCase):
             (catalogue["shapes"], _SHAPE),
             (catalogue["concepts"], _CONCEPT),
             (catalogue["uses"], _USE),
+            (catalogue["terms"], _TERM),
             *((metric["inputs"], _CONCEPT) for metric in catalogue["metrics"]),
             *((told, _TOLD) for told in _told_lists(catalogue).values()),
             *((shaped, _SHAPED)
@@ -317,6 +337,85 @@ class WholeTest(unittest.TestCase):
                     placed += 1
                     self.assertIn(run["place"], entry["carries"])
         self.assertGreater(placed, 0)
+
+
+class TermsTest(unittest.TestCase):
+
+    def test_each_term_has_one_entry_of_its_own(self):
+        terms = _made["catalogue"]["terms"]
+
+        self.assertEqual(len(terms), 136)
+        self.assertEqual(len(set(_names(terms))), len(terms))
+        self.assertEqual(len(set(_names(terms, "term"))), len(terms))
+        self.assertEqual(
+            _entry(terms, "working_capital")["term"], "working capital")
+        # Each of these is the name of a line, a figure or a setting, whose
+        # own entry explains it.
+        for led in ("current assets", "dividend streak", "required return"):
+            self.assertNotIn(led, _names(terms, "term"))
+
+    def test_what_a_sentence_names_is_what_its_runs_name_each_once(self):
+        written = [
+            value for value in _values(_made["catalogue"])
+            if type(value) is dict and "runs" in value]
+
+        self.assertTrue(written)
+        for sentence in written:
+            self.assertEqual(sentence["terms_named"], _once(
+                [entry for run in sentence["runs"]
+                 for entry in _run_terms(run)]))
+
+    def test_a_thing_names_the_terms_of_its_parts(self):
+        catalogue = _made["catalogue"]
+        figure = (
+            "plain_name", "measures", "high", "low", "misleads", "source")
+        things = [
+            *((setting, ("plain_name", "meaning", "unit", "reason", "source"))
+              for setting in catalogue["settings"]),
+            *((unit, ("said",)) for unit in catalogue["units"]),
+            *((shape, ("said", "dated")) for shape in catalogue["shapes"]),
+            *((concept, ("plain_name",)) for concept in catalogue["concepts"]),
+            *((catalogue["ranking"][name], figure)
+              for name in ("score", "share")),
+            *((told, ("said", "account"))
+              for entries in [*_told_lists(catalogue).values(),
+                              *_shaped_lists(catalogue).values()]
+              for told in entries),
+            *((term, ("explanation", "source"))
+              for term in catalogue["terms"]),
+        ]
+
+        def of_parts(thing, parts):
+            return _once([entry for part in parts
+                          for entry in thing[part].get("terms_named", [])])
+
+        for thing, parts in things:
+            self.assertEqual(thing["terms_named"], of_parts(thing, parts))
+        # A metric's meaning is plain text, and its terms follow the parts'.
+        for metric in catalogue["metrics"]:
+            named = metric["terms_named"]
+            held = of_parts(metric, figure)
+            self.assertEqual(named[:len(held)], held)
+            self.assertEqual(named, _once(named))
+
+    def test_every_entry_named_is_one_the_catalogue_holds(self):
+        catalogue = _made["catalogue"]
+        held = {
+            "term": _names(catalogue["terms"]),
+            "concept": _names(catalogue["concepts"], "concept"),
+            "metric": _names(catalogue["metrics"]),
+            "setting": _names(catalogue["settings"]),
+        }
+
+        for value in _values(catalogue):
+            if type(value) is not dict:
+                continue
+            named = [*value.get("terms_named", [])]
+            if "explained_by" in value:
+                named.append(value["explained_by"])
+            for entry in named:
+                self.assertEqual(set(entry), {"kind", "name"})
+                self.assertIn(entry["name"], held[entry["kind"]])
 
 
 class RankingTest(unittest.TestCase):

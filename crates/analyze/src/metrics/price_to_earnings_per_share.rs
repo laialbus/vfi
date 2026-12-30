@@ -135,6 +135,7 @@ pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
         name: "price_to_earnings_per_share",
         meaning: "The unadjusted close at the valuation date over diluted earnings per common \
                   share for a year, as the filer reports it.",
+        meaning_terms: &[],
         // M, here and below, is as `market_capitalisation.rs` has it. M, its
         // title and "The derivations, in formula order".
         plain_name: Part::Written(&[Piece::Said("Price to earnings")]),

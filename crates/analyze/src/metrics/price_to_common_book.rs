@@ -155,6 +155,7 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
         meaning: "Market capitalisation, the unadjusted close at the valuation date times \
                   common shares outstanding at the instant, over common equity at that instant, \
                   shareholders' equity less preferred equity.",
+        meaning_terms: &[],
         // M, here and below, is as `market_capitalisation.rs` has it. M, "The
         // derivations, in formula order", and the chapter, page 2.
         plain_name: Part::Written(&[Piece::Said("Price to book")]),

@@ -29,6 +29,7 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
         meaning: "One where current assets divided by current liabilities, each at the instant \
                   a year closes at, is above the same at the instant the year before it closes \
                   at; zero otherwise.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said("Piotroski's signal for a higher current ratio")]),
         measures: Part::Written(&[

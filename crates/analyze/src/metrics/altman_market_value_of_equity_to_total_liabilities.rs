@@ -65,6 +65,7 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                   unadjusted close at the valuation date times common shares outstanding at the \
                   instant the year closes at, over total liabilities at that instant. The \
                   preferred claim is not counted.",
+        meaning_terms: &[],
         // The copy's page 9, X4.
         plain_name: Part::Written(&[Piece::Said(
             "Altman's market value of equity to total liabilities",

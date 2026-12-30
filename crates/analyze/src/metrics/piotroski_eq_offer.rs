@@ -25,6 +25,7 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
         meaning: "One where the diluted weighted average share count over a year is not above \
                   the same over the year before it; zero otherwise. It stands for 'did not \
                   issue common equity' and cannot see an issue offset by a repurchase.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said("Piotroski's signal for no new shares")]),
         measures: Part::Written(&[

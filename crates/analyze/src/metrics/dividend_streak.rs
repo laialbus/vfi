@@ -103,6 +103,7 @@ pub(super) const DIVIDEND_STREAK: Derivation = Derivation {
                   dividend_streak_years years. It is stated over a year, and reads this year, \
                   then each year before it in turn, until a year that is not above zero or \
                   the last of those years.",
+        meaning_terms: &[],
         // S, "The dividend streak".
         plain_name: Part::Written(&[Piece::Said("Dividend streak")]),
         measures: Part::Written(&[

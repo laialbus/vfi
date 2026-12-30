@@ -84,6 +84,7 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
         name: "piotroski_f_score",
         meaning: "The count of Piotroski's nine signals that are one for a year and the year \
                   before it, from zero to nine.",
+        meaning_terms: &[],
         // The author's own name for it, from the record, "Ten metrics".
         plain_name: Part::Written(&[Piece::Said("Piotroski's score")]),
         measures: Part::Written(&[

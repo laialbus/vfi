@@ -32,6 +32,7 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
                   the instant it opens at is above net income over the year divided by the \
                   same; zero otherwise. It compares cash flow from operations and net income \
                   each scaled by total assets at the instant the year opens at.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said("Piotroski's signal for cash above profit")]),
         measures: Part::Written(&[

@@ -27,7 +27,7 @@ fn read_with(words: &Words, filled: impl Fn(Place) -> &'static str, of: &str) ->
     };
     runs.iter()
         .map(|run| match run {
-            Run::Said(text) => &**text,
+            Run::Said(text) | Run::Term { words: text, .. } => &**text,
             Run::Place(place) => filled(*place),
             Run::Quoted { .. } => panic!("{of} is given as a source's own words"),
         })
@@ -121,7 +121,7 @@ fn a_period_of_each_shape_is_said_with_its_own_dates_in_their_order() {
             .iter()
             .filter_map(|run| match run {
                 Run::Place(place) => Some(*place),
-                Run::Said(_) | Run::Quoted { .. } => None,
+                Run::Said(_) | Run::Quoted { .. } | Run::Term { .. } => None,
             })
             .collect();
         assert_eq!(held, shape.carries, "{:?}", shape.shape);
