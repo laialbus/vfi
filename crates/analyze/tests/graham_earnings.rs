@@ -9,6 +9,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Prices, Reason, Reasons};
@@ -24,6 +25,11 @@ const POINT: &str = "graham_earnings_buying_point";
 const RATIO: &str = "price_to_graham_earnings_buying_point";
 
 const PRICE_TO_EARNINGS: &str = "price_to_earnings_per_share";
+
+const PRICE_EARNINGS_RATIO: ExplainedBy = ExplainedBy::Metric(PRICE_TO_EARNINGS);
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
 
 const EARNINGS: Concept = Concept::EarningsPerShareDiluted;
 
@@ -724,4 +730,200 @@ fn each_example_of_the_pair_shows_the_figure_analyze_gives_at_the_preset() {
             "{name}: {measures}"
         );
     }
+}
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// What each part of the metric `name` names, from its name to its source.
+fn named_by_metric(name: &str, expected: [&[(&str, ExplainedBy)]; 6], whole: &[ExplainedBy]) {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let parts = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(expected) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, whole, "{name}");
+}
+
+/// After the terms of its parts stand those its `meaning` alone uses.
+#[test]
+fn the_point_names_each_term_it_uses() {
+    named_by_metric(
+        POINT,
+        [
+            &[("earnings", Term("earnings"))],
+            &[
+                ("price per share", Term("share_price")),
+                ("earnings", Term("earnings")),
+                ("yield", Term("bond_yield")),
+                ("multiple", Term("multiple")),
+                ("share", Term("share")),
+            ],
+            &[
+                ("earnings per share", Term("earnings_per_share")),
+                ("yield", Term("bond_yield")),
+            ],
+            &[("per share", Term("share")), ("filer", Term("filer"))],
+            &[
+                ("as reported", Term("as_reported")),
+                ("one-time gain", Term("one_time_gain")),
+                ("cyclical", Term("cyclical")),
+                ("earnings", Term("earnings")),
+                ("yield", Term("bond_yield")),
+                ("filer", Term("filer")),
+                ("loss", Term("loss")),
+            ],
+            &[
+                (PASSAGE, Term("aaa")),
+                (PASSAGE, Term("interest_rate")),
+                (PASSAGE, Term("multiple")),
+            ],
+        ],
+        &[
+            Term("earnings"),
+            Term("share_price"),
+            Term("bond_yield"),
+            Term("multiple"),
+            Term("share"),
+            Term("earnings_per_share"),
+            Term("filer"),
+            Term("as_reported"),
+            Term("one_time_gain"),
+            Term("cyclical"),
+            Term("loss"),
+            Term("aaa"),
+            Term("interest_rate"),
+            Term("diluted"),
+            Term("common"),
+            PRICE_EARNINGS_RATIO,
+        ],
+    );
+}
+
+#[test]
+fn the_ratio_names_each_term_it_uses() {
+    named_by_metric(
+        RATIO,
+        [
+            &[("earnings", Term("earnings"))],
+            &[
+                ("multiple", Term("multiple")),
+                ("earnings", Term("earnings")),
+                ("price/earnings ratio", PRICE_EARNINGS_RATIO),
+                ("share", Term("share")),
+                ("yield", Term("bond_yield")),
+            ],
+            &[
+                ("yield", Term("bond_yield")),
+                ("filers", Term("filer")),
+                ("price/earnings ratio", PRICE_EARNINGS_RATIO),
+            ],
+            &[],
+            &[("earnings", Term("earnings")), ("filer", Term("filer"))],
+            &[
+                (PASSAGE, Term("aaa")),
+                (PASSAGE, Term("interest_rate")),
+                (PASSAGE, Term("multiple")),
+            ],
+        ],
+        &[
+            Term("earnings"),
+            Term("multiple"),
+            PRICE_EARNINGS_RATIO,
+            Term("share"),
+            Term("bond_yield"),
+            Term("filer"),
+            Term("aaa"),
+            Term("interest_rate"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+        ],
+    );
+}
+
+/// The yield is a bond's in every part, and never a dividend's.
+#[test]
+fn the_setting_names_each_term_it_uses() {
+    let catalogue = catalogue();
+    let setting = catalogue
+        .settings
+        .iter()
+        .find(|setting| &*setting.name == "graham_aaa_bond_yield")
+        .expect("the catalogue holds the setting");
+    let source = setting.source.as_ref().expect("the preset says its source");
+    let expected: [(&str, &Words, &[(&str, ExplainedBy)]); 5] = [
+        (
+            "plain_name",
+            &setting.plain_name,
+            &[("AAA", Term("aaa")), ("bond yield", Term("bond_yield"))],
+        ),
+        (
+            "meaning",
+            &setting.meaning,
+            &[
+                ("corporate bonds", Term("bond")),
+                ("stock", Term("stock")),
+                ("yield", Term("bond_yield")),
+                ("earnings", Term("earnings")),
+            ],
+        ),
+        (
+            "unit",
+            &setting.unit,
+            &[("a fraction of one", Term("fraction_of_one"))],
+        ),
+        (
+            "reason",
+            &setting.reason,
+            &[
+                ("yield", Term("bond_yield")),
+                ("Aaa", Term("aaa")),
+                ("Corporate Bond", Term("bond")),
+            ],
+        ),
+        ("source", source, &[]),
+    ];
+    for (part, words, expected) in expected {
+        assert_eq!(named(words), expected, "{part}");
+    }
+    assert_eq!(
+        setting.terms_named,
+        [
+            Term("aaa"),
+            Term("bond_yield"),
+            Term("bond"),
+            Term("stock"),
+            Term("earnings"),
+            Term("fraction_of_one")
+        ]
+    );
 }

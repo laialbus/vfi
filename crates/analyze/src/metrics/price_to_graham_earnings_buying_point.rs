@@ -36,6 +36,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::graham::GRAHAM_METHOD_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
@@ -43,16 +44,35 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
         name: "price_to_graham_earnings_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's earnings buying point \
                   for a year. At 1 or below, the price is at or under the point.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::UnadjustedClose, Term::ValuationDate, Term::Earnings],
         // The record, "The catalogue entries' meanings", the close said as G
         // says it.
-        plain_name: Part::Written(&[Piece::Said("Price over Graham's earnings buying point")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Price over Graham's "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" buying point"),
+        ]),
         measures: Part::Written(&[
             // G, "Measures".
-            Piece::Said(
-                "Today's price as a multiple of Graham's earnings buying point, which is the \
-                 price/earnings ratio over the most Graham pays. ",
-            ),
+            Piece::Said("Today's price as a "),
+            Piece::Term {
+                words: "multiple",
+                of: Term::Multiple,
+            },
+            Piece::Said(" of Graham's "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" buying point, which is the "),
+            Piece::Term {
+                words: "price/earnings ratio",
+                of: Term::PriceToEarnings,
+            },
+            Piece::Said(" over the most Graham pays. "),
             // G, "Measures": its worked case, given at the preset and worked.
             Piece::Example(Example {
                 said: &[
@@ -68,7 +88,17 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
                         at: INVENTED_YEAR,
                         amount: "2",
                     }),
-                    Told::Said(" a share give at the preset yield is "),
+                    Told::Said(" a "),
+                    Told::Term {
+                        words: "share",
+                        of: Term::Share,
+                    },
+                    Told::Said(" give at the preset "),
+                    Told::Term {
+                        words: "yield",
+                        of: Term::BondYield,
+                    },
+                    Told::Said(" is "),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -81,26 +111,48 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
             }),
         ]),
         // G, "High and low", from its second sentence on.
-        high: Part::Written(&[Piece::Said(
-            "Above 1 is above Graham's buying point. At one yield it orders filers exactly as \
-             the price/earnings ratio does. Only the line at 1 is new.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("Above 1 is above Graham's buying point. At one "),
+            Piece::Term {
+                words: "yield",
+                of: Term::BondYield,
+            },
+            Piece::Said(" it orders "),
+            Piece::Term {
+                words: "filers",
+                of: Term::Filer,
+            },
+            Piece::Said(" exactly as the "),
+            Piece::Term {
+                words: "price/earnings ratio",
+                of: Term::PriceToEarnings,
+            },
+            Piece::Said(" does. Only the line at 1 is new."),
+        ]),
         // G, "High and low", its first sentence.
         low: Part::Written(&[Piece::Said(
             "1 or below is at or under Graham's buying point.",
         )]),
         misleads: Part::Written(&[
             // G, "Misleads".
-            Piece::Said(
-                "As Graham's earnings buying point does. Graham meant the rule for groups, ",
-            ),
+            Piece::Said("As Graham's "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" buying point does. Graham meant the rule for groups, "),
             Piece::Quoted {
                 words: "with very little attention to the individual company",
                 cited: GRAHAM_METHOD_CITED,
             },
+            Piece::Said(". One "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
             Piece::Said(
-                ". One filer under 1 is a member of the group he would buy, and no more. A \
-                 business whose earnings are about to fall passes on the year before.",
+                " under 1 is a member of the group he would buy, and no more. A business whose \
+                 earnings are about to fall passes on the year before.",
             ),
         ]),
         // The point's: the ratio is the same rule's.

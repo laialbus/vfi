@@ -55,7 +55,6 @@ pub(crate) enum Piece {
     Term { words: &'static str, of: Term },
     /// The terms the passage quoted just before this uses, named beside it. It
     /// adds no word.
-    #[allow(dead_code, reason = "no part on main names its terms yet")]
     Beside(&'static [Term]),
     /// An example over invented amounts. Only a metric's part holds one.
     Example(Example),
@@ -92,7 +91,6 @@ pub(crate) enum Told {
     /// Words typed here, held as [`Piece::Said`] is.
     Said(&'static str),
     /// Words typed here that use a term, held as [`Piece::Term`] is.
-    #[allow(dead_code, reason = "no part on main names its terms yet")]
     Term { words: &'static str, of: Term },
     /// What is invented, its number shown where this stands.
     Shown(Invented),

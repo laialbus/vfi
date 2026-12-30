@@ -12,6 +12,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -33,6 +34,13 @@ const COUNT: Concept = Concept::SharesOutstanding;
 const ASSETS: Concept = Concept::CurrentAssets;
 
 const LIABILITIES: Concept = Concept::CurrentLiabilities;
+
+const CURRENT_ASSETS: ExplainedBy = ExplainedBy::Concept(ASSETS);
+
+const CURRENT_LIABILITIES: ExplainedBy = ExplainedBy::Concept(LIABILITIES);
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
 
 const E: &str = "2024-12-31";
 
@@ -651,5 +659,217 @@ fn each_example_of_the_pair_shows_the_figure_analyze_gives() {
             measures.ends_with(&format!("{}.", as_shown.characters())),
             "{name}: {measures}"
         );
+    }
+}
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// What each part of the metric `name` names, from its name to its source.
+fn named_by_metric(name: &str, expected: [&[(&str, ExplainedBy)]; 6], whole: &[ExplainedBy]) {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let parts = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(expected) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, whole, "{name}");
+}
+
+/// After the terms of its parts stand those its `meaning` alone uses.
+#[test]
+fn the_point_names_each_term_it_uses() {
+    named_by_metric(
+        POINT,
+        [
+            &[("working capital", Term("working_capital"))],
+            &[
+                ("filer", Term("filer")),
+                ("per share", Term("share")),
+                ("current assets", CURRENT_ASSETS),
+                ("current liabilities", CURRENT_LIABILITIES),
+            ],
+            &[
+                ("current assets", CURRENT_ASSETS),
+                ("per share", Term("share")),
+            ],
+            &[("Per share", Term("share")), ("filer", Term("filer"))],
+            &[
+                (
+                    "Long-term debt",
+                    ExplainedBy::Concept(Concept::LongTermDebt),
+                ),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("filer", Term("filer")),
+                ("lenders", Term("lender")),
+                ("working capital", Term("working_capital")),
+                ("Current assets", CURRENT_ASSETS),
+                ("at book", Term("at_book")),
+                ("inventory", ExplainedBy::Concept(Concept::Inventory)),
+                ("receivables", Term("receivables")),
+                ("quarter", Term("quarter")),
+                ("balance sheet", Term("balance_sheet")),
+                ("losing money", Term("loss")),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("REITs", Term("reit")),
+                ("current subtotals", Term("current_subtotals")),
+            ],
+            &[(PASSAGE, Term("stock")), (PASSAGE, Term("working_capital"))],
+        ],
+        &[
+            Term("working_capital"),
+            Term("filer"),
+            Term("share"),
+            CURRENT_ASSETS,
+            CURRENT_LIABILITIES,
+            ExplainedBy::Concept(Concept::LongTermDebt),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("lender"),
+            Term("at_book"),
+            ExplainedBy::Concept(Concept::Inventory),
+            Term("receivables"),
+            Term("quarter"),
+            Term("balance_sheet"),
+            Term("loss"),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("reit"),
+            Term("current_subtotals"),
+            Term("stock"),
+            Term("common"),
+            ExplainedBy::Concept(Concept::SharesOutstanding),
+            Term("instant"),
+            ExplainedBy::Concept(Concept::TotalLiabilities),
+        ],
+    );
+}
+
+#[test]
+fn the_ratio_names_each_term_it_uses() {
+    named_by_metric(
+        RATIO,
+        [
+            &[("working capital", Term("working_capital"))],
+            &[
+                ("multiple", Term("multiple")),
+                ("working capital", Term("working_capital")),
+                (PASSAGE, Term("stock")),
+                (PASSAGE, Term("working_capital")),
+                ("filer", Term("filer")),
+                ("current assets", CURRENT_ASSETS),
+                ("current liabilities", CURRENT_LIABILITIES),
+                ("shares", Term("share")),
+            ],
+            &[
+                ("filers", Term("filer")),
+                ("plant", Term("plant")),
+                ("working capital", Term("working_capital")),
+            ],
+            &[],
+            &[
+                ("working capital", Term("working_capital")),
+                (PASSAGE, Term("undervaluation")),
+                ("stock", Term("stock")),
+            ],
+            &[(PASSAGE, Term("stock")), (PASSAGE, Term("working_capital"))],
+        ],
+        &[
+            Term("working_capital"),
+            Term("multiple"),
+            Term("stock"),
+            Term("filer"),
+            CURRENT_ASSETS,
+            CURRENT_LIABILITIES,
+            Term("share"),
+            Term("plant"),
+            Term("undervaluation"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn each_of_the_two_conditions_names_each_term_it_uses() {
+    type Named<'a> = &'a [(&'a str, ExplainedBy)];
+    let expected: [(&str, Named, Named, &[ExplainedBy]); 2] = [
+        (
+            "zero_working_capital",
+            &[
+                ("Current assets", CURRENT_ASSETS),
+                ("current liabilities", CURRENT_LIABILITIES),
+                ("working capital", Term("working_capital")),
+            ],
+            &[],
+            &[CURRENT_ASSETS, CURRENT_LIABILITIES, Term("working_capital")],
+        ),
+        (
+            "negative_working_capital",
+            &[
+                ("Current liabilities", CURRENT_LIABILITIES),
+                ("current assets", CURRENT_ASSETS),
+                ("working capital", Term("working_capital")),
+            ],
+            &[
+                ("screen", Term("screen")),
+                ("filer", Term("filer")),
+                ("current liabilities", CURRENT_LIABILITIES),
+                ("current assets", CURRENT_ASSETS),
+            ],
+            &[
+                CURRENT_LIABILITIES,
+                CURRENT_ASSETS,
+                Term("working_capital"),
+                Term("screen"),
+                Term("filer"),
+            ],
+        ),
+    ];
+    let catalogue = catalogue();
+    for (name, said, account, whole) in expected {
+        let condition = catalogue
+            .conditions
+            .iter()
+            .find(|condition| condition.name == name)
+            .expect("the catalogue holds the condition");
+        let told = condition.account.as_ref().expect("the account is written");
+        assert_eq!(named(&condition.said), said, "{name}");
+        assert_eq!(named(told), account, "{name}, its account");
+        assert_eq!(condition.terms_named, whole, "{name}");
     }
 }

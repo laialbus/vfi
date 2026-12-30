@@ -32,6 +32,7 @@ use crate::constants::graham::{
 };
 use crate::date::START_NOT_A_DATE;
 use crate::settings::Settings;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Stated, Told};
 
 /// The year an example of the earnings pair is worked at.
@@ -44,19 +45,52 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                   as the filer reports it, times the price/earnings multiple his 1976 rule \
                   allows at the set AAA bond yield, one over twice the yield, kept between 7 \
                   and 10.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Earnings,
+            Term::Diluted,
+            Term::EarningsPerShare,
+            Term::Common,
+            Term::Filer,
+            Term::PriceToEarnings,
+            Term::Aaa,
+            Term::BondYield,
+        ],
         // The record, "The catalogue entries' meanings".
-        plain_name: Part::Written(&[Piece::Said("Graham's earnings buying point")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Graham's "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" buying point"),
+        ]),
         measures: Part::Written(&[
             // G, "Measures".
-            Piece::Said(
-                "The highest price per share Graham's earnings rule pays for this year's \
-                 earnings, at the yield set. ",
-            ),
+            Piece::Said("The highest "),
+            Piece::Term {
+                words: "price per share",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" Graham's "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" rule pays for this year's earnings, at the "),
+            Piece::Term {
+                words: "yield",
+                of: Term::BondYield,
+            },
+            Piece::Said(" set. "),
             // G, "Measures": its worked case, given at the preset and worked.
             Piece::Said("At the preset yield of "),
             Piece::Preset("graham_aaa_bond_yield"),
-            Piece::Said(", where the multiple is "),
+            Piece::Said(", where the "),
+            Piece::Term {
+                words: "multiple",
+                of: Term::Multiple,
+            },
+            Piece::Said(" is "),
             Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_FLOOR)),
             Piece::Said(", "),
             Piece::Example(Example {
@@ -67,7 +101,12 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                         at: INVENTED_YEAR,
                         amount: "2",
                     }),
-                    Told::Said(" a share give a buying point of $"),
+                    Told::Said(" a "),
+                    Told::Term {
+                        words: "share",
+                        of: Term::Share,
+                    },
+                    Told::Said(" give a buying point of $"),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -76,41 +115,94 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
             }),
         ]),
         // G, "High and low", its first sentence.
-        high: Part::Written(&[Piece::Said(
-            "Higher means more earnings per share or a lower yield.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("Higher means more "),
+            Piece::Term {
+                words: "earnings per share",
+                of: Term::EarningsPerShare,
+            },
+            Piece::Said(" or a lower "),
+            Piece::Term {
+                words: "yield",
+                of: Term::BondYield,
+            },
+            Piece::Said("."),
+        ]),
         low: Part::Written(&[
             // G, "High and low", its second sentence.
-            Piece::Said("It is per share, so it compares only with the same filer's own price. "),
+            Piece::Said("It is "),
+            Piece::Term {
+                words: "per share",
+                of: Term::Share,
+            },
+            Piece::Said(", so it compares only with the same "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said("'s own price. "),
             // The record, "What each figure shows without a price", for G's
             // third sentence, which holds two amounts.
             Piece::Said("It does not rank filers against one another."),
         ]),
         misleads: Part::Written(&[
             // G, "Misleads".
-            Piece::Said(
-                "It is one year, as reported. A one-time gain raises it, and a peak year of a \
-                 cyclical business raises it just before earnings fall. At the preset it is the \
-                 lowest point the rule ever sets: ",
-            ),
+            Piece::Said("It is one year, "),
+            Piece::Term {
+                words: "as reported",
+                of: Term::AsReported,
+            },
+            Piece::Said(". A "),
+            Piece::Term {
+                words: "one-time gain",
+                of: Term::OneTimeGain,
+            },
+            Piece::Said(" raises it, and a peak year of a "),
+            Piece::Term {
+                words: "cyclical",
+                of: Term::Cyclical,
+            },
+            Piece::Said(" business raises it just before "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" fall. At the preset it is the lowest point the rule ever sets: "),
             // The record, "What the preset costs", for G's "up to 30 percent".
             Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_FLOOR)),
-            Piece::Said(" times the year's earnings, where at any yield the rule allows at most "),
+            Piece::Said(" times the year's earnings, where at any "),
+            Piece::Term {
+                words: "yield",
+                of: Term::BondYield,
+            },
+            Piece::Said(" the rule allows at most "),
             Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_CEILING)),
             Piece::Said(" times. "),
             // G, "Misleads".
+            Piece::Said("A stale yield moves every figure. A "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
             Piece::Said(
-                "A stale yield moves every figure. A filer reporting in another currency is set \
-                 against a United States bond yield. A loss gives no buying point.",
+                " reporting in another currency is set against a United States bond yield. A ",
             ),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" gives no buying point."),
         ]),
         // The record, "What the interview says", cited as the constants name
         // the origin.
-        source: Part::Written(&[Piece::Quoted {
-            words: "So typically my buying point would be double the current AAA interest rate \
+        source: Part::Written(&[
+            Piece::Quoted {
+                words: "So typically my buying point would be double the current AAA interest rate \
                     with a maximum multiplier between 10 and 7.",
-            cited: GRAHAM_EARNINGS_RULE_CITED,
-        }]),
+                cited: GRAHAM_EARNINGS_RULE_CITED,
+            },
+            Piece::Beside(&[Term::Aaa, Term::InterestRate, Term::Multiple]),
+        ]),
         unit: Unit::CurrencyPerShare,
         read_as: None,
         stated_at: Shape::Duration,
