@@ -21,7 +21,7 @@ use crate::constants::calendar::{
     MONTHS, YEAR_DIGITS,
 };
 use crate::constants::figure::RADIX;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 
 /// The `declined` condition of a read whose duration's start states no day
 /// with one before it: a start outside the grammar, or `0000-01-01`, the one
@@ -31,8 +31,18 @@ pub(crate) const START_NOT_A_DATE: &str = "start_not_a_date";
 pub(crate) const START_NOT_A_DATE_SAID: Sentence = Sentence {
     name: START_NOT_A_DATE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The meaning of the condition in "The date reading, defined once" of
+    // `docs/adr/which-other-period-a-metric-reads.md`, and "A duration that is
+    // not a year" of `docs/adr/which-duration-precedes-a-duration.md`.
+    said: Part::Written(&[Piece::Said(
+        "The first day of the period is not given as a date the tool can work from.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure needs the day before the period starts, either to read an \
+         amount on that day or to tell whether the period is a full year. What is \
+         given as the first day does not let the tool name the day before it. The \
+         tool does not guess the day, so the figure is blank.",
+    )])),
 };
 
 /// What stands between the fields, RFC 3339 §5.6's `full-date`.

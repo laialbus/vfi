@@ -15,86 +15,315 @@ use vfi_contracts::analyze_store::{BasisUnproven, CurrencyUnproven, Names, NoPri
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
 use crate::catalogue;
+use crate::terms::Term;
 use crate::words::{
-    Entries, Fault, Filling, HELD, Of, Part, Place, Sentence, Words, carried_in, number_in,
+    Entries, Fault, Filling, HELD, Of, Part, Piece, Place, Sentence, Words, carried_in, number_in,
     period_in, said_in, told,
 };
 
 const INPUT_NOT_APPLICABLE: Sentence = Sentence {
     name: "input_not_applicable",
     carries: &[Place::Concept, Place::Period],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "In plain words" of
+    // `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md` and of
+    // `docs/adr/which-criteria-the-default-composite-weighs.md`.
+    said: Part::Written(&[
+        Piece::Said("An amount this figure needs does not apply to this kind of company: "),
+        Piece::Place(Place::Concept),
+        Piece::Said(", for "),
+        Piece::Place(Place::Period),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("Companies lay out their "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(" in different shapes. A "),
+        Piece::Term {
+            words: "bank",
+            of: Term::Bank,
+        },
+        Piece::Said(
+            ", for one, does not divide what it owns and owes into what is due within a \
+             year and what comes later, so it has no ",
+        ),
+        Piece::Term {
+            words: "current assets",
+            of: Term::CurrentAssets,
+        },
+        Piece::Said(
+            ". This figure needs an amount that a company of this kind does not have, \
+             so the tool leaves it blank. That is not the same as an amount the tool \
+             could not read, and it says nothing about whether the company is good or \
+             bad.",
+        ),
+    ])),
 };
 
 const INPUT_UNKNOWN: Sentence = Sentence {
     name: "input_unknown",
     carries: &[Place::Concept, Place::Period],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, what `Unknown` means in
+    // `contracts/canonical-concepts/v4.toml`, and "In plain words" of
+    // `docs/adr/how-a-filer-with-no-kind-file-is-normalized.md`.
+    said: Part::Written(&[
+        Piece::Said("An amount this figure needs could not be read: "),
+        Piece::Place(Place::Concept),
+        Piece::Said(", for "),
+        Piece::Place(Place::Period),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The tool looked for the amount in the company's "),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(
+            " and came away with none it could use. The filings may not give it, may \
+             give it in a way the tool does not read, or may not settle which amount \
+             stands. It can also be an amount this kind of company does not have, where \
+             the tool has not been told what kind it is. This reason does not say \
+             which. The tool leaves the figure blank rather than guess a number.",
+        ),
+    ])),
 };
 
 const NO_PERIOD: Sentence = Sentence {
     name: "no_period",
     carries: &[Place::ComputingAt, Place::SoughtBy],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "How a sought row is found" of
+    // `docs/adr/which-other-period-a-metric-reads.md`.
+    said: Part::Written(&[
+        Piece::Said("This figure is for "),
+        Piece::Place(Place::ComputingAt),
+        Piece::Said(", and it also reads a day or a year the tool did not find. "),
+        Piece::Place(Place::SoughtBy),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Some figures read more than one time: the day a period opens or closes on, \
+         or the years before it. The tool looks for exactly that day or that year. \
+         Where it holds nothing for it, the figure is blank. No nearby day or year \
+         stands in, because its amounts would be different ones that look right.",
+    )])),
 };
 
 const NO_PRICE: Sentence = Sentence {
     name: "no_price",
     carries: &[Place::Shape],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, "Price-dependent metrics" of
+    // `docs/adr/what-analyze-takes-and-returns.md`, and "In plain words" of
+    // `docs/adr/how-old-a-close-may-be.md`.
+    said: Part::Written(&[
+        Piece::Said("This figure needs a "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(", and the tool has none to use. "),
+        Piece::Place(Place::Shape),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("Some figures set the "),
+        Piece::Term {
+            words: "price of a share",
+            of: Term::SharePrice,
+        },
+        Piece::Said(
+            " beside what the company reported. Where the tool has no price for the day \
+             such a figure reads, the figure is blank. The price of another day is \
+             never put in its place. Figures worked out from the company's ",
+        ),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(" alone do not need a price."),
+    ])),
 };
 
 const BASIS_UNPROVEN: Sentence = Sentence {
     name: "basis_unproven",
     carries: &[Place::Shape],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "Why unadjusted" of
+    // `docs/adr/price-provider.md`.
+    said: Part::Written(&[
+        Piece::Said("The tool cannot show that the "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(" and the company's own amounts count "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" in the same way. "),
+        Piece::Place(Place::Shape),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("A "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(" changes how many "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            " a company has, and the price of each one with it. An amount counted in \
+             the shares of before a split does not belong beside a price from after it. \
+             The answer would be wrong by the size of the split, and would still look \
+             right. So the tool leaves the figure blank unless it can see that no split \
+             gets in the way.",
+        ),
+    ])),
 };
 
 const DECLINED: Sentence = Sentence {
     name: "declined",
     carries: &[Place::Condition],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "A duration that is not a year" of
+    // `docs/adr/which-duration-precedes-a-duration.md`.
+    said: Part::Written(&[
+        Piece::Said("The tool gives no figure here. "),
+        Piece::Place(Place::Condition),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The way a figure is worked out has no answer in some cases. Dividing by \
+         zero is one. For some figures, a period that is not a full year is \
+         another. The tool leaves the figure blank and says which case this is.",
+    )])),
 };
 
 const CURRENCY_UNPROVEN: Sentence = Sentence {
     name: "currency_unproven",
     carries: &[Place::Shape],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "In plain words" of
+    // `docs/adr/which-currency-a-close-may-stand-beside.md`.
+    said: Part::Written(&[
+        Piece::Said(
+            "The tool cannot show that the company's amounts are in the same currency \
+             as the ",
+        ),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(". "),
+        Piece::Place(Place::Shape),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("A company can keep its "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(" in one currency while its "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(
+            " is in another. Dividing one by the other, as if they were the same money, \
+             gives an answer that looks normal and is off by the exchange rate. So the \
+             tool sets a price only beside amounts it can see are in the same currency. \
+             Figures worked out from the company's ",
+        ),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(" alone do not need a price."),
+    ])),
 };
 
 const NOT_ASKED: Sentence = Sentence {
     name: "not_asked",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "The second criterion, by arithmetic" of
+    // `docs/adr/price-provider.md`.
+    said: Part::Written(&[Piece::Said(
+        "No price was looked up for this company when its figures were worked out.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The tool looks up a price only when it is asked to, for one company at a \
+         time. For this company it was not asked, so this says nothing about the \
+         company itself.",
+    )])),
 };
 
 const DATE_NOT_ASKED: Sentence = Sentence {
     name: "date_not_asked",
     carries: &[Place::Date],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and the reasons in
+    // `docs/adr/what-analyze-takes-and-returns.md`: "This is relative yield at a
+    // past period end when the caller asked the valuation date alone."
+    said: Part::Written(&[
+        Piece::Said("The prices looked up for this company did not take in the one for "),
+        Piece::Place(Place::Date),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Some figures also read prices from the past, such as the one at the end of \
+         an earlier year. The tool looked for prices for this company, and one of \
+         the days this figure reads was not among those it asked for. No other \
+         day's price stands in.",
+    )])),
 };
 
 const ANSWERED_ABSENT: Sentence = Sentence {
     name: "answered_absent",
     carries: &[Place::DateAsked],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning. What an answer can be is
+    // `contracts/fetch-analyze/v4.toml`'s.
+    said: Part::Written(&[
+        Piece::Said("The answer for "),
+        Piece::Place(Place::DateAsked),
+        Piece::Said(" holds no price the tool can use."),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The tool uses the last price on or before the day a figure reads, and here \
+         it has none it can use. The cause can lie with the request, such as no key \
+         or a source that could not be reached. It can also lie with the price, \
+         such as one that is too old. The answer kept for that day says which.",
+    )])),
 };
 
 const SPLITS_ABSENT: Sentence = Sentence {
     name: "splits_absent",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and the share-basis rule of
+    // `docs/adr/what-analyze-takes-and-returns.md`.
+    said: Part::Written(&[
+        Piece::Said("The tool has no list of the company's "),
+        Piece::Term {
+            words: "splits",
+            of: Term::Split,
+        },
+        Piece::Said(" from the price source."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("A "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(" changes how many "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            " a company has. The price source can give a list of splits beside its \
+             prices. Here there is a price and no list, so the tool cannot tell whether \
+             there was a split. That does not mean there was one.",
+        ),
+    ])),
 };
 
 const NOT_COVERED: Sentence = Sentence {
@@ -105,8 +334,39 @@ const NOT_COVERED: Sentence = Sentence {
         Place::PeriodEnd,
         Place::TradingDate,
     ],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, the share-basis rule of
+    // `docs/adr/what-analyze-takes-and-returns.md`, and "E, and one day" of
+    // `docs/adr/share-basis-rule-dates.md`.
+    said: Part::Written(&[
+        Piece::Said("The tool can see "),
+        Piece::Term {
+            words: "splits",
+            of: Term::Split,
+        },
+        Piece::Said(" only from "),
+        Piece::Place(Place::CoveredFrom),
+        Piece::Said(" to "),
+        Piece::Place(Place::CoveredThrough),
+        Piece::Said(". That does not take in both "),
+        Piece::Place(Place::PeriodEnd),
+        Piece::Said(", the day the company's amounts run to, and "),
+        Piece::Place(Place::TradingDate),
+        Piece::Said(", the day of the price."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The tool can see a "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(
+            " only between the first and the last day it has a price for. The day the \
+             company's amounts run to and the day of the price must both fall within \
+             that time. Here at least one does not, so a split could have been missed. \
+             This can happen where no price was asked for from far enough back, or \
+             where the company's amounts run to a day after the last price.",
+        ),
+    ])),
 };
 
 const SPLIT_WITHIN: Sentence = Sentence {
@@ -117,99 +377,279 @@ const SPLIT_WITHIN: Sentence = Sentence {
         Place::PeriodEnd,
         Place::TradingDate,
     ],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and the share-basis rule and Consequences of
+    // `docs/adr/what-analyze-takes-and-returns.md`.
+    said: Part::Written(&[
+        Piece::Said("The price source lists a "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(" on "),
+        Piece::Place(Place::SplitDate),
+        Piece::Said(", its factor given as "),
+        Piece::Place(Place::SplitFactor),
+        Piece::Said(". That is not before both "),
+        Piece::Place(Place::PeriodEnd),
+        Piece::Said(", the day the company's amounts run to, and "),
+        Piece::Place(Place::TradingDate),
+        Piece::Said(", the day of the price."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The company's amounts may count "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" as they were before the "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(
+            ", or as they were after it if a later report counted them again. The tool \
+             cannot see which, so it sets no price beside them. It does not try to undo \
+             the split. The figure can come back for a period that ends after the \
+             split.",
+        ),
+    ])),
 };
 
 const CURRENCY_DIFFERS: Sentence = Sentence {
     name: "currency_differs",
     carries: &[Place::Concept, Place::Period],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "In plain words" of
+    // `docs/adr/which-currency-a-close-may-stand-beside.md` and of
+    // `docs/adr/figures-in-two-currencies-without-a-price.md`.
+    said: Part::Written(&[
+        Piece::Said("Not given in the currency of the price: "),
+        Piece::Place(Place::Concept),
+        Piece::Said(", for "),
+        Piece::Place(Place::Period),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "The company did not give this amount in the currency the price source \
+             states for the price. It can be that the company keeps its ",
+        ),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(
+            " in another currency. The tool does not convert one into the other. That \
+             would need an exchange rate for each date, from a source the tool does not \
+             have.",
+        ),
+    ])),
 };
 
 const CURRENCY_UNSTATED: Sentence = Sentence {
     name: "currency_unstated",
     carries: &[Place::Concept, Place::Period],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "What it costs" under "In plain words" of
+    // `docs/adr/which-currency-a-close-may-stand-beside.md`.
+    said: Part::Written(&[
+        Piece::Said("No currency is stated for this amount: "),
+        Piece::Place(Place::Concept),
+        Piece::Said(", for "),
+        Piece::Place(Place::Period),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Someone typed this amount into the tool by hand, and an amount set that \
+         way states no currency. So the tool cannot tell whether it is in the same \
+         currency as the price, and it does not guess.",
+    )])),
 };
 
 const CLOSE_CURRENCY_UNSTATED: Sentence = Sentence {
     name: "close_currency_unstated",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "In plain words" of
+    // `docs/adr/which-currency-a-close-may-stand-beside.md`.
+    said: Part::Written(&[Piece::Said(
+        "The price source does not state one currency for the price.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The price source keeps a list of what it covers and the currency each \
+         price is in. For this company the list has no entry, or does not settle on \
+         one currency. The tool will not guess the currency, so it sets the price \
+         beside no amount of money.",
+    )])),
 };
 
 const NO_KEY: Sentence = Sentence {
     name: "no_key",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "How the key reaches the engine" of
+    // `docs/adr/price-provider.md`.
+    said: Part::Written(&[Piece::Said("No key for the price source was given.")]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The tool asks the price source for prices with a key that you supply. None \
+         was given, so nothing was asked and there is no price. This says nothing \
+         about the company.",
+    )])),
 };
 
 const KEY_NOT_A_HEADER_VALUE: Sentence = Sentence {
     name: "key_not_a_header_value",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "Checked where it is given" of
+    // `docs/adr/price-provider.md`.
+    said: Part::Written(&[Piece::Said(
+        "The key given for the price source cannot be sent.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The key travels with each request to the price source, and only some \
+         characters can travel that way. The key given holds at least one that \
+         cannot, such as an accented letter or a line break. So nothing was sent \
+         and there is no price. This says nothing about the company.",
+    )])),
 };
 
 const ALLOWANCE_SPENT: Sentence = Sentence {
     name: "allowance_spent",
     carries: &[Place::Allowance],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "Once an allowance is spent" of
+    // `docs/adr/price-provider.md`.
+    said: Part::Written(&[
+        Piece::Said("The tool has used up what it may ask of the price source: "),
+        Piece::Place(Place::Allowance),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "There is a limit to how much the tool may ask of the price source in a \
+         given time. The limit was reached, so the tool did not send this request \
+         and there is no price. This says nothing about the company.",
+    )])),
 };
 
 const REFUSED: Sentence = Sentence {
     name: "refused",
     carries: &[Place::Status],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "What the limit cannot catch" under "In plain
+    // words" of `docs/adr/how-old-a-close-may-be.md`.
+    said: Part::Written(&[
+        Piece::Said("The price source answered without giving prices, with status "),
+        Piece::Place(Place::Status),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The price source answers each request with a status, a number that says \
+         how the request went. This one does not mean success. It can be the \
+         source's way of answering for a company that has stopped trading, or it \
+         can have to do with the request alone. The tool cannot tell which.",
+    )])),
 };
 
 const UNREACHABLE: Sentence = Sentence {
     name: "unreachable",
     carries: &[Place::Why],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning. That it does not bear on the company follows from
+    // it.
+    said: Part::Written(&[
+        Piece::Said("The price source could not be reached. The cause, in technical words: "),
+        Piece::Place(Place::Why),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The tool tried to ask the price source and got no answer from it. The \
+         cause is given just as it came. With no answer there is no price, and this \
+         says nothing about the company.",
+    )])),
 };
 
 const UNREADABLE: Sentence = Sentence {
     name: "unreadable",
     carries: &[Place::Why],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning. That it does not bear on the company follows from
+    // it.
+    said: Part::Written(&[
+        Piece::Said(
+            "The price source answered, and the tool could not read the answer. The \
+             cause, in technical words: ",
+        ),
+        Piece::Place(Place::Why),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "An answer came back, but not in a form the tool can read. The cause is \
+         given just as it came. The tool does not guess a price from an answer it \
+         cannot read, and this says nothing about the company.",
+    )])),
 };
 
 const NO_CLOSE: Sentence = Sentence {
     name: "no_close",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "What the limit cannot catch" under "In plain
+    // words" of `docs/adr/how-old-a-close-may-be.md`.
+    said: Part::Written(&[Piece::Said(
+        "The price source's answer holds no price on or before the day asked for.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The tool uses the last price on or before the day asked for, and the \
+         answer held none. That can be the source's way of answering for a company \
+         that has stopped trading. The tool cannot tell whether that is so here.",
+    )])),
 };
 
 const CLOSE_TOO_OLD: Sentence = Sentence {
     name: "close_too_old",
     carries: &[Place::LastTraded],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "In plain words" of `docs/adr/how-old-a-close-may-be.md`. It says no count
+    // of days: the limit is the price source's.
+    said: Part::Written(&[
+        Piece::Said(
+            "The last price on or before the day asked for is too old to use. It is \
+             from ",
+        ),
+        Piece::Place(Place::LastTraded),
+        Piece::Said("."),
+    ]),
+    account: Some(Part::Written(&[Piece::Said(
+        "A price is only news on the day it was made. When the last one is too long \
+         before the day asked for, the tool refuses to treat it as the price on \
+         that day. It usually means the company has stopped trading under the name \
+         the tool asked for: it was bought, it failed and was removed from its \
+         exchange, it went private, it changed that name, or its trading is halted. \
+         The last price is not today's value. If every company on a list shows this \
+         at once, the day asked for is probably later than the last day the source \
+         has published, and the cause is the day, not the companies.",
+    )])),
 };
 
 const NO_ROW: Sentence = Sentence {
     name: "no_row",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "What it costs" under "In plain words" of
+    // `docs/adr/which-currency-a-close-may-stand-beside.md`.
+    said: Part::Written(&[Piece::Said(
+        "The price source's list of currencies has no entry for this company.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The price source keeps a list of what it covers and the currency each \
+         price is in. The tool looks there for the exact name the company trades \
+         under, and did not find it. The tool will not guess the currency. Why the \
+         name is missing is not known.",
+    )])),
 };
 
 const ROWS_DISAGREE: Sentence = Sentence {
     name: "rows_disagree",
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The contract's meaning, and "In plain words" of
+    // `docs/adr/which-currency-a-close-may-stand-beside.md`.
+    said: Part::Written(&[Piece::Said(
+        "The price source's list gives more than one currency for the name this \
+         company trades under.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "The price source keeps a list of what it covers and the currency each \
+         price is in. The name this company trades under stands there more than \
+         once, in more than one currency, and the days of the prices do not show \
+         which entry is meant. The tool will not guess the currency.",
+    )])),
 };
 
 /// Every reason `analyze-store` states, each once, with the shapes it takes.

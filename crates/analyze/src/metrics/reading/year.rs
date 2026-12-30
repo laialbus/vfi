@@ -19,8 +19,9 @@ use vfi_contracts::canonical_concepts::{Period, Row};
 
 use super::{Computing, Seek, instant};
 use crate::constants::annual_period::{DAYS_IN_A_WEEK, FEWEST_WEEKS, MOST_WEEKS};
+use crate::constants::calendar::MONTHS;
 use crate::date::{Date, START_NOT_A_DATE, day_before};
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence, Stated};
 
 /// The `sought_by` of a read at a year the series did not find, or at a year
 /// beyond one it did not find.
@@ -29,8 +30,19 @@ pub(in crate::metrics) const PRECEDING_YEAR: &str = "preceding_year";
 pub(in crate::metrics) const PRECEDING_YEAR_SAID: Sentence = Sentence {
     name: PRECEDING_YEAR,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "The year before a year", "A series of years" and what the fixtures'
+    // durations become, in `docs/adr/which-duration-precedes-a-duration.md`.
+    said: Part::Written(&[Piece::Said(
+        "Not found: the year before, or a year further back that the figure reads.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure compares a year with the one before it, or reads several years \
+         in a row. Each must be a full year that ends the day before the next one \
+         starts. The tool found no such year at one of those places. It can be that \
+         the tool holds no year that early, or that the company changed the month \
+         its year ends in. A part of a year never stands in, and the tool never \
+         steps over a gap to an older year.",
+    )])),
 };
 
 /// The `sought_by` of a read at the opening instant of the year before, where
@@ -40,8 +52,17 @@ pub(in crate::metrics) const PRECEDING_OPENING_INSTANT: &str = "preceding_openin
 pub(in crate::metrics) const PRECEDING_OPENING_INSTANT_SAID: Sentence = Sentence {
     name: PRECEDING_OPENING_INSTANT,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "The year before a year", "Its instants", of
+    // `docs/adr/which-duration-precedes-a-duration.md`.
+    said: Part::Written(&[Piece::Said(
+        "Not found: the day before the previous year starts.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure compares a year with the one before it. For that earlier year \
+         it reads an amount as the year opens, which is at the end of the day \
+         before its first day. The tool holds nothing for that day, and no nearby \
+         day stands in.",
+    )])),
 };
 
 /// The `declined` condition of a metric stated over a year, at a duration
@@ -51,8 +72,17 @@ pub(in crate::metrics) const END_NOT_A_DATE: &str = "end_not_a_date";
 pub(in crate::metrics) const END_NOT_A_DATE_SAID: Sentence = Sentence {
     name: END_NOT_A_DATE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "A duration that is not a year" of
+    // `docs/adr/which-duration-precedes-a-duration.md`.
+    said: Part::Written(&[Piece::Said(
+        "The last day of the period is not given as a date the tool can read.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure is only for a full year, and the tool tells a full year by its \
+         first and last days. What is given as the last day is no date it can read. \
+         So it cannot tell whether the period is a full year, and the figure is \
+         blank.",
+    )])),
 };
 
 /// The `declined` condition of a metric stated over a year, at a duration
@@ -63,8 +93,24 @@ pub(in crate::metrics) const NOT_A_YEAR: &str = "not_a_year";
 pub(in crate::metrics) const NOT_A_YEAR_SAID: Sentence = Sentence {
     name: NOT_A_YEAR,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "What a year is" and "A duration that is not a year" of
+    // `docs/adr/which-duration-precedes-a-duration.md`.
+    said: Part::Written(&[Piece::Said(
+        "This figure is only for a full year, and this period is not one.",
+    )]),
+    account: Some(Part::Written(&[
+        Piece::Said("A full year here is one of "),
+        Piece::Constant(Stated::Count(MONTHS as usize)),
+        Piece::Said(" months to the last day of a month, or of "),
+        Piece::Constant(Stated::Count(FEWEST_WEEKS)),
+        Piece::Said(" or "),
+        Piece::Constant(Stated::Count(MOST_WEEKS)),
+        Piece::Said(
+            " whole weeks. A company also reports on parts of a year, and this figure \
+             is blank for those. The blank is about the length of the period and says \
+             nothing about how the company did.",
+        ),
+    ])),
 };
 
 /// The `declined` condition of a metric stated over a year, at a duration
@@ -75,8 +121,19 @@ pub(crate) const OVERLAPS_ANOTHER_YEAR: &str = "overlaps_another_year";
 pub(in crate::metrics) const OVERLAPS_ANOTHER_YEAR_SAID: Sentence = Sentence {
     name: OVERLAPS_ANOTHER_YEAR,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "Why alone" under "What a year is" of
+    // `docs/adr/which-duration-precedes-a-duration.md`, and what it says of the
+    // filer that changed its fiscal year.
+    said: Part::Written(&[Piece::Said(
+        "This year overlaps another full year the company gave amounts for, and the \
+         tool cannot tell which one to use.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "A company keeps one year at a time, so two full years that overlap cannot \
+         both be its years. Nothing the tool holds says which is, so it uses \
+         neither. This can happen where a company changed the month its year ends \
+         in.",
+    )])),
 };
 
 /// The duration a metric computes at, which the test found a year.
