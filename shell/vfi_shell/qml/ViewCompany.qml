@@ -125,7 +125,7 @@ Item {
                     look: page.look
                     words: modelData
                     chosen: page.view.part === modelData
-                    onPressed: page.view.open(modelData)
+                    onPressed: page.view.turnTo(modelData)
                 }
             }
         }

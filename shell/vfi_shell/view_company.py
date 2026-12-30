@@ -93,7 +93,7 @@ HEADINGS = {
 }
 PARTS = tuple(HEADINGS)
 
-NOT_PICKED = "No company has been picked. Pick one in the list to open it here."
+NOT_PICKED = "No company has been picked. Pick one in the list to see it here."
 READING = "This company is being read."
 NO_WAY = "This window was given no way to read a company."
 REFUSED = "This company was not read. The engine refused it, in these words:"
@@ -273,7 +273,7 @@ class View(QObject):
             self._start()
 
     @Slot(str)
-    def open(self, part: str) -> None:
+    def turnTo(self, part: str) -> None:
         """Shows one of the five parts."""
         if part != self._part:
             self._part = part

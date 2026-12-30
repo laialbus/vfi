@@ -427,7 +427,7 @@ class ModelTest(unittest.TestCase):
             view = self.open(company=handed, metrics=metrics)
             self.assertEqual(view.years, [f"{year}-12-31" for year in years])
             for part, names in view_company.HEADINGS.items():
-                view.open(part)
+                view.turnTo(part)
                 stand = [name for name in metrics if name in names]
                 self.assertEqual(
                     [row["name"] for row in view.rows],
@@ -459,7 +459,7 @@ class ModelTest(unittest.TestCase):
         for name in ("Gross margin", "Current ratio"):
             self.assertEqual(
                 rows[name][_LAST - 1]["words"], [view_company.NOT_HELD])
-        view.open(_SCORES)
+        view.turnTo(_SCORES)
         # A sentence with a place left in it is not shown with a hole.
         self.assertEqual(
             view.rows[9]["cells"][_LAST]["words"],
@@ -489,7 +489,7 @@ class ModelTest(unittest.TestCase):
         reads = {_plain(name) for name in _PRICED}
         for cik, priced in ((_ONE, False), (_PRICE, True)):
             view = self.open(cik)
-            view.open(_VALUATION)
+            view.turnTo(_VALUATION)
             for row in view.rows:
                 for cell in row["cells"]:
                     self.assertIs(
@@ -514,7 +514,7 @@ class ModelTest(unittest.TestCase):
 
     def test_dividend_safety_is_its_measures_and_no_verdict(self):
         view = self.open(_PRICE)
-        view.open(_DIVIDENDS)
+        view.turnTo(_DIVIDENDS)
         self.assertEqual(len(view.rows), 13)
         self.assertEqual(view.says, "")
         for row in view.rows:

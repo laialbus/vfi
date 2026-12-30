@@ -162,7 +162,7 @@ class OverTheEngineTest(unittest.TestCase):
                 self.assertEqual(
                     bool(company["years"]), place not in _OF_NO_YEAR)
                 for part, names in view_company.HEADINGS.items():
-                    self.model.open(part)
+                    self.model.turnTo(part)
                     self.settle()
                     rows = _named(self.page, "row")
                     if not company["years"]:
