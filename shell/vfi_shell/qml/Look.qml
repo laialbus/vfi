@@ -137,6 +137,18 @@ QtObject {
     // answered at once and by no second colour.
     readonly property real held: 0.5
 
+    // The sign of a thing that a pointer rests on: a wash behind it, and an
+    // edge on two sides of the wash, both in the colour of what is pressed.
+    //
+    // How strong the wash is. Every text that stands on it stays readable, and
+    // the text nearest the least the measure asks sets how far it can go: much
+    // less in the dark mode, where the words of an absence are near it on the
+    // bare ground.
+    readonly property real restedWash: dark ? 0.025 : 0.08
+    // How thick an edge is: twice a rule, so that it is seen at once where the
+    // wash alone would be missed, and is not taken for a rule that stands.
+    readonly property int restedEdge: 2 * rule
+
     // How far a list fades while another is made, so that it is seen to be the
     // last one and can still be read.
     readonly property real quieter: 0.6

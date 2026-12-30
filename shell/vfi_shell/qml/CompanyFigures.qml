@@ -378,6 +378,17 @@ Item {
             width: figures.room
             height: figures.look.trackWidth
 
+            HoverHandler {
+                id: resting
+            }
+
+            Press {
+                anchors.fill: parent
+                enabled: false
+                look: figures.look
+                rested: resting.hovered
+            }
+
             Rectangle {
                 anchors.fill: parent
                 color: figures.look.ruleInk

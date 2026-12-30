@@ -30,6 +30,8 @@ _GIVE_UP_AFTER_MS = 10_000
 # How many turns of the loop a list of rows of many heights is given to come
 # to its end: each turn it learns the heights it had guessed.
 _TURNS_TO_THE_END = 10
+# How many times a list is scrolled under a still pointer, a row at a time.
+_SCROLLS = 60
 
 # Qt sets a thing that is centred on a whole pixel.
 _HALF_A_PIXEL = 0.5
@@ -297,6 +299,29 @@ def _press(view, item):
     at = item.mapToScene(item.boundingRect().center())
     _pointer(view, QEvent.Type.MouseButtonPress, at, _HELD)
     _pointer(view, QEvent.Type.MouseButtonRelease, at, _FREE)
+
+
+def _rest(view, at):
+    """Moves a pointer to rest in the middle of an item, or at a point."""
+    if isinstance(at, QQuickItem):
+        at = at.mapToScene(at.boundingRect().center())
+    QCoreApplication.sendEvent(view, QMouseEvent(
+        QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())),
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+
+
+def _leave(view):
+    """Moves the pointer to a corner where nothing stands."""
+    _rest(view, QPointF(1, 1))
+
+
+def _signs(item):
+    """Where each sign of a resting pointer in sight under an item stands."""
+    return [found.mapRectToScene(found.boundingRect())
+            for found in _under(item)
+            if found.objectName() == "answer" and found.isVisible()
+            and found.childItems()]
 
 
 def _strike(view, key, text=""):
@@ -868,6 +893,127 @@ class ListTest(unittest.TestCase):
                       *_named(self.ranked, "tickerTitle")):
             _press(self.view, title)
         self.assertEqual(self.engine.asked, [])
+
+    def assert_answers(self, thing, stands=None):
+        """A thing shows the one sign in sight while a pointer rests on it, and
+        is drawn as it was once the pointer leaves. Its texts stay put."""
+        def texts():
+            return [(text.property("text"),
+                     text.mapRectToScene(text.boundingRect()).getRect())
+                    for text in _under(self.view.contentItem())
+                    if text.inherits("QQuickText") and text.isVisible()]
+
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        was, stood = self.view.grabWindow(), texts()
+
+        _rest(self.view, stands or thing)
+
+        (sign,) = _signs(self.view.contentItem())
+        where = thing.mapRectToScene(thing.boundingRect())
+        self.assertTrue(
+            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
+        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assertEqual(texts(), stood)
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
+
+    def test_a_title_that_can_be_picked_answers_a_resting_pointer(self):
+        for _, plain in _METRICS[:2]:
+            title = self.title(plain)
+            begins, ends = self.across(title)
+            self.rows.setProperty("contentX", max(
+                0, ends - self.across(self.rows)[1]))
+            self.settle()
+            # The top line of the tallest title is cut at the titles' edge.
+            self.assert_answers(title)
+            _rest(self.view, title)
+            # An underline is the keyboard's.
+            self.assertFalse(title.property("font").underline())
+        self.rows.setProperty("contentX", 0)
+        self.settle()
+        for title in (self.title("Place"), self.title("Invented score"),
+                      *_named(self.ranked, "nameTitle"),
+                      *_named(self.ranked, "tickerTitle")):
+            _rest(self.view, title)
+            self.assertEqual(
+                _signs(self.view.contentItem()), [], title.property("text"))
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_row_answers_a_resting_pointer_and_a_heading_does_not(self):
+        headings = 0
+        for row in self.rows_shown():
+            if _named(row, "company"):
+                self.assert_answers(row)
+                continue
+            headings += 1
+            for at in (row, *_texts(row)):
+                _rest(self.view, at)
+                self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertGreater(headings, 0)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_row_picked_keeps_its_mark_under_a_pointer(self):
+        picked, other = self.companies_shown()[:2]
+        _press(self.view, picked)
+        _press(self.view, self.found("toList"))
+        self.turn_until(
+            lambda: (self.found("listPlace").opacity() == 1
+                     and not self.found("companyPlace").isVisible()),
+            "the list never came back")
+        for rests_on in (picked, other):
+            _rest(self.view, rests_on)
+            self.assertEqual(len(_signs(self.view.contentItem())), 1)
+            (mark,) = _named(self.rows, "mark")
+            at = mark.mapRectToScene(mark.boundingRect()).toAlignedRect()
+            # Drawn over the sign, and beside no other row.
+            self.assertTrue(mark.isVisible())
+            self.assertEqual(
+                self.view.grabWindow().pixelColor(at.x(), at.center().y()),
+                self.look.property("chosenInk"))
+            self.assertEqual(_named(picked, "mark"), [mark])
+
+    def test_one_row_answers_as_the_list_scrolls_under_a_still_pointer(self):
+        self.open(_at_the_corpus_s_size())
+        at = self.rows.mapToScene(self.rows.boundingRect().center())
+        _rest(self.view, at)
+        rested = set()
+        # Under a row's height at a time, and past where the window ended.
+        for _ in range(_SCROLLS):
+            self.rows.setProperty(
+                "contentY", self.rows.property("contentY")
+                + self.look.property("rowHeight") - 1)
+            self.assertFalse(self.view.grabWindow().isNull())
+            (sign,) = _signs(self.view.contentItem())
+            self.assertTrue(sign.contains(at), (sign, at))
+            rested.add(self.rows.property("rested").y())
+        self.assertGreater(len(rested), _SCROLLS // 2)
+        self.model.narrow("no company has this")
+        self.settle()
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_track_answers_a_pointer_and_is_not_led_by_one(self):
+        track = self.found("track")
+        _rest(self.view, track)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+
+        self.open(_at_the_corpus_s_size())
+        track = self.found("track")
+        self.assert_answers(track)
+        for share in (0.25, 0.75):
+            _rest(self.view, track.mapToScene(
+                QPointF(1, share * track.height())))
+            self.assertEqual(self.rows.property("first"), 0)
+
+    def test_the_field_and_each_press_of_the_list_answer_a_pointer(self):
+        self.assert_answers(self.found("narrow"))
+        _press(self.view, self.title("First invented measure"))
+        self.end(self.one_measure())
+        self.assert_answers(self.found("back"))
+        self.assertEqual(self.said_by_the_qml(), [])
 
     def one_measure(self):
         return _listed(

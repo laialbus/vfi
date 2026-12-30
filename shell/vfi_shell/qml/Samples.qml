@@ -123,15 +123,34 @@ Rectangle {
     }
 
     // The title of a column of figures. It ends where the column's figures
-    // end, so that a title and its figures are read down one edge.
+    // end, so that a title and its figures are read down one edge. One that
+    // the list could be ranked by answers a pointer as it does there, and a
+    // press on it here does nothing.
     component Title: Item {
         id: title
 
         required property Look look
         required property string says
+        property bool picks: false
 
         width: look.columnFigure
         height: look.rowHeight
+
+        Press {
+            anchors.fill: parent
+            anchors.leftMargin: title.look.spaceNear
+            anchors.rightMargin: title.look.signRoom - title.look.spaceClose
+            enabled: false
+            look: title.look
+            rested: over.hovered && title.picks
+        }
+
+        HoverHandler {
+            id: over
+
+            enabled: title.picks
+            cursorShape: Qt.PointingHandCursor
+        }
 
         Text {
             objectName: "title"
@@ -140,7 +159,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: title.says
             textFormat: Text.PlainText
-            color: title.look.quietInk
+            color: title.picks ? title.look.pressInk : title.look.quietInk
             font.family: title.look.labelFamily
             font.pixelSize: title.look.labelSize
             font.weight: title.look.labelWeight
@@ -181,6 +200,9 @@ Rectangle {
     Flickable {
         id: sheet
 
+        // The row a pointer rests on, held once as the list holds it.
+        property Item rested: null
+
         objectName: "sheet"
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -188,6 +210,16 @@ Rectangle {
         anchors.right: track.left
         contentHeight: all.height
         boundsBehavior: Flickable.StopAtBounds
+
+        Press {
+            x: all.x
+            y: sheet.rested?.mapToItem(sheet.contentItem, 0, 0).y ?? 0
+            width: sheet.rested?.width ?? 0
+            height: sheet.rested?.height ?? 0
+            enabled: false
+            look: theLook
+            rested: sheet.rested !== null
+        }
 
         // Each sample is a heading and, close under it, what it heads. Two
         // samples stand further apart than that.
@@ -382,6 +414,7 @@ Rectangle {
 
                                     look: theLook
                                     says: modelData
+                                    picks: true
                                 }
                             }
                         }
@@ -404,6 +437,18 @@ Rectangle {
                                 required property var modelData
 
                                 objectName: "row"
+
+                                // A row answers a pointer as the list's do,
+                                // and a press on it here does nothing.
+                                HoverHandler {
+                                    cursorShape: Qt.PointingHandCursor
+                                    onHoveredChanged: {
+                                        if (hovered)
+                                            sheet.rested = line;
+                                        else if (sheet.rested === line)
+                                            sheet.rested = null;
+                                    }
+                                }
 
                                 Row {
                                     id: cells

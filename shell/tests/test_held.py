@@ -32,14 +32,15 @@ from PySide6.QtCore import (
     QMetaMethod,
     QMetaObject,
     QObject,
+    QPointF,
     Qt,
     QTimer,
     QUrl,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent
+from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent, QMouseEvent
 from PySide6.QtQml import QQmlComponent, QQmlExpression, qmlContext
-from PySide6.QtQuick import QQuickView, QQuickWindow
+from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
 from vfi_shell import window
 from vfi_shell.held import Held
@@ -116,6 +117,29 @@ def _asked(item, question):
     answer, undefined = QQmlExpression(
         qmlContext(item), item, question).evaluate()
     return None if undefined else answer
+
+
+def _rest(view, at):
+    """Moves a pointer to rest in the middle of an item, or at a point."""
+    if isinstance(at, QQuickItem):
+        at = at.mapToScene(at.boundingRect().center())
+    QCoreApplication.sendEvent(view, QMouseEvent(
+        QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())),
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+
+
+def _leave(view):
+    """Moves the pointer to a corner where nothing stands."""
+    _rest(view, QPointF(1, 1))
+
+
+def _signs(item):
+    """Where each sign of a resting pointer in sight under an item stands."""
+    return [found.mapRectToScene(found.boundingRect())
+            for found in _under(item)
+            if found.objectName() == "answer" and found.isVisible()
+            and found.childItems()]
 
 
 def _type(view, key, text=""):
@@ -614,6 +638,58 @@ class HeldTest(unittest.TestCase):
                 hint.property("contentWidth"), field.width(), name)
             self.assert_drawn_inside_alone(
                 field, was, "the hint, in " + name)
+
+    def assert_answers(self, thing, stands=None):
+        """A thing shows the one sign in sight while a pointer rests on it, and
+        is drawn as it was once the pointer leaves. Its texts stay put."""
+        def texts():
+            return [(text.property("text"),
+                     text.mapRectToScene(text.boundingRect()).getRect())
+                    for text in _under(self.view.contentItem())
+                    if text.inherits("QQuickText") and text.isVisible()]
+
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        was, stood = self.view.grabWindow(), texts()
+
+        _rest(self.view, stands or thing)
+
+        (sign,) = _signs(self.view.contentItem())
+        where = thing.mapRectToScene(thing.boundingRect())
+        self.assertTrue(
+            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
+        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assertEqual(texts(), stood)
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
+
+    def test_each_field_answers_a_resting_pointer_in_each_mode(self):
+        for mode in _MODES:
+            self.assertTrue(self.look.setProperty("mode", mode.value))
+            for name in ("key", "declaration"):
+                with self.subTest(mode=mode, field=name):
+                    field, _ = self.field(name)
+                    self.assert_answers(field)
+                    (word,) = _named(self.fields, name + "Word")
+                    _rest(self.view, word)
+                    self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_field_is_typed_into_as_before_while_a_pointer_rests(self):
+        field, typed = self.field("declaration")
+        _rest(self.view, field)
+
+        self.type_into("declaration", _DECLARATION)
+
+        # What has the keyboard keeps its cursor.
+        self.assertTrue(typed.hasActiveFocus())
+        self.assertIs(typed.property("cursorVisible"), True)
+        self.assertEqual(len(_signs(self.view.contentItem())), 1)
+        self.enter("declaration")
+        self.assertTrue(self.held.declaration() == _DECLARATION,
+                        "the declaration handed is not the one typed")
+        self.assertEqual(len(_signs(self.view.contentItem())), 1)
 
     def test_each_field_is_empty_once_its_text_is_taken(self):
         self.type_and_enter_both()

@@ -29,7 +29,7 @@ Item {
 
     // The title of a column of figures, or of the places. It ends where the
     // column's figures end, and wraps upward from its rule. Where it can be
-    // picked it is a thing to press, and is underlined under a pointer.
+    // picked it is a thing to press, and answers a pointer as one does.
     component Title: Item {
         id: title
 
@@ -41,6 +41,16 @@ Item {
         signal picked()
 
         implicitHeight: words.height
+
+        // Down to the rule the titles stand on.
+        Press {
+            anchors.fill: words
+            anchors.rightMargin: -title.look.spaceClose
+            anchors.bottomMargin: -title.look.spaceClose
+            enabled: false
+            look: title.look
+            rested: over.hovered && title.picks
+        }
 
         Text {
             id: words
@@ -60,7 +70,10 @@ Item {
             font.family: title.look.labelFamily
             font.pixelSize: title.look.labelSize
             font.weight: title.look.labelWeight
-            font.underline: area.containsMouse
+
+            HoverHandler {
+                id: over
+            }
         }
 
         MouseArea {
@@ -68,7 +81,6 @@ Item {
 
             anchors.fill: words
             enabled: title.picks
-            hoverEnabled: title.picks
             cursorShape: Qt.PointingHandCursor
             onClicked: title.picked()
         }
@@ -429,6 +441,19 @@ Item {
                 return row ? at + (foot - row.y) / row.height : count;
             }
 
+            // The company's row a pointer rests on. It is found once for the
+            // list, so that no two rows show the sign, and from where the list
+            // stands, so that it is the right one as the list moves under a
+            // pointer that is still.
+            readonly property Item rested: {
+                const at = over.hovered
+                    ? indexAt(over.point.position.x + contentX,
+                              over.point.position.y + contentY)
+                    : -1;
+                const row = at < 0 ? null : itemAtIndex(at);
+                return row && !row.heads ? row : null;
+            }
+
             objectName: "rows"
             anchors.top: titles.bottom
             anchors.bottom: foot.top
@@ -439,6 +464,23 @@ Item {
             flickableDirection: Flickable.AutoFlickIfNeeded
             contentWidth: ranked.rowWidth
             model: ranked.view.rows
+
+            HoverHandler {
+                id: over
+            }
+
+            // Behind the rows, and moved with them: a list gives what is
+            // declared in it no place among its rows.
+            Press {
+                parent: list.contentItem
+                z: -1
+                y: list.rested?.y ?? 0
+                width: ranked.rowWidth
+                height: list.rested?.height ?? 0
+                enabled: false
+                look: ranked.look
+                rested: list.rested !== null
+            }
 
             delegate: Item {
                 id: row
@@ -723,6 +765,18 @@ Item {
             anchors.bottom: list.bottom
             anchors.right: parent.right
             width: ranked.look.trackWidth
+
+            HoverHandler {
+                id: resting
+            }
+
+            Press {
+                anchors.fill: parent
+                enabled: false
+                look: ranked.look
+                upright: true
+                rested: resting.hovered && track.leads
+            }
 
             Rectangle {
                 objectName: "bed"
