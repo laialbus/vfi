@@ -253,8 +253,15 @@ class HeldTest(unittest.TestCase):
 
     def settle(self):
         """Turns the event loop, then draws: a view lays out as it draws."""
-        QTimer.singleShot(_SETTLE_MS, self.app.quit)
+        # Held and stopped: were this loop ended early, a timer left running
+        # would end the next one early too.
+        ends = QTimer()
+        ends.setSingleShot(True)
+        ends.setInterval(_SETTLE_MS)
+        ends.timeout.connect(self.app.quit)
+        ends.start()
         self.app.exec()
+        ends.stop()
         self.assertFalse(self.view.grabWindow().isNull())
 
     def listen(self, held):

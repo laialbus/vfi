@@ -159,8 +159,15 @@ class FrameTest(unittest.TestCase):
 
     def settle(self):
         """Turns the event loop, then draws: a view lays out as it draws."""
-        QTimer.singleShot(_SETTLE_MS, self.app.quit)
+        # Held and stopped: were this loop ended early, a timer left running
+        # would end the next one early too.
+        ends = QTimer()
+        ends.setSingleShot(True)
+        ends.setInterval(_SETTLE_MS)
+        ends.timeout.connect(self.app.quit)
+        ends.start()
         self.app.exec()
+        ends.stop()
         self.assertFalse(self.view.grabWindow().isNull())
 
     def turn_until(self, holds, what):
@@ -179,6 +186,31 @@ class FrameTest(unittest.TestCase):
         looks.stop()
         gives_up.stop()
         self.assertTrue(holds(), what)
+
+    def test_a_loop_ended_early_does_not_end_the_one_after_it(self):
+        cut = []
+        cuts = QTimer()
+        cuts.setSingleShot(True)
+        cuts.setInterval(0)
+        cuts.timeout.connect(lambda: cut.append(True))
+        cuts.timeout.connect(self.app.quit)
+        cuts.start()
+        self.settle()
+        cuts.stop()
+        self.assertEqual(cut, [True])
+
+        # Longer than what the loop cut short had left to run, so a timer
+        # left over from it would go off first.
+        lasted = []
+        ends = QTimer()
+        ends.setSingleShot(True)
+        ends.setInterval(2 * _SETTLE_MS)
+        ends.timeout.connect(lambda: lasted.append(True))
+        ends.timeout.connect(self.app.quit)
+        ends.start()
+        self.app.exec()
+        ends.stop()
+        self.assertEqual(lasted, [True], "the loop was ended before its time")
 
     def said_by_the_qml(self):
         # Qt's own notices, such as a font it looked up where no screen is,
