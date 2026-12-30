@@ -536,3 +536,86 @@ fn adding_the_signals_adds_no_setting_and_keeps_the_version() {
         ]
     );
 }
+
+/// The worked history with total assets level, owing each close's debt due
+/// beyond a year and debt due within one.
+fn owing(closes: [(&str, &str, &str); 2]) -> Vec<Stated> {
+    let level = with_value(
+        worked(),
+        &instant("2024-12-31"),
+        Concept::TotalAssets,
+        "800",
+    );
+    closes
+        .iter()
+        .fold(level, |history, (at, long_term, short_term)| {
+            let history = with_value(history, &instant(at), Concept::LongTermDebt, long_term);
+            with_value(history, &instant(at), Concept::ShortTermDebt, short_term)
+        })
+}
+
+/// What is owed is the same at both closes, and only when it falls due
+/// changes.
+#[test]
+fn debt_that_comes_due_within_the_year_reads_as_a_fall_and_the_other_way_as_a_rise() {
+    for (before, now, gives) in [
+        (("270", "0"), ("20", "250"), one()),
+        (("20", "250"), ("270", "0"), zero()),
+        (("270", "0"), ("270", "0"), zero()),
+    ] {
+        let history = owing([
+            ("2023-12-31", before.0, before.1),
+            ("2024-12-31", now.0, now.1),
+        ]);
+        assert_eq!(at_2024(history)[0], gives, "{before:?} {now:?}");
+    }
+}
+
+#[test]
+fn debt_that_grew_less_than_the_assets_gives_f_delta_lever_one() {
+    let closing = instant("2024-12-31");
+    let history = with_value(worked(), &closing, Concept::LongTermDebt, "300");
+    let history = with_value(history, &closing, Concept::TotalAssets, "3000");
+    assert_eq!(at_2024(history)[0], one());
+}
+
+#[test]
+fn a_filer_whose_long_term_debt_is_not_read_has_no_f_delta_lever() {
+    let [opening, closing] = [instant("2023-12-31"), instant("2024-12-31")];
+    let history = with(worked(), &opening, Concept::LongTermDebt, unknown());
+    let history = with(history, &closing, Concept::LongTermDebt, unknown());
+    let [now, before] =
+        [&closing, &opening].map(|period| unknown_at(&history, period, Concept::LongTermDebt));
+    assert_eq!(at_2024(history)[0], absent(now, vec![before]));
+}
+
+/// The ratio rises from 0.75 to 0.8.
+#[test]
+fn a_current_ratio_that_rose_gives_one_below_one() {
+    let history = with_value(
+        worked(),
+        &instant("2023-12-31"),
+        Concept::CurrentAssets,
+        "150",
+    );
+    let history = with_value(
+        history,
+        &instant("2024-12-31"),
+        Concept::CurrentAssets,
+        "160",
+    );
+    assert_eq!(at_2024(history)[1], one());
+}
+
+#[test]
+fn a_small_change_gives_each_of_the_two_what_a_large_one_does() {
+    for (at, concept, amounts) in [
+        (0, Concept::LongTermDebt, ["329.99", "0"]),
+        (1, Concept::CurrentAssets, ["300.01", "1000000"]),
+    ] {
+        for amount in amounts {
+            let history = with_value(worked(), &instant("2024-12-31"), concept, amount);
+            assert_eq!(at_2024(history)[at], one(), "{concept:?} {amount}");
+        }
+    }
+}

@@ -4,7 +4,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Metric, Run, Words};
+use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -596,4 +597,146 @@ fn adding_the_score_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// The five conditions defined beside the signals.
+const CONDITIONS: [&str; 5] = [
+    "zero_opening_total_assets",
+    "zero_preceding_opening_total_assets",
+    "zero_preceding_revenue",
+    "zero_preceding_average_total_assets",
+    "zero_preceding_current_liabilities",
+];
+
+fn runs(words: &Words) -> &[Run] {
+    match words {
+        Words::NotYetWritten => panic!("the words are not yet written"),
+        Words::Written(runs) => runs,
+    }
+}
+
+/// What a reader is shown of `words`, a source's own words among them.
+fn shown(words: &Words) -> String {
+    runs(words)
+        .iter()
+        .map(|run| match run {
+            Run::Said(text) | Run::Quoted { words: text, .. } => &**text,
+            Run::Place(place) => panic!("the words hold a place for {place:?}"),
+        })
+        .collect()
+}
+
+fn parts(metric: &Metric) -> [&Words; 6] {
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+}
+
+/// The nine signals and the score, as the catalogue states each.
+fn entries() -> Vec<Metric> {
+    SIGNALS
+        .iter()
+        .chain([&NAME])
+        .map(|name| {
+            catalogue()
+                .metrics
+                .into_iter()
+                .find(|metric| metric.name == *name)
+                .expect("the catalogue holds the metric")
+        })
+        .collect()
+}
+
+#[test]
+fn every_part_of_the_ten_and_of_their_five_conditions_is_written() {
+    for metric in entries() {
+        for part in parts(&metric) {
+            let text = shown(part);
+            assert_eq!(text, text.trim(), "{}", metric.name);
+            assert!(!text.contains("  "), "{}: {text}", metric.name);
+        }
+    }
+    for name in CONDITIONS {
+        let condition = catalogue()
+            .conditions
+            .into_iter()
+            .find(|condition| condition.name == name)
+            .expect("the catalogue holds the condition");
+        shown(&condition.said);
+        shown(&condition.account.expect("the condition has an account"));
+    }
+}
+
+#[test]
+fn no_other_metric_has_the_name_for_a_reader_of_one_of_the_ten() {
+    let written: Vec<String> = catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.plain_name != Words::NotYetWritten)
+        .map(|metric| shown(&metric.plain_name).to_lowercase())
+        .collect();
+    for metric in entries() {
+        let name = shown(&metric.plain_name).to_lowercase();
+        assert_eq!(
+            written.iter().filter(|other| **other == name).count(),
+            1,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_scores_words_fill_in_the_most_it_can_be() {
+    let Outcome::Value { figure: most, .. } = at_2024(worked()) else {
+        panic!("the worked history has a score");
+    };
+    let measures = shown(&entries().last().expect("the score is the last").measures);
+    assert!(
+        measures.starts_with(&format!("How many of Piotroski's {most} signals ")),
+        "{measures}"
+    );
+    assert!(
+        measures.ends_with(&format!("from 0 to {most}.")),
+        "{measures}"
+    );
+}
+
+#[test]
+fn every_passage_quoted_is_cited_to_the_one_paper_by_its_section_and_page() {
+    for metric in entries() {
+        let cited: Vec<&str> = parts(&metric)
+            .into_iter()
+            .flat_map(|part| runs(part))
+            .filter_map(|run| match run {
+                Run::Quoted { cited, .. } => Some(&**cited),
+                Run::Said(_) | Run::Place(_) => None,
+            })
+            .collect();
+        assert!(
+            runs(&metric.source)
+                .iter()
+                .any(|run| matches!(run, Run::Quoted { .. })),
+            "{}",
+            metric.name
+        );
+        for cited in cited {
+            assert!(cited.starts_with("Piotroski, J. D., "), "{cited}");
+            assert!(cited.contains(", section 2.3"), "{cited}");
+            assert!(cited.contains(", printed page "), "{cited}");
+        }
+    }
+}
+
+#[test]
+fn a_filer_whose_long_term_debt_is_not_read_has_no_score() {
+    let closing = instant("2024-12-31");
+    let history = with(worked(), &closing, Concept::LongTermDebt, unknown());
+    let reason = Reason::input_unknown(&row_at(&history, &closing), Concept::LongTermDebt)
+        .expect("long-term debt is unknown at the close");
+    assert_eq!(at_2024(history), absent(reason, Vec::new()));
 }

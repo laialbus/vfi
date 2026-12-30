@@ -14,15 +14,17 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_OPENING_TOTAL_ASSETS, each_year_a_group,
-    f_delta_turn, over_a_year_and_the_year_before,
+    BAD_SIGN, EXTRA_WEEK, GOOD_SIGN, PAPER, STUDIED, ZERO_OPENING_TOTAL_ASSETS,
+    ZERO_PRECEDING_OPENING_TOTAL_ASSETS, each_year_a_group, f_delta_turn,
+    over_a_year_and_the_year_before,
 };
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
+use crate::constants::piotroski::PIOTROSKI_EFFICIENCY_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
     entry: Entry {
@@ -30,12 +32,73 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
         meaning: "One where revenue over a year divided by total assets at the instant it \
                   opens at, less the same over the year before it, is above zero; zero \
                   otherwise.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The nine signals, in formula order": what it asks.
+        plain_name: Part::Written(&[Piece::Said(
+            "Piotroski's signal for a higher asset turnover",
+        )]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", 6.
+            Piece::Said(
+                "Whether the company sold more for its size than the year before. Its size here \
+                 is the total assets it opened each year with. It is 1 where it did, and 0 where \
+                 it did not.",
+            ),
+        ]),
+        high: Part::Written(&[
+            // The record, "The nine signals, in formula order", 6.
+            Piece::Said("1 means it sold more for its size than the year before."),
+            // The copy, §2.3, p. 6.
+            GOOD_SIGN,
+            // The copy, §2.3.3, p. 8.
+            Piece::Said(" He says it "),
+            Piece::Quoted {
+                words: "signifies greater productivity from the asset base",
+                cited: PIOTROSKI_EFFICIENCY_CITED,
+            },
+            Piece::Said(", and that it can come from "),
+            Piece::Quoted {
+                words: "more efficient operations (fewer assets generating the same levels of \
+                        sales) or an increase in sales",
+                cited: PIOTROSKI_EFFICIENCY_CITED,
+            },
+            Piece::Said("."),
+        ]),
+        low: Part::Written(&[
+            // The record, "The nine signals, in formula order", 6.
+            Piece::Said("0 means it sold less for its size, or exactly the same."),
+            // The copy, §2.3, p. 6.
+            BAD_SIGN,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It says nothing of profit: a company can sell more and lose money on it. A small \
+                 rise counts the same as a large one. ",
+            ),
+            // The record, as the piece says.
+            EXTRA_WEEK,
+            // The record, "Where the copy and the accepted records do not say
+            // one thing".
+            Piece::Said(
+                "Piotroski's paper sets sales against the assets a year opens with in its text, \
+                 and against the year's average in a table. The tool follows the text, and the \
+                 average can give another answer. ",
+            ),
+            // The copy and the record, as the piece says.
+            STUDIED,
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3.3, p. 8.
+            Piece::Quoted {
+                words: "the firm's current year asset turnover ratio (total sales scaled by \
+                        beginning of the year total assets) less the prior year's asset turnover \
+                        ratio",
+                cited: PIOTROSKI_EFFICIENCY_CITED,
+            },
+            Piece::Said("."),
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,
