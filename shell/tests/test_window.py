@@ -1,5 +1,6 @@
 """The frame starts with no screen: its QML loads, the event loop turns, and
-each of the six views is reached from it."""
+each of the six views is reached from it. The names of the views fold away and
+come back."""
 
 import unittest
 
@@ -10,10 +11,11 @@ from PySide6.QtCore import (
     QPointF,
     Qt,
     QTimer,
+    QUrl,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QGuiApplication, QMouseEvent
-from PySide6.QtQml import QQmlExpression, qmlContext
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
+from PySide6.QtQml import QQmlComponent, QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
 from vfi_shell import (
@@ -69,6 +71,17 @@ def _press(view, item):
             kind, at, QPointF(view.mapToGlobal(at.toPoint())),
             Qt.MouseButton.LeftButton, held,
             Qt.KeyboardModifier.NoModifier))
+
+
+def _key(view, kind, key, repeats=False):
+    QCoreApplication.sendEvent(view, QKeyEvent(
+        kind, key, Qt.KeyboardModifier.NoModifier, "", repeats))
+
+
+def _strike(view, key):
+    """Presses a key and lets it go."""
+    _key(view, QEvent.Type.KeyPress, key)
+    _key(view, QEvent.Type.KeyRelease, key)
 
 
 def _application():
@@ -129,7 +142,8 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(view.grabWindow().isNull())
 
 
-class FrameTest(unittest.TestCase):
+class _FrameCase(unittest.TestCase):
+    """The frame, loaded and shown afresh for each test."""
 
     maxDiff = None
 
@@ -187,6 +201,24 @@ class FrameTest(unittest.TestCase):
         gives_up.stop()
         self.assertTrue(holds(), what)
 
+    def said_by_the_qml(self):
+        # Qt's own notices, such as a font it looked up where no screen is,
+        # come under a category of Qt's. What a QML file gets wrong does not.
+        return [text for category, text in self.messages
+                if not category.startswith("qt.")]
+
+    def found(self, name):
+        item = self.frame.findChild(QQuickItem, name)
+        self.assertIsNotNone(item, name)
+        return item
+
+    def places_shown(self):
+        return [place for _, place, _, _ in _VIEWS
+                if self.found(place).isVisible()]
+
+
+class FrameTest(_FrameCase):
+
     def test_a_loop_ended_early_does_not_end_the_one_after_it(self):
         cut = []
         cuts = QTimer()
@@ -211,21 +243,6 @@ class FrameTest(unittest.TestCase):
         self.app.exec()
         ends.stop()
         self.assertEqual(lasted, [True], "the loop was ended before its time")
-
-    def said_by_the_qml(self):
-        # Qt's own notices, such as a font it looked up where no screen is,
-        # come under a category of Qt's. What a QML file gets wrong does not.
-        return [text for category, text in self.messages
-                if not category.startswith("qt.")]
-
-    def found(self, name):
-        item = self.frame.findChild(QQuickItem, name)
-        self.assertIsNotNone(item, name)
-        return item
-
-    def places_shown(self):
-        return [place for _, place, _, _ in _VIEWS
-                if self.found(place).isVisible()]
 
     def test_the_frame_names_the_six_views_in_order_down_one_side(self):
         names = [self.found(to) for to, _, _, _ in _VIEWS]
@@ -308,6 +325,7 @@ class FrameTest(unittest.TestCase):
 
     def test_every_text_of_the_frame_is_plain_and_shows_no_figure(self):
         handed = [words.NAME for _, _, _, words in _VIEWS]
+        handed += [window.FOLD_WORDS]
         handed += [text for _, _, _, words in _VIEWS
                    for text in (words.NAME, words.SAYS)]
         trial = self.found("trial")
@@ -334,3 +352,252 @@ class FrameTest(unittest.TestCase):
             self.assertFalse(
                 any(letter.isdigit() for letter in shows), shows)
         self.assertGreater(len(list(_under(trial))), 1)
+
+
+class FoldTest(_FrameCase):
+    """The names of the views, folded away and brought back, in the light
+    mode."""
+
+    MODE = Qt.ColorScheme.Light
+
+    def setUp(self):
+        super().setUp()
+        self.assertTrue(self.look.setProperty("mode", self.MODE.value))
+        self.fold = self.found("fold")
+        self.side = self.found("side")
+
+    def turn_until_folded(self):
+        self.turn_until(
+            lambda: self.side.width() == 0, "the names were never folded away")
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def turn_until_open(self):
+        self.turn_until(
+            lambda: self.side.width() == self.look.property("namesRoom"),
+            "the names never came back")
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def at(self, item):
+        """Where an item stands in the window: left, top, width, height."""
+        return item.mapRectToScene(item.boundingRect()).getRect()
+
+    def layout(self):
+        """What each item of the frame is, and where, and whether in sight.
+        The trial's rows are left out: a table lays its cells out afresh."""
+        table = self.found("trialTable")
+        placed = []
+
+        def gather(item):
+            placed.append((item.objectName(), self.at(item),
+                           item.isVisible(), item.opacity()))
+            if item is not table:
+                for child in item.childItems():
+                    gather(child)
+
+        gather(self.frame)
+        return placed
+
+    def underlined(self, press):
+        (words,) = [item for item in _under(press)
+                    if item.inherits("QQuickText")]
+        return words.property("font").underline()
+
+    def made_in(self, place, name):
+        """One of the shell's own items, made in a place as a view's is."""
+        component = QQmlComponent(
+            self.view.engine(), window.QML.resolved(QUrl(name)))
+        item = component.createWithInitialProperties(
+            {"look": self.look, "parent": place}, qmlContext(place))
+        self.assertIsNotNone(item, component.errorString())
+        # Qt's from here on, and gone with the window.
+        item.setParent(place)
+        return item
+
+    def test_the_view_has_the_window_s_width_while_the_names_are_folded(self):
+        margin = self.look.property("spaceApart")
+        room = self.look.property("namesRoom")
+        self.assertEqual(
+            room, self.look.property("namesWidth") + margin)
+        whole = self.frame.width()
+        for _, name, _, _ in _VIEWS:
+            left, top, width, height = self.at(self.found(name))
+            self.assertEqual((left, width),
+                             (margin + room, whole - margin - room))
+            self.assertEqual(top + height, self.frame.height())
+        _, top, _, height = self.at(self.found("listPlace"))
+
+        _press(self.view, self.fold)
+        self.turn_until_folded()
+
+        for _, name, _, _ in _VIEWS:
+            self.assertEqual(
+                self.at(self.found(name)),
+                (margin, top, whole - margin, height))
+        # The press stands above the view and takes none of its width.
+        _, above, _, tall = self.at(self.fold)
+        self.assertLessEqual(above + tall, top)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_folding_twice_gives_back_the_first_layout(self):
+        first = self.layout()
+
+        _press(self.view, self.fold)
+        self.turn_until_folded()
+        self.assertNotEqual(self.layout(), first)
+        _press(self.view, self.fold)
+        self.turn_until_open()
+
+        self.assertEqual(self.layout(), first)
+        # And each view is reached as before.
+        for to, place, _, _ in _VIEWS:
+            _press(self.view, self.found(to))
+            self.turn_until(
+                lambda: self.places_shown() == [place], place)
+
+    def test_the_view_shown_stays_and_keeps_what_was_typed_and_scrolled(self):
+        for to, place, stand_in, _ in _VIEWS:
+            with self.subTest(view=stand_in):
+                _press(self.view, self.found(to))
+                self.turn_until(
+                    lambda: self.places_shown() == [place], place)
+                shown = self.found(stand_in)
+                field = self.made_in(self.found(place), "Field.qml")
+                self.assertTrue(field.setProperty("typed", "as typed"))
+                field.findChild(QQuickItem, "typed").forceActiveFocus()
+
+                for turned in (self.turn_until_folded, self.turn_until_open):
+                    _press(self.view, self.fold)
+                    turned()
+
+                    self.assertEqual(self.places_shown(), [place])
+                    self.assertIs(self.found(stand_in), shown)
+                    self.assertIs(field.parentItem(), self.found(place))
+                    self.assertEqual(field.property("typed"), "as typed")
+                    # A pointer on the press leaves the keyboard where it was.
+                    self.assertEqual(
+                        self.view.activeFocusItem().objectName(), "typed")
+
+    def test_the_list_stays_scrolled_to_where_it_was(self):
+        table = self.found("trialTable")
+        down = table.height()
+        self.assertTrue(table.setProperty("contentY", down))
+        self.settle()
+
+        for turned in (self.turn_until_folded, self.turn_until_open):
+            _press(self.view, self.fold)
+            turned()
+            self.assertIs(self.found("trialTable"), table)
+            self.assertEqual(table.property("contentY"), down)
+
+    def test_the_press_says_what_it_will_do(self):
+        self.assertEqual(self.fold.property("words"), window.FOLD_WORDS)
+        _press(self.view, self.fold)
+        self.assertEqual(self.fold.property("words"), window.UNFOLD_WORDS)
+        self.turn_until_folded()
+        self.assertTrue(self.fold.isVisible())
+        _press(self.view, self.fold)
+        self.assertEqual(self.fold.property("words"), window.FOLD_WORDS)
+        for words in (window.FOLD_WORDS, window.UNFOLD_WORDS):
+            self.assertFalse(any(letter.isdigit() for letter in words))
+
+    def test_the_keyboard_alone_reaches_the_press_and_uses_it(self):
+        hints = self.app.styleHints()
+        self.addCleanup(hints.setTabFocusBehavior, hints.tabFocusBehavior())
+        # A Mac as it comes stops Tab at fields alone.
+        for stops in (Qt.TabFocusBehavior.TabFocusTextControls,
+                      Qt.TabFocusBehavior.TabFocusAllControls):
+            for way in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+                with self.subTest(stops=stops, way=way):
+                    hints.setTabFocusBehavior(stops)
+                    self.frame.forceActiveFocus()
+                    self.assertFalse(self.underlined(self.fold))
+                    _strike(self.view, way)
+                    self.assertTrue(self.fold.hasActiveFocus())
+                    self.assertTrue(self.underlined(self.fold))
+        for key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            with self.subTest(key=key):
+                _strike(self.view, key)
+                self.turn_until_folded()
+                self.assertTrue(self.fold.hasActiveFocus())
+                self.assertTrue(self.underlined(self.fold))
+                _strike(self.view, key)
+                self.turn_until_open()
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_field_hands_the_keyboard_on_to_the_press(self):
+        hints = self.app.styleHints()
+        self.addCleanup(hints.setTabFocusBehavior, hints.tabFocusBehavior())
+        field = self.made_in(self.found("listPlace"), "Field.qml")
+        for stops in (Qt.TabFocusBehavior.TabFocusTextControls,
+                      Qt.TabFocusBehavior.TabFocusAllControls):
+            with self.subTest(stops=stops):
+                hints.setTabFocusBehavior(stops)
+                field.findChild(QQuickItem, "typed").forceActiveFocus()
+                _strike(self.view, Qt.Key.Key_Tab)
+                self.assertTrue(self.fold.hasActiveFocus())
+
+    def test_a_key_held_down_presses_once(self):
+        self.fold.forceActiveFocus()
+        _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space)
+        self.assertEqual(self.fold.opacity(), self.look.property("held"))
+        for _ in range(_TURNS):
+            _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space, True)
+        self.assertIs(self.frame.property("folded"), True)
+        _key(self.view, QEvent.Type.KeyRelease, Qt.Key.Key_Space)
+        self.assertEqual(self.fold.opacity(), 1)
+        _strike(self.view, Qt.Key.Key_Space)
+        self.assertIs(self.frame.property("folded"), False)
+
+    def test_no_name_of_a_view_is_in_reach_while_the_names_are_folded(self):
+        names = [self.found(to) for to, _, _, _ in _VIEWS]
+
+        _press(self.view, self.fold)
+
+        # From the press on, and not only once the names are out of sight.
+        self.assertTrue(names[-1].isVisible())
+        for turned in (lambda: None, self.turn_until_folded):
+            turned()
+            for name in names:
+                self.assertFalse(name.isEnabled())
+                _press(self.view, name)
+                self.assertIs(
+                    _asked(self.frame, "shown === listPlace"), True)
+        for name in names:
+            self.assertFalse(name.isVisible())
+        self.assertEqual(self.places_shown(), ["listPlace"])
+
+    def test_the_names_fold_over_the_look_s_one_length_of_time(self):
+        (behaviour,) = [child for child in self.side.children()
+                        if child.inherits("QQuickBehavior")]
+        self.assertEqual(
+            _asked(behaviour, "folding.duration"),
+            self.look.property("changeOfView"))
+        self.assertEqual(
+            _asked(behaviour, "folding.easing.type"),
+            self.look.property("easing"))
+        room = self.look.property("namesRoom")
+
+        _press(self.view, self.fold)
+
+        # The loop has not turned since the press.
+        self.assertEqual(self.side.width(), room)
+        self.turn_until(
+            lambda: 0 < self.side.width() < room, "the fold was a cut")
+        self.turn_until_folded()
+
+    def test_a_window_opened_again_has_the_names_in_sight(self):
+        first = self.layout()
+        _press(self.view, self.fold)
+        self.turn_until_folded()
+        self.view.close()
+
+        self.setUp()
+
+        self.assertIs(self.frame.property("folded"), False)
+        self.assertEqual(self.layout(), first)
+
+
+class FoldInTheDarkTest(FoldTest):
+    """The names folded away in the dark mode: every test above, run again."""
+
+    MODE = Qt.ColorScheme.Dark
