@@ -169,6 +169,10 @@ QtObject {
     // size, and the view beside it keeps more than the trial list's columns
     // and track need.
     readonly property int namesWidth: 240
+    // The room that column takes from the view beside it, which is what the
+    // view is given when the names are folded away: the column, and the gap
+    // that tells it from the view.
+    readonly property int namesRoom: namesWidth + spaceApart
 
     // The columns of a row. Each is wider than the longest text the page of
     // samples hands it, with room to spare where a machine's family is wider.
