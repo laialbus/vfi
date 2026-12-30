@@ -19,8 +19,8 @@ use std::path::Path;
 
 use pyo3::prelude::*;
 use vfi_analyze::catalogue::{
-    Metric as Entry, Shape, Unit, note_said, price_reason_said, reason_said, shape_named,
-    unstated_said,
+    Metric as Entry, Shape, Unit, note_said, price_reason_said, reason_said, series_named,
+    shape_named, undrawn_said, unstated_said,
 };
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{
@@ -200,7 +200,7 @@ impl Showing {
                     .map(|outcome| match outcome {
                         Some(Outcome::Value { figure, .. }) => Some(Written {
                             figure,
-                            currency: None,
+                            source_tags: &[],
                         }),
                         Some(Outcome::Absent { .. }) | None => None,
                     })
@@ -231,27 +231,8 @@ impl Showing {
             })
             .collect();
 
-        // An amount can be read from several tags, each with a currency of
-        // its own, and `places` takes one with a figure. So an amount is
-        // handed once for each tag, the first in its year's place and the
-        // rest after the last year, and analyze judges every currency.
-        let amounts: Vec<Option<(&str, &[SourceTag])>> =
+        let series: Vec<Option<Written<'_>>> =
             held.iter().map(|state| state.and_then(amount)).collect();
-        let first = amounts.iter().map(|amount| {
-            amount.map(|(figure, tags)| Written {
-                figure,
-                currency: tags.first().and_then(|tag| tag.currency.as_deref()),
-            })
-        });
-        let rest = amounts.iter().flatten().flat_map(|(figure, tags)| {
-            tags.iter().skip(1).map(|tag| {
-                Some(Written {
-                    figure,
-                    currency: tag.currency.as_deref(),
-                })
-            })
-        });
-        let series: Vec<Option<Written<'_>>> = first.chain(rest).collect();
 
         Plain::Record(vec![
             ("concept", Plain::text(concept.published_name())),
@@ -260,9 +241,9 @@ impl Showing {
         ])
     }
 
-    /// What `places` hands back of `series`, whose first figures are those of
-    /// `held`, one for each year. A series analyze does not place is said to
-    /// have none and no more: analyze offers no name for why.
+    /// What `places` hands back of `series`, the figures of `held`, one for
+    /// each year: its case by analyze's name, with the plot of a series that is
+    /// placed and analyze's sentence for one that is not drawn.
     fn drawn<T>(
         &self,
         series: &[Option<Written<'_>>],
@@ -270,8 +251,15 @@ impl Showing {
         held: &[Option<T>],
     ) -> Plain {
         match places(series, of, self.steps, self.digits) {
-            Ok(Places::Placed(plot)) => plotted(&plot, held),
-            Ok(Places::ACount | Places::InMoreThanOneCurrency) => said::none(),
+            Ok(series) => {
+                let mut record = vec![("state", Plain::text(series_named(&series)))];
+                match &series {
+                    Places::Placed(plot) => record.extend(plotted(plot, held)),
+                    Places::ACount | Places::InMoreThanOneCurrency => {}
+                }
+                record.extend(undrawn_said(&series).map(|said| ("said", sentence(&said))));
+                Plain::Record(record)
+            }
             Err(why) => Plain::Record(vec![
                 ("state", Plain::text(REFUSED)),
                 ("cause", Plain::text(&why.to_string())),
@@ -303,23 +291,23 @@ fn outcome_at<'a>(results: &'a [Results], at: &Period, name: &str) -> Option<&'a
     Some(&metric.outcome)
 }
 
-/// The amount a concept resolved to and the tags it was read from, of which
+/// The amount a concept resolved to with every tag it was read from, of which
 /// there are none where it was set another way.
-fn amount(state: &Resolution) -> Option<(&str, &[SourceTag])> {
+fn amount(state: &Resolution) -> Option<Written<'_>> {
     match state {
-        Resolution::Value { amount, set_by } => Some((
-            amount,
-            match set_by {
+        Resolution::Value { amount, set_by } => Some(Written {
+            figure: amount,
+            source_tags: match set_by {
                 SetBy::Read { source_tags, .. } => source_tags,
                 SetBy::Asserted { .. } | SetBy::Silence { .. } => &[],
             },
-        )),
+        }),
         Resolution::NotApplicable { .. } | Resolution::Unknown { .. } => None,
     }
 }
 
-fn plotted<T>(plot: &Plot, held: &[Option<T>]) -> Plain {
-    Plain::Record(vec![
+fn plotted<T>(plot: &Plot, held: &[Option<T>]) -> Fields {
+    vec![
         ("least", end(plot.least())),
         ("greatest", end(plot.greatest())),
         ("line", Plain::Whole(plot.line().into())),
@@ -332,7 +320,7 @@ fn plotted<T>(plot: &Plot, held: &[Option<T>]) -> Plain {
                 (None, None) => Plain::state(NOT_HELD),
             }),
         ),
-    ])
+    ]
 }
 
 fn end(end: &End) -> Plain {

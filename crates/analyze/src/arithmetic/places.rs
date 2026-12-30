@@ -12,11 +12,14 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use vfi_contracts::canonical_concepts::SourceTag;
+
 use super::natural::Natural;
 use super::shorter::{Figure, Kind, grouped, kind_of, shown};
 use super::{Number, rounded};
 use crate::constants::figure::RADIX;
 use crate::settings::ShownDigits;
+use crate::words::{Part, Piece, Sentence};
 
 /// What a series is of, which says whether it is placed and how the ends of
 /// its range are shown.
@@ -34,9 +37,22 @@ pub enum SeriesOf<'name> {
 pub struct Written<'series> {
     /// Its characters, in the reading grammar.
     pub figure: &'series str,
-    /// The currency code of the fact it was read from, where the caller was
-    /// handed one.
-    pub currency: Option<&'series str>,
+    /// Every tag it was read from, each with the currency code of its fact.
+    /// A figure analyze wrote has none, and neither has an amount set another
+    /// way than by reading: such a figure is handed no code.
+    pub source_tags: &'series [SourceTag],
+}
+
+impl<'series> Written<'series> {
+    /// The currency code each of its tags carries, or none for a tag that
+    /// carries none, as for a figure with no tag.
+    fn codes(self) -> impl Iterator<Item = Option<&'series str>> {
+        let untagged = self.source_tags.is_empty().then_some(None);
+        self.source_tags
+            .iter()
+            .map(|tag| tag.currency.as_deref())
+            .chain(untagged)
+    }
 }
 
 /// What a series is handed back as.
@@ -47,10 +63,76 @@ pub enum Places {
     /// range, and its numbers are shown as written.
     ACount,
     /// The figures were not all handed the same currency code, and two
-    /// currencies share no scale. A figure handed none, beside one handed a
-    /// code, differs from it. There is no place and no range.
+    /// currencies share no scale. One figure whose own tags carry two codes is
+    /// enough, and a figure handed none, beside one handed a code, differs from
+    /// it. There is no place and no range.
     InMoreThanOneCurrency,
 }
+
+impl Places {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Places::Placed(_) => "placed",
+            Places::ACount => "counted",
+            Places::InMoreThanOneCurrency => IN_MORE_THAN_ONE_CURRENCY.name,
+        }
+    }
+
+    /// What a reader is told of why the series is not drawn, or none where
+    /// nothing of it is missing.
+    pub(crate) fn undrawn(&self) -> Option<&'static Sentence> {
+        match self {
+            Places::Placed(_) | Places::ACount => None,
+            Places::InMoreThanOneCurrency => Some(&IN_MORE_THAN_ONE_CURRENCY),
+        }
+    }
+}
+
+/// Every reason a series is not drawn, each once.
+pub(crate) const UNDRAWN: &[&Sentence] = &[&IN_MORE_THAN_ONE_CURRENCY];
+
+const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
+    name: "in_more_than_one_currency",
+    carries: &[],
+    // `what-each-view-shows-and-how-it-is-laid-out.md`, "A series in more than
+    // one currency is not placed". "Not all known", since a figure handed no
+    // code differs from one handed a code, by the ruling in
+    // `sessions/2026-12-29-decider-1.md`: "Not known is not the same."
+    said: Part::Written(&[Piece::Said(
+        "Not drawn: these amounts are not all known to be in one currency, so no one scale fits \
+         them. The amounts themselves are still shown.",
+    )]),
+    account: Some(Part::Written(&[
+        // The same record, under "What the shell does": "One column for each
+        // year", from a range that always holds zero.
+        Piece::Said(
+            "A drawing of a company's amounts over the years stands them side by side on one \
+             scale, so that the length of each bar says how large its amount is. ",
+        ),
+        // The same record: "two currencies share no scale".
+        Piece::Said(
+            "That works only where every amount is in the same currency, such as US dollars. \
+             Here the amounts are not all known to be. ",
+        ),
+        // The same record: "A filer's amounts may change currency between
+        // years". `figures-in-two-currencies-without-a-price.md`, under "The
+        // rule": one amount "read from source tags of two codes", and an
+        // asserted one that "states no code".
+        Piece::Said(
+            "A company can change the currency it reports in, one amount can be made up of parts \
+             in different currencies, or the tool can have an amount with no currency stated for \
+             it. ",
+        ),
+        // That record, "In plain words": "Converting would need an exchange
+        // rate for each date, from a source the tool does not have."
+        Piece::Said(
+            "Putting them all in one currency would need an exchange rate for each date, from a \
+             source the tool does not have. ",
+        ),
+        // The views' record: "The years' amounts are still shown as numbers."
+        Piece::Said("So nothing is drawn. The amounts themselves are still shown."),
+    ])),
+};
 
 /// A series placed. Its places and its range are for showing, and are handed
 /// to no function of analyze.
@@ -223,7 +305,7 @@ impl std::error::Error for RefusedSeries {}
 /// Every figure is read by the one reader, as the exact number its characters
 /// state, and every comparison is made on those numbers. A series of a whole
 /// number that counts is not placed, and neither is one whose figures were
-/// not all handed the same currency code. For any other:
+/// not all handed the same currency code, by every tag of each. For any other:
 ///
 /// - the range holds zero: its least is zero or the lowest figure, and its
 ///   greatest zero or the highest. Each end is handed back as it was handed
@@ -293,7 +375,7 @@ fn placed(
         return Ok(Places::ACount);
     }
     let figures = || series.iter().flatten();
-    let mut codes = figures().map(|figure| figure.written.currency);
+    let mut codes = figures().flat_map(|figure| figure.written.codes());
     if let Some(first) = codes.next()
         && codes.any(|code| code != first)
     {
@@ -377,7 +459,7 @@ mod tests {
             .map(|figure| {
                 Some(Written {
                     figure,
-                    currency: None,
+                    source_tags: &[],
                 })
             })
             .collect();
