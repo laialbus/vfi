@@ -16,7 +16,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -1019,4 +1020,336 @@ fn adding_the_multiple_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, .. } => format!("\"{words}\""),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of the metric, in the order a reader is shown them.
+fn parts() -> [Words; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    [
+        metric.plain_name,
+        metric.measures,
+        metric.high,
+        metric.low,
+        metric.misleads,
+        metric.source,
+    ]
+}
+
+/// The six parts as a reader is shown them, each of which is written.
+fn said() -> [String; 6] {
+    parts().map(|part| shown(&part).expect("the part is written"))
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// Whether `words` hold a passage that starts with `passage` as the source's
+/// own words, from the work and the page `place` names.
+fn quotes(words: &Words, passage: &str, [work, page]: [&str; 2]) -> bool {
+    let Words::Written(runs) = words else {
+        return false;
+    };
+    runs.iter().any(|run| {
+        matches!(run, Run::Quoted { words, cited }
+            if words.starts_with(passage) && cited.contains(work) && cited.ends_with(page))
+    })
+}
+
+/// The two copies the multiple is read from, as each is cited.
+const CHAPTER: &str = "Investment Valuation, 2nd ed., John Wiley and Sons, 2002, chapter 18,";
+
+const SURVEY: &str = "Valuation Approaches and Metrics: A Survey of the Theory and Evidence,";
+
+#[test]
+fn a_blank_for_want_of_a_price_is_said_to_be_no_fault_of_the_company() {
+    let [.., misleads, _] = said();
+    for told in [
+        "no share price for the day chosen for prices",
+        "None of these is a fault of the company.",
+    ] {
+        assert!(misleads.contains(told), "{misleads}");
+    }
+}
+
+/// The author's sentence on a lower multiple never stands in part, since its
+/// second half is his caution.
+#[test]
+fn how_a_high_and_a_low_figure_are_read_is_the_authors_account_and_not_advice() {
+    let [_, _, high, low, ..] = parts();
+    let lower_is_better = "While, as a buyer of the equity or the firm, a lower multiple is \
+                           better than a higher one, these multiples will be affected by the \
+                           growth potential and risk of the business being acquired.";
+    for (part, why) in [
+        (
+            high,
+            "Other things remaining equal, firms with higher expected growth",
+        ),
+        (
+            low,
+            "Other things remaining equal, firms that derive a greater portion",
+        ),
+    ] {
+        assert!(
+            quotes(&part, lower_is_better, [SURVEY, "page 60"]),
+            "{part:?}"
+        );
+        assert!(quotes(&part, why, [CHAPTER, "page 50"]), "{part:?}");
+        let caution = "rules of thumb should be used with caution";
+        assert!(quotes(&part, caution, [CHAPTER, "page 49"]), "{part:?}");
+        let words = shown(&part).expect("the part is written");
+        for told in [
+            "Damodaran",
+            "The tool does not know which of these lies behind a company's figure.",
+            "one author's account, and not advice to buy or sell",
+            "The tool gives no level of its own.",
+        ] {
+            assert!(words.contains(told), "{words}");
+        }
+    }
+}
+
+#[test]
+fn the_source_names_the_book_and_whose_account_the_form_is() {
+    let [.., misleads, source] = parts();
+    for (part, passage, page) in [
+        (
+            &source,
+            "relates the total market value of the firm, net of cash,",
+            "page 46",
+        ),
+        (
+            &source,
+            "the interest income from the cash is not counted",
+            "page 46",
+        ),
+        (
+            &misleads,
+            "does not really hold up, because many of these firms",
+            "page 53",
+        ),
+        (
+            &misleads,
+            "will be too low, leading it to be categorized",
+            "page 47",
+        ),
+    ] {
+        assert!(quotes(part, passage, [CHAPTER, page]), "{part:?}");
+    }
+    let words = shown(&source).expect("the part is written");
+    assert!(words.starts_with("Damodaran's book"), "{words}");
+    assert!(words.contains("the tool's own choices"), "{words}");
+    assert!(words.ends_with("one author's account."), "{words}");
+}
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let balances_of_the_example = ["100", "0", "1000", "200", "0"];
+    let mut rows = worked();
+    rows[1] = balances(OPENING, balances_of_the_example);
+    rows[2] = balances(E, balances_of_the_example);
+    let figure = as_shown(priced(rows));
+    let [_, measures, ..] = said();
+    let expected = format!(
+        "has 100 shares, $1,000 of debt and $200 of cash, the same at the start and the end of \
+         the year. Its operating income is $800, after $200 of depreciation and amortization. At a share price of $60, its \
+         enterprise value to EBITDA is {figure}."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+#[test]
+fn the_figure_is_one_where_the_company_costs_the_years_ebitda() {
+    assert_eq!(priced(earning("6600")), figure("1"));
+}
+
+/// 100 shares at 60 beside net debt of 800, and 40 shares beside net debt of
+/// 4400, are each an enterprise value of 6800.
+#[test]
+fn debt_in_the_place_of_shares_changes_nothing() {
+    let mut rows = worked();
+    for (row, at) in [(1, OPENING), (2, E)] {
+        rows[row] = balances(at, ["40", "0", "4400", "0", "0"]);
+    }
+    assert_eq!(priced(rows), figure("6.8"));
+}
+
+/// Every concept the metric does not read at a loss or a large amount, and
+/// the figure as it was.
+#[test]
+fn a_loss_after_interest_and_taxes_changes_nothing() {
+    let rows: Vec<Row> = worked()
+        .into_iter()
+        .map(|stated| {
+            row(stated.period().clone(), |concept| match concept {
+                INCOME | CHARGE => stated.of(concept).clone(),
+                _ if BALANCES.contains(&concept) => stated.of(concept).clone(),
+                Concept::NetIncome | Concept::PretaxIncome => value("-9000"),
+                _ => value("9000"),
+            })
+        })
+        .collect();
+    assert_eq!(priced(rows), figure("6.8"));
+}
+
+/// A higher share price, or lower earnings, give a higher figure, so a charge
+/// left inside the operating income raises it.
+#[test]
+fn a_higher_price_or_lower_earnings_give_a_higher_figure() {
+    assert_eq!(multiple(worked(), Some(closing_at("92"))), figure("10"));
+    assert_eq!(priced(earning("480")), figure("10"));
+}
+
+/// The closing balance alone is what the company has nearest the price. Each
+/// case gives the average and then the closing balance at both ends.
+#[test]
+fn shares_issued_or_money_borrowed_in_the_year_make_the_figure_read_low_and_the_reverse_high() {
+    for (concept, opening, closing, averaged, at_the_closing) in [
+        (COUNT, "80", "120", "6.8", "8"),
+        (COUNT, "120", "80", "6.8", "5.6"),
+        (LONG_TERM_DEBT, "300", "1900", "6.8", "7.6"),
+        (LONG_TERM_DEBT, "1900", "300", "6.8", "6"),
+    ] {
+        assert_eq!(
+            priced(worked_with(concept, opening, closing)),
+            figure(averaged),
+            "{concept:?} from {opening}"
+        );
+        assert_eq!(
+            priced(worked_with(concept, closing, closing)),
+            figure(at_the_closing),
+            "{concept:?} at {closing}"
+        );
+    }
+}
+
+/// Cash and short-term investments each lower the figure by all of what they
+/// are.
+#[test]
+fn all_cash_and_short_term_investments_are_taken_off() {
+    for concept in [CASH, INVESTMENTS] {
+        assert_eq!(
+            priced(worked_with(concept, "0", "0")),
+            figure(match concept {
+                CASH => "7.15",
+                _ => "6.9",
+            })
+        );
+    }
+}
+
+/// The year before, at the price of its own end, 40, would give `7`.
+#[test]
+fn an_older_years_earnings_stand_beside_the_price_of_the_day_chosen() {
+    let before = duration("2023-01-01", OPENING);
+    let mut rows = worked();
+    rows.push(row(before.clone(), |concept| {
+        value(match concept {
+            INCOME => "400",
+            CHARGE => "200",
+            _ => "7",
+        })
+    }));
+    rows.push(balances("2022-12-31", ["90", "100", "900", "300", "100"]));
+    let prices = crossing(
+        traded(T),
+        vec![answered(E, E, "50"), answered(OPENING, OPENING, "40")],
+        listed(&[]),
+    );
+    let hand_over = handed(rows, &Settings::preset(), Some(prices));
+    assert_eq!(outcome_at(&hand_over, &before), Some(figure("10")));
+    assert_eq!(outcome_at(&hand_over, &year()), Some(figure("6.8")));
+}
+
+/// What the record says no check sees, each as far as it is this figure's.
+#[test]
+fn where_it_misleads_names_what_no_check_sees() {
+    let [.., misleads, _] = said();
+    for told in [
+        "owns most of another, but not all of it, reads low",
+        "Preferred stock, which ranks ahead of common stock, is not counted",
+        "Pensions and health care the company has promised",
+        "operating leases is left out too",
+        "even the cash it needs to run",
+        "as the balance sheet has it, and not as it would sell for",
+        "such as the cost of a restructuring, is inside the operating income",
+        "The number of shares is the average of the start and the end of the year",
+        "The debt and the cash are averages of the start and the end of the year too",
+        "An older figure also uses the share price on the day chosen for prices",
+        "There is none for banks, insurers and investment companies",
+        "a company with no debt at all can be blank",
+    ] {
+        assert!(misleads.contains(told), "{told}: {misleads}");
+    }
+}
+
+#[test]
+fn the_conditions_on_ebitda_are_this_figures_alone_and_say_what_it_is() {
+    for (name, came_to) in [("zero_ebitda", "zero"), ("negative_ebitda", "below zero")] {
+        let [said, account] = condition(name);
+        assert_eq!(asking(name), [NAME]);
+        assert!(
+            said.contains("depreciation and amortization (EBITDA)"),
+            "{said}"
+        );
+        assert!(said.contains(&format!("were {came_to} for")), "{said}");
+        assert!(
+            account.contains("with those charges added back"),
+            "{account}"
+        );
+    }
 }

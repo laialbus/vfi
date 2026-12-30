@@ -25,8 +25,9 @@
 //! which is EBIT and has no term and no module.
 //!
 //! Source of the multiple: Damodaran's chapter 18 and, beside it, his survey,
-//! each cited in full at [`super::enterprise_value`] and read from the copies
-//! named there. The chapter's page 55: "While enterprise value to EBITDA may
+//! each named once, by [`earnings_multiples_cited`] and by
+//! [`crate::settings::sources::survey_cited`], and read again on 2026-12-30.
+//! The chapter's page 55: "While enterprise value to EBITDA may
 //! be the most widely used value multiple, there are close variants that are
 //! sometimes used by analysts", of which the first the page names is
 //! "Value/EBIT". The survey's sentence that opens at the foot of page 59,
@@ -79,15 +80,46 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::capital::NOTHING_WHERE_NOT_APPLICABLE;
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
-use super::enterprise_value::{NON_POSITIVE_ENTERPRISE_VALUE, enterprise_value};
-use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
+use super::enterprise_value::{
+    A_LOWER_MULTIPLE, A_SMALLER_HOLDING, ALL_CASH_IS_TAKEN_OFF, BLANK_WITHOUT_THE_BALANCES,
+    DEBT_AND_CASH_ARE_AVERAGES, DEBT_AS_THE_BOOKS_HAVE_IT, NON_POSITIVE_ENTERPRISE_VALUE,
+    OWNED_IN_PART, PENSIONS_AND_LEASES, PREFERRED_IS_NOT_COUNTED, THE_TOOLS_OWN_CHOICES,
+    WHAT_A_MULTIPLE_IS, WHAT_ENTERPRISE_VALUE_IS, WHICH_LIES_BEHIND_IT, enterprise_value,
+};
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BELOW_EVERY_REAL_FIGURE, BLANK_WITHOUT_A_PRICE, MORE_THAN_ONE_CLASS,
+    NON_POSITIVE_SHARES_OUTSTANDING, ONE_ACCOUNT_AND_NOT_ADVICE, THE_COUNT_IS_AN_AVERAGE,
+};
+use super::price_to_earnings_per_share::earnings_multiples_cited;
+use super::price_to_sales::{INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::reading::{Reading, read_at, reads_with_nothing};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
+
+// E, here and below, is `docs/adr/enterprise-value-and-its-multiples.md`.
+
+/// Where the chapter names the multiple, and says how far its account of
+/// enterprise value to EBITDA holds for it.
+const VALUE_TO_EBIT_CITED: &str = earnings_multiples_cited!("55");
+
+/// Where the chapter says what moves this multiple.
+const WHAT_MOVES_THE_VARIANTS_CITED: &str = earnings_multiples_cited!("56");
+
+/// What the chapter says moves the multiple.
+const GROWTH_AND_COST_OF_CAPITAL: Piece = Piece::Quoted {
+    words: "higher costs of capital and lower expected growth decrease all of these multiples",
+    cited: WHAT_MOVES_THE_VARIANTS_CITED,
+};
+
+/// `return_on_invested_capital`'s words for a cost of capital, which are
+/// those of the paper that file cites.
+const WHAT_A_COST_OF_CAPITAL_IS: Piece = Piece::Said(
+    ". The cost of capital is what it costs a company to raise money from its lenders and owners.",
+);
 
 /// Operating income over the year is zero, and no ratio to zero is defined.
 const ZERO_OPERATING_INCOME: &str = "zero_operating_income";
@@ -95,8 +127,15 @@ const ZERO_OPERATING_INCOME: &str = "zero_operating_income";
 pub(super) const ZERO_OPERATING_INCOME_SAID: Sentence = Sentence {
     name: ZERO_OPERATING_INCOME,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said("Operating income for the year was zero.")]),
+    // E, "The two denominators", and "The `declined` conditions", "A zero
+    // denominator".
+    account: Some(Part::Written(&[Piece::Said(
+        "Operating income is the profit from the business before interest and taxes. This figure \
+         is the price of the whole company for each $1 of it, and nothing can be divided by \
+         zero.",
+    )])),
 };
 
 /// Operating income over the year is below zero. No copy opened states
@@ -113,8 +152,22 @@ const NEGATIVE_OPERATING_INCOME: &str = "negative_operating_income";
 pub(super) const NEGATIVE_OPERATING_INCOME_SAID: Sentence = Sentence {
     name: NEGATIVE_OPERATING_INCOME,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said("Operating income for the year was below zero.")]),
+    // E, "The two denominators", and "The `declined` conditions", "A negative
+    // denominator is a condition, and not a signed figure", its cost.
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "Operating income is the profit from the business before interest and taxes, and here \
+             it was a loss. This figure is the price of the whole company for each $1 of operating \
+             income, and there was none to pay for. ",
+        ),
+        BELOW_EVERY_REAL_FIGURE,
+        Piece::Said(
+            " Enterprise value to EBITDA can still be shown where the company's depreciation and \
+             amortization came to more than the loss.",
+        ),
+    ])),
 };
 
 pub(super) const ENTERPRISE_VALUE_TO_EBIT: Derivation = Derivation {
@@ -126,12 +179,213 @@ pub(super) const ENTERPRISE_VALUE_TO_EBIT: Derivation = Derivation {
                   outstanding, plus net debt, short-term and long-term debt less cash and \
                   equivalents and short-term investments; the preferred claim and \
                   non-controlling interests are not counted.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // E, its title and "The names".
+        plain_name: Part::Written(&[Piece::Said("Enterprise value to operating income")]),
+        measures: Part::Written(&[
+            // E, "Two metrics and two terms".
+            Piece::Said(
+                "The price of a whole company, compared with its operating income in a year. ",
+            ),
+            WHAT_ENTERPRISE_VALUE_IS,
+            // E, "The two denominators"; the form, at 1; and E, "Consequences",
+            // "Easier", for the debt.
+            Piece::Said(
+                "Operating income is the profit from the business before interest and taxes. At 1 \
+                 that price is the same as the year's operating income. Debt is counted beside the \
+                 shares, and the profit is taken before any interest is paid, so a company does \
+                 not read lower only because more of its money is borrowed. ",
+            ),
+            // Invented, and worked by the derivation.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company has "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_OPENING,
+                        amount: "100",
+                    }),
+                    Told::Said(" shares, $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::LongTermDebt,
+                        at: INVENTED_OPENING,
+                        amount: "1000",
+                    }),
+                    Told::Said(" of debt and $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::CashAndEquivalents,
+                        at: INVENTED_OPENING,
+                        amount: "200",
+                    }),
+                    Told::Said(
+                        " of cash, the same at the start and the end of the year. Its operating \
+                         income is $",
+                    ),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::OperatingIncome,
+                        at: INVENTED_YEAR,
+                        amount: "800",
+                    }),
+                    Told::Said(". At a share price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(", its enterprise value to operating income is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[
+                    Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_CLOSING,
+                        amount: "100",
+                    },
+                    Invented::Amount {
+                        of: Concept::LongTermDebt,
+                        at: INVENTED_CLOSING,
+                        amount: "1000",
+                    },
+                    Invented::Amount {
+                        of: Concept::CashAndEquivalents,
+                        at: INVENTED_CLOSING,
+                        amount: "200",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermDebt,
+                        at: INVENTED_OPENING,
+                        amount: "0",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermDebt,
+                        at: INVENTED_CLOSING,
+                        amount: "0",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermInvestments,
+                        at: INVENTED_OPENING,
+                        amount: "0",
+                    },
+                    Invented::Amount {
+                        of: Concept::ShortTermInvestments,
+                        at: INVENTED_CLOSING,
+                        amount: "0",
+                    },
+                    Invented::Close {
+                        asked: "2024-12-31",
+                        traded: "2024-12-31",
+                        close: "50",
+                    },
+                ],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            // The form; then the survey, page 60, which speaks of both
+            // multiples.
+            Piece::Said(
+                "A high figure means a high price for each $1 of operating income. Damodaran \
+                 writes of this figure and of enterprise value to EBITDA: ",
+            ),
+            A_LOWER_MULTIPLE,
+            WHAT_A_MULTIPLE_IS,
+            // The chapter, page 56, the sentence read at its other end.
+            Piece::Said(
+                "By his account, faster expected growth or a lower cost of capital goes with a \
+                 higher figure, for he writes of this figure and two close to it that ",
+            ),
+            GROWTH_AND_COST_OF_CAPITAL,
+            WHAT_A_COST_OF_CAPITAL_IS,
+            WHICH_LIES_BEHIND_IT,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        low: Part::Written(&[
+            // As under a high figure.
+            Piece::Said(
+                "A low figure means a low price for each $1 of operating income. Damodaran writes \
+                 of this figure and of enterprise value to EBITDA: ",
+            ),
+            A_LOWER_MULTIPLE,
+            WHAT_A_MULTIPLE_IS,
+            // The survey, page 62, of every multiple: "firms with higher growth
+            // rates, less risk and greater cash flow generating potential
+            // should trade at higher multiples than firms with lower growth,
+            // higher risk and less cash flow potential." Then the chapter,
+            // page 56.
+            Piece::Said(
+                "By his account, slower growth or higher risk goes with a lower figure. He also \
+                 writes, of this figure and two close to it, that ",
+            ),
+            GROWTH_AND_COST_OF_CAPITAL,
+            WHAT_A_COST_OF_CAPITAL_IS,
+            WHICH_LIES_BEHIND_IT,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It leaves out interest and taxes, so a company with a figure can still have made \
+                 a loss. ",
+            ),
+            // E, "What no check can see", "What `operating_income` holds."
+            Piece::Said(
+                "A charge that is not an ordinary one, such as the cost of a restructuring, is \
+                 inside the operating income. The tool does not take it out, and the figure is \
+                 higher for it. ",
+            ),
+            OWNED_IN_PART,
+            A_SMALLER_HOLDING,
+            PREFERRED_IS_NOT_COUNTED,
+            PENSIONS_AND_LEASES,
+            ALL_CASH_IS_TAKEN_OFF,
+            DEBT_AS_THE_BOOKS_HAVE_IT,
+            THE_COUNT_IS_AN_AVERAGE,
+            DEBT_AND_CASH_ARE_AVERAGES,
+            MORE_THAN_ONE_CLASS,
+            AN_OLDER_FIGURE,
+            // E, "Which periods".
+            Piece::Said(
+                "It is worked out for a whole year alone, because a quarter's operating income \
+                 against the same price would give a much higher figure with nothing to mark it. \
+                 ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure where operating income was zero or below, or where a company's \
+                 cash and short-term investments came to as much as the price of its shares and \
+                 its debt together, or more, on average over the year. ",
+            ),
+            BLANK_WITHOUT_THE_BALANCES,
+            BLANK_WITHOUT_A_PRICE,
+        ]),
+        source: Part::Written(&[
+            // The chapter, page 55; and E, "The two denominators", for what
+            // EBIT is.
+            Piece::Said(
+                "Damodaran's book Investment Valuation, which names Value/EBIT as one of the ",
+            ),
+            Piece::Quoted {
+                words: "close variants that are sometimes used by analysts",
+                cited: VALUE_TO_EBIT_CITED,
+            },
+            Piece::Said(
+                " in place of enterprise value to EBITDA. EBIT is short for earnings before \
+                 interest and taxes, which is operating income. He sets out his account for \
+                 EBITDA, and says that for the variants ",
+            ),
+            Piece::Quoted {
+                words: "the actual relationship is slightly different",
+                cited: VALUE_TO_EBIT_CITED,
+            },
+            // E, "The derivations, in formula order", "What they leave
+            // unstated"; and "Which periods".
+            Piece::Said(
+                ". He does not write out what value is in Value/EBIT. That it is enterprise value, \
+                 and that the operating income is a whole year's, is the tool's own reading of \
+                 him. ",
+            ),
+            THE_TOOLS_OWN_CHOICES,
+        ]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,

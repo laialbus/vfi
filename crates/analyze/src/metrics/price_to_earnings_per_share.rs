@@ -83,6 +83,9 @@ macro_rules! cited {
     };
 }
 
+/// The one naming of the chapter, for the files of enterprise value.
+pub(super) use cited as earnings_multiples_cited;
+
 /// Where the chapter states the form, and what it says of the multiple's use.
 pub(super) const PRICE_EARNINGS_RATIO_CITED: &str = cited!("1");
 
