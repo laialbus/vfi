@@ -375,6 +375,29 @@ def _pointer(view, kind, at, held):
         Qt.KeyboardModifier.NoModifier))
 
 
+def _rest(view, at):
+    """Moves a pointer to rest in the middle of an item, or at a point."""
+    if isinstance(at, QQuickItem):
+        at = at.mapToScene(at.boundingRect().center())
+    QCoreApplication.sendEvent(view, QMouseEvent(
+        QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())),
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+
+
+def _leave(view):
+    """Moves the pointer to a corner where nothing stands."""
+    _rest(view, QPointF(1, 1))
+
+
+def _signs(item):
+    """Where each sign of a resting pointer in sight under an item stands."""
+    return [found.mapRectToScene(found.boundingRect())
+            for found in _under(item)
+            if found.objectName() == "answer" and found.isVisible()
+            and found.childItems()]
+
+
 def _press(view, item):
     """Presses and lets go in the middle of an item, as a pointer does."""
     at = item.mapToScene(item.boundingRect().center())
@@ -786,6 +809,56 @@ class CompanyTest(unittest.TestCase):
         self.open(_WIDE)
         self.assertGreater(self.table.property("contentX"), 0)
         self.assertIs(self.table.property("atXEnd"), True)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_answers(self, thing, stands=None):
+        """A thing shows the one sign in sight while a pointer rests on it, and
+        is drawn as it was once the pointer leaves. Its texts stay put."""
+        def texts():
+            return [(text.property("text"),
+                     text.mapRectToScene(text.boundingRect()).getRect())
+                    for text in _under(self.view.contentItem())
+                    if text.inherits("QQuickText") and text.isVisible()]
+
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        was, stood = self.view.grabWindow(), texts()
+
+        _rest(self.view, stands or thing)
+
+        (sign,) = _signs(self.view.contentItem())
+        where = thing.mapRectToScene(thing.boundingRect())
+        self.assertTrue(
+            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
+        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assertEqual(texts(), stood)
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
+
+    def test_what_can_be_pressed_on_the_page_answers_a_pointer(self):
+        self.open()
+        parts = _named(self.found("parts"), "part")
+        self.assertEqual(len(parts), len(view_company.PARTS))
+        for part in parts:
+            self.assert_answers(part)
+        years = self.table.property("contentX")
+        bed = self.found("yearsBed")
+        self.assert_answers(bed)
+        # The years are led by a press and by no resting pointer.
+        for share in (0.1, 0.5):
+            _rest(self.view, bed.mapToScene(
+                QPointF(share * bed.width(), bed.height() / 2)))
+            self.assertEqual(self.table.property("contentX"), years)
+        # Nothing is picked by a row, a date or a figure here.
+        begins, _ = self.across(self.found("figures"))
+        for name in ("measure", "title", "figure"):
+            in_sight = [item for item in _named(self.found("figures"), name)
+                        if self.across(item)[0] >= begins]
+            self.assertGreater(len(in_sight), 0)
+            for item in in_sight:
+                _rest(self.view, item)
+                self.assertEqual(_signs(self.view.contentItem()), [], name)
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_the_years_move_under_a_sideways_scroll_and_a_drag(self):

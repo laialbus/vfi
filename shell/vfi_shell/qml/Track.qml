@@ -12,6 +12,17 @@ Item {
     width: look.trackWidth
     visible: over.visibleArea.heightRatio < 1
 
+    HoverHandler {
+        id: resting
+    }
+
+    Press.Answer {
+        anchors.fill: parent
+        look: track.look
+        upright: true
+        shown: resting.hovered && track.visible
+    }
+
     Rectangle {
         anchors.fill: parent
         color: track.look.ruleInk

@@ -288,6 +288,29 @@ def _press(view, item):
             Qt.KeyboardModifier.NoModifier))
 
 
+def _rest(view, at):
+    """Moves a pointer to rest in the middle of an item, or at a point."""
+    if isinstance(at, QQuickItem):
+        at = at.mapToScene(at.boundingRect().center())
+    QCoreApplication.sendEvent(view, QMouseEvent(
+        QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())),
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+
+
+def _leave(view):
+    """Moves the pointer to a corner where nothing stands."""
+    _rest(view, QPointF(1, 1))
+
+
+def _signs(item):
+    """Where each sign of a resting pointer in sight under an item stands."""
+    return [found.mapRectToScene(found.boundingRect())
+            for found in _under(item)
+            if found.objectName() == "answer" and found.isVisible()
+            and found.childItems()]
+
+
 def _type(view, key, text=""):
     for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
         QCoreApplication.sendEvent(view, QKeyEvent(
@@ -504,6 +527,76 @@ class SamplesTest(unittest.TestCase):
         self.assertEqual(self.colours_shown(), shown)
         self.assertEqual(self.shown(), self.handed())
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_answers(self, thing, stands=None):
+        """A thing shows the one sign in sight while a pointer rests on it, and
+        is drawn as it was once the pointer leaves. Its texts stay put."""
+        def texts():
+            return [(text.property("text"),
+                     text.mapRectToScene(text.boundingRect()).getRect())
+                    for text in _under(self.view.contentItem())
+                    if text.inherits("QQuickText") and text.isVisible()]
+
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        was, stood = self.view.grabWindow(), texts()
+
+        _rest(self.view, stands or thing)
+
+        (sign,) = _signs(self.view.contentItem())
+        where = thing.mapRectToScene(thing.boundingRect())
+        self.assertTrue(
+            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
+        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assertEqual(texts(), stood)
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
+
+    def test_each_kind_of_thing_answers_a_resting_pointer(self):
+        (sheet,) = _named(self.page, "sheet")
+        (track,) = _named(self.page, "track")
+        (field,) = _named(self.page, "field")
+        rows = [row for row, _ in self.rows_shown()]
+        titles = [title for title in _named(self.page, "title")
+                  if title.isVisible()]
+        picks = [title for title in titles if title.property("text")
+                 in SAMPLES["rows"]["titles"]["figures"]]
+        self.assertGreater(len(rows), 0)
+        self.assertGreater(len(picks), 0)
+        self.assertGreater(len(titles), len(picks))
+        for thing in (*_named(self.page, "toOtherMode"),
+                      *_named(self.page, "toChange"), *titles, *rows, field,
+                      track):
+            # Led into sight, as a person does.
+            top = 0 if thing is track else thing.mapToItem(
+                sheet.property("contentItem"), QPointF(0, 0)).y()
+            sheet.setProperty("contentY", max(0, min(
+                top - sheet.height() / 2,
+                sheet.property("contentHeight") - sheet.height())))
+            self.settle()
+            with self.subTest(thing=thing.objectName()):
+                if thing in titles and thing not in picks:
+                    _rest(self.view, thing)
+                    self.assertEqual(_signs(self.view.contentItem()), [])
+                else:
+                    # A row can be wider than the window: rest at its start.
+                    self.assert_answers(thing, thing.mapToScene(
+                        QPointF(1, thing.height() / 2)))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_track_with_nothing_to_lead_shows_no_sign(self):
+        (track,) = _named(self.page, "track")
+        _rest(self.view, track)
+        self.assertEqual(len(_signs(self.view.contentItem())), 1)
+
+        self.page.setHeight(
+            _named(self.page, "sheet")[0].property("contentHeight") + 1)
+        self.settle()
+
+        self.assertFalse(track.isVisible())
+        _rest(self.view, track)
+        self.assertEqual(_signs(self.view.contentItem()), [])
 
     def voice(self, name):
         """What the look says one of its four voices is set in."""

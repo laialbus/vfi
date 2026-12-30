@@ -18,10 +18,14 @@ import unittest
 from PySide6.QtCore import QDir, QDirIterator, Qt, QUrl
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickWindow
 
 from vfi_shell import window
 
 _LOOK = "Look.qml"
+# What the sign of a resting pointer is kept in, and a size to draw it at.
+_PRESS = "Press.qml"
+_SIDE = 40
 
 _FOLDER = window.QML.toLocalFile()
 
@@ -250,6 +254,7 @@ class LookTest(unittest.TestCase):
         cls.files = _qml_files()
         cls.views = {name: text for name, text in cls.files.items()
                      if name != _LOOK}
+        QQuickWindow.setSceneGraphBackend("software")
         cls.app = QGuiApplication.instance() or QGuiApplication(
             ["vfi-shell-test", "-platform", "offscreen"])
         cls.engine = QQmlEngine()
@@ -605,7 +610,8 @@ class LookTest(unittest.TestCase):
         # A selection in a field: its text, on the selection's own ground.
         self.assertEqual((selected, selections), ({"ground"}, {"quietInk"}))
         self.assertEqual(
-            things, {"chosenInk", "ruleInk", "columnInk", "absentInk"})
+            things, {"chosenInk", "ruleInk", "columnInk", "absentInk",
+                     "pressInk"})
         # No colour of the look is left unread, and so none unmeasured.
         self.assertEqual(
             texts | selected | selections | grounds | things, set(colours))
@@ -622,6 +628,43 @@ class LookTest(unittest.TestCase):
                 with self.subTest(mode=mode, stands=stands, on=ground):
                     self.assertGreaterEqual(
                         _ratio(handed[stands], handed[ground]), least)
+
+    def drawn_under_a_pointer(self):
+        """The ground as it is drawn under the sign of a resting pointer, and
+        the sign's edge."""
+        drawn_in = QQuickWindow()
+        drawn_in.resize(_SIDE, _SIDE)
+        drawn_in.setColor(self.look.property("ground"))
+        component = QQmlComponent(
+            self.engine, window.QML.resolved(QUrl(_PRESS)))
+        self.made += [component, drawn_in]
+        sign = component.createWithInitialProperties({
+            "look": self.look, "parent": drawn_in.contentItem(),
+            "width": _SIDE, "height": _SIDE, "rested": True})
+        self.assertIsNotNone(sign, component.errorString())
+        self.made.append(sign)
+        drawn_in.show()
+        image = drawn_in.grabWindow()
+        middle = image.width() // 2
+        return image.pixelColor(middle, middle), image.pixelColor(middle, 0)
+
+    def test_each_text_can_be_read_where_a_pointer_rests(self):
+        texts, _, _, _, things = self.read_by_kind(
+            self.views, list(self.colour_lines()))
+        for mode in _MODES:
+            handed = self.in_mode(mode)
+            washed, edge = self.drawn_under_a_pointer()
+            self.assertNotEqual(washed.name(), handed["ground"].name())
+            self.assertEqual(edge.name(), handed["pressInk"].name())
+            for stands, least in (
+                    *((text, _LEAST_FOR_A_TEXT) for text in texts),
+                    *((thing, _LEAST_FOR_A_THING) for thing in things)):
+                with self.subTest(mode=mode, stands=stands):
+                    self.assertGreaterEqual(
+                        _ratio(handed[stands], washed), least)
+            # The edge is what is seen of the sign without looking for it.
+            self.assertGreaterEqual(
+                _ratio(edge, handed["ground"]), _LEAST_FOR_A_THING)
 
     def test_the_measure_is_worked_out_as_its_page_gives_it(self):
         white = QColor(_EIGHT_BIT, _EIGHT_BIT, _EIGHT_BIT)

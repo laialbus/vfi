@@ -97,6 +97,29 @@ def _press(view, item):
             Qt.KeyboardModifier.NoModifier))
 
 
+def _rest(view, at):
+    """Moves a pointer to rest in the middle of an item, or at a point."""
+    if isinstance(at, QQuickItem):
+        at = at.mapToScene(at.boundingRect().center())
+    QCoreApplication.sendEvent(view, QMouseEvent(
+        QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())),
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier))
+
+
+def _leave(view):
+    """Moves the pointer to a corner where nothing stands."""
+    _rest(view, QPointF(1, 1))
+
+
+def _signs(item):
+    """Where each sign of a resting pointer in sight under an item stands."""
+    return [found.mapRectToScene(found.boundingRect())
+            for found in _under(item)
+            if found.objectName() == "answer" and found.isVisible()
+            and found.childItems()]
+
+
 def _key(view, kind, key, repeats=False):
     QCoreApplication.sendEvent(view, QKeyEvent(
         kind, key, Qt.KeyboardModifier.NoModifier, "", repeats))
@@ -660,6 +683,111 @@ class FoldTest(_FrameCase):
         for name in names:
             self.assertFalse(name.isVisible())
         self.assertEqual(self.places_shown(), ["listPlace"])
+
+    def assert_answers(self, thing, stands=None):
+        """A thing shows the one sign in sight while a pointer rests on it, and
+        is drawn as it was once the pointer leaves. Its texts stay put."""
+        def texts():
+            return [(text.property("text"),
+                     text.mapRectToScene(text.boundingRect()).getRect())
+                    for text in _under(self.view.contentItem())
+                    if text.inherits("QQuickText") and text.isVisible()]
+
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        was, stood = self.view.grabWindow(), texts()
+
+        _rest(self.view, stands or thing)
+
+        (sign,) = _signs(self.view.contentItem())
+        where = thing.mapRectToScene(thing.boundingRect())
+        self.assertTrue(
+            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
+        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assertEqual(texts(), stood)
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
+
+    def test_each_name_and_the_fold_answer_a_resting_pointer(self):
+        for to, _, _, _ in _VIEWS:
+            with self.subTest(name=to):
+                self.assert_answers(self.found(to))
+        self.assert_answers(self.fold)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_no_name_answers_a_pointer_while_the_names_are_folded(self):
+        self.found("rows").setEnabled(False)
+        name = self.found("toUpdate")
+        at = name.mapToScene(name.boundingRect().center())
+        _rest(self.view, at)
+        self.assertEqual(len(_signs(self.view.contentItem())), 1)
+
+        self.fold.forceActiveFocus()
+        _strike(self.view, Qt.Key.Key_Space)
+
+        # From the press on, and wherever the pointer moves. What comes to
+        # stand where the names stood may answer for itself.
+        for turned in (lambda: None, self.turn_until_folded):
+            turned()
+            self.assertEqual(_signs(self.side), [])
+            for to, _, _, _ in _VIEWS:
+                _rest(self.view, self.found(to))
+                self.assertEqual(_signs(self.side), [], to)
+
+    def test_a_resting_pointer_s_sign_is_told_from_each_that_stands(self):
+        chosen, press = self.found("toList"), self.found("toUpdate")
+
+        def drawn(item):
+            image = self.view.grabWindow()
+            return image.copy(item.mapRectToScene(
+                item.boundingRect()).toAlignedRect())
+
+        def mark(item):
+            (found,) = [child for child in _under(item)
+                        if child.inherits("QQuickRectangle")
+                        and child.property("color")
+                        == self.look.property("chosenInk")]
+            return found.opacity()
+
+        states = []
+        # The rule beside the view that is open is drawn with and without the
+        # sign, and a pointer brings it to no other name.
+        _leave(self.view)
+        self.assertEqual((mark(chosen), mark(press)), (1, 0))
+        _rest(self.view, press)
+        self.assertEqual((mark(chosen), mark(press)), (1, 0))
+        _rest(self.view, chosen)
+        self.assertEqual((mark(chosen), mark(press)), (1, 0))
+        ends = chosen.mapRectToScene(chosen.boundingRect()).toAlignedRect()
+        self.assertEqual(
+            self.view.grabWindow().pixelColor(ends.x(), ends.center().y()),
+            self.look.property("chosenInk"))
+
+        # At rest, under a pointer, with the keyboard, with both, and pressed:
+        # no two are drawn alike.
+        for rests, keyed in (
+                (False, False), (True, False), (False, True), (True, True)):
+            (self.fold if keyed else self.frame).forceActiveFocus()
+            _rest(self.view, self.fold) if rests else _leave(self.view)
+            self.assertIs(self.underlined(self.fold), keyed)
+            self.assertEqual(len(_signs(self.view.contentItem())), rests)
+            self.assertEqual(self.fold.opacity(), 1)
+            states.append(drawn(self.fold))
+        self.frame.forceActiveFocus()
+        at = self.fold.mapToScene(self.fold.boundingRect().center())
+        _rest(self.view, at)
+        QCoreApplication.sendEvent(self.view, QMouseEvent(
+            QEvent.Type.MouseButtonPress, at,
+            QPointF(self.view.mapToGlobal(at.toPoint())),
+            Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier))
+        self.assertEqual(self.fold.opacity(), self.look.property("held"))
+        self.assertEqual(len(_signs(self.view.contentItem())), 1)
+        states.append(drawn(self.fold))
+        for one, state in enumerate(states):
+            for other in states[one + 1:]:
+                self.assertFalse(state == other, one)
 
     def test_the_names_fold_over_the_look_s_one_length_of_time(self):
         (behaviour,) = [child for child in self.side.children()

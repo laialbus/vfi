@@ -17,6 +17,16 @@ Item {
     height: look.rowHeight
     clip: true
 
+    HoverHandler {
+        id: over
+    }
+
+    Press.Answer {
+        anchors.fill: parent
+        look: field.look
+        shown: over.hovered
+    }
+
     Text {
         anchors.left: parent.left
         anchors.right: parent.right
