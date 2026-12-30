@@ -9,18 +9,11 @@
 //! does not read a string's contents, so a coefficient written as characters
 //! anywhere else is seen by review alone.
 //!
-//! Origin, named as the record names it and not read from the workspace:
-//! Altman, E. I., "Financial Ratios, Discriminant Analysis and the Prediction
-//! of Corporate Bankruptcy", *The Journal of Finance* 23(4), 1968, pp.
-//! 589–609.
-//!
-//! The open primary beside it, the author's own restatement, and the source of
-//! every constant here: Altman, E. I., "Predicting Financial Distress of
-//! Companies: Revisiting the Z-Score and ZETA® Models", Stern School of
-//! Business, New York University, July 2000, read from the Internet Archive's
-//! capture of the author's page taken 2024-07-17 at
-//! <https://web.archive.org/web/20240717121208id_/https://pages.stern.nyu.edu/~ealtman/Zscores.pdf>,
-//! 54 pages, 134,818 bytes, sha256
+//! Source: the origin and the copy `cited` names, once, for these comments and
+//! for the source a reader is shown. The origin is not read from the
+//! workspace. The copy is the author's own restatement, and the source of
+//! every constant here, read from the Internet Archive's capture of the
+//! author's page taken 2024-07-17: 54 pages, 134,818 bytes, sha256
 //! `cc9acbf25f3618afcd39820689d5950eeebaec478fea71e4d8d513fd7f763074`. A
 //! quotation is located by its page's place in the file, the title page being
 //! page 1. Subscripts are extracted on the line, so the copy's X₁ reads `X1`.
@@ -44,6 +37,46 @@
 //! coefficients may be rounded from an estimate the copy does not print, and
 //! the score is exact over what is printed. Whether the restatement prints
 //! what the paper of 1968 printed is seen by nobody here.
+
+/// Where a passage of the restatement stands: the open copy it was read from,
+/// its page, and the origin as its record names it.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Altman, E. I., \"Predicting Financial Distress of Companies: Revisiting the Z-Score ",
+            "and ZETA® Models\", Stern School of Business, New York University, July 2000, page ",
+            $page,
+            " of the file, read from ",
+            "https://web.archive.org/web/20240717121208id_/",
+            "https://pages.stern.nyu.edu/~ealtman/Zscores.pdf",
+            "; his own restatement of \"Financial Ratios, Discriminant Analysis and the ",
+            "Prediction of Corporate Bankruptcy\", The Journal of Finance 23(4), 1968, pp. ",
+            "589–609, which has not been opened for this tool",
+        )
+    };
+}
+
+/// Where the sample the function was fitted on is described.
+pub(crate) const ALTMAN_SAMPLE_CITED: &str = cited!("7");
+
+/// Where the function and its five ratios are defined.
+pub(crate) const ALTMAN_FUNCTION_CITED: &str = cited!("9");
+
+/// Where the caution on retained earnings stands.
+pub(crate) const ALTMAN_RETAINED_EARNINGS_CITED: &str = cited!("10");
+
+/// Where what the fourth ratio shows is said.
+pub(crate) const ALTMAN_MARKET_VALUE_OF_EQUITY_CITED: &str = cited!("11");
+
+/// Where the score's direction is said.
+pub(crate) const ALTMAN_DIRECTION_CITED: &str = cited!("14");
+
+/// Where the cut-off the author advocates, and how often the score was right,
+/// are said.
+pub(crate) const ALTMAN_CUT_OFF_CITED: &str = cited!("18");
+
+/// Where the zone of ignorance is defined.
+pub(crate) const ALTMAN_ZONE_OF_IGNORANCE_CITED: &str = cited!("20");
 
 /// What the first ratio, working capital to total assets as a percentage, is
 /// multiplied by.

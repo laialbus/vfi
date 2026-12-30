@@ -13,13 +13,17 @@
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
-use super::piotroski::{ZERO_OPENING_TOTAL_ASSETS, accrual_group, f_accrual, over_a_year};
+use super::piotroski::{
+    GOOD_SIGN, PAPER, PROFIT_READ, STUDIED, ZERO_OPENING_TOTAL_ASSETS, accrual_group, f_accrual,
+    over_a_year,
+};
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
+use crate::constants::piotroski::PIOTROSKI_PROFITABILITY_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
     entry: Entry {
@@ -28,12 +32,67 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
                   the instant it opens at is above net income over the year divided by the \
                   same; zero otherwise. It compares cash flow from operations and net income \
                   each scaled by total assets at the instant the year opens at.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The nine signals, in formula order": what it asks.
+        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for cash above profit")]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", 4.
+            Piece::Said(
+                "Whether the company's operations brought in more cash over the year than the \
+                 profit it reported. It is 1 where they did, and 0 where they did not.",
+            ),
+        ]),
+        high: Part::Written(&[
+            // The record, "The nine signals, in formula order", 4.
+            Piece::Said("1 means more cash came in than profit was reported."),
+            // The copy, §2.3, p. 6.
+            GOOD_SIGN,
+        ]),
+        low: Part::Written(&[
+            // The record, "The nine signals, in formula order", 4. The copy,
+            // §2.3.1, p. 7.
+            Piece::Said(
+                "0 means the profit was as large as the cash, or larger. Piotroski points to a \
+                 study that found profit of this kind, where ",
+            ),
+            // The copy, §2.3.1, p. 7.
+            Piece::Quoted {
+                words: "profits are greater than cash flow from operations",
+                cited: PIOTROSKI_PROFITABILITY_CITED,
+            },
+            Piece::Said(", to be "),
+            Piece::Quoted {
+                words: "a bad signal about future profitability and returns",
+                cited: PIOTROSKI_PROFITABILITY_CITED,
+            },
+            Piece::Said("."),
+        ]),
+        misleads: Part::Written(&[
+            // The record, "The proof the implementing tasks bring", the F_ROA
+            // and F_CFO rows of its flips.
+            Piece::Said(
+                "1 does not mean the company made a profit, or that cash came in. A company that \
+                 lost money shows 1 where its operations used up less cash than the loss it \
+                 reported. ",
+            ),
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said("A small gap counts the same as a large one. "),
+            // The record, as the piece says.
+            PROFIT_READ,
+            // The copy and the record, as the piece says.
+            STUDIED,
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3.1, p. 7.
+            Piece::Quoted {
+                words: "current year's net income before extraordinary items less cash flow from \
+                        operations, scaled by beginning of the year total assets",
+                cited: PIOTROSKI_PROFITABILITY_CITED,
+            },
+            // The record, "The nine signals, in formula order", 4.
+            Piece::Said(". The signal is 1 where that comes to less than 0."),
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

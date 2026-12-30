@@ -9,7 +9,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -693,4 +694,109 @@ fn adding_the_ratio_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of `name` as a reader is shown them, each of them written.
+fn parts(name: &str) -> [String; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).unwrap_or_else(|| panic!("{name} has a part not yet written")))
+}
+
+/// The figure as a reader is shown it, which the example in what `name`
+/// measures ends with.
+fn example_ends_with(name: &str, outcome: Outcome) {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the example's amounts");
+    };
+    let as_shown = shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric");
+    let [_, measures, ..] = parts(name);
+    assert!(
+        measures.ends_with(&format!(" {}.", as_shown.characters())),
+        "{name}: {measures}"
+    );
+}
+
+/// The sentence and the account of the condition `name`, each written.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+#[test]
+fn every_part_is_written_and_the_source_says_whose_method_it_is() {
+    let [.., source] = parts(NAME);
+    assert!(source.contains("It is one author's method."), "{source}");
+}
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    example_ends_with(NAME, priced(worked()));
+}
+
+/// Ten shares over 500 owed: at 50 the shares are worth what is owed.
+#[test]
+fn the_figure_moves_with_the_close_and_is_one_where_the_shares_are_worth_what_is_owed() {
+    for (close, expected) in [("25", "0.5"), ("50", "1"), ("60", "1.2"), ("100", "2")] {
+        assert_eq!(
+            ratio(worked(), Some(closing_at(close))),
+            figure(expected),
+            "{close}"
+        );
+    }
+}
+
+#[test]
+fn total_liabilities_of_zero_and_below_have_a_sentence_and_an_account_each() {
+    for (name, sentence) in [
+        ("zero_total_liabilities", "Total liabilities are zero"),
+        (
+            "negative_total_liabilities",
+            "Total liabilities are below zero",
+        ),
+    ] {
+        let [said, account] = condition(name);
+        assert!(said.contains(sentence), "{said}");
+        assert!(account.contains("blank"), "{account}");
+        assert!(account.contains("Altman's Z-score"), "{account}");
+    }
 }

@@ -12,15 +12,16 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_PRECEDING_CURRENT_LIABILITIES, each_year_a_group, f_delta_liquid,
-    over_a_year_and_the_year_before,
+    BAD_SIGN, PAPER, STUDIED, ZERO_PRECEDING_CURRENT_LIABILITIES, each_year_a_group,
+    f_delta_liquid, over_a_year_and_the_year_before,
 };
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_CURRENT_LIABILITIES};
 use crate::arithmetic::Number;
+use crate::constants::piotroski::PIOTROSKI_FUNDS_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
     entry: Entry {
@@ -28,12 +29,70 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
         meaning: "One where current assets divided by current liabilities, each at the instant \
                   a year closes at, is above the same at the instant the year before it closes \
                   at; zero otherwise.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The nine signals, in formula order": what it asks.
+        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for a higher current ratio")]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", 8. The copy,
+            // §2.3.2, p. 8.
+            Piece::Said(
+                "Whether the company ended the year better able to pay its near bills than it \
+                 ended the year before. ",
+            ),
+            // `docs/adr/which-criteria-the-default-composite-weighs.md`, "In
+            // plain words", of the current ratio.
+            Piece::Said(
+                "It sets what will turn into cash within a year against the bills due within a \
+                 year. ",
+            ),
+            // The record, "The nine signals, in formula order", 8.
+            Piece::Said("It is 1 where that ratio rose, and 0 where it did not."),
+        ]),
+        high: Part::Written(&[
+            // The record, "The nine signals, in formula order", 8. The copy,
+            // §2.3.2, p. 8.
+            Piece::Said("1 means the ratio rose. Piotroski calls that "),
+            // The copy, §2.3.2, p. 8.
+            Piece::Quoted {
+                words: "a good signal about the firm's ability to service current debt \
+                        obligations",
+                cited: PIOTROSKI_FUNDS_CITED,
+            },
+            Piece::Said("."),
+        ]),
+        low: Part::Written(&[
+            // The record, "The nine signals, in formula order", 8.
+            Piece::Said("0 means the ratio fell, or stayed exactly the same."),
+            // The copy, §2.3, p. 6.
+            BAD_SIGN,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out, and
+            // which period it reads.
+            Piece::Said(
+                "It says the ratio rose, and not that it is high enough: it can be 1 where the \
+                 bills due are still more than what will come in to pay them. A small rise counts \
+                 the same as a large one. It reads the last day of each year, and no day between. \
+                 ",
+            ),
+            // The record, "By kind".
+            Piece::Said(
+                "There is no figure for banks, insurers, investment companies and REITs, for \
+                 which the tool reads no current assets and no current liabilities. ",
+            ),
+            // The copy and the record, as the piece says.
+            STUDIED,
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3.2, p. 8.
+            Piece::Quoted {
+                words: "the historical change in the firm's current ratio between the current and \
+                        prior year",
+                cited: PIOTROSKI_FUNDS_CITED,
+            },
+            Piece::Said("."),
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

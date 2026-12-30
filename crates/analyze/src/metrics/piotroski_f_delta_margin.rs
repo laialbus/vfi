@@ -12,26 +12,81 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_PRECEDING_REVENUE, each_year_a_group, f_delta_margin, over_a_year_and_the_year_before,
+    BAD_SIGN, GOOD_SIGN, PAPER, STUDIED, ZERO_PRECEDING_REVENUE, each_year_a_group, f_delta_margin,
+    over_a_year_and_the_year_before,
 };
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE};
 use crate::arithmetic::Number;
+use crate::constants::piotroski::PIOTROSKI_EFFICIENCY_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
     entry: Entry {
         name: "piotroski_f_delta_margin",
         meaning: "One where gross profit over a year divided by revenue over it, less the same \
                   over the year before it, is above zero; zero otherwise.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The nine signals, in formula order": what it asks.
+        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for a higher gross margin")]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", 5.
+            Piece::Said(
+                "Whether the company kept a larger share of its sales as gross profit than the \
+                 year before. ",
+            ),
+            // The copy, Table 1 (continued), "Variable definitions", p. 13:
+            // "net sales less cost of good sold".
+            Piece::Said("Gross profit is its sales less what the goods it sold had cost. "),
+            // The record, "The nine signals, in formula order", 5.
+            Piece::Said("It is 1 where it did, and 0 where it did not."),
+        ]),
+        high: Part::Written(&[
+            // The record, "The nine signals, in formula order", 5.
+            Piece::Said("1 means the share grew."),
+            // The copy, §2.3, p. 6.
+            GOOD_SIGN,
+            // The copy, §2.3.3, p. 8.
+            Piece::Said(" He writes: "),
+            Piece::Quoted {
+                words: "An improvement in margins signifies a potential improvement in factor \
+                        costs, a reduction in inventory costs, or a rise in the price of the \
+                        firm's product.",
+                cited: PIOTROSKI_EFFICIENCY_CITED,
+            },
+        ]),
+        low: Part::Written(&[
+            // The record, "The nine signals, in formula order", 5.
+            Piece::Said("0 means the share shrank, or stayed exactly the same."),
+            // The copy, §2.3, p. 6.
+            BAD_SIGN,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It compares shares and not amounts, so it can be 1 in a year when sales and \
+                 gross profit both fell. A small rise counts the same as a large one. ",
+            ),
+            // The record, "By kind".
+            Piece::Said(
+                "There is no figure for banks, insurers, investment companies and REITs, for \
+                 which the tool reads no gross profit. ",
+            ),
+            // The copy and the record, as the piece says.
+            STUDIED,
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3.3, p. 8.
+            Piece::Quoted {
+                words: "the firm's current gross margin ratio (gross margin scaled by total \
+                        sales) less the prior year's gross margin ratio",
+                cited: PIOTROSKI_EFFICIENCY_CITED,
+            },
+            Piece::Said("."),
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,
