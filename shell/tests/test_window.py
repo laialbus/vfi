@@ -113,11 +113,17 @@ class WindowTest(unittest.TestCase):
                 self.app.quit()
 
         ticker.timeout.connect(turn)
-        # A loop that never turns would otherwise hold the run for ever.
-        QTimer.singleShot(_GIVE_UP_AFTER_MS, self.app.quit)
+        # A loop that never turns would otherwise hold the run for ever. It is
+        # stopped below: left running, it would end a later test's loop.
+        gives_up = QTimer()
+        gives_up.setSingleShot(True)
+        gives_up.setInterval(_GIVE_UP_AFTER_MS)
+        gives_up.timeout.connect(self.app.quit)
         ticker.start()
+        gives_up.start()
         self.app.exec()
         ticker.stop()
+        gives_up.stop()
 
         self.assertEqual(len(turns), _TURNS)
         self.assertFalse(view.grabWindow().isNull())
