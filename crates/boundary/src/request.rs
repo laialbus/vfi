@@ -274,7 +274,7 @@ pub(crate) fn condition_told(condition: &Condition) -> Plain {
     Plain::Record(record)
 }
 
-fn ranking_told(ranking: &Ranking) -> Plain {
+pub(crate) fn ranking_told(ranking: &Ranking) -> Plain {
     let mut record = vec![(
         "criteria",
         Plain::list(&ranking.criteria, |criterion| {
