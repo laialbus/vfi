@@ -39,13 +39,9 @@
 //! opened for it here. Neither the product nor the subtraction is written
 //! here.
 //!
-//! Source of the reasons the record borrows: Damodaran, A., *Investment
-//! Valuation*, 2nd ed., John Wiley and Sons, 2002, chapter 20, "Revenue
-//! Multiples and Sector-Specific Multiples", read from the author's own copy
-//! of the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch20.pdf>, 42 pages
-//! whose printed numbers match their positions, 103,261 bytes, sha256
-//! `995b0d71d0a5b69322ae5ebcf3384fe6d8cb41accdb9abfd50be32546e61d246`.
+//! Source of the reasons the record borrows: the chapter
+//! [`super::price_to_sales`] names, once, for these comments too and for the
+//! caution a reader is shown.
 //! Page 2, for the third reason: "The price to sales ratio divides an equity
 //! value by revenues that are generated for the firm. Consequently, it will
 //! yield lower values for more highly levered firms". Page 1 is quoted at the
@@ -86,15 +82,21 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
-use super::free_cash_flow::{ZERO_FREE_CASH_FLOW, free_cash_flow};
-use super::market_capitalisation::{NON_POSITIVE_SHARES_OUTSTANDING, market_capitalisation};
+use super::free_cash_flow::{FREE_CASH_FLOW_FORM, ZERO_FREE_CASH_FLOW, free_cash_flow};
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BELOW_EVERY_REAL_FIGURE, BLANK_WITHOUT_A_PRICE, MORE_THAN_ONE_CLASS,
+    NON_POSITIVE_SHARES_OUTSTANDING, THE_COUNT_IS_AN_AVERAGE, market_capitalisation,
+};
+use super::price_to_sales::{
+    INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR, LOWER_FOR_MORE_LEVERED,
+};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, year};
 use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 /// Free cash flow over the year is below zero. No source states the multiple
 /// at a negative denominator. Page 1 of the chapter cited above says of the
@@ -114,8 +116,20 @@ const NEGATIVE_FREE_CASH_FLOW: &str = "negative_free_cash_flow";
 pub(super) const NEGATIVE_FREE_CASH_FLOW_SAID: Sentence = Sentence {
     name: NEGATIVE_FREE_CASH_FLOW,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank.
+    said: Part::Written(&[Piece::Said("Free cash flow for the year was below zero.")]),
+    account: Some(Part::Written(&[
+        // `docs/adr/discounted-cash-flow-and-margin-of-safety.md`, "Free cash
+        // flow, formed once", in the words of `canonical-concepts`; and M,
+        // "The `declined` conditions", "The cost."
+        Piece::Said(
+            "The company spent more on property, equipment and software than its business brought \
+             in. That can happen in a year of heavy investment. This figure is the price paid for \
+             each $1 of free cash flow, and here there was none to pay for. ",
+        ),
+        // M, the same, "The one reason."
+        BELOW_EVERY_REAL_FIGURE,
+    ])),
 };
 
 pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
@@ -125,12 +139,139 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over free cash flow for the year, operating cash flow less capital \
                   expenditure.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // M, here and below, is as `market_capitalisation.rs` has it, and F is
+        // `docs/adr/discounted-cash-flow-and-margin-of-safety.md`. M, "The
+        // derivations, in formula order".
+        plain_name: Part::Written(&[Piece::Said("Price to free cash flow")]),
+        measures: Part::Written(&[
+            // M, "Four metrics and one term"; F, "Free cash flow, formed
+            // once", as `dividend_payout_on_free_cash_flow` says it; and the
+            // form, at 1.
+            Piece::Said(
+                "What all of a company's common shares are worth at the share price, compared \
+                 with its free cash flow in a year. Free cash flow is the cash a company's \
+                 business brings in, less what it spends on property, equipment and software. At \
+                 1 the two are the same. ",
+            ),
+            // M, "The proof the implementing tasks bring", its worked case.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company has "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_OPENING,
+                        amount: "90",
+                    }),
+                    Told::Said(" shares at the start of the year and "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_CLOSING,
+                        amount: "110",
+                    }),
+                    Told::Said(" at its end. In the year its business brings in $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::OperatingCashFlow,
+                        at: INVENTED_YEAR,
+                        amount: "800",
+                    }),
+                    Told::Said(" of cash, and it spends $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::CapitalExpenditure,
+                        at: INVENTED_YEAR,
+                        amount: "300",
+                    }),
+                    Told::Said(" on equipment. At a share price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(", its price to free cash flow is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "50",
+                }],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            // The form.
+            Piece::Said("A high figure means a high price for each $1 of free cash flow. "),
+            // The plain-words record's review, its third condition.
+            Piece::Said(
+                "Beyond that, the tool does not know how to read a high figure. No source it has \
+                 read for this figure says.",
+            ),
+        ]),
+        low: Part::Written(&[
+            // The form.
+            Piece::Said("A low figure means a low price for each $1 of free cash flow. "),
+            // The plain-words record's review, its third condition.
+            Piece::Said(
+                "Beyond that, the tool does not know how to read a low figure. No source it has \
+                 read for this figure says.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // F, "What no check can see", "One year's flow as the base."; and
+            // M, "The `declined` conditions", "The cost."
+            Piece::Said(
+                "It moves with how much a company invests, and not only with its price. A year \
+                 of heavy spending on equipment leaves little free cash flow and a high figure, \
+                 or none, and then there is no figure. ",
+            ),
+            // M, "What no check can see", "Leverage."; the chapter
+            // `price_to_sales` names, page 2, said there of price to sales.
+            Piece::Said(
+                "A company with more debt reads lower, because the price is of the shares alone \
+                 and the cash is of the whole company. Damodaran writes of price to sales, which \
+                 is built the same way, that it ",
+            ),
+            LOWER_FOR_MORE_LEVERED,
+            Piece::Said(". "),
+            THE_COUNT_IS_AN_AVERAGE,
+            MORE_THAN_ONE_CLASS,
+            // M, "By kind".
+            Piece::Said(
+                "For a bank, an insurer or an investment company, the cash that moves through \
+                 its operations is partly its business itself, so the figure does not compare \
+                 with a shop's. The tool still works it out, and does not know which way that \
+                 makes it wrong. ",
+            ),
+            AN_OLDER_FIGURE,
+            // M, "Which periods".
+            Piece::Said(
+                "It is worked out for a whole year alone, because a quarter's cash against the \
+                 same price would give a much higher figure with nothing to mark it. ",
+            ),
+            // Follows from the definition: for which company it is blank. And
+            // F, "No term contributes nothing."
+            Piece::Said(
+                "There is no figure where free cash flow was zero or below, or where the filings \
+                 do not say what the company spent on property and equipment, or do not give the \
+                 number of shares at both ends of the year. ",
+            ),
+            BLANK_WITHOUT_A_PRICE,
+        ]),
+        source: Part::Written(&[
+            // M, "Price/free cash flow's form is this record's own decision."
+            Piece::Said(
+                "No source opened for this figure defines it. The form is the tool's own. It \
+                 sets what the shares are worth against free cash flow, as price to sales sets \
+                 it against sales. ",
+            ),
+            // F, "Free cash flow, formed once", "The source."
+            Piece::Said(
+                "What free cash flow is comes from the United States Securities and Exchange \
+                 Commission, which says it is ",
+            ),
+            FREE_CASH_FLOW_FORM,
+            Piece::Said("."),
+        ]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Duration,
