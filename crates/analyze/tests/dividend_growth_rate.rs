@@ -5,7 +5,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, SetBy, Silence,
@@ -397,5 +398,333 @@ fn zero_years_are_refused_naming_the_domain_and_the_value() {
     assert_eq!(
         (refused.domain(), refused.value()),
         ("the positive integers", "0")
+    );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, .. } => format!("\"{words}\""),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of the metric, in the order a reader is shown them.
+fn parts() -> [Words; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    [
+        metric.plain_name,
+        metric.measures,
+        metric.high,
+        metric.low,
+        metric.misleads,
+        metric.source,
+    ]
+}
+
+/// The six parts as a reader is shown them, each of which is written.
+fn said() -> [String; 6] {
+    parts().map(|part| shown(&part).expect("the part is written"))
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The preset of the setting named `name`, as it is recorded.
+fn preset_of(name: &str) -> String {
+    handed(Vec::new(), &Settings::preset())
+        .premises()
+        .settings()
+        .iter()
+        .find(|setting| &*setting.name == name)
+        .expect("the setting is recorded")
+        .value
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// Whether `words` hold `passage` whole as the source's own words, from the
+/// chapter and the page `page` names.
+fn quotes(words: &Words, passage: &str, page: &str) -> bool {
+    let Words::Written(runs) = words else {
+        return false;
+    };
+    runs.iter().any(|run| {
+        matches!(run, Run::Quoted { words, cited }
+            if &**words == passage
+                && cited.starts_with("Damodaran, A., Investment Valuation, 2nd ed.")
+                && cited.contains("chapter 11,")
+                && cited.ends_with(page))
+    })
+}
+
+/// `outcome`'s figure, for a comparison with zero.
+fn sign(outcome: &Outcome) -> std::cmp::Ordering {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the rate is a figure, and gave {outcome:?}");
+    };
+    match &**figure {
+        "0" => std::cmp::Ordering::Equal,
+        below if below.starts_with('-') => std::cmp::Ordering::Less,
+        _ => std::cmp::Ordering::Greater,
+    }
+}
+
+#[test]
+fn every_part_is_written_and_says_the_settings_preset() {
+    let [name, measures, ..] = said();
+    assert_eq!(name, "Dividend growth rate");
+    let starts_at = format!("starts at {}. ", preset_of("dividend_growth_years"));
+    assert!(measures.contains(&starts_at), "{measures}");
+}
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let rows = with(with(growing(), 2019, value("1.00")), 2024, value("1.25"));
+    let figure = as_shown(at_2024(rows));
+    let [_, measures, ..] = said();
+    let expected = format!(
+        "the dividend was $1.00 a share in the earlier year and is $1.25 now. The growth rate is \
+         {figure}. So each $1 of dividend grew by about ${figure} a year."
+    );
+    assert!(measures.contains(&expected), "{measures}");
+}
+
+#[test]
+fn the_rate_is_zero_where_the_two_dividends_are_the_same_and_on_the_side_the_later_one_lies() {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    for (later, side) in [("1", Equal), ("1.01", Greater), ("0.99", Less)] {
+        assert_eq!(
+            sign(&at_2024(with(growing(), 2024, value(later)))),
+            side,
+            "{later}"
+        );
+    }
+}
+
+#[test]
+fn a_dividend_stopped_and_restored_between_reads_as_one_never_cut_and_the_streak_shows_it() {
+    let never_cut = at_2024(growing());
+    let restored = with(growing(), 2022, value("0"));
+    assert_eq!(at_2024(restored.clone()), never_cut);
+    let streak = |rows| {
+        handed(rows, &Settings::preset())
+            .results()
+            .iter()
+            .find(|results| *results.period() == calendar(2024))
+            .expect("the history holds 2024")
+            .metrics()
+            .iter()
+            .find(|metric| &*metric.name == "dividend_streak")
+            .expect("the streak is stated at a year")
+            .outcome
+            .clone()
+    };
+    assert_eq!(streak(restored), figure("2"));
+    let [.., misleads, _] = said();
+    assert!(
+        misleads.contains("restored reads the same as one that was never cut"),
+        "{misleads}"
+    );
+}
+
+/// The same excess, whether a special dividend or one declared early, at
+/// each end. The regular dividend grows at a tenth.
+#[test]
+fn an_excess_in_the_earlier_year_reads_as_slower_growth_or_as_a_decline() {
+    assert_eq!(at_2024(growing()), figure("0.1"));
+    let small = at_2024(with(growing(), 2019, value("1.25")));
+    let Outcome::Value { figure: slower, .. } = &small else {
+        panic!("the rate is a figure, and gave {small:?}");
+    };
+    assert!(slower.starts_with("0.05"), "{slower}");
+    assert_eq!(
+        sign(&at_2024(with(growing(), 2019, value("2")))),
+        std::cmp::Ordering::Less
+    );
+}
+
+/// An unsplit company's dividend is flat at a half. The earlier year still
+/// stands at what one share before a split declared.
+#[test]
+fn an_earlier_dividend_from_before_a_split_reads_low_and_from_before_a_reverse_split_high() {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    for (earlier, side) in [("0.5", Equal), ("1", Less), ("0.25", Greater)] {
+        let rows = with(with(growing(), 2019, value(earlier)), 2024, value("0.5"));
+        assert_eq!(sign(&at_2024(rows)), side, "{earlier}");
+    }
+}
+
+#[test]
+fn a_dividend_unread_at_either_end_is_absent_and_one_unread_between_changes_nothing() {
+    for (year, at) in [(2024, 5), (2019, 0)] {
+        let rows = with(growing(), year, unknown());
+        let reason = input_unknown(&rows[at]);
+        assert_eq!(at_2024(rows), absent(reason, Vec::new()), "{year}");
+    }
+    for year in 2020..=2023 {
+        assert_eq!(
+            at_2024(with(growing(), year, unknown())),
+            figure("0.1"),
+            "{year}"
+        );
+    }
+}
+
+/// Every other concept at a loss, and the figure as it was.
+#[test]
+fn whether_the_company_could_afford_the_dividend_changes_nothing() {
+    let rows: Vec<Row> = growing()
+        .into_iter()
+        .map(|stated| {
+            support::row_at(
+                stated.period().clone(),
+                std::array::from_fn(|at| match Concept::ALL[at] {
+                    read @ Concept::DividendsDeclaredPerShare => stated.of(read).clone(),
+                    _ => value("-9000"),
+                }),
+            )
+        })
+        .collect();
+    assert_eq!(at_2024(rows), figure("0.1"));
+}
+
+#[test]
+fn how_far_past_growth_tells_of_growth_to_come_is_the_authors_account_and_not_advice() {
+    let [_, _, high, low, ..] = parts();
+    assert!(
+        quotes(
+            &high,
+            "While past growth is not always a good indicator of future growth, it does convey \
+             information that can be valuable while making estimates for the future.",
+            "page 2"
+        ),
+        "{high:?}"
+    );
+    let high = shown(&high).expect("the part is written");
+    for told in [
+        "revenues and earnings, and not of its dividend",
+        "one author's account, and not advice to buy or sell",
+        "does not know how to read a high figure",
+    ] {
+        assert!(high.contains(told), "{high}");
+    }
+    let low = shown(&low).expect("the part is written");
+    assert!(
+        low.contains("does not know how to read a low figure"),
+        "{low}"
+    );
+}
+
+#[test]
+fn where_it_misleads_quotes_what_the_author_says_the_average_does_not_see() {
+    let [.., misleads, _] = parts();
+    assert!(
+        quotes(
+            &misleads,
+            "ignores the information in the intermediate observations",
+            "page 4"
+        ),
+        "{misleads:?}"
+    );
+    let words = shown(&misleads).expect("the part is written");
+    for told in [
+        "A special dividend counted in the later year reads as growth.",
+        "declared a few weeks early",
+        "stopped in the later year reads as minus 1.",
+        "no dividend in the earlier year",
+        "missing from the company's history",
+    ] {
+        assert!(words.contains(told), "{words}");
+    }
+}
+
+#[test]
+fn the_source_says_what_the_author_gives_the_form_for_and_whose_decision_a_dividend_is() {
+    let [.., source] = parts();
+    for passage in [
+        "The geometric average is a much more accurate measure of true growth in past earnings, \
+         especially when year-to-year growth has been erratic.",
+        "also applies to revenues",
+    ] {
+        assert!(quotes(&source, passage, "page 3"), "{source:?}");
+    }
+    let words = shown(&source).expect("the part is written");
+    for told in [
+        "one author's account, and he does not give the form for dividends",
+        "is the tool's own decision",
+    ] {
+        assert!(words.contains(told), "{words}");
+    }
+}
+
+#[test]
+fn the_condition_on_the_earlier_year_is_this_figures_alone_and_says_the_dividend_may_be_missed() {
+    let [said, account] = condition(ZERO_BASE_YEAR);
+    assert_eq!(asking(ZERO_BASE_YEAR), [NAME]);
+    assert_eq!(
+        said,
+        "The company declared no dividend in the year the growth is measured from."
+    );
+    let back = format!(
+        "that is the one {} years before",
+        preset_of("dividend_growth_years")
+    );
+    for told in [back.as_str(), "a dividend the tool did not find"] {
+        assert!(account.contains(told), "{account}");
+    }
+}
+
+#[test]
+fn a_silent_earlier_year_is_read_as_no_dividend() {
+    assert_eq!(
+        at_2024(with(growing(), 2019, silent_zero())),
+        declined(ZERO_BASE_YEAR)
     );
 }

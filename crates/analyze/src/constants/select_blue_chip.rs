@@ -68,6 +68,15 @@ pub(crate) const SELECT_BLUE_CHIP_MANAGEMENT_CITED: &str = cited!(
     "https://www.iqtrends.com/blue_chip_criterion_explanations.php"
 );
 
+/// Where the publisher asks for a run of years with a dividend, says how a
+/// short run is read, and says what it lacks to explain that. The page was
+/// 37,917 bytes that day.
+pub(crate) const SELECT_BLUE_CHIP_UNINTERRUPTED_DIVIDENDS_CITED: &str = cited!(
+    "\"Blue Chip Criterion Explained\", under \"Criterion 5: At Least 25 Years of ",
+    "Uninterrupted Dividends\", read whole on 2026-12-30 at ",
+    "https://www.iqtrends.com/blue_chip_criterion_explanations.php"
+);
+
 /// Where the publisher says over what its own areas of yield were
 /// established, and how far to trust them.
 pub(crate) const INVESTMENT_QUALITY_TRENDS_YIELDS_CITED: &str = concat!(
