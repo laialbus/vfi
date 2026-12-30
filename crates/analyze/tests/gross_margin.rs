@@ -3,7 +3,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Metric, Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -284,4 +285,109 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+fn metric(name: &str) -> Metric {
+    catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric")
+}
+
+/// The six parts of `name` as a reader is shown them, each of them written.
+fn parts(name: &str) -> [String; 6] {
+    let metric = metric(name);
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).unwrap_or_else(|| panic!("{name} has a part not yet written")))
+}
+
+/// The figure as a reader is shown it, which the example in what `name`
+/// measures ends with.
+fn example_ends_with(name: &str, outcome: Outcome) {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the example's amounts");
+    };
+    let as_shown = shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric");
+    let [_, measures, ..] = parts(name);
+    assert!(
+        measures.ends_with(&format!(" {}.", as_shown.characters())),
+        "{name}: {measures}"
+    );
+}
+
+#[test]
+fn every_part_of_gross_margin_is_written_and_its_source_says_whose_account_it_is() {
+    let [.., source] = parts("gross_margin");
+    assert!(source.contains("It is one author's account."), "{source}");
+}
+
+#[test]
+fn the_example_of_gross_margin_shows_the_figure_analyze_gives() {
+    example_ends_with("gross_margin", gross_margin(value("400"), value("1000")));
+}
+
+#[test]
+fn a_company_with_a_gross_margin_above_zero_can_still_make_a_loss() {
+    let given = |net_income: &str| {
+        let hand_over = handed(vec![support::row_at(
+            fiscal_year(),
+            std::array::from_fn(|at| match Concept::ALL[at] {
+                Concept::GrossProfit => value("2"),
+                Concept::Revenue => value("5"),
+                Concept::NetIncome => value(net_income),
+                _ => value("7"),
+            }),
+        )]);
+        gross_margin_at(&hand_over, &fiscal_year())
+    };
+    assert_eq!(given("-1"), Some(figure("0.4")));
+    assert_eq!(given("1"), Some(figure("0.4")));
+}
+
+#[test]
+fn an_operating_company_alone_has_a_gross_margin() {
+    for kind in [
+        Kind::Operating,
+        Kind::Bank,
+        Kind::Insurer,
+        Kind::Reit,
+        Kind::InvestmentCompany,
+    ] {
+        let gross_profit = match Concept::GrossProfit.definition().applies_to.excluding(kind) {
+            Some(excluded) => Resolution::NotApplicable { excluded },
+            None => value("2"),
+        };
+        let outcome = gross_margin(gross_profit, value("5"));
+        assert_eq!(
+            outcome == figure("0.4"),
+            kind == Kind::Operating,
+            "{kind:?}: {outcome:?}"
+        );
+    }
 }
