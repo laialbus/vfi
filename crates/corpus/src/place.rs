@@ -117,7 +117,7 @@ impl fmt::Display for Misplaced {
         match self {
             Misplaced::NoRepository { built, why } => write!(
                 out,
-                "the repository this tool was built from is not at {} ({why}), so no path can \
+                "the repository this engine was built from is not at {} ({why}), so no path can \
                  be checked against it",
                 built.display()
             ),

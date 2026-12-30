@@ -96,6 +96,59 @@ impl Journal {
             ends_whole,
         })
     }
+
+    /// The journal at `path`, opened for reading alone, or `None` where no
+    /// file is there.
+    ///
+    /// The operating system is asked for reading and nothing else, so a file
+    /// this user may not write still opens, and none is ever made. What is
+    /// read back is what [`Journal::at`] reads back.
+    pub fn for_reading(path: impl AsRef<Path>) -> Result<Option<ReadJournal>, Unkept> {
+        let path = path.as_ref().to_path_buf();
+        let sink = match File::open(&path) {
+            Ok(file) => file,
+            Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(why) => return Err(unread(why)),
+        };
+
+        let (kept, ends_whole) = read_back(&path)?;
+
+        Ok(Some(ReadJournal(Self {
+            path,
+            sink,
+            kept,
+            ends_whole,
+        })))
+    }
+}
+
+/// A journal opened by [`Journal::for_reading`].
+///
+/// It lends its ledger and never hands it over, and recording needs more than
+/// a loan:
+///
+/// ```
+/// # use vfi_fetch::ledger::{FilerKey, FilerLedger, ReadJournal, Record, Unkept};
+/// fn read(journal: &mut ReadJournal, filer: &FilerKey) -> Result<Vec<Record>, Unkept> {
+///     journal.ledger().verdicts(filer)
+/// }
+/// ```
+///
+/// ```compile_fail,E0596
+/// # use vfi_fetch::ledger::{FilerLedger, ReadJournal, Record, Unkept};
+/// fn write(journal: &mut ReadJournal, verdict: Record) -> Result<(), Unkept> {
+///     journal.ledger().record(verdict)
+/// }
+/// ```
+// The file inside is open for reading alone, so a record that got past the
+// types would still be refused by the operating system.
+pub struct ReadJournal(Journal);
+
+impl ReadJournal {
+    /// The ledger, to read verdicts back from.
+    pub fn ledger(&self) -> &impl FilerLedger {
+        &self.0
+    }
 }
 
 impl FilerLedger for Journal {
@@ -235,7 +288,7 @@ fn corrupt(why: String) -> Unkept {
 
 #[cfg(test)]
 mod tests {
-    use super::{Journal, written};
+    use super::{Journal, ReadJournal, written};
     use crate::company::{Cik, Ticker};
     use crate::ledger::{
         Filer, FilerKey, FilerLedger, Pass, Reason, Record, Ruleset, Step, Unkept, Verdict, When,
@@ -738,6 +791,178 @@ mod tests {
         let path = scratch.journal();
         assert!(Journal::at(&path).is_ok());
         assert!(path.exists());
+    }
+
+    fn invented(cik: u64, ticker: &str, name: &str) -> Filer {
+        Filer::keyed(Cik::new(cik))
+            .seen_as(&Ticker::new(ticker))
+            .named(name)
+    }
+
+    fn first_invented() -> Filer {
+        invented(9_000_000_001, "INVA", "Invented Company A")
+    }
+
+    fn second_invented() -> Filer {
+        invented(9_000_000_002, "INVB", "Invented Company B")
+    }
+
+    const INVENTED_SOURCE: &str = "https://example.com/submissions";
+
+    /// Three verdicts of two invented filers, the first filer's on either side
+    /// of the second's, written through [`Journal::at`].
+    fn three_written(path: &Path) -> [Record; 3] {
+        let written = [
+            dropped(first_invented(), INVENTED_SOURCE, at(1_754_000_000)),
+            admitted(second_invented(), INVENTED_SOURCE, at(1_754_000_001)),
+            admitted(first_invented(), INVENTED_SOURCE, at(1_754_000_002)),
+        ];
+        let mut ledger = journal(path);
+        for verdict in &written {
+            record(&mut ledger, verdict.clone());
+        }
+        written
+    }
+
+    fn for_reading(path: &Path) -> ReadJournal {
+        Journal::for_reading(path)
+            .expect("a journal opens for reading")
+            .expect("a journal is there")
+    }
+
+    fn read_verdicts(journal: &ReadJournal, filer: &Filer) -> Vec<Record> {
+        journal
+            .ledger()
+            .verdicts(filer.key())
+            .expect("a journal reads back")
+    }
+
+    #[test]
+    fn a_journal_opened_for_reading_answers_what_was_written() {
+        let scratch = Scratch::named("for-reading");
+        let path = scratch.journal();
+        let [first, second, third] = three_written(&path);
+
+        let reading = for_reading(&path);
+
+        assert_eq!(read_verdicts(&reading, &first_invented()), [first, third]);
+        assert_eq!(read_verdicts(&reading, &second_invented()), [second]);
+        let unheld = invented(9_000_000_003, "INVC", "Invented Company C");
+        assert!(read_verdicts(&reading, &unheld).is_empty());
+        for filer in [first_invented(), second_invented(), unheld] {
+            assert_eq!(
+                read_verdicts(&reading, &filer),
+                verdicts(&journal(&path), filer.key())
+            );
+        }
+    }
+
+    #[test]
+    fn opening_for_reading_where_no_file_is_makes_none() {
+        let scratch = Scratch::named("for-reading-no-file");
+
+        for nowhere in [
+            scratch.journal(),
+            scratch.0.join("nothing-made-this").join("verdicts"),
+        ] {
+            assert!(matches!(Journal::for_reading(&nowhere), Ok(None)));
+        }
+
+        let made = fs::read_dir(&scratch.0).expect("the test's directory is there");
+        assert_eq!(made.count(), 0);
+    }
+
+    /// [`Journal::at`] being refused is what shows the file is one this user
+    /// may not write. A user who may write any file, as root may, fails there.
+    #[test]
+    fn a_file_that_may_only_be_read_opens_for_reading_and_is_left_as_it_was() {
+        let scratch = Scratch::named("for-reading-only-readable");
+        let path = scratch.journal();
+        let [first, second, third] = three_written(&path);
+
+        let mut permissions = fs::metadata(&path).expect("it is there").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).expect("a test's own file is its to close");
+        assert!(matches!(Journal::at(&path), Err(Unkept::Unwritten { .. })));
+
+        let state = || {
+            let about = fs::metadata(&path).expect("it is there");
+            let changed = about.modified().expect("a file says when it was changed");
+            (read(&path), about.len(), changed)
+        };
+        let before = state();
+
+        let reading = for_reading(&path);
+        assert_eq!(read_verdicts(&reading, &first_invented()), [first, third]);
+        assert_eq!(read_verdicts(&reading, &second_invented()), [second]);
+        drop(reading);
+
+        assert_eq!(state(), before);
+        let beside = fs::read_dir(&scratch.0).expect("the test's directory is there");
+        assert_eq!(beside.count(), 1);
+    }
+
+    /// The types keep a record out of a journal opened for reading. This goes
+    /// behind them, on a file this user may write, to what was asked of the
+    /// operating system.
+    #[test]
+    fn the_file_beneath_a_journal_opened_for_reading_takes_no_record() {
+        let scratch = Scratch::named("for-reading-takes-none");
+        let path = scratch.journal();
+        let [first, ..] = three_written(&path);
+        let before = read(&path);
+
+        let ReadJournal(mut beneath) = for_reading(&path);
+
+        assert!(matches!(
+            beneath.record(first),
+            Err(Unkept::Unwritten { .. })
+        ));
+        assert_eq!(read(&path), before);
+    }
+
+    #[test]
+    fn a_journal_cut_short_reads_as_far_for_reading_as_it_does_for_writing() {
+        let scratch = Scratch::named("for-reading-cut-short");
+        let path = scratch.journal();
+        let [first, second, third] = three_written(&path);
+        let whole = read(&path);
+        let last = written::line(&third).expect("a record writes down").len();
+
+        for cut_at in whole.len() - last..whole.len() {
+            holds(&path, &whole[..cut_at]);
+
+            let mut kept = vec![first.clone()];
+            if cut_at == whole.len() - 1 {
+                kept.push(third.clone());
+            }
+
+            let reading = for_reading(&path);
+            assert_eq!(
+                read_verdicts(&reading, &first_invented()),
+                kept,
+                "cut at byte {cut_at}"
+            );
+            assert_eq!(
+                read_verdicts(&reading, &second_invented()),
+                std::slice::from_ref(&second)
+            );
+            assert_eq!(verdicts(&journal(&path), first_invented().key()), kept);
+            assert_eq!(read(&path), whole[..cut_at]);
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_journal_does_not_open_for_reading() {
+        let scratch = Scratch::named("for-reading-not-a-journal");
+        let path = scratch.journal();
+
+        holds(&path, b"a line no ledger wrote\n");
+
+        assert!(matches!(
+            Journal::for_reading(&path),
+            Err(Unkept::Unread { .. })
+        ));
     }
 
     /// What the journal file holds, byte for byte. A test that cuts one short
