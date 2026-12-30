@@ -15,6 +15,7 @@ Item {
 
     width: look.fieldWidth
     height: look.rowHeight
+    clip: true
 
     Text {
         anchors.left: parent.left

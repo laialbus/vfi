@@ -40,28 +40,19 @@ Column {
             font.pixelSize: fields.look.typeBody
         }
 
-        // The shared field draws a text longer than itself past its own
-        // edge. The edge is kept here, so that nothing typed is drawn over
-        // the word beside the field.
-        Item {
-            width: keyField.width
-            height: keyField.height
-            clip: true
+        Field {
+            id: keyField
 
-            Field {
-                id: keyField
-
-                objectName: "key"
-                look: fields.look
-                hint: fields.keyHint
-                hidesTyped: true
-                // With nothing typed there is nothing to hand on, and a key
-                // held already is not lost to a second press.
-                onEntered: {
-                    if (keyField.typed.length > 0) {
-                        fields.held.takeKey(keyField.typed)
-                        keyField.typed = ""
-                    }
+            objectName: "key"
+            look: fields.look
+            hint: fields.keyHint
+            hidesTyped: true
+            // With nothing typed there is nothing to hand on, and a key
+            // held already is not lost to a second press.
+            onEntered: {
+                if (keyField.typed.length > 0) {
+                    fields.held.takeKey(keyField.typed)
+                    keyField.typed = ""
                 }
             }
         }
@@ -83,22 +74,16 @@ Column {
             font.pixelSize: fields.look.typeBody
         }
 
-        Item {
-            width: declarationField.width
-            height: declarationField.height
-            clip: true
+        Field {
+            id: declarationField
 
-            Field {
-                id: declarationField
-
-                objectName: "declaration"
-                look: fields.look
-                hint: fields.declarationHint
-                onEntered: {
-                    if (declarationField.typed.length > 0) {
-                        fields.held.takeDeclaration(declarationField.typed)
-                        declarationField.typed = ""
-                    }
+            objectName: "declaration"
+            look: fields.look
+            hint: fields.declarationHint
+            onEntered: {
+                if (declarationField.typed.length > 0) {
+                    fields.held.takeDeclaration(declarationField.typed)
+                    declarationField.typed = ""
                 }
             }
         }
