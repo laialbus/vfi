@@ -26,7 +26,9 @@ use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::catalogue;
 use crate::concepts;
 use crate::settings::{Settings, ShownDigits};
-use crate::words::{Example, Fault, HELD, Part, Place, Places, Sentence, Unheld, finish, plain};
+use crate::words::{
+    Example, Fault, HELD, Part, Piece, Place, Places, Sentence, Unheld, finish, plain,
+};
 use reading::{Computing, Reading, read};
 
 pub(crate) use reading::year::{OVERLAPS_ANOTHER_YEAR, YearLong};
@@ -232,8 +234,17 @@ const ZERO_REVENUE: &str = "zero_revenue";
 const ZERO_REVENUE_SAID: Sentence = Sentence {
     name: ZERO_REVENUE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company a figure is blank. What
+    // revenue is comes from the vocabulary's reading for an operating company.
+    said: Part::Written(&[Piece::Said(
+        "Revenue for the period was zero, and nothing can be divided by zero.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure, or a part of it, is worked out by dividing by the company's revenue for the \
+         period. For a company that sells goods or services, revenue is what it sold, before any \
+         cost is taken off. Here it was zero, and nothing can be divided by zero, so the figure \
+         is blank.",
+    )])),
 };
 
 /// Current liabilities are zero, and no ratio to zero is defined. Every
@@ -243,8 +254,17 @@ const ZERO_CURRENT_LIABILITIES: &str = "zero_current_liabilities";
 const ZERO_CURRENT_LIABILITIES_SAID: Sentence = Sentence {
     name: ZERO_CURRENT_LIABILITIES,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company a figure is blank. What
+    // current liabilities are is said as "In plain words" of
+    // `docs/adr/which-criteria-the-default-composite-weighs.md` says it.
+    said: Part::Written(&[Piece::Said(
+        "Current liabilities were zero, and nothing can be divided by zero.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure, or a part of it, is worked out by dividing by the company's current \
+         liabilities, which are the bills due within a year. Here they were zero, and nothing \
+         can be divided by zero, so the figure is blank.",
+    )])),
 };
 
 /// The average of total assets at the instants a duration opens and closes
@@ -255,8 +275,17 @@ const ZERO_AVERAGE_TOTAL_ASSETS: &str = "zero_average_total_assets";
 const ZERO_AVERAGE_TOTAL_ASSETS_SAID: Sentence = Sentence {
     name: ZERO_AVERAGE_TOTAL_ASSETS,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company a figure is blank, and
+    // which days it reads.
+    said: Part::Written(&[Piece::Said(
+        "Total assets were zero on average over the period, and nothing can be divided by zero.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "This figure, or a part of it, is worked out by dividing by the company's total assets, \
+         which are everything it owns. They are averaged over the start and the end of the \
+         period. Here that average was zero, and nothing can be divided by zero, so the figure \
+         is blank.",
+    )])),
 };
 
 /// A metric: its entry, how it reads each input, and its number at a row of
@@ -381,15 +410,24 @@ impl Unit {
     ];
 
     /// The words a reader is shown for the unit, kept here once and never
-    /// per metric.
+    /// per metric. Each says what its case above states.
     fn said(self) -> Part {
         match self {
-            Unit::FractionOfOne => Part::NotYetWritten,
-            Unit::Multiple => Part::NotYetWritten,
-            Unit::Years => Part::NotYetWritten,
-            Unit::CurrencyPerShare => Part::NotYetWritten,
-            Unit::Signals => Part::NotYetWritten,
-            Unit::DiscriminantScore => Part::NotYetWritten,
+            Unit::FractionOfOne => Part::Written(&[Piece::Said("A fraction of one.")]),
+            Unit::Multiple => Part::Written(&[Piece::Said(
+                "A multiple: how many times one amount goes into another.",
+            )]),
+            Unit::Years => Part::Written(&[Piece::Said("Whole years.")]),
+            Unit::CurrencyPerShare => Part::Written(&[Piece::Said(
+                "An amount of money for each share, in the currency the company reports in.",
+            )]),
+            Unit::Signals => Part::Written(&[Piece::Said(
+                "A count of Piotroski's signals that hold: 1 for each that does, and 0 for each \
+                 that does not.",
+            )]),
+            Unit::DiscriminantScore => Part::Written(&[Piece::Said(
+                "A score on a scale of its own. It is not a percentage, and it can be below 0.",
+            )]),
         }
     }
 }
@@ -413,20 +451,28 @@ impl Shape {
     }
 
     /// The words a reader is shown for the shape, kept here once and never
-    /// per metric.
+    /// per metric. Each says what the vocabulary's shape of that name means.
     fn said(self) -> Part {
         match self {
-            Shape::Instant => Part::NotYetWritten,
-            Shape::Duration => Part::NotYetWritten,
+            Shape::Instant => Part::Written(&[Piece::Said("A day a balance stands at.")]),
+            Shape::Duration => Part::Written(&[Piece::Said(
+                "A stretch of time, from its first day to its last.",
+            )]),
         }
     }
 
     /// How one period of the shape is said where a sentence has a place for
-    /// a period, with a place for each date [`Self::dates`] names.
+    /// a period, with a place for each date [`Self::dates`] names. Both shapes
+    /// are said as a thing, so that one sentence reads whichever fills it.
     fn dated(self) -> Part {
         match self {
-            Shape::Instant => Part::NotYetWritten,
-            Shape::Duration => Part::NotYetWritten,
+            Shape::Instant => Part::Written(&[Piece::Said("the day "), Piece::Place(Place::At)]),
+            Shape::Duration => Part::Written(&[
+                Piece::Said("the time from "),
+                Piece::Place(Place::Start),
+                Piece::Said(" to "),
+                Piece::Place(Place::End),
+            ]),
         }
     }
 
