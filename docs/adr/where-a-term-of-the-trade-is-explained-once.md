@@ -1,11 +1,14 @@
 # A term of the trade is explained once, in an entry of its own in the catalogue analyze gives; a part that uses the term names that entry, and a view shows the explanation beside the part; which terms have one is the owner's pick
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authority:** Structural, with each reading of `ANCHORS.md` and of
   `GOALS.md` the owner's, and so is which terms are explained (see "The tier,
   part by part")
 - **Proposed:** 2026-12-30, by `M7-52`
-- **Decided:**
+- **Decided:** 2026-12-30, by the owner for the six questions under "For
+  the owner", and by the decider for the rest, on the owner's word of
+  2026-12-28 for a Structural record. The owner's answer to question 6
+  departs from the Decision's point 8: see the Decision review
 - **Touches:** the catalogue analyze gives, the interface
   `where-the-plain-words-of-a-figure-are-kept.md` (the plain-words record)
   made. It would gain a kind of entry, for a term; a part would gain a way to
@@ -992,7 +995,103 @@ unless it says otherwise. None exists yet.
 
 By the decider, not the proposer.
 
-- **Authority:**
+- **Authority:** the owner's for the six questions under "For the owner":
+  the readings of `ANCHORS.md` and of `GOALS.md`, which terms are explained,
+  and when the owner reads an explanation. The decider's for the rest, which
+  is Structural for what the catalogue and the boundary gain and Routine
+  beyond it. The owner answered in the session on 2026-12-30: "accept all.",
+  to the decider's recommendation on each as put to them. On questions 2 to
+  5 that was the record's recommendation too. On question 1 the record made
+  none, and on question 6 the decider's differed from the record's. This
+  review is merged by the owner, and that merge is the signature on the
+  readings.
+- **The owner's answers:**
+  1. **Every term in both tables is explained.** The 122 of the first table
+     and the 43 that stand only in a formula in words. None is marked to be
+     left. A term is replaced only where the Decision's point 7 leaves no
+     other way: no accepted record and no source that can be opened explains
+     it. A formula in words is not reworded, and its terms are explained
+     beneath it.
+  2. **Yes.** "Every figure can explain itself in plain words" is met where
+     a term is explained just beneath the sentences that use it, and not
+     inside each. No page of every term is asked for now.
+  3. **Yes.** An explanation of a term is a value in the sense of "Every
+     value in the proof must be traceable to a source". Each says where it
+     came from.
+  4. **Yes.** "One source of truth per value" is read of an explanation: one
+     for each term, shown wherever the term is used.
+  5. **No.** No explanation of a term is typed in a file under `shell/`.
+     Anchor 1 is read as the owner read it for a sentence that says how a
+     figure is read.
+  6. **No.** No explanation waits for the owner's reading. Each batch lists
+     its explanations plainly at the top of its pull request, and the owner
+     asks for a change when one is unclear. **This departs from the Decision's
+     point 8,** whose sentence "The owner reads each explanation before it
+     merges" does not stand. The owner's seventh answer in the plain-words
+     record, "no wording waits for the owner's signature", holds for an
+     explanation as for a family's sentences. Under Consequences, "An
+     explanation waits for the owner before it merges" falls with it, and so
+     does the last line of "What no gate sees".
+- **The decider's answers:**
+  1. **Superseded in part.** The plain-words record's "explained where it
+     first stands" becomes "explained once, and shown beside the part".
+     "Or not used" stands.
+  2. **Yes.** A term that names one concept, one metric or one setting takes
+     that entry's own part as its explanation.
+  3. **The writer names the term.** Nothing searches a sentence for a word.
+  4. **As recommended, with one limit.** The planner names, for each group
+     of terms, a copy it has opened from a body that sets or uses the term
+     for the filings the tool reads, or from the author of the method the
+     part cites. Where it finds none the term is not explained. **No agent
+     asks `sec.gov` or EDGAR for such a copy.** Where the only body is the
+     SEC, the planner names the page in its entry for the owner to open, and
+     until then the term has no explanation.
+  5. **Yes.** A short list beside the term, each excuse with its reason.
+  6. **No.** Naming a term moves no version.
+  7. **No, on the owner's sixth answer.** The decider merges a task of
+     explanations on its own review, holding each explanation to its origin,
+     and tells the owner after each merge, in plain words, what was
+     explained.
+- **Conditions on the tasks:**
+  - **Task 1** changes no word a reader is shown and moves no version. Its
+    pull request shows the catalogue printed from main and from the branch,
+    differing only in what is new.
+  - **Task 2.** The decider opens each source again and finds each passage
+    an explanation rests on. A term replaced for want of a source is shown
+    in the pull request with its old words beside the new, and the new words
+    have an origin of their own.
+  - **Task 3 has grown.** Beside the four families the record lists, the
+    words of #657, #658, #661, #663, #664, #665, #666 and #669 are merged.
+    Each needs the same pass. The planner lists them
+    when it queues task 3.
+  - **The order of task 2 is the planner's,** and the terms that stand in
+    the most parts go first.
 - **Checked:**
-- **Verdict and why:**
+  - **The header, Context, the Decision and where the anchors stand, the
+    tier part by part, the tasks, both lists of questions, Consequences and
+    Enforcement** were read whole. Of the two tables of terms, how each is
+    read and its first rows.
+  - **Against main:** the sentence superseded stands in the plain-words
+    record as quoted, and that record's seventh answer of the owner's is as
+    the Decision's point 8 quotes it.
+  - **Not checked:** the 165 terms row by row and the parts each is said to
+    stand in, which task 1's test will hold; the ways set aside under
+    Alternatives beyond the table put to the owner; "What was read and run".
+    No gate or test was run, the record changing no code.
+- **Verdict and why:** accepted, with the Decision's point 8 changed as the
+  owner's sixth answer has it. One explanation in one place is the only way
+  weighed in which a term can be bettered once and cannot come to be
+  explained two ways. Keeping it with the engine keeps every word a reader
+  is shown about a figure where its origin is checked. Nothing a figure is
+  worked out from moves. The cost is a second pass over every family already
+  written, which grows with each family merged before task 1.
 - **What would have changed it:**
+  - **A no from the owner to question 3.** Then an explanation could be
+    written from what is taken to be common knowledge, and nothing could
+    hold it to a place.
+  - **A yes to question 6.** Then each task of explanations waits for the
+    owner's word in the session before it merges, as the Decision has it.
+  - **A term in general use for which no body's copy can be opened by an
+    agent, in numbers.** If most of the 165 end so, replacing them all is a
+    rewriting of the families' words, and the owner is asked again before it
+    is queued.
