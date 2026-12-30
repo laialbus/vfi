@@ -38,6 +38,9 @@
 //! to the same shape — nothing overwritten, a later verdict behind the earlier
 //! one — so a test that passes against the second is a test about the interface
 //! rather than about the one that forgets less.
+//!
+//! A caller that only reads opens the file through [`Journal::for_reading`],
+//! and what it holds is a [`ReadJournal`], through which nothing is recorded.
 
 mod journal;
 mod memory;
@@ -46,7 +49,7 @@ mod record;
 use std::fmt;
 use std::io;
 
-pub use journal::Journal;
+pub use journal::{Journal, ReadJournal};
 pub use memory::InMemory;
 pub use record::{Filer, FilerKey, Judged, Pass, Reason, Record, Ruleset, Step, Verdict, When};
 

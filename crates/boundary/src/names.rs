@@ -4,15 +4,13 @@
 //! They are shown as EDGAR's list had them when that pass ran. A filer with
 //! none shows its CIK and says that no name is held."
 //!
-//! The journal is read and never written: nothing here records a verdict.
-//! `Journal::at` makes an empty file where there is none, so the file is
-//! looked for first and the journal is opened only where it is there.
+//! The journal is read and never written: it is opened for reading alone,
+//! which makes no file and records no verdict.
 
-use std::io;
 use std::path::Path;
 
 use vfi_fetch::Cik;
-use vfi_fetch::ledger::{Filer, FilerKey, FilerLedger, Journal, Record, Unkept};
+use vfi_fetch::ledger::{Filer, FilerKey, FilerLedger, Journal, ReadJournal, Record, Unkept};
 
 use crate::plain::Plain;
 
@@ -21,23 +19,12 @@ const NOT_HELD: &str = "not_held";
 
 /// The journal names are read from, or none where no file is at its path.
 pub(crate) struct Names {
-    journal: Option<Journal>,
-}
-
-/// Why no name could be read.
-pub(crate) enum Unnamed {
-    /// Whether a file is at the journal's path could not be told.
-    Unfound(io::Error),
-    Unkept(Unkept),
+    journal: Option<ReadJournal>,
 }
 
 impl Names {
-    pub(crate) fn at(path: &Path) -> Result<Self, Unnamed> {
-        let journal = if path.try_exists().map_err(Unnamed::Unfound)? {
-            Some(Journal::at(path).map_err(Unnamed::Unkept)?)
-        } else {
-            None
-        };
+    pub(crate) fn at(path: &Path) -> Result<Self, Unkept> {
+        let journal = Journal::for_reading(path)?;
         Ok(Names { journal })
     }
 
@@ -45,7 +32,7 @@ impl Names {
     /// that says whether one is held.
     pub(crate) fn of(&self, cik: &str) -> Result<[(&'static str, Plain); 2], Unkept> {
         let records = match (&self.journal, cik.parse::<u64>()) {
-            (Some(journal), Ok(cik)) => journal.verdicts(&FilerKey::Cik(Cik::new(cik)))?,
+            (Some(journal), Ok(cik)) => journal.ledger().verdicts(&FilerKey::Cik(Cik::new(cik)))?,
             _ => Vec::new(),
         };
         let name = latest(&records, Filer::name);
@@ -71,14 +58,5 @@ fn held(text: Option<&str>) -> Plain {
             ("text", Plain::text(text)),
         ]),
         None => Plain::state(NOT_HELD),
-    }
-}
-
-impl std::fmt::Display for Unnamed {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Unnamed::Unfound(why) => why.fmt(out),
-            Unnamed::Unkept(why) => why.fmt(out),
-        }
     }
 }
