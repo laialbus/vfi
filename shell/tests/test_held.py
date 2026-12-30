@@ -67,6 +67,10 @@ WORDS = {
 }
 _TITLE = "Invented: the two fields"
 
+# Invented, and each longer than a field is wide.
+_LONG_TEXT = (_KEY + _DECLARATION) * 2
+_LONG_HINT = "An invented hint longer than its field. " * 4
+
 _FIELDS = "Held.qml"
 _LOOK = "Look.qml"
 _SHARED_FIELD = "Field.qml"
@@ -532,6 +536,77 @@ class HeldTest(unittest.TestCase):
             self.assertTrue(
                 self.drawn(beside) == was,
                 "what is typed is drawn over the word beside its field")
+
+    def drawn_around(self, field):
+        """What the window draws outside a field's edge, by the side of the
+        field it is on, and what it draws inside."""
+        image = self.view.grabWindow()
+        edge = field.mapRectToScene(field.boundingRect()).toAlignedRect()
+        left, top = edge.x(), edge.y()
+        right, bottom = left + edge.width(), top + edge.height()
+        sides = {
+            "before its near edge": (0, top, left, edge.height()),
+            "past its far edge": (
+                right, top, image.width() - right, edge.height()),
+            "above it": (0, 0, image.width(), top),
+            "below it": (0, bottom, image.width(), image.height() - bottom),
+        }
+        for side, (_, _, width, height) in sides.items():
+            self.assertGreater(min(width, height), 0, side)
+        return ({side: image.copy(*where) for side, where in sides.items()},
+                image.copy(edge))
+
+    def assert_drawn_inside_alone(self, field, was, what):
+        """What is drawn has changed inside a field's edge, and is as it was
+        on every side of it."""
+        outside, inside = self.drawn_around(field)
+        was_outside, was_inside = was
+        self.assertFalse(inside == was_inside, what + " is not drawn")
+        for side, drawn in outside.items():
+            with self.subTest(what=what, side=side):
+                self.assertTrue(drawn == was_outside[side],
+                                what + " is drawn outside the field")
+
+    def test_a_text_longer_than_its_field_is_drawn_inside_its_edge(self):
+        for name in ("key", "declaration"):
+            field, typed = self.field(name)
+            # The cursor leaves the other field before the first look.
+            typed.forceActiveFocus()
+            self.settle()
+            was = self.drawn_around(field)
+
+            self.type_into(name, _LONG_TEXT)
+            self.settle()
+
+            self.assertGreater(
+                typed.property("contentWidth"), field.width(), name)
+            self.assert_drawn_inside_alone(
+                field, was, "the end of what is typed, in " + name)
+
+            # With the cursor at its end a text runs out over the near edge,
+            # and with the cursor at its start, over the far one.
+            self.assertTrue(typed.setProperty("cursorPosition", 0))
+            self.settle()
+            self.assert_drawn_inside_alone(
+                field, was, "the start of what is typed, in " + name)
+            self.assertTrue(field.property("typed") == _LONG_TEXT,
+                            "the field holds another text than was typed")
+
+    def test_a_hint_longer_than_its_field_is_drawn_inside_its_edge(self):
+        for name in ("key", "declaration"):
+            field, _ = self.field(name)
+            was = self.drawn_around(field)
+
+            self.assertTrue(
+                self.fields.setProperty(name + "Hint", _LONG_HINT))
+            self.settle()
+
+            (hint,) = [item for item in _under(field)
+                       if item.property("text") == _LONG_HINT]
+            self.assertGreater(
+                hint.property("contentWidth"), field.width(), name)
+            self.assert_drawn_inside_alone(
+                field, was, "the hint, in " + name)
 
     def test_each_field_is_empty_once_its_text_is_taken(self):
         self.type_and_enter_both()
