@@ -1,6 +1,7 @@
 //! What a store does, on invented hand-overs. Every company, figure and filing
 //! here, and in `schema/v2.handover`, is invented.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -474,6 +475,51 @@ fn a_hand_over_with_no_price_asked_is_read_back_equal() {
     write(&mut store, &handover, WRITTEN);
     assert_eq!(read(&store, handover.filer()), kept(&handover, WRITTEN));
     assert_eq!(held(&store)[0].valuation_date(), None);
+}
+
+/// The two columns that hold a contract's word outside the kept hand-over.
+#[test]
+fn the_prices_and_shape_columns_hold_the_names_the_contracts_crate_offers() {
+    let scratch = Scratch::new("columns_hold_the_names_offered");
+    let (mut store, path) = scratch.store();
+    let mut prices = Vec::new();
+    let mut shapes = BTreeSet::new();
+    for handover in [
+        v2(),
+        beside_v2(Prices::NotAsked {}, vec![value("net_margin", "0.2")]),
+    ] {
+        write(&mut store, &handover, WRITTEN);
+        let connection = raw(&path);
+        let kept: String = connection
+            .query_row("SELECT prices FROM filer", [], |row| row.get(0))
+            .expect("the filer's row is read");
+        assert_eq!(kept, handover.prices().published_name());
+        prices.push(kept);
+
+        for results in handover.results() {
+            let (starts, ends) = match results.period() {
+                Period::Instant { at } => (None, at),
+                Period::Duration { start, end } => (Some(&**start), end),
+            };
+            let kept: String = connection
+                .query_row(
+                    "SELECT shape FROM period WHERE starts IS ?1 AND ends = ?2",
+                    (starts, &**ends),
+                    |row| row.get(0),
+                )
+                .expect("the period's row is read");
+            assert_eq!(kept, results.period().published_name());
+            shapes.insert(kept);
+        }
+    }
+    assert_eq!(prices, Prices::PUBLISHED_NAMES);
+    assert_eq!(
+        shapes,
+        Period::PUBLISHED_NAMES
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect()
+    );
 }
 
 /// A crossing's split list is listed or absent, never both.
