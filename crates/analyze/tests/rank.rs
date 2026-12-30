@@ -15,7 +15,9 @@ use vfi_analyze::rank::{
     Use, Why, rank_read, read_at, table,
 };
 use vfi_analyze::{Settings, analyze, metric_names, rank};
-use vfi_contracts::analyze_store::{Names, Outcome, Premises, Reason, Setting};
+use vfi_contracts::analyze_store::{
+    BasisUnproven, CurrencyUnproven, Names, NoPrice, Outcome, Premises, Reason, Setting,
+};
 use vfi_contracts::canonical_concepts::{self, Concept, History, Period};
 
 const RETURN_ON_ASSETS: &str = "return_on_assets";
@@ -2008,6 +2010,71 @@ fn the_seven_reasons_are_named_as_the_contract_names_them() {
     let missing = Reason::no_period(instant(YEAR_END), "closing_instant".into());
     assert!(matches!(missing.names(), Names::NoPeriod { .. }));
     assert_eq!(ReasonName::of(missing.names()), ReasonName::NoPeriod);
+}
+
+#[test]
+fn each_of_the_seven_reasons_has_the_name_the_contracts_crate_offers_for_it() {
+    let (concept, period) = (Concept::NetIncome, instant(YEAR_END));
+    let cases = [
+        (
+            Names::InputNotApplicable {
+                concept,
+                period: period.clone(),
+            },
+            ReasonName::InputNotApplicable,
+        ),
+        (
+            Names::InputUnknown {
+                concept,
+                period: period.clone(),
+            },
+            ReasonName::InputUnknown,
+        ),
+        (
+            Names::NoPeriod {
+                computing_at: period.clone(),
+                sought_by: "closing_instant".into(),
+            },
+            ReasonName::NoPeriod,
+        ),
+        (
+            Names::NoPrice {
+                no_price: NoPrice::DateNotAsked {
+                    date: YEAR_END.into(),
+                },
+            },
+            ReasonName::NoPrice,
+        ),
+        (
+            Names::BasisUnproven {
+                basis_unproven: BasisUnproven::SplitsAbsent {},
+            },
+            ReasonName::BasisUnproven,
+        ),
+        (
+            Names::Declined {
+                condition: "zero_revenue".into(),
+            },
+            ReasonName::Declined,
+        ),
+        (
+            Names::CurrencyUnproven {
+                currency_unproven: CurrencyUnproven::CurrencyDiffers { concept, period },
+            },
+            ReasonName::CurrencyUnproven,
+        ),
+    ];
+    let walked: Vec<&str> = cases
+        .iter()
+        .map(|(names, _)| names.published_name())
+        .collect();
+    assert_eq!(walked, Names::PUBLISHED_NAMES);
+    for (names, reason) in &cases {
+        let offered = names.published_name();
+        assert_eq!(ReasonName::of(names), *reason, "{offered}");
+        assert_eq!(reason.name(), offered, "{reason:?}");
+        assert_eq!(ReasonName::named(offered), Some(*reason), "{offered}");
+    }
 }
 
 #[test]
