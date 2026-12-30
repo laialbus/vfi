@@ -21,7 +21,7 @@ use std::cmp::Ordering;
 use natural::Natural;
 
 use crate::constants::figure::{RADIX, SIGNIFICANT_DIGITS};
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 
 mod natural;
 pub(crate) mod places;
@@ -34,8 +34,18 @@ pub(crate) const INPUT_NOT_A_DECIMAL: &str = "input_not_a_decimal";
 pub(crate) const INPUT_NOT_A_DECIMAL_SAID: Sentence = Sentence {
     name: INPUT_NOT_A_DECIMAL,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The meaning of the condition, as
+    // `docs/adr/which-other-period-a-metric-reads.md` has it under "How absence
+    // composes".
+    said: Part::Written(&[Piece::Said(
+        "An amount or a price this figure reads is not written as a number the tool \
+         can read.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Something is given for each amount this figure reads, but at least one is \
+         not written in a form the tool reads as a number. The tool does not guess \
+         what number was meant, so the figure is blank.",
+    )])),
 };
 
 /// An exact rational.

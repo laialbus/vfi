@@ -24,7 +24,7 @@ use vfi_contracts::canonical_concepts::{Concept, Resolution, Row, SetBy, Unit};
 
 use super::super::declined;
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 
 /// The `declined` condition of a metric that reads no price, where a group of
 /// amounts it joins is not in one currency.
@@ -33,8 +33,20 @@ pub(in crate::metrics) const NOT_IN_ONE_CURRENCY: &str = "not_in_one_currency";
 pub(in crate::metrics) const NOT_IN_ONE_CURRENCY_SAID: Sentence = Sentence {
     name: NOT_IN_ONE_CURRENCY,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The rule and "In plain words" of
+    // `docs/adr/figures-in-two-currencies-without-a-price.md`.
+    said: Part::Written(&[Piece::Said(
+        "The tool cannot show that the amounts this figure puts together are all in \
+         one currency.",
+    )]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Putting two currencies together, as if they were the same money, gives a \
+         wrong answer that can look right. A company may have changed the currency \
+         it reports in, and this figure may read years from both sides of the \
+         change. An amount typed into the tool by hand also states no currency. The \
+         tool does not convert. That would need an exchange rate for each date, \
+         from a source the tool does not have.",
+    )])),
 };
 
 /// Nothing where each of `groups` is in one currency, each group the rows and
