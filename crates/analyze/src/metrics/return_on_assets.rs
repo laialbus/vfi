@@ -90,9 +90,12 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
                 at: INVENTED_YEAR,
             }),
         ]),
-        // C, "Return on assets".
+        // C, "What the default list shows", "Return on assets" and "What the
+        // list does not tell you".
         high: Part::Written(&[Piece::Said(
-            "Higher is better. A higher figure means more profit from what the company has.",
+            "In the tool's default ranking, higher is better. That is how the ranking counts this \
+             figure, and it is not advice to buy or sell. A higher figure means more profit from \
+             what the company has.",
         )]),
         // C, "Return on assets".
         low: Part::Written(&[Piece::Said("A loss gives a figure below zero.")]),
@@ -105,6 +108,13 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
             ),
             // C's record, "Consequences".
             Piece::Said("A one-off loss counts in full. "),
+            // Follows from the definition of net income in
+            // `canonical-concepts`: what the figure leaves out.
+            Piece::Said(
+                "But the results of a business the company has discontinued are left out, and so \
+                 is the part of the profit that belongs to outside owners of companies it \
+                 controls. ",
+            ),
             A_QUARTER_BESIDE_A_YEAR,
             // Follows from the definition: which period it reads.
             Piece::Said(

@@ -109,8 +109,14 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
             Piece::Said(
                 "It reads the dividends declared for the period, and not the cash paid in it. ",
             ),
-            // F, "Retention", "Dilution", and "What no check can see", its
-            // item on the total ratio.
+            // F, "Retention", "Dilution", and what F says diluted shares
+            // count, under "The three terms, each formed once".
+            Piece::Said(
+                "It is worked out over diluted earnings, which count options and convertibles as \
+                 well as shares. That can make the figure lower, and never higher. ",
+            ),
+            // F, "Retention", "Why per share", and "What no check can see",
+            // its item on the total ratio.
             Piece::Said(
                 "It is worked out for each share and not over the company's totals, and nothing \
                  measures how far apart the results would be. ",

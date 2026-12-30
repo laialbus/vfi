@@ -322,6 +322,16 @@ fn the_cash_paid_and_the_totals_leave_the_figure_as_it_is() {
     }
 }
 
+/// A profit of 2 a share, and the same profit over more shares.
+#[test]
+fn a_profit_spread_over_more_shares_gives_a_retention_no_higher() {
+    let of = |dividend, earnings| outcome(&per_share(value(dividend), value(earnings)));
+    assert_eq!(of("0.5", "2"), figure("0.75"));
+    assert_eq!(of("0.5", "1.6"), figure("0.6875"));
+    assert_eq!(of("0", "2"), figure("1"));
+    assert_eq!(of("0", "1.6"), figure("1"));
+}
+
 /// What a reader is shown of words that are written, a source's own words
 /// between marks; or none where they are not yet written.
 fn shown(words: &Words) -> Option<String> {

@@ -51,8 +51,8 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
         // The `meaning` above, its last clause, with the claim said as R says
         // equity.
         measures: Part::Written(&[Piece::Said(
-            "How fast the common shareholders' stake in the company can grow from the earnings it \
-             keeps, at the return it earned on that stake.",
+            "How fast the common shareholders' stake can grow from the earnings the company keeps, \
+             at the return it earned on that stake.",
         )]),
         // The plain-words record's review, its third condition: no record and
         // no source opened says, here and in the low figure.

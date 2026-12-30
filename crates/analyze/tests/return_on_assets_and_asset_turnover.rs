@@ -6,6 +6,8 @@
 mod support;
 
 use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::rank::Better;
+use vfi_analyze::settings::default_composite;
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
@@ -579,6 +581,22 @@ fn every_part_of_both_is_written_and_each_source_is_its_own_item_of_the_list() {
         assert!(source.contains(item), "{name}: {source}");
         assert!(source.contains("not read from the workspace"), "{name}");
     }
+}
+
+#[test]
+fn a_high_return_on_assets_is_called_better_only_as_the_default_ranking_counts_it() {
+    let better = default_composite()
+        .criteria
+        .into_iter()
+        .find(|criterion| &*criterion.metric == "return_on_assets")
+        .map(|criterion| criterion.better);
+    assert_eq!(better, Some(Better::Higher));
+    let [_, _, high, ..] = six("return_on_assets");
+    assert!(
+        high.starts_with("In the tool's default ranking, higher is better."),
+        "{high}"
+    );
+    assert!(high.contains("not advice to buy or sell"), "{high}");
 }
 
 #[test]
