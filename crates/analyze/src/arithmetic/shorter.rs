@@ -14,15 +14,27 @@ use std::fmt;
 
 use super::natural::Natural;
 use super::{Number, rounded};
-use crate::constants::figure::{DIGITS_IN_A_GROUP, PER_HUNDRED, RADIX};
+use crate::constants::figure::{DIGITS_IN_A_GROUP, PER_HUNDRED, RADIX, SIGNIFICANT_DIGITS};
 use crate::metrics;
 use crate::settings::ShownDigits;
-use crate::words::Part;
+use crate::words::{Part, Piece, Stated};
 
 /// What tells a reader that a figure shown is rounded, and that the full
 /// figure stands behind it. It is said once, for every figure, and never per
 /// metric.
-pub(crate) const ROUNDED: Part = Part::NotYetWritten;
+pub(crate) const ROUNDED: Part = Part::Written(&[
+    // The record this file's head names, "The shorter form, whole", 3 and 4.
+    Piece::Said(
+        "Rounding takes the full figure to the nearest number that fits the digits shown, and a \
+         figure exactly halfway between two goes to the one further from zero. A figure is never \
+         rounded further than to a whole number, so a large one can show more digits. ",
+    ),
+    // "What a reader is told", its last item, and "How the full figure stays
+    // reachable". A figure of fewer digits is written with those it has.
+    Piece::Said("The tool keeps the full figure, of up to "),
+    Piece::Constant(Stated::Count(SIGNIFICANT_DIGITS as usize)),
+    Piece::Said(" digits, and can show it."),
+]);
 
 const MINUS: char = '-';
 const POINT: char = '.';
