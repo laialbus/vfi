@@ -14,6 +14,9 @@ Item {
     // to.
     readonly property Item wayBack: back
 
+    // A row was picked, and the model has handed it on.
+    signal picked()
+
     // Where a name, a ticker and the first column of figures begin. A list
     // whose companies have no place keeps no room for one.
     readonly property real nameLeft:
@@ -455,8 +458,12 @@ Item {
                     enabled: !row.heads
                     cursorShape: row.heads
                         ? Qt.ArrowCursor : Qt.PointingHandCursor
-                    onClicked: ranked.view.pick(
-                        row.line.cik, row.line.nameHeld ? row.line.name : "")
+                    onClicked: {
+                        ranked.view.pick(
+                            row.line.cik,
+                            row.line.nameHeld ? row.line.name : "");
+                        ranked.picked();
+                    }
                 }
 
                 Column {

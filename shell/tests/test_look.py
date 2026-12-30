@@ -189,19 +189,26 @@ def _code(text):
             if not line.strip().startswith("//")]
 
 
-def _colours_read(text, colours):
+def _made_of(names, text, files):
+    """The kind that a kind is made of in the end, where a QML file makes it
+    inline. It is named as in the file, with the file it is in before it where
+    that is another."""
+    *of, kind = names
+    text = files.get(".".join([*of[-1:], "qml"]), text)
+    for words in map(_names, _code(text)):
+        if words[:2] == ["component", kind]:
+            return _made_of(words[2:], text, files)
+    return kind
+
+
+def _colours_read(text, colours, files):
     """Each colour a QML file binds: the kind of thing that binds it, whether
     that thing is the file's outermost, the property bound, and each colour
-    of the look the binding names. A kind the file makes of another, inline,
-    is read as the one it is made of."""
+    of the look the binding names. A kind made of another, inline, in the
+    file or in another it names, is read as the one it is made of."""
     read = []
     kinds = []
     lines = _code(text)
-    made_of = {}
-    for line in lines:
-        words = _names(line)
-        if words[:1] == ["component"]:
-            made_of[words[1]] = words[2]
     for at, line in enumerate(lines):
         value = _bound_to(lines, at, "olor")
         if value is not None:
@@ -209,8 +216,7 @@ def _colours_read(text, colours):
             read.append((kinds[-1], len(kinds) == 1, bound,
                          [name for name in _names(value) if name in colours]))
         if line.strip().endswith("{"):
-            kind = _names(line)[-1]
-            kinds.append(made_of.get(kind, kind))
+            kinds.append(_made_of(_names(line), text, files))
         elif line.strip().startswith("}"):
             kinds.pop()
     return read
@@ -313,6 +319,8 @@ class LookTest(unittest.TestCase):
         self.assertIn("Main.qml", self.views)
         self.assertIn("Samples.qml", self.views)
         self.assertIn("ViewList.qml", self.views)
+        self.assertIn("ViewCompany.qml", self.views)
+        self.assertIn("CompanyFigures.qml", self.views)
         self.assertGreater(len(self.views), 2)
         # No file is excused: every one but the look's own is read here.
         self.assertEqual(set(self.files) - set(self.views), {_LOOK})
@@ -566,7 +574,8 @@ class LookTest(unittest.TestCase):
         texts, selected, selections, grounds, things = (
             set(), set(), set(), set(), set())
         for name, text in files.items():
-            for kind, outermost, bound, names in _colours_read(text, colours):
+            for kind, outermost, bound, names in _colours_read(
+                    text, colours, self.files):
                 reads = (name, kind, bound)
                 # Read from the look, and nowhere else.
                 self.assertGreater(len(names), 0, reads)

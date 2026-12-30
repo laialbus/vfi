@@ -210,6 +210,15 @@ QtObject {
     // what is left of the view beside a name and a ticker.
     readonly property int listWords: 552
 
+    // The columns of a company's page. The name of a figure: most stand on one
+    // line, and a longer one wraps. It stays in sight as the years move.
+    readonly property int companyMeasure: 232
+    // The least a year takes, its signs' room included: four of them stand in
+    // the view with the names of the views beside it, and a short sentence
+    // stands in one on three lines or four. The years in sight share out what
+    // is left, and one with a longer form is as wide as that form asks.
+    readonly property int companyYear: 180
+
     // A trend. The count of steps is how fine the drawing is: the engine is
     // handed it and places each figure a whole number of steps from the zero
     // line. At this count and height a plot on one side of the line gives a

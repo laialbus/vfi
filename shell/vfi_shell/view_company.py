@@ -1,14 +1,284 @@
-"""A stand-in for the company's view: it says which view it is, and no more."""
+"""One company's page: what its QML is handed, made of what the engine hands
+over.
 
-from PySide6.QtCore import Property, QObject
+The engine names the years, works out every figure, shortens it and says why
+one is absent. This model lays that out as rows of text, a figure to a row and
+a year to a column, and changes none of it. No figure is read here: a figure
+is the characters handed, and nothing orders, counts or compares one. A figure
+is found at a year by the equality of the periods handed.
+
+What it shows is view 2 of
+docs/adr/what-each-view-shows-and-how-it-is-laid-out.md: the head and the
+figures. The statements and the drawings are not built.
+"""
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+from vfi_shell import view_list
 
 NAME = "The company"
-SAYS = ("A stand-in. One company's page is not built yet: it shows no figure, "
-        "and nothing here is asked of the engine.")
+
+STATEMENTS = "Statements"
+TRENDS = "Trends"
+
+# Which figure stands under which heading, by the record's table under "What a
+# company opens to". The order of the figures under one is the engine's.
+HEADINGS = {
+    STATEMENTS: (),
+    TRENDS: (
+        "gross_margin",
+        "operating_margin",
+        "net_margin",
+        "interest_coverage",
+        "debt_to_equity",
+        "liabilities_to_assets",
+        "current_ratio",
+        "quick_ratio",
+        "cash_ratio",
+        "return_on_assets",
+        "asset_turnover",
+        "return_on_equity",
+        "return_on_common_equity",
+        "return_on_capital_employed",
+        "return_on_invested_capital",
+    ),
+    "Scores": (
+        "piotroski_f_roa",
+        "piotroski_f_cfo",
+        "piotroski_f_accrual",
+        "piotroski_f_delta_roa",
+        "piotroski_f_delta_margin",
+        "piotroski_f_delta_turn",
+        "piotroski_eq_offer",
+        "piotroski_f_delta_lever",
+        "piotroski_f_delta_liquid",
+        "piotroski_f_score",
+        "altman_working_capital_to_total_assets",
+        "altman_retained_earnings_to_total_assets",
+        "altman_ebit_to_total_assets",
+        "altman_market_value_of_equity_to_total_liabilities",
+        "altman_z_score",
+    ),
+    "Valuation": (
+        "discounted_cash_flow_value_per_share",
+        "discounted_cash_flow_margin_of_safety",
+        "dividend_discount_value_per_share",
+        "dividend_discount_margin_of_safety",
+        "price_to_earnings_per_share",
+        "price_to_common_book",
+        "price_to_sales",
+        "price_to_free_cash_flow",
+        "enterprise_value_to_ebit",
+        "enterprise_value_to_ebitda",
+        "graham_earnings_buying_point",
+        "price_to_graham_earnings_buying_point",
+        "graham_working_capital_buying_point",
+        "price_to_graham_working_capital_buying_point",
+    ),
+    "Dividend safety": (
+        "dividend_payout_on_earnings",
+        "dividend_payout_on_free_cash_flow",
+        "dividend_coverage",
+        "dividend_payout_per_share",
+        "dividend_coverage_per_share",
+        "retention_per_share",
+        "sustainable_growth_on_common_equity",
+        "dividend_streak",
+        "dividend_growth_rate",
+        "dividend_yield_per_share",
+        "relative_dividend_yield_per_share",
+        "dividend_per_share_increase_years",
+        "earnings_per_share_increase_years",
+    ),
+}
+PARTS = tuple(HEADINGS)
+
+NOT_PICKED = "No company has been picked. Pick one in the list to see it here."
+READING = "This company is being read."
+NO_WAY = "This window was given no way to read a company."
+REFUSED = "This company was not read. The engine refused it, in these words:"
+FAILED = "This company was not read. The engine stopped, with these words:"
+ASK_AGAIN = "Ask for this company again"
+
+NOT_BUILT = ("The statements are not built yet. This part will show the lines "
+             "the tool reads from the company's filings.")
+NOT_DRAWN = "These figures are not drawn yet. They stand here as numbers."
+NO_YEAR = ("No full year of this company is held, so there is no figure to "
+           "show by year.")
+NOT_HELD = "Nothing is held for this year."
+
+CLOSES = "Year closing on"
+SLIDES = "Slide sideways for more years"
+
+NO_NAME = "No name is held."
+NOT_GIVEN = "The list gave none."
+NO_YEAR_READ = "The list read none."
+BEING_READ = "Being read."
+NOT_READ = "Not read."
+LABELS = {"ticker": "Ticker", "cik": "CIK", "place": "Place in the list",
+          "year": "Year the list read", "written": "Worked out at"}
+_FROM_TO = "{start} to {end}"
+
+
+def _whole(sentence: dict) -> str | None:
+    """A sentence of the engine's, where it is written and no place in it is
+    left unfilled."""
+    if sentence["state"] != "written":
+        return None
+    if any(run["kind"] == "place" for run in sentence["runs"]):
+        return None
+    return "".join(run["words"] for run in sentence["runs"])
+
+
+def _plain_name(name: str, sentence: dict) -> str:
+    return _whole(sentence) or view_list.NAME_NOT_WRITTEN.format(name=name)
+
+
+def _absent(words: list) -> dict:
+    return {"absent": True, "words": words, "notes": []}
+
+
+def _cell(outcome: dict | None) -> dict:
+    """What stands for one figure at one year: the characters handed and
+    their signs, or words."""
+    if outcome is None:
+        return _absent([NOT_HELD])
+    if outcome["state"] != "value":
+        return _absent([
+            _whole(reason["said"]) or view_list.REASON_NOT_WRITTEN
+            for reason in outcome["reasons"]])
+    figure = outcome["figure"]
+    notes = [{
+        "otherSign": note["shape"] == "other_sign",
+        "otherSize": note["shape"] == "other_size",
+        "says": _whole(note["said"]) or view_list.NOTE_NOT_WRITTEN,
+    } for note in outcome["notes"]]
+    return {
+        "absent": False,
+        "text": figure["shorter"],
+        "rounded": figure["states_another_number"],
+        "otherSign": any(note["otherSign"] for note in notes),
+        "otherSize": any(note["otherSize"] for note in notes),
+        "words": [],
+        "notes": notes,
+    }
+
+
+def _held_at(company: dict, period: dict) -> dict:
+    """Each metric's outcome at a period, by its name."""
+    return {metric["metric"]: metric
+            for at in company["results"] if at["period"] == period
+            for metric in at["metrics"]}
+
+
+def _rows(company: dict, metrics: list) -> dict:
+    """The rows under each heading, each in the order the metrics are handed,
+    with a cell for each year in the order the years are."""
+    years = [
+        {period["shape"]: _held_at(company, period)
+         for period in (year["year"], year["closes_at"])}
+        for year in company["years"]]
+    return {
+        part: [
+            {"name": _plain_name(metric["name"], metric["plain_name"]),
+             "cells": [_cell(year[metric["stated_at"]].get(metric["name"]))
+                       for year in years]}
+            for metric in metrics if metric["name"] in names]
+        for part, names in HEADINGS.items()}
 
 
 class View(QObject):
-    """What the view's QML is handed: the view's own words and nothing else."""
+    """What the page's QML is handed: the head, the five parts, and the rows
+    of the part shown, all as text."""
+
+    stateChanged = Signal()
+    yearsChanged = Signal()
+    rowsChanged = Signal()
+
+    def __init__(self, parent=None, catalogue=None, ask=None, notice=""):
+        """Holds no company until one is picked.
+
+        Args:
+            parent: The object that owns this one.
+            catalogue: What the engine's catalogue job hands over, which is
+                needed before a company can be shown.
+            ask: What asks the engine for a company: handed a CIK, it starts
+                the job and hands it back at once. Without it a company picked
+                shows its head and no figure.
+            notice: What a person is told of where the companies come from.
+        """
+        super().__init__(parent)
+        self._catalogue = catalogue
+        self._ask = ask
+        self._notice = notice
+        self._state = "none"
+        self._picked = None
+        self._job = None
+        self._engine_words = ""
+        self._company = None
+        # The first part that shows a figure.
+        self._part = TRENDS
+        self._years = []
+        self._rows = {part: [] for part in PARTS}
+
+    @Slot(object)
+    def pick(self, row: dict) -> None:
+        """Shows the head of a company at once, from the row the list hands
+        on, and asks for the company. One asked for before and not yet ready
+        is wanted no longer, and its job is let go."""
+        self._picked = row
+        self._start()
+
+    def _start(self) -> None:
+        self._company = None
+        self._engine_words = ""
+        if self._ask is None:
+            self._state = "unread"
+        else:
+            self._job = self._ask(self._picked["company"]["cik"])
+            self._state = "running"
+        # The rows go before the years do, and come after them, so that no
+        # row is ever laid out over another company's years.
+        self._rows = {part: [] for part in PARTS}
+        self.rowsChanged.emit()
+        self._years = []
+        self.yearsChanged.emit()
+        self.stateChanged.emit()
+
+    @Slot()
+    def poll(self) -> None:
+        """Takes the company asked for where its job has ended, and waits for
+        nothing."""
+        if self._job is None or not self._job.is_finished():
+            return
+        ended = self._job.take()
+        self._job = None
+        self._state = ended["state"]
+        if ended["state"] == "done":
+            self._company = ended
+            self._years = [year["closes_at"]["at"] for year in ended["years"]]
+            self.yearsChanged.emit()
+            if self._years:
+                self._rows = _rows(ended, self._catalogue["metrics"])
+            self.rowsChanged.emit()
+        else:
+            self._engine_words = ended[
+                "cause" if ended["state"] == "refused" else "words"]
+        self.stateChanged.emit()
+
+    @Slot()
+    def askAgain(self) -> None:
+        """Asks again for the company picked."""
+        if self._picked is not None:
+            self._start()
+
+    @Slot(str)
+    def turnTo(self, part: str) -> None:
+        """Shows one of the five parts."""
+        if part != self._part:
+            self._part = part
+            self.rowsChanged.emit()
+            self.stateChanged.emit()
 
     @Property(str, constant=True)
     def name(self) -> str:
@@ -16,6 +286,144 @@ class View(QObject):
         return NAME
 
     @Property(str, constant=True)
+    def notice(self) -> str:
+        """Where the companies come from, or an empty text where nothing is
+        said of it."""
+        return self._notice
+
+    @Property(str, constant=True)
+    def againWords(self) -> str:
+        """What the press after a failure says it will do."""
+        return ASK_AGAIN
+
+    @Property(str, constant=True)
+    def closesWords(self) -> str:
+        """What the dates over the columns are."""
+        return CLOSES
+
+    @Property(str, constant=True)
+    def slidesWords(self) -> str:
+        """How the years out of sight are reached."""
+        return SLIDES
+
+    @Property("QVariantList", constant=True)
+    def parts(self) -> list:
+        """The name of each part, in the order they stand."""
+        return list(PARTS)
+
+    @Property(str, notify=stateChanged)
+    def part(self) -> str:
+        """The part shown."""
+        return self._part
+
+    @Property(bool, notify=stateChanged)
+    def picked(self) -> bool:
+        """Whether a company has been picked."""
+        return self._picked is not None
+
+    @Property(str, notify=stateChanged)
+    def title(self) -> str:
+        """The company's name as the ledger holds it, words where none is
+        held, or the view's own name where no company was picked."""
+        if self._picked is None:
+            return NAME
+        return self._picked["company"]["name"].get("text", NO_NAME)
+
+    @Property(bool, notify=stateChanged)
+    def titleHeld(self) -> bool:
+        """Whether the title is a name, and no words for the want of one."""
+        return (self._picked is None
+                or "text" in self._picked["company"]["name"])
+
+    @Property("QVariantList", notify=stateChanged)
+    def facts(self) -> list:
+        """What the head says beneath the name, each with its label: the
+        characters handed, or words where nothing was."""
+        if self._picked is None:
+            return []
+        company = self._picked["company"]
+
+        def fact(label, text, otherwise, figure=False, rounded=False):
+            return {"label": label, "text": text or otherwise,
+                    "held": text is not None, "figure": figure,
+                    "rounded": rounded}
+
+        place = self._picked.get("place")
+        score = self._picked.get("score", {})
+        year = self._picked.get("year")
+        score_name = _plain_name(
+            "score", self._catalogue["ranking"]["score"]["plain_name"]
+            if self._catalogue else {"state": "none"})
+        return [
+            fact(LABELS["ticker"], company["ticker"].get("text"),
+                 view_list.NO_TICKER),
+            fact(LABELS["cik"], company["cik"], ""),
+            fact(LABELS["place"], None if place is None else str(place),
+                 NOT_GIVEN, figure=place is not None),
+            fact(score_name, score.get("shorter"), NOT_GIVEN,
+                 figure=bool(score),
+                 rounded=score.get("states_another_number", False)),
+            fact(LABELS["year"], year and _FROM_TO.format(**year),
+                 NO_YEAR_READ),
+            fact(LABELS["written"],
+                 self._company["written"] if self._company else None,
+                 BEING_READ if self.running else NOT_READ),
+        ]
+
+    @Property(str, notify=stateChanged)
     def says(self) -> str:
-        """That the view is a stand-in, and what it does not do."""
-        return SAYS
+        """How the company, or the part of it shown, stands, in the view's
+        own words, or an empty text where its figures say all there is."""
+        if self._state != "done":
+            return {"none": NOT_PICKED, "unread": NO_WAY, "running": READING,
+                    "refused": REFUSED, "failed": FAILED}[self._state]
+        if self._part == STATEMENTS:
+            return NOT_BUILT
+        if not self._years:
+            return NO_YEAR
+        return NOT_DRAWN if self._part == TRENDS else ""
+
+    @Property(str, notify=stateChanged)
+    def engineWords(self) -> str:
+        """Why no company was read, in the engine's words, or an empty
+        text."""
+        return self._engine_words
+
+    @Property(bool, notify=stateChanged)
+    def running(self) -> bool:
+        """Whether a company is being read."""
+        return self._state == "running"
+
+    @Property(bool, notify=stateChanged)
+    def failed(self) -> bool:
+        """Whether the engine stopped before it had read the company."""
+        return self._state == "failed"
+
+    @Property("QVariantList", notify=yearsChanged)
+    def years(self) -> list:
+        """The closing date of each year, in the order handed."""
+        return self._years
+
+    @Property("QVariantList", notify=rowsChanged)
+    def rows(self) -> list:
+        """The rows of the part shown."""
+        return self._rows[self._part]
+
+    @Property("QVariantList", notify=rowsChanged)
+    def forms(self) -> list:
+        """For each year, every form its column holds in the part shown, one
+        to a line, for the QML to set the column as wide as the widest."""
+        return [
+            "\n".join(dict.fromkeys(
+                cell["text"] for cell in column if not cell["absent"]))
+            for column in zip(*(row["cells"] for row in self.rows))]
+
+    @Property(str, notify=stateChanged)
+    def digits(self) -> str:
+        """How many digits the figures are shown to, or an empty text where
+        no company is shown."""
+        if self._company is None:
+            return ""
+        says = view_list.DIGITS.format(digits=self._company["digits"])
+        rounded = _whole(self._catalogue["shown"]["rounded"])
+        return f"{says} {rounded}" if rounded else says
