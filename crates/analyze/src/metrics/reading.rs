@@ -28,7 +28,7 @@ use super::Derivation;
 use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::date::{START_NOT_A_DATE, day_before};
 use crate::settings::Settings;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
 use year::Year;
 
 pub(super) mod currency;
@@ -42,8 +42,16 @@ const OPENING_INSTANT: &str = "opening_instant";
 const OPENING_INSTANT_SAID: Sentence = Sentence {
     name: OPENING_INSTANT,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "The three readings" and "How a sought row is found" of
+    // `docs/adr/which-other-period-a-metric-reads.md`.
+    said: Part::Written(&[Piece::Said("Not found: the day before the period starts.")]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Some amounts are of one day and not of a whole period, such as what a \
+         company owns. This figure reads such an amount as the period opens, which \
+         is at the end of the day before its first day. The tool holds nothing for \
+         that day. The nearest earlier day never stands in, because its amount \
+         would be a different one that looks right.",
+    )])),
 };
 
 /// The `sought_by` of a read whose duration's closing instant the history
@@ -53,8 +61,15 @@ const CLOSING_INSTANT: &str = "closing_instant";
 const CLOSING_INSTANT_SAID: Sentence = Sentence {
     name: CLOSING_INSTANT,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "The three readings" and "How a sought row is found" of
+    // `docs/adr/which-other-period-a-metric-reads.md`.
+    said: Part::Written(&[Piece::Said("Not found: the last day of the period.")]),
+    account: Some(Part::Written(&[Piece::Said(
+        "Some amounts are of one day and not of a whole period, such as what a \
+         company owns. This figure reads such an amount as the period closes, which \
+         is on its last day. The tool holds nothing for that day. No nearby day \
+         stands in, because its amount would be a different one that looks right.",
+    )])),
 };
 
 /// The sentence a reader is told of each rule that seeks another period,

@@ -115,10 +115,11 @@ class OverTheEngineTest(unittest.TestCase):
         """Shows a list in a window tall enough to hold every row of it."""
         self.model.show(listed)
         rows = self.view.rootObject().findChild(QQuickItem, "rows")
-        for _ in range(3):
-            self.view.resize(self.view.width(), int(
-                self.view.height() + rows.property("contentHeight")))
-            self.settle()
+        # The first growth alone reaches the page, and the height the list
+        # states is a guess from the rows it has laid out.
+        self.view.resize(self.view.width(), int(
+            self.view.height() + 4 * rows.property("contentHeight")))
+        self.settle()
         self.assertEqual(
             len(self.named(rows, "row")), rows.property("count"))
         self.assertEqual([text for category, text in self.messages

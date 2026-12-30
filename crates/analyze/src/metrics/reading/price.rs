@@ -21,7 +21,8 @@ use vfi_contracts::fetch_analyze::{Answer, Crossing, Splits};
 use super::Computing;
 use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::date::Date;
-use crate::words::{Part, Sentence};
+use crate::terms::Term;
+use crate::words::{Part, Piece, Sentence};
 
 /// The `declined` condition of the share-basis rule at a date it compares
 /// that is outside the grammar. It is `declined` because the price was
@@ -32,8 +33,30 @@ pub(in crate::metrics) const SHARE_BASIS_DATE_NOT_A_DATE: &str = "share_basis_da
 pub(in crate::metrics) const SHARE_BASIS_DATE_NOT_A_DATE_SAID: Sentence = Sentence {
     name: SHARE_BASIS_DATE_NOT_A_DATE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // "A date outside the grammar" of `docs/adr/share-basis-rule-dates.md`.
+    said: Part::Written(&[
+        Piece::Said("A day the tool needs in order to check for "),
+        Piece::Term {
+            words: "splits",
+            of: Term::Split,
+        },
+        Piece::Said(" is not given as a date it can read."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "Before it sets a price beside the company's amounts, the tool checks that \
+             no ",
+        ),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(
+            " gets in the way. For that it compares the day the amounts run to, the \
+             days of the prices and the days of any splits. At least one of them is no \
+             date it can read, so the check cannot be made and the figure is blank.",
+        ),
+    ])),
 };
 
 /// Nothing where a close traded `trading_date` can be put beside a figure
