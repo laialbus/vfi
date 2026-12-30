@@ -637,7 +637,7 @@ mod states_what_is_published {
         Outcome, Premises, Prices, Results, Setting, StatedOtherwise,
     };
     use crate::canonical_concepts::Period;
-    use crate::published::{as_published, Contract};
+    use crate::published::Contract;
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
@@ -671,21 +671,17 @@ mod states_what_is_published {
     #[test]
     fn each_shape_and_reason_carries_what_the_published_bytes_name() {
         let published = published();
-        for (shapes, table) in [
-            (Prices::SHAPES, "prices.shape"),
-            (Outcome::SHAPES, "outcome.shape"),
-            (Names::SHAPES, "reason"),
-            (NoPrice::SHAPES, "no_price.shape"),
-            (BasisUnproven::SHAPES, "basis_unproven.shape"),
-            (CurrencyUnproven::SHAPES, "currency_unproven.shape"),
-            (Noted::SHAPES, "note"),
-            (StatedOtherwise::SHAPES, "stated_otherwise.shape"),
+        for (offered, table) in [
+            (Prices::offered(), "prices.shape"),
+            (Outcome::offered(), "outcome.shape"),
+            (Names::offered(), "reason"),
+            (NoPrice::offered(), "no_price.shape"),
+            (BasisUnproven::offered(), "basis_unproven.shape"),
+            (CurrencyUnproven::offered(), "currency_unproven.shape"),
+            (Noted::offered(), "note"),
+            (StatedOtherwise::offered(), "stated_otherwise.shape"),
         ] {
-            let declared: Vec<(String, Vec<&str>)> = shapes
-                .iter()
-                .map(|(shape, carried)| (as_published(shape), carried.to_vec()))
-                .collect();
-            let stated: Vec<(String, Vec<&str>)> = published
+            let stated: Vec<(&str, Vec<&str>)> = published
                 .occurrences(table)
                 .iter()
                 .map(|pairs| {
@@ -695,12 +691,12 @@ mod states_what_is_published {
                         .into_iter()
                         .map(|field| published.unquoted(field))
                         .collect();
-                    (name.to_owned(), carried)
+                    (name, carried)
                 })
                 .collect();
 
             assert_eq!(
-                declared, stated,
+                offered, stated,
                 "the shapes declared are not the [[{table}]] entries {PATH} states"
             );
         }
@@ -711,19 +707,18 @@ mod states_what_is_published {
     /// that type declares.
     #[test]
     fn a_period_takes_the_shapes_the_published_bytes_restate() {
-        let declared: Vec<(String, usize)> = Period::SHAPES
-            .iter()
-            .map(|(shape, dates)| (as_published(shape), dates.len()))
+        let declared: Vec<(&str, usize)> = Period::offered()
+            .into_iter()
+            .map(|(shape, dates)| (shape, dates.len()))
             .collect();
 
         let published = published();
-        let stated: Vec<(String, usize)> = published
+        let stated: Vec<(&str, usize)> = published
             .occurrences("period.shape")
             .iter()
             .map(|pairs| {
-                let name = published
-                    .unquoted(published.value_of(pairs, "name", "[[period.shape]]"))
-                    .to_owned();
+                let name =
+                    published.unquoted(published.value_of(pairs, "name", "[[period.shape]]"));
                 let dates = published.value_of(pairs, "dates", "[[period.shape]]");
                 let dates = dates.parse().unwrap_or_else(|_| {
                     panic!("{PATH} states `dates = {dates}`, which is no count")

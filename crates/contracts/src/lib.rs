@@ -17,6 +17,13 @@
 //! states read out of the contract file, and both printed when they part. `cargo test`
 //! runs it, which is the tests gate — no gate was added for it.
 //!
+//! Each closed set offers its names as text, spelled as its contract's file
+//! spells them: `published_name` for the case it is handed, and
+//! `PUBLISHED_NAMES` for the set in the order the type declares it. A name is a
+//! label the parts of the system pass to one another and not words for a
+//! reader. Why it is offered here is
+//! `docs/adr/how-the-names-a-contract-states-reach-the-shell.md`.
+//!
 //! The macros, and the reading of TOML those tests share, sit here rather than
 //! in whichever module needed them first, so that a second contract compiles
 //! against one reader rather than a copy of one.
@@ -64,6 +71,70 @@ macro_rules! carries {
     };
 }
 
+/// The rule that turns a declared name into the one the published bytes state:
+/// `AllowanceSpent` is `allowance_spent`, and that is the whole of it. A name
+/// the rule does not cover leaves the crate's comparisons unequal, which is the
+/// direction to be wrong in: it reports a difference that is only a spelling,
+/// and never passes over one that is not.
+mod spelling {
+    const fn opens_a_word(declared: &[u8], at: usize) -> bool {
+        at > 0 && declared[at].is_ascii_uppercase()
+    }
+
+    pub(crate) const fn length(declared: &str) -> usize {
+        let declared = declared.as_bytes();
+        let mut length = 0;
+        let mut at = 0;
+        while at < declared.len() {
+            length += if opens_a_word(declared, at) { 2 } else { 1 };
+            at += 1;
+        }
+        length
+    }
+
+    /// `declared` as published, where `LENGTH` is its [`length`].
+    pub(crate) const fn published<const LENGTH: usize>(declared: &str) -> [u8; LENGTH] {
+        let declared = declared.as_bytes();
+        let mut spelled = [0; LENGTH];
+        let mut end = 0;
+        let mut at = 0;
+        while at < declared.len() {
+            if opens_a_word(declared, at) {
+                spelled[end] = b'_';
+                end += 1;
+            }
+            spelled[end] = declared[at].to_ascii_lowercase();
+            end += 1;
+            at += 1;
+        }
+        spelled
+    }
+
+    pub(crate) const fn text(spelled: &[u8]) -> &str {
+        match std::str::from_utf8(spelled) {
+            Ok(text) => text,
+            Err(_) => panic!("a declared name is text, and the rule keeps it so"),
+        }
+    }
+}
+
+/// The published name of one declared case, made at compile time: by the rule
+/// in [`spelling`], or `as_declared` for a set whose file states its names the
+/// way the type does.
+macro_rules! spelled {
+    (by_rule $declared:ident) => {
+        const {
+            const DECLARED: &str = stringify!($declared);
+            const SPELLED: [u8; $crate::spelling::length(DECLARED)] =
+                $crate::spelling::published(DECLARED);
+            $crate::spelling::text(&SPELLED)
+        }
+    };
+    (as_declared $declared:ident) => {
+        stringify!($declared)
+    };
+}
+
 /// A type whose value takes one of several shapes, together with each shape's
 /// name and the names of the fields it carries.
 ///
@@ -73,8 +144,18 @@ macro_rules! carries {
 ///
 /// A shape may carry nothing, written `Shape {}`, where its name is the whole
 /// of what it says.
+///
+/// The names are offered as `names!` offers its own. A set whose file states
+/// them unchanged from the declaration opens with `published as declared;`.
 macro_rules! shapes {
+    (published as declared; $($set:tt)+) => {
+        shapes! { @spelled as_declared; $($set)+ }
+    };
+    (# $($set:tt)+) => {
+        shapes! { @spelled by_rule; # $($set)+ }
+    };
     (
+        @spelled $spelling:ident;
         $(#[$type_doc:meta])*
         pub enum $name:ident {
             $(
@@ -91,10 +172,29 @@ macro_rules! shapes {
             )+
         }
 
+        impl $name {
+            /// The name of every shape, as the contract's file spells it, in
+            /// the order this type declares them.
+            pub const PUBLISHED_NAMES: &'static [&'static str] =
+                &[$( spelled!($spelling $shape), )+];
+
+            /// The name of this shape, as the contract's file spells it.
+            pub const fn published_name(&self) -> &'static str {
+                match self {
+                    $( Self::$shape { .. } => spelled!($spelling $shape), )+
+                }
+            }
+        }
+
         #[cfg(test)]
         impl $name {
-            pub(crate) const SHAPES: &'static [(&'static str, &'static [&'static str])] =
-                &[$( (stringify!($shape), &[$(stringify!($carried)),*]), )+];
+            /// Each name offered, with the names of the fields its shape
+            /// carries.
+            pub(crate) fn offered() -> Vec<(&'static str, Vec<&'static str>)> {
+                let carried = [$( vec![$(stringify!($carried)),*], )+];
+                assert_eq!(Self::PUBLISHED_NAMES.len(), carried.len());
+                Self::PUBLISHED_NAMES.iter().copied().zip(carried).collect()
+            }
         }
     };
 }
@@ -142,9 +242,8 @@ macro_rules! holds {
 ///
 /// `ALL` is the set in declaration order, generated rather than written out
 /// because a hand-kept list is one a new member can be left out of, and the
-/// comparison would then read a set the type no longer has. `declared` is those
-/// same names one value at a time, which is how a value is compared against the
-/// bytes it was read from.
+/// comparison would then read a set the type no longer has. `PUBLISHED_NAMES` is
+/// that set as text, and `published_name` those same names one value at a time.
 macro_rules! names {
     (
         $(#[$type_doc:meta])*
@@ -160,13 +259,16 @@ macro_rules! names {
         impl $name {
             /// Every member, in the order this type declares them.
             pub const ALL: &'static [$name] = &[$( $name::$member, )+];
-        }
 
-        #[cfg(test)]
-        impl $name {
-            fn declared(&self) -> &'static str {
+            /// The name of every member, as the contract's file spells it, in
+            /// the order this type declares them.
+            pub const PUBLISHED_NAMES: &'static [&'static str] =
+                &[$( spelled!(by_rule $member), )+];
+
+            /// The name of this member, as the contract's file spells it.
+            pub const fn published_name(&self) -> &'static str {
                 match self {
-                    $( Self::$member => stringify!($member), )+
+                    $( Self::$member => spelled!(by_rule $member), )+
                 }
             }
         }
@@ -185,22 +287,6 @@ mod published {
     pub struct Contract {
         path: &'static str,
         text: String,
-    }
-
-    /// A declared name as the published bytes spell it: `AllowanceSpent` is
-    /// `allowance_spent`, and that is the whole of the translation between the
-    /// two spellings. A name the rule does not cover leaves the readings
-    /// unequal, which is the direction to be wrong in: it reports a difference
-    /// that is only a spelling, and never passes over one that is not.
-    pub fn as_published(declared: &str) -> String {
-        let mut spelled = String::new();
-        for (at, letter) in declared.char_indices() {
-            if at > 0 && letter.is_ascii_uppercase() {
-                spelled.push('_');
-            }
-            spelled.push(letter.to_ascii_lowercase());
-        }
-        spelled
     }
 
     impl Contract {
@@ -362,3 +448,226 @@ pub mod analyze_store;
 pub mod canonical_concepts;
 pub mod fetch_analyze;
 pub mod fetch_normalize;
+
+/// The name of a case handed over against the names of its set, which each
+/// module compares with the published bytes. A case with no value below leaves
+/// the two unequal.
+#[cfg(test)]
+mod a_case_handed_over_has_its_name_in_the_set {
+    use crate::analyze_store::{
+        BasisUnproven, CoveredRange, CurrencyUnproven, Names, NoPrice, Noted, Notes, Outcome,
+        Prices, Reason as Absent, Reasons, StatedOtherwise,
+    };
+    use crate::canonical_concepts::{
+        Attempt, Attempted, Attempts, Concept, Kind, Measure, Period, Resolution, Rule, SetBy,
+        Sign, Silence, Unit,
+    };
+    use crate::fetch_analyze::{
+        Answer, CloseCurrency, Crossing, Reason, SplitFactor, Splits, Unstated,
+    };
+    use crate::fetch_normalize;
+
+    const CONCEPT: Concept = Concept::NetIncome;
+
+    fn at() -> Period {
+        Period::Instant {
+            at: "2030-12-31".into(),
+        }
+    }
+
+    fn rule() -> Rule {
+        Rule {
+            registry: "1".into(),
+            id: "a".into(),
+        }
+    }
+
+    fn by_silence() -> SetBy {
+        SetBy::Silence {
+            reading: Silence::Zero,
+            registry: "1".into(),
+        }
+    }
+
+    fn absence() -> Answer {
+        Answer::Absence {
+            date_asked: "2030-12-31".into(),
+            reason: Reason::NoClose {},
+        }
+    }
+
+    fn split() -> SplitFactor {
+        SplitFactor {
+            date: "2030-06-01".into(),
+            factor: "2:1".into(),
+        }
+    }
+
+    fn crossing() -> Crossing {
+        Crossing {
+            cik: "0000000000".into(),
+            ticker: "INVENTED".into(),
+            at_valuation_date: absence(),
+            at_earlier_dates: Vec::new(),
+            splits: Splits::Listed {
+                factors: Vec::new(),
+            },
+            close_currency: CloseCurrency::Unstated {
+                reason: Unstated::NoRow {},
+            },
+        }
+    }
+
+    macro_rules! each_member_is_named {
+        ($( $set:ident ),+ $(,)?) => {
+            $(
+                let handed: Vec<&str> = $set::ALL.iter().map($set::published_name).collect();
+                assert_eq!(handed, $set::PUBLISHED_NAMES, "{}", stringify!($set));
+            )+
+        };
+    }
+
+    macro_rules! each_shape_is_named {
+        ($( $set:ty: [ $( $case:expr ),+ $(,)? ] )+) => {
+            $(
+                let handed = [$( $case.published_name() ),+];
+                let offered: Vec<&str> =
+                    <$set>::offered().into_iter().map(|(name, _)| name).collect();
+                assert_eq!(handed.as_slice(), offered, "{}", stringify!($set));
+            )+
+        };
+    }
+
+    #[test]
+    fn in_every_set_whose_cases_carry_nothing() {
+        each_member_is_named!(Kind, Measure, Unit, Sign, Silence, Concept);
+    }
+
+    #[test]
+    fn in_every_set_whose_cases_carry_fields() {
+        each_shape_is_named! {
+            Period: [at(), Period::Duration { start: "2030-01-01".into(), end: "2030-12-31".into() }]
+            fetch_normalize::Period: [
+                fetch_normalize::Period::Instant { at: "2030-12-31".into() },
+                fetch_normalize::Period::Duration {
+                    start: "2030-01-01".into(),
+                    end: "2030-12-31".into(),
+                },
+            ]
+            SetBy: [
+                SetBy::Read {
+                    source_tags: Vec::new(),
+                    filing: "a".into(),
+                    rule: rule(),
+                    kept_beside: Vec::new(),
+                },
+                SetBy::Asserted { rule: rule(), filing: "a".into() },
+                by_silence(),
+            ]
+            Resolution: [
+                Resolution::Value { amount: "0".into(), set_by: by_silence() },
+                Resolution::NotApplicable {
+                    excluded: Concept::GrossProfit
+                        .definition()
+                        .applies_to
+                        .excluding(Kind::Bank)
+                        .expect("gross_profit applies to operating filers alone"),
+                },
+                Resolution::Unknown {
+                    attempted: Attempts::in_filings(
+                        Attempted::in_filing("a".into(), Attempt::that_ran(Vec::new())),
+                        Vec::new(),
+                    ),
+                },
+            ]
+            Prices: [Prices::Asked { crossing: crossing() }, Prices::NotAsked {}]
+            Outcome: [
+                Outcome::Value { figure: "0".into(), notes: Notes::none() },
+                Outcome::Absent { reasons: Reasons::of(Absent::declined("a".into()), Vec::new()) },
+            ]
+            Noted: [Noted::StatedOtherwise {
+                stated_otherwise: StatedOtherwise::OtherSign { concept: CONCEPT, period: at() },
+            }]
+            StatedOtherwise: [
+                StatedOtherwise::OtherSign { concept: CONCEPT, period: at() },
+                StatedOtherwise::OtherSize { concept: CONCEPT, period: at() },
+            ]
+            Names: [
+                Names::InputNotApplicable { concept: CONCEPT, period: at() },
+                Names::InputUnknown { concept: CONCEPT, period: at() },
+                Names::NoPeriod { computing_at: at(), sought_by: "a".into() },
+                Names::NoPrice { no_price: NoPrice::NotAsked {} },
+                Names::BasisUnproven { basis_unproven: BasisUnproven::SplitsAbsent {} },
+                Names::Declined { condition: "a".into() },
+                Names::CurrencyUnproven {
+                    currency_unproven: CurrencyUnproven::CloseCurrencyUnstated {},
+                },
+            ]
+            NoPrice: [
+                NoPrice::NotAsked {},
+                NoPrice::DateNotAsked { date: "2030-12-31".into() },
+                NoPrice::AnsweredAbsent { date_asked: "2030-12-31".into() },
+            ]
+            BasisUnproven: [
+                BasisUnproven::SplitsAbsent {},
+                BasisUnproven::NotCovered {
+                    covered_range: CoveredRange {
+                        from: "2030-01-01".into(),
+                        through: "2030-06-01".into(),
+                    },
+                    period_end: "2030-12-31".into(),
+                    trading_date: "2030-06-01".into(),
+                },
+                BasisUnproven::SplitWithin {
+                    split: split(),
+                    period_end: "2030-01-01".into(),
+                    trading_date: "2030-12-31".into(),
+                },
+            ]
+            CurrencyUnproven: [
+                CurrencyUnproven::CurrencyDiffers { concept: CONCEPT, period: at() },
+                CurrencyUnproven::CurrencyUnstated { concept: CONCEPT, period: at() },
+                CurrencyUnproven::CloseCurrencyUnstated {},
+            ]
+            Answer: [
+                Answer::Price {
+                    date_asked: "2030-12-31".into(),
+                    trading_date: "2030-12-31".into(),
+                    close: "1".into(),
+                    retrieved_from: "a".into(),
+                },
+                absence(),
+            ]
+            Splits: [
+                Splits::Listed { factors: vec![split()] },
+                Splits::Absence { reason: Reason::NoKey {} },
+            ]
+            CloseCurrency: [
+                CloseCurrency::Stated { code: "USD".into(), retrieved_from: "a".into() },
+                CloseCurrency::Unstated { reason: Unstated::NoRow {} },
+            ]
+            Unstated: [Unstated::NoRow {}, Unstated::RowsDisagree {}]
+            Reason: [
+                Reason::NoKey {},
+                Reason::KeyNotAHeaderValue {},
+                Reason::AllowanceSpent { allowance: "a".into() },
+                Reason::Refused { status: 500 },
+                Reason::Unreachable { why: "a".into() },
+                Reason::Unreadable { why: "a".into() },
+                Reason::NoClose {},
+                Reason::CloseTooOld { last_traded: "2030-01-01".into() },
+            ]
+        }
+    }
+
+    #[test]
+    fn and_a_constant_can_hold_one() {
+        const MEMBER: &str = Kind::InvestmentCompany.published_name();
+        const SHAPE: &str = Unstated::RowsDisagree {}.published_name();
+        const WAYS: &[&str] = SetBy::PUBLISHED_NAMES;
+
+        assert_eq!(Kind::PUBLISHED_NAMES.last(), Some(&MEMBER));
+        assert_eq!(Unstated::PUBLISHED_NAMES.last(), Some(&SHAPE));
+        assert_eq!(WAYS.last(), Some(&by_silence().published_name()));
+    }
+}
