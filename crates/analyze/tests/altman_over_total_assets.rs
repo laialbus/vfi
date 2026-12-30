@@ -8,7 +8,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -523,4 +524,126 @@ fn adding_the_ratios_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of `name` as a reader is shown them, each of them written.
+fn parts(name: &str) -> [String; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).unwrap_or_else(|| panic!("{name} has a part not yet written")))
+}
+
+/// The figure as a reader is shown it, which the example in what `name`
+/// measures ends with.
+fn example_ends_with(name: &str, outcome: Outcome) {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the example's amounts");
+    };
+    let as_shown = shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric");
+    let [_, measures, ..] = parts(name);
+    assert!(
+        measures.ends_with(&format!(" {}.", as_shown.characters())),
+        "{name}: {measures}"
+    );
+}
+
+/// The sentence and the account of the condition `name`, each written.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+#[test]
+fn every_part_of_the_three_is_written_and_each_source_says_whose_method_it_is() {
+    for name in RATIOS {
+        let [.., source] = parts(name);
+        assert!(source.contains("It is one author's method."), "{source}");
+    }
+}
+
+/// No passage the record quotes reads a high or a low figure of the three.
+#[test]
+fn how_to_read_a_high_or_a_low_figure_of_the_three_is_said_not_to_be_known() {
+    for name in RATIOS {
+        let [_, _, high, low, ..] = parts(name);
+        for part in [high, low] {
+            assert!(part.contains("the tool does not know"), "{name}: {part}");
+        }
+    }
+}
+
+#[test]
+fn each_example_of_the_three_shows_the_figure_analyze_gives() {
+    for (name, outcome) in RATIOS.into_iter().zip(ratios(worked())) {
+        example_ends_with(name, outcome);
+    }
+}
+
+#[test]
+fn a_company_whose_income_is_above_zero_before_interest_and_tax_can_still_make_a_loss() {
+    for net_income in ["-1", "1"] {
+        let rows = restated(worked(), &year(), Concept::NetIncome, value(net_income));
+        let hand_over = handed(rows, None);
+        assert_eq!(
+            outcome_at(&hand_over, &year(), EBIT),
+            Some(figure("0.12")),
+            "{net_income}"
+        );
+    }
+}
+
+#[test]
+fn operating_income_is_read_from_the_year_alone() {
+    let year_before = duration("2023-01-01", OPENING);
+    for before in ["-900", "900"] {
+        let mut rows = worked();
+        rows.push(row(year_before.clone(), |_| value(before)));
+        assert_eq!(ratios(rows), worked_figures(), "{before}");
+    }
+}
+
+#[test]
+fn total_assets_below_zero_have_a_sentence_and_an_account() {
+    let [said, account] = condition("negative_total_assets");
+    assert!(said.contains("Total assets are below zero"), "{said}");
+    assert!(account.contains("blank"), "{account}");
 }
