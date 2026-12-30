@@ -1,0 +1,432 @@
+import QtQuick
+
+// The figures of one part of a company's page: a row for each figure and a
+// column for each year, in the orders handed. The names of the figures stay in
+// sight as the years move sideways, and the dates of the years as the rows
+// move up. It opens on the last year handed.
+//
+// The only lengths worked out are where things stand. No text of a figure is
+// read.
+Item {
+    id: figures
+
+    required property Look look
+    required property var view
+
+    readonly property var years: view.years
+    readonly property string part: view.part
+    // The room the years move in, beside the names.
+    readonly property real room: table.width - look.companyMeasure
+    // The years in sight share the room out evenly, each at least as wide as
+    // the look's column.
+    readonly property real yearWidth: Math.max(
+        look.companyYear,
+        Math.floor(room / Math.max(1, Math.floor(room / look.companyYear))))
+    // The one line that a row's name, its figures and the first line of its
+    // sentences stand on.
+    readonly property real line: first.y + first.baselineOffset
+    // Whether the last year is held in sight, which it is until the years are
+    // moved.
+    property bool atLast: true
+
+    onYearsChanged: atLast = true
+    onPartChanged: table.contentY = 0
+
+    Item {
+        height: figures.look.rowHeight
+        visible: false
+
+        ViewList.Figure {
+            id: first
+
+            objectName: "unseen"
+            look: figures.look
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    // The kinds of the list's that the page takes. It takes them from here:
+    // where a file takes kinds from a second file and a third does not load,
+    // Qt ends the process before the error is said.
+    component Remark: ViewList.Remark {}
+    component Figure: ViewList.Figure {}
+    component Sign: ViewList.Sign {}
+    component Sentence: ViewList.Sentence {}
+
+    // What stands at one year: a figure with its signs and its notes, or the
+    // words of an absence.
+    component Year: Item {
+        id: year
+
+        required property Look look
+        required property var handed
+        required property real line
+
+        objectName: "year"
+        height: Math.max(
+            look.rowHeight,
+            year.handed.absent || year.handed.notes.length > 0
+                ? words.y + words.height + look.spaceNear : 0)
+
+        ViewList.Cell {
+            id: cell
+
+            look: year.look
+            visible: !year.handed.absent
+            width: parent.width
+            height: look.rowHeight
+            handed: year.handed.absent
+                ? ({ text: "", rounded: false, otherSign: false,
+                     otherSize: false })
+                : year.handed
+        }
+
+        Column {
+            id: words
+
+            x: year.look.spaceNear
+            y: year.handed.absent
+                ? year.line - (sentences.count > 0
+                    ? sentences.itemAt(0)?.baselineOffset ?? 0 : 0)
+                : cell.height
+            width: parent.width - year.look.spaceNear
+            spacing: year.look.spaceClose
+
+            Repeater {
+                id: sentences
+
+                model: year.handed.words
+
+                ViewList.Sentence {
+                    required property string modelData
+
+                    objectName: "because"
+                    look: year.look
+                    width: words.width
+                    text: modelData
+                    color: look.absentInk
+                }
+            }
+
+            Repeater {
+                model: year.handed.notes
+
+                Row {
+                    id: note
+
+                    required property var modelData
+
+                    objectName: "note"
+
+                    ViewList.Sign {
+                        id: sign
+
+                        look: year.look
+                        anchors.baseline: noted.baseline
+                        text: note.modelData.otherSign
+                            ? look.signOtherSign
+                            : note.modelData.otherSize
+                            ? look.signOtherSize : ""
+                        horizontalAlignment: Text.AlignLeft
+                    }
+
+                    ViewList.Sentence {
+                        id: noted
+
+                        look: year.look
+                        width: words.width - sign.width
+                        text: note.modelData.says
+                        color: look.notedInk
+                    }
+                }
+            }
+        }
+    }
+
+    // The dates, which stay in sight as the rows are scrolled and go sideways
+    // with them.
+    Item {
+        id: dates
+
+        objectName: "dates"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: track.left
+        height: heads.height + figures.look.spaceClose
+
+        Text {
+            objectName: "closes"
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: figures.look.spaceClose
+            text: figures.view.closesWords
+            textFormat: Text.PlainText
+            color: figures.look.quietInk
+            font.family: figures.look.labelFamily
+            font.pixelSize: figures.look.labelSize
+            font.weight: figures.look.labelWeight
+        }
+
+        Item {
+            x: figures.look.companyMeasure
+            width: figures.room
+            height: parent.height
+            clip: true
+
+            Row {
+                id: heads
+
+                x: -table.contentX
+
+                Repeater {
+                    id: columns
+
+                    model: figures.years
+
+                    ViewList.Title {
+                        id: head
+
+                        required property int index
+                        required property string modelData
+                        // Whether the whole of the year is in sight, so that
+                        // no figure is read with its first digits cut away. A
+                        // year wider than the room is always shown.
+                        readonly property bool whole:
+                            width > figures.room
+                            || (x >= table.contentX
+                                && x + width <= table.contentX + figures.room)
+
+                        look: figures.look
+                        says: modelData
+                        width: Math.max(
+                            figures.yearWidth,
+                            widest.implicitWidth + look.signRoom
+                            + look.spaceNear)
+                        opacity: whole ? 1 : 0
+
+                        // Every form of the year, one to a line and out of
+                        // sight: it is as wide as the widest of them.
+                        ViewList.Figure {
+                            id: widest
+
+                            objectName: "widest"
+                            look: figures.look
+                            visible: false
+                            text: figures.view.forms[head.index] ?? ""
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: figures.look.rule
+            color: figures.look.ruleInk
+        }
+    }
+
+    Flickable {
+        id: table
+
+        objectName: "table"
+        anchors.top: dates.bottom
+        anchors.bottom: along.top
+        anchors.left: parent.left
+        anchors.right: track.left
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: figures.look.companyMeasure + heads.width
+        contentHeight: rows.height
+        onMovingHorizontallyChanged:
+            figures.atLast = !movingHorizontally && atXEnd
+
+        // The rows stand still sideways, and the years within them move.
+        Column {
+            id: rows
+
+            x: table.contentX
+            width: table.width
+
+            Repeater {
+                model: figures.view.rows
+
+                Item {
+                    id: row
+
+                    required property var modelData
+
+                    objectName: "row"
+                    width: rows.width
+                    height: Math.max(
+                        cells.height,
+                        name.y + name.height + figures.look.spaceClose)
+
+                    Text {
+                        id: name
+
+                        objectName: "measure"
+                        y: figures.line - baselineOffset
+                        width: figures.look.companyMeasure
+                        text: row.modelData.name
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: figures.look.ink
+                        font.family: figures.look.family
+                        font.pixelSize: figures.look.typeBody
+                    }
+
+                    Item {
+                        x: figures.look.companyMeasure
+                        width: figures.room
+                        height: parent.height
+                        clip: true
+
+                        Row {
+                            id: cells
+
+                            x: -table.contentX
+
+                            Repeater {
+                                model: row.modelData.cells
+
+                                Year {
+                                    required property int index
+                                    required property var modelData
+                                    readonly property Item column:
+                                        columns.count > index
+                                            ? columns.itemAt(index) : null
+
+                                    look: figures.look
+                                    line: figures.line
+                                    handed: modelData
+                                    width: column?.width ?? 0
+                                    opacity: column?.opacity ?? 0
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: figures.look.rule
+                        color: figures.look.ruleInk
+                        opacity: figures.look.faded
+                    }
+                }
+            }
+        }
+    }
+
+    Binding {
+        target: table
+        property: "contentX"
+        value: Math.max(0, table.contentWidth - table.width)
+        when: figures.atLast
+        restoreMode: Binding.RestoreNone
+    }
+
+    Track {
+        id: track
+
+        objectName: "rowsTrack"
+        look: figures.look
+        over: table
+        anchors.top: table.top
+        anchors.bottom: table.bottom
+        anchors.right: parent.right
+    }
+
+    // Where the years in sight stand among them all, and a way to move
+    // through them by pressing and dragging. The shared track leads up and
+    // down alone.
+    Item {
+        id: along
+
+        readonly property bool leads: table.visibleArea.widthRatio < 1
+
+        objectName: "along"
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: track.left
+        height: leads
+            ? Math.max(slides.height, figures.look.trackWidth)
+              + figures.look.spaceClose
+            : 0
+        visible: leads
+
+        Text {
+            id: slides
+
+            objectName: "slides"
+            anchors.bottom: parent.bottom
+            text: figures.view.slidesWords
+            textFormat: Text.PlainText
+            color: figures.look.quietInk
+            font.family: figures.look.labelFamily
+            font.pixelSize: figures.look.labelSize
+            font.weight: figures.look.labelWeight
+        }
+
+        Item {
+            id: bed
+
+            objectName: "yearsBed"
+            anchors.verticalCenter: slides.verticalCenter
+            x: figures.look.companyMeasure
+            width: figures.room
+            height: figures.look.trackWidth
+
+            Rectangle {
+                anchors.fill: parent
+                color: figures.look.ruleInk
+                opacity: figures.look.faded
+            }
+
+            Rectangle {
+                id: thumb
+
+                readonly property real travel: bed.width - width
+
+                objectName: "yearsThumb"
+                width: Math.max(
+                    figures.look.rowHeight,
+                    table.visibleArea.widthRatio * bed.width)
+                height: parent.height
+                x: along.leads
+                    ? travel * table.visibleArea.xPosition
+                      / (1 - table.visibleArea.widthRatio)
+                    : 0
+                color: figures.look.ruleInk
+
+                // The thumb's middle, found by an anchor, is where a press
+                // leads it.
+                Item {
+                    id: middle
+
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+            }
+
+            MouseArea {
+                id: area
+
+                readonly property real reached: Math.max(
+                    0, Math.min(1, (mouseX - middle.x) / thumb.travel))
+
+                anchors.fill: parent
+                onPressed: figures.atLast = false
+                onReleased: figures.atLast = table.atXEnd
+            }
+
+            Binding {
+                target: table
+                property: "contentX"
+                value: area.reached * (table.contentWidth - table.width)
+                when: area.pressed
+                restoreMode: Binding.RestoreNone
+            }
+        }
+    }
+}
