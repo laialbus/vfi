@@ -8,14 +8,7 @@
 //! `docs/adr/which-other-period-a-metric-reads.md` fixes for return on assets
 //! in its table. A net loss is a value that gives a negative figure.
 //!
-//! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
-//! *International Financial Statement Analysis*, 3rd ed., CFA Institute
-//! Investment Series, Wiley, 2015, the chapter "Financial Analysis
-//! Techniques", not read from the workspace. Beside it, the CFA Institute's
-//! own definition, which the list's preface makes the one to use where
-//! definitions differ: *CFA Program Level II Financial Ratio List*,
-//! <https://www.cfainstitute.org/sites/default/files/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
-//! item 20, "Return on assets = Net income ÷ Average total assets".
+//! Source: the origin and the item [`RETURN_ON_ASSETS_CITED`] names.
 //!
 //! Its one group, every amount it reads, each balance at both instants, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
@@ -30,8 +23,37 @@ use super::{
     Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS, declined, read,
 };
 use crate::arithmetic::Number;
+use crate::constants::financial_ratio_list::RETURN_ON_ASSETS_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Dated, Example, Invented, Part, Piece, Told};
+
+/// The periods an example over a year's flow and its two balances is worked
+/// at.
+pub(super) const INVENTED_YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
+pub(super) const INVENTED_OPENING: Dated = Dated::At("2023-12-31");
+pub(super) const INVENTED_CLOSING: Dated = Dated::At("2024-12-31");
+
+/// What an example over total assets invents of them: 1,000 on average.
+pub(super) const INVENTED_OPENING_ASSETS: Invented = Invented::Amount {
+    of: Concept::TotalAssets,
+    at: INVENTED_OPENING,
+    amount: "900",
+};
+
+pub(super) const INVENTED_CLOSING_ASSETS: Invented = Invented::Amount {
+    of: Concept::TotalAssets,
+    at: INVENTED_CLOSING,
+    amount: "1100",
+};
+
+/// Follows from the definition: which period the figure reads. And
+/// `docs/adr/which-other-period-a-metric-reads.md`, "Consequences": "A return
+/// over a quarter is stated beside a return over a year", and "A ranking that
+/// mixes them misleads."
+pub(super) const A_QUARTER_BESIDE_A_YEAR: Piece = Piece::Said(
+    "The tool works this out for a quarter as well as for a year. A quarter's figure counts \
+     only that quarter's profit, so comparing it with a year's misleads. ",
+);
 
 pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
     entry: Entry {
@@ -39,12 +61,69 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
         meaning: "Net income over the duration, divided by the average of total assets at \
                   the instants it opens and closes at: the profit the business earned for \
                   each unit of what it held while earning it.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // C, here and below, is "In plain words" of
+        // `docs/adr/which-criteria-the-default-composite-weighs.md`. C, the
+        // measure's heading.
+        plain_name: Part::Written(&[Piece::Said("Return on assets")]),
+        measures: Part::Written(&[
+            // C, "Return on assets".
+            Piece::Said("The year's profit for each dollar the company owns. "),
+            // C, its worked case, given over the opening and closing amounts
+            // the figure reads.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company owns $"),
+                    Told::Shown(INVENTED_OPENING_ASSETS),
+                    Told::Said(" at the start of the year and $"),
+                    Told::Shown(INVENTED_CLOSING_ASSETS),
+                    Told::Said(" at the end, and makes a profit of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::NetIncome,
+                        at: INVENTED_YEAR,
+                        amount: "80",
+                    }),
+                    Told::Said(". Its return on assets is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // C, "Return on assets".
+        high: Part::Written(&[Piece::Said(
+            "Higher is better. A higher figure means more profit from what the company has.",
+        )]),
+        // C, "Return on assets".
+        low: Part::Written(&[Piece::Said("A loss gives a figure below zero.")]),
+        misleads: Part::Written(&[
+            // C, "Who is not on the list", its first item, said of this
+            // measure alone.
+            Piece::Said(
+                "Comparing banks, insurers, property trusts (REITs) and investment funds with \
+                 shops and factories on this figure would mislead. ",
+            ),
+            // C's record, "Consequences".
+            Piece::Said("A one-off loss counts in full. "),
+            A_QUARTER_BESIDE_A_YEAR,
+            // Follows from the definition: which period it reads.
+            Piece::Said(
+                "What the company owns is the average of the start and the end of the period, so \
+                 a change that came and went in between is not seen. ",
+            ),
+            // C, "What the list does not tell you".
+            Piece::Said(
+                "It does not say whether a share is cheap, because cheapness needs a share price, \
+                 and this figure uses none.",
+            ),
+        ]),
+        source: Part::Written(&[
+            Piece::Said("The CFA Institute's list of financial ratios: "),
+            Piece::Quoted {
+                words: "Return on assets = Net income ÷ Average total assets",
+                cited: RETURN_ON_ASSETS_CITED,
+            },
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

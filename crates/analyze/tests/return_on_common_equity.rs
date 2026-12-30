@@ -5,7 +5,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row,
@@ -362,5 +363,207 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
             ("relative_dividend_yield_years", "5"),
             ("graham_aaa_bond_yield", "0.08"),
         ]
+    );
+}
+
+#[test]
+fn a_loss_or_preferred_dividends_above_the_profit_give_a_figure_below_zero() {
+    let balances = ["1000", "200"];
+    assert_eq!(
+        outcome(year_of("-60", "20", balances, balances)),
+        figure("-0.1")
+    );
+    let over_the_profit = year_of("10", "50", balances, balances);
+    assert_eq!(outcome(over_the_profit.clone()), figure("-0.05"));
+    assert_eq!(
+        outcome_of(over_the_profit, "return_on_equity"),
+        figure("0.01")
+    );
+}
+
+/// Common equity of 1 at both instants, under a profit and a loss of 50.
+#[test]
+fn an_average_just_above_zero_gives_a_very_large_figure_of_the_profits_sign() {
+    let balances = ["201", "200"];
+    assert_eq!(
+        outcome(year_of("50", "0", balances, balances)),
+        figure("50")
+    );
+    assert_eq!(
+        outcome(year_of("-50", "0", balances, balances)),
+        figure("-50")
+    );
+}
+
+#[test]
+fn a_preferred_deduction_read_too_low_gives_a_figure_too_high() {
+    let balances = ["1000", "200"];
+    let whole = outcome(year_of("120", "40", balances, balances));
+    let dividends_alone = outcome(year_of("120", "20", balances, balances));
+    assert_eq!(whole, figure("0.1"));
+    assert_eq!(dividends_alone, figure("0.125"));
+}
+
+#[test]
+fn a_common_equity_between_the_two_instants_is_not_read() {
+    let mut rows = year_of("120", "20", ["1000", "200"], ["1000", "200"]);
+    rows.push(balances("2024-06-30", value("9000"), value("200")));
+    assert_eq!(outcome(rows), figure("0.125"));
+}
+
+#[test]
+fn a_quarter_and_its_year_are_each_a_figure_of_their_own_profit() {
+    let quarter = duration("2024-10-01", CLOSING);
+    let mut rows = year_of("120", "20", ["1000", "200"], ["1000", "200"]);
+    rows.push(balances("2024-09-30", value("1000"), value("200")));
+    rows.push(flows(quarter.clone(), value("25"), value("5")));
+    let hand_over = handed(rows);
+    assert_eq!(outcome_at(&hand_over, &year(), NAME), Some(figure("0.125")));
+    assert_eq!(
+        outcome_at(&hand_over, &quarter, NAME),
+        Some(figure("0.025"))
+    );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the year");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account a reader is shown of the condition `name`.
+fn condition(name: &str) -> [String; 2] {
+    let catalogue = catalogue();
+    let held = catalogue
+        .conditions
+        .iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [Some(&held.said), held.account.as_ref()].map(|part| {
+        part.and_then(shown)
+            .expect("the condition's words are written")
+    })
+}
+
+#[test]
+fn every_part_is_written_and_the_source_is_its_own_item_of_the_list() {
+    let [said, .., source] = six(NAME);
+    assert_eq!(said, "Return on common equity");
+    assert!(
+        source.contains(
+            "\"Return on common equity = (Net income – Preferred dividends) ÷ Average common \
+             shareholders’ equity\" (CFA Institute, CFA Program Level II Financial Ratio List, \
+             item 24, "
+        ),
+        "{source}"
+    );
+    assert!(source.contains("not read from the workspace"), "{source}");
+}
+
+#[test]
+fn the_names_for_a_reader_tell_the_two_returns_on_equity_apart() {
+    let [common, ..] = six(NAME);
+    let [total, ..] = six("return_on_equity");
+    assert_ne!(common, total);
+    assert!(common.contains("common"), "{common}");
+    assert!(!total.contains("common"), "{total}");
+}
+
+#[test]
+fn a_figure_not_read_beyond_its_sign_says_the_tool_does_not_know() {
+    let [_, _, high, low, ..] = six(NAME);
+    assert!(high.starts_with("A figure above zero means"), "{high}");
+    assert!(low.starts_with("A figure below zero means"), "{low}");
+    for part in [high, low] {
+        assert!(part.contains("the tool does not know"), "{part}");
+    }
+}
+
+/// One of the three reads the stake at a single day and the others its
+/// average over a period, so the sentence says neither.
+#[test]
+fn the_zero_condition_is_said_so_as_to_hold_for_every_metric_that_asks_it() {
+    let asking: Vec<&str> = catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| {
+            metric
+                .conditions
+                .iter()
+                .any(|condition| condition.name == "zero_common_equity")
+        })
+        .map(|metric| metric.name)
+        .collect();
+    assert_eq!(
+        asking,
+        [
+            NAME,
+            "sustainable_growth_on_common_equity",
+            "price_to_common_book"
+        ]
+    );
+    for said in condition("zero_common_equity") {
+        assert!(said.contains("zero"), "{said}");
+        for held_by_some in ["average", "period", "return", "profit", "price"] {
+            assert!(!said.contains(held_by_some), "{held_by_some}: {said}");
+        }
+    }
+}
+
+/// The amounts the example invents, handed to analyze as a filer's.
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let [_, measures, ..] = six(NAME);
+    let rows = year_of("120", "20", ["1000", "200"], ["1000", "200"]);
+    let worked = as_shown(outcome(rows), NAME);
+    assert!(
+        measures.ends_with(&format!(
+            "An invented company's equity is $1,000 at the start and at the end of the year, $200 \
+             of it preferred stock. It makes a profit of $120, and its preferred dividends are \
+             $20. Its return on common equity is {worked}."
+        )),
+        "{measures}"
     );
 }

@@ -4,7 +4,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, SetBy, Silence,
@@ -303,5 +304,120 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
             ("relative_dividend_yield_years", "5"),
             ("graham_aaa_bond_yield", "0.08"),
         ]
+    );
+}
+
+/// A cash dividend paid that differs from the one declared.
+#[test]
+fn the_cash_paid_and_the_totals_leave_the_figure_as_it_is() {
+    let [dividend, earnings] = per_share(value("0.5"), value("2"));
+    for (paid, income) in [("1", "10"), ("900", "-10")] {
+        let given = [
+            dividend.clone(),
+            earnings.clone(),
+            (Concept::DividendsPaid, value(paid)),
+            (Concept::NetIncome, value(income)),
+        ];
+        assert_eq!(outcome(&given), figure("0.75"), "{paid}, {income}");
+    }
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the year");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+#[test]
+fn every_part_is_written_and_the_source_is_its_own_item_and_says_the_list_is_over_totals() {
+    let [said, .., source] = six(NAME);
+    assert_eq!(said, "Retention rate");
+    assert!(
+        source.contains(
+            "\"Retention rate = (Net income attributable to common shares – Common share dividends) \
+             ÷ Net income attributable to common shares = 1 – Payout ratio\" (CFA Institute, CFA \
+             Program Level II Financial Ratio List, item 36, "
+        ),
+        "{source}"
+    );
+    assert_eq!(
+        source.matches("not read from the workspace").count(),
+        2,
+        "{source}"
+    );
+    assert!(
+        source.contains(
+            "The list states it over the company's totals. The tool works it out for each share"
+        ),
+        "{source}"
+    );
+}
+
+#[test]
+fn a_figure_not_read_beyond_one_and_zero_says_the_tool_does_not_know() {
+    let [_, _, high, low, ..] = six(NAME);
+    assert!(
+        high.starts_with("A figure of 1 means the company kept all"),
+        "{high}"
+    );
+    assert!(low.contains("kept less than nothing"), "{low}");
+    for part in [high, low] {
+        assert!(part.contains("the tool does not know"), "{part}");
+    }
+}
+
+/// The amounts the example invents, handed to analyze as a filer's.
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let [_, measures, ..] = six(NAME);
+    let worked = as_shown(outcome(&per_share(value("0.50"), value("2.00"))), NAME);
+    assert!(
+        measures.ends_with(&format!(
+            "An invented company earns $2.00 a share and declares a dividend of $0.50. Its \
+             retention rate is {worked}."
+        )),
+        "{measures}"
     );
 }

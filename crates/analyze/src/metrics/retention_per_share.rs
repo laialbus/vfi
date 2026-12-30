@@ -14,21 +14,11 @@
 //! decides. A retention below zero over a profit is a figure: the filer kept
 //! less than nothing.
 //!
-//! Source: Robinson, T. R., Henry, E., Pirie, W. L., and Broihahn, M. A.,
-//! *International Financial Statement Analysis*, 3rd ed., CFA Institute
-//! Investment Series, Wiley, 2015, the chapter "Financial Analysis
-//! Techniques", not read from the workspace; and Pinto, J. E., Henry, E.,
-//! Robinson, T. R., and Stowe, J. D., *Equity Asset Valuation*, 3rd ed., CFA
-//! Institute Investment Series, Wiley, 2015, the chapter "Discounted Dividend
-//! Valuation", not read from the workspace. Beside them, the CFA Institute's
-//! *CFA Program Level II Financial Ratio List*,
-//! <https://www.cfainstitute.org/-/media/documents/support/programs/cfa/cfa_program_level_ii_financial_ratio_list.pdf>,
-//! item 35, "Dividend payout ratio = Common share dividends ÷ Net income
-//! attributable to common shares", and item 36, "Retention rate = (Net income
-//! attributable to common shares – Common share dividends) ÷ Net income
-//! attributable to common shares = 1 – Payout ratio". The list states the
-//! ratio over totals; the record forms it per share, over the one common pair
-//! v2 carries.
+//! Source: the origins and the item [`RETENTION_RATE_CITED`] names. The
+//! payout that item takes from one is the same list's item 35, "Dividend
+//! payout ratio = Common share dividends ÷ Net income attributable to common
+//! shares". The list states the ratio over totals; the record forms it per
+//! share, over the one common pair v2 carries.
 //!
 //! Its one group, every amount it reads, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
@@ -43,9 +33,11 @@ use super::dividend_payout_per_share::ZERO_EARNINGS_PER_SHARE_DILUTED;
 use super::price_to_earnings_per_share::NEGATIVE_EARNINGS_PER_SHARE_DILUTED;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
+use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
-use crate::words::Part;
+use crate::constants::financial_ratio_list::RETENTION_RATE_CITED;
+use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
     entry: Entry {
@@ -53,12 +45,92 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
         meaning: "One less dividends declared per share over diluted earnings per share for \
                   the period, the complement of the per-share payout: the fraction of each \
                   common share's earnings kept rather than declared to it as dividends.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
+        // is as `return_on_equity.rs` has it. F, "Retention".
+        plain_name: Part::Written(&[Piece::Said("Retention rate")]),
+        measures: Part::Written(&[
+            // R, "Retention at a loss".
+            Piece::Said(
+                "Retention is the part of each share's earnings the company keeps rather than \
+                 pays out. ",
+            ),
+            // R's worked case, made a profit, since at a loss there is no
+            // figure to show.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company earns $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::EarningsPerShareDiluted,
+                        at: INVENTED_YEAR,
+                        amount: "2.00",
+                    }),
+                    Told::Said(" a share and declares a dividend of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::DividendsDeclaredPerShare,
+                        at: INVENTED_YEAR,
+                        amount: "0.50",
+                    }),
+                    Told::Said(". Its retention rate is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // `docs/adr/how-a-ranking-scores-and-orders-companies.md`, "Which
+        // metrics a ranking or a screen can use", its row for 21, of a
+        // retention of one: "which reads as keeping everything". And the
+        // plain-words record's review, its third condition.
+        high: Part::Written(&[Piece::Said(
+            "A figure of 1 means the company kept all of its earnings. Whether keeping more is \
+             better the tool does not know. No source it has read says.",
+        )]),
+        // R, "What still shows a sign". And the same condition.
+        low: Part::Written(&[Piece::Said(
+            "A company that paid out more than it earned shows a retention below zero, meaning it \
+             kept less than nothing. Beyond that, the tool does not know how to read a low \
+             figure. No source it has read says.",
+        )]),
+        misleads: Part::Written(&[
+            // R, "What you see instead", and its record, "What retention
+            // rests on".
+            Piece::Said(
+                "There is no figure where the company made a loss or earned nothing, because \
+                 there are then no earnings for a dividend to be a share of. ",
+            ),
+            // `docs/adr/canonical-concepts-open-questions.md`'s reading of a
+            // silence on both dividends, as the head of this file has it.
+            Piece::Said(
+                "Where a company's filings say nothing at all of dividends, the tool reads that \
+                 as none, and the figure is 1. ",
+            ),
+            // F, "Retention", "Declared, not paid".
+            Piece::Said(
+                "It reads the dividends declared for the period, and not the cash paid in it. ",
+            ),
+            // F, "Retention", "Dilution", and "What no check can see", its
+            // item on the total ratio.
+            Piece::Said(
+                "It is worked out for each share and not over the company's totals, and nothing \
+                 measures how far apart the results would be. ",
+            ),
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said("It says nothing of what the company does with what it keeps."),
+        ]),
+        source: Part::Written(&[
+            Piece::Said("The CFA Institute's list of financial ratios: "),
+            Piece::Quoted {
+                words: "Retention rate = (Net income attributable to common shares – Common share \
+                        dividends) ÷ Net income attributable to common shares = 1 – Payout ratio",
+                cited: RETENTION_RATE_CITED,
+            },
+            // F, "Retention", "Why per share".
+            Piece::Said(
+                ". The list states it over the company's totals. The tool works it out for each \
+                 share, because what it reads from filings holds no total of the common dividend.",
+            ),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
