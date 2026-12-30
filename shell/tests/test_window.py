@@ -34,8 +34,8 @@ _LOOK_EVERY_MS = 10
 _GIVE_UP_AFTER_MS = 10_000
 
 # The six views in the order the frame names them: what is pressed to reach
-# each, the place it is shown in, the stand-in that stands there, and the
-# words its model hands it.
+# each, the place it is shown in, the view or the stand-in for it that stands
+# there, and the words its model hands it.
 _VIEWS = (
     ("toList", "listPlace", "viewList", view_list),
     ("toCompany", "companyPlace", "viewCompany", view_company),
@@ -44,6 +44,30 @@ _VIEWS = (
     ("toUpdate", "updatePlace", "viewUpdate", view_update),
     ("toShortlist", "shortlistPlace", "viewShortlist", view_shortlist),
 )
+
+
+# Enough invented companies that the list is longer than the window.
+_COMPANIES = 60
+
+
+def _invented_list():
+    """The list's model over a list as the engine hands one over, of invented
+    companies that passed a screen alone, so that no figure is needed."""
+    unwritten = {"state": "not_yet_written"}
+    ranked = view_list.View(catalogue={
+        "metrics": [], "reasons": [], "notes": [],
+        "ranking": {"score": {"plain_name": unwritten}},
+        "shown": {"rounded": unwritten}})
+    ranked.show({
+        "digits": 3,
+        "order": {"kind": "passing", "companies": [
+            {"cik": f"999999{at:04}",
+             "name": {"state": "held", "text": f"Invented Company {at}"},
+             "ticker": {"state": "held", "text": f"INV{at}"}}
+            for at in range(_COMPANIES)]},
+        "apart": [], "screened_out": [],
+        "made": {"scored": _COMPANIES, "request": {"screen": []}}})
+    return ranked
 
 
 def _under(item):
@@ -147,6 +171,9 @@ class _FrameCase(unittest.TestCase):
 
     maxDiff = None
 
+    def load(self):
+        return window.load()
+
     @classmethod
     def setUpClass(cls):
         cls.messages = []
@@ -161,7 +188,7 @@ class _FrameCase(unittest.TestCase):
 
     def setUp(self):
         self.messages.clear()
-        self.view = window.load()
+        self.view = self.load()
         # Each of Qt's errors names the file it is in, and is said whole.
         errors = [error.toString() for error in self.view.errors()]
         self.assertEqual(errors, [], "\n".join(errors))
@@ -268,17 +295,18 @@ class FrameTest(_FrameCase):
             self.look.property("namesWidth"))
         self.assertEqual(self.said_by_the_qml(), [])
 
-    def test_the_frame_opens_on_the_list_with_the_trial_in_its_place(self):
+    def test_the_frame_opens_on_the_list_which_says_none_was_made(self):
         self.assertEqual(self.places_shown(), ["listPlace"])
         self.assertIs(self.found("toList").property("chosen"), True)
 
-        table = self.found("trialTable")
-        above = table.parentItem()
-        while above is not None and above.objectName() != "listPlace":
-            above = above.parentItem()
-        self.assertIsNotNone(above)
-        self.assertTrue(table.isVisible())
-        self.assertEqual(table.property("rows"), 5028)
+        ranked = self.found("viewList")
+        self.assertIs(ranked.parentItem(), self.found("listPlace"))
+        self.assertTrue(ranked.isVisible())
+        self.assertEqual(
+            [text.property("text") for text in _under(ranked)
+             if text.inherits("QQuickText") and text.isVisible()],
+            [view_list.NAME, view_list.NO_LIST])
+        self.assertEqual(self.found("rows").property("count"), 0)
         self.assertEqual(self.frame.width(), self.look.property("windowWidth"))
         self.assertEqual(
             self.frame.height(), self.look.property("windowHeight"))
@@ -326,17 +354,17 @@ class FrameTest(_FrameCase):
     def test_every_text_of_the_frame_is_plain_and_shows_no_figure(self):
         handed = [words.NAME for _, _, _, words in _VIEWS]
         handed += [window.FOLD_WORDS]
-        handed += [text for _, _, _, words in _VIEWS
+        handed += [text for _, _, _, words in _VIEWS if words is not view_list
                    for text in (words.NAME, words.SAYS)]
-        trial = self.found("trial")
+        handed += [view_list.NAME, view_list.NO_LIST]
+        ranked = list(_under(self.found("viewList")))
         texts = []
 
         def gather(item):
-            # The trial list names no text format and shows invented
-            # figures. It goes with the trial.
-            if item is trial:
-                return
-            if item.inherits("QQuickText"):
+            # The list is the view shown, and what it holds out of sight has
+            # nothing to say until there is a list.
+            if item.inherits("QQuickText") and (
+                    item not in ranked or item.isVisible()):
                 texts.append(item)
             for child in item.childItems():
                 gather(child)
@@ -351,14 +379,16 @@ class FrameTest(_FrameCase):
                 _asked(text, "textFormat === Text.PlainText"), True, shows)
             self.assertFalse(
                 any(letter.isdigit() for letter in shows), shows)
-        self.assertGreater(len(list(_under(trial))), 1)
 
 
 class FoldTest(_FrameCase):
-    """The names of the views, folded away and brought back, in the light
-    mode."""
+    """The names of the views, folded away and brought back over a list of
+    invented companies, in the light mode."""
 
     MODE = Qt.ColorScheme.Light
+
+    def load(self):
+        return window.load(_invented_list())
 
     def setUp(self):
         super().setUp()
@@ -383,8 +413,8 @@ class FoldTest(_FrameCase):
 
     def layout(self):
         """What each item of the frame is, and where, and whether in sight.
-        The trial's rows are left out: a table lays its cells out afresh."""
-        table = self.found("trialTable")
+        The list's rows are left out: a list lays its rows out afresh."""
+        table = self.found("rows")
         placed = []
 
         def gather(item):
@@ -478,16 +508,40 @@ class FoldTest(_FrameCase):
                         self.view.activeFocusItem().objectName(), "typed")
 
     def test_the_list_stays_scrolled_to_where_it_was(self):
-        table = self.found("trialTable")
+        table = self.found("rows")
         down = table.height()
+        self.assertGreater(table.property("contentHeight"), 2 * down)
         self.assertTrue(table.setProperty("contentY", down))
         self.settle()
 
         for turned in (self.turn_until_folded, self.turn_until_open):
             _press(self.view, self.fold)
             turned()
-            self.assertIs(self.found("trialTable"), table)
+            self.assertIs(self.found("rows"), table)
             self.assertEqual(table.property("contentY"), down)
+
+    def test_the_list_keeps_the_word_typed_in_its_own_field(self):
+        table = self.found("rows")
+        field = self.found("narrow")
+        every = table.property("count")
+        self.assertTrue(field.setProperty("typed", "5"))
+        self.settle()
+        narrowed = table.property("count")
+        self.assertGreater(narrowed, 0)
+        self.assertLess(narrowed, every)
+        self.assertTrue(table.setProperty(
+            "contentY", self.look.property("rowHeight")))
+        self.settle()
+        at = table.property("contentY")
+        self.assertGreater(at, 0)
+
+        for turned in (self.turn_until_folded, self.turn_until_open):
+            _press(self.view, self.fold)
+            turned()
+            self.assertEqual(field.property("typed"), "5")
+            self.assertEqual(table.property("count"), narrowed)
+            self.assertEqual(table.property("contentY"), at)
+        self.assertEqual(self.said_by_the_qml(), [])
 
     def test_the_press_says_what_it_will_do(self):
         self.assertEqual(self.fold.property("words"), window.FOLD_WORDS)

@@ -11,7 +11,6 @@ from vfi_shell import (
     view_shortlist,
     view_update,
 )
-from vfi_shell.trial_rows import TrialRows
 
 # The one folder that holds every QML file of the shell.
 QML = QUrl.fromLocalFile(__file__).resolved(QUrl("qml/"))
@@ -21,6 +20,10 @@ QML = QUrl.fromLocalFile(__file__).resolved(QUrl("qml/"))
 FOLD_WORDS = "Hide the list of views"
 UNFOLD_WORDS = "Show the list of views"
 
+# What the press says that leads from a list ranked by one title back to the
+# list the title was picked in.
+BACK_WORDS = "Go back to the list as it opened"
+
 
 def _window() -> QQuickView:
     view = QQuickView()
@@ -29,23 +32,29 @@ def _window() -> QQuickView:
     return view
 
 
-def load() -> QQuickView:
+def load(ranked: view_list.View | None = None) -> QQuickView:
     """Loads the frame that holds the six views into a view not yet shown.
 
     A QGuiApplication must exist before this is called. The names of the
     views are in sight, however an earlier window was left. Each view is handed
-    its own model, made here before the view is, and the trial list of
-    invented rows stands in the list's place.
+    its own model, made here before the view is.
+
+    Args:
+        ranked: The list's model, where the caller has one that can be handed
+            a list. Without it the list says that none has been made.
 
     Returns:
         The view. Its status and errors say whether the file loaded.
     """
     view = _window()
+    if ranked is None:
+        ranked = view_list.View()
+    ranked.setParent(view)
     view.setInitialProperties({
         "foldWords": FOLD_WORDS,
         "unfoldWords": UNFOLD_WORDS,
-        "trialRows": TrialRows(view),
-        "viewList": view_list.View(view),
+        "backWords": BACK_WORDS,
+        "viewList": ranked,
         "viewCompany": view_company.View(view),
         "viewAccount": view_account.View(view),
         "viewMadeUnder": view_made_under.View(view),
