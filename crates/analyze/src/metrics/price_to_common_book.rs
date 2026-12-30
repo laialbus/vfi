@@ -20,12 +20,10 @@
 //! denominator in [`super::common_shareholder`]. Neither the product nor the
 //! subtraction is written here.
 //!
-//! Source of the form: Damodaran, A., *Investment Valuation*, 2nd ed., John
-//! Wiley and Sons, 2002, chapter 19, "Book Value Multiples", read from the
-//! author's own copy of the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch19.pdf>, 42
-//! pages whose printed numbers match their positions, 106,558 bytes, sha256
-//! `575088a41dcdf8d98b34101b96a0658545c31c2693783401005e811507db36d3`. Page 1:
+//! Source of the form: the chapter `cited` names, once, for these comments
+//! and for the source a reader is shown. Its printed page numbers match their
+//! positions. The copy is 106,558 bytes and was read again on 2026-12-30.
+//! Page 1:
 //! "The book value of equity is the difference between the book value of
 //! assets and the book value of liabilities, a number that is largely
 //! determined by accounting conventions." Page 2: "The price to book ratio is
@@ -75,12 +73,51 @@ use vfi_contracts::canonical_concepts::Concept;
 
 use super::common_shareholder::{ZERO_COMMON_EQUITY, common_equity};
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
-use super::market_capitalisation::{NON_POSITIVE_SHARES_OUTSTANDING, market_capitalisation};
+use super::market_capitalisation::{
+    AN_OLDER_FIGURE, BLANK_WITHOUT_A_PRICE, MORE_THAN_ONE_CLASS, NON_POSITIVE_SHARES_OUTSTANDING,
+    ONE_ACCOUNT_AND_NOT_ADVICE, THE_PRODUCT_IS_THE_TOOLS_READING, market_capitalisation,
+};
 use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
+
+/// Where a passage of the chapter stands, by its page.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, chapter ",
+            "19, \"Book Value Multiples\", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch19.pdf, 42 pages, ",
+            "sha256 575088a41dcdf8d98b34101b96a0658545c31c2693783401005e811507db36d3, page ",
+            $page,
+        )
+    };
+}
+
+/// Where the chapter says how a price above and below book value has been
+/// read, and what book value rests on.
+const BOOK_VALUE_CITED: &str = cited!("1");
+
+/// Where the chapter states the form, over totals and without preferred
+/// stock, and for which companies book value says little.
+pub(super) const PRICE_TO_BOOK_RATIO_CITED: &str = cited!("2");
+
+/// Where the chapter says which companies sell above book value and which
+/// below.
+const RETURNS_AND_BOOK_VALUE_CITED: &str = cited!("18");
+
+/// Where the chapter says which low ratio could be a sign of too low a price.
+const HIGH_RETURN_AND_LOW_RATIO_CITED: &str = cited!("30");
+
+/// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
+/// "What a return on equity is".
+const A_RETURN_ON_EQUITY_IS: Piece =
+    Piece::Said(" A return on equity is the year's profit for each dollar of the owners' stake.");
+
+/// The instant the example is worked at.
+const INVENTED_INSTANT: Dated = Dated::At("2024-12-31");
 
 /// Common equity is below zero. A negative multiple is a price for no unit of
 /// book, and its sign is the denominator's and not the price's. Stored as a
@@ -93,8 +130,23 @@ pub(super) const NEGATIVE_COMMON_EQUITY: &str = "negative_common_equity";
 pub(super) const NEGATIVE_COMMON_EQUITY_SAID: Sentence = Sentence {
     name: NEGATIVE_COMMON_EQUITY,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // Follows from the definition: for which company the figure is blank. It
+    // is said so as to hold for a stake averaged over a period and for one at
+    // a single day, since both kinds of metric ask this condition.
+    said: Part::Written(&[Piece::Said(
+        "The common shareholders' stake that this figure is measured against was below zero.",
+    )]),
+    // The stake as `ZERO_COMMON_EQUITY_SAID` says it; then "Why one over a
+    // negative equity misleads" of
+    // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
+    // and M, "The `declined` conditions", "its sign is the denominator's".
+    account: Some(Part::Written(&[Piece::Said(
+        "The common shareholders' stake is what a company owns, less what it owes, less the part \
+         that belongs to preferred stock, which ranks ahead of common stock. Here what it owes \
+         and that part came to more than what it owns. Dividing by a number below zero flips the \
+         sign, so the figure's sign would come from the stake and not from what is set against \
+         it.",
+    )])),
 };
 
 pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
@@ -103,12 +155,152 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
         meaning: "Market capitalisation, the unadjusted close at the valuation date times \
                   common shares outstanding at the instant, over common equity at that instant, \
                   shareholders' equity less preferred equity.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // M, here and below, is as `market_capitalisation.rs` has it. M, "The
+        // derivations, in formula order", and the chapter, page 2.
+        plain_name: Part::Written(&[Piece::Said("Price to book")]),
+        measures: Part::Written(&[
+            // M, "Four metrics and one term"; the stake as
+            // `ZERO_COMMON_EQUITY_SAID` says it; and the form, at 1 and below.
+            Piece::Said(
+                "What all of a company's common shares are worth at the share price, compared \
+                 with the common shareholders' stake in its own books. That stake is what the \
+                 company owns, less what it owes, less the part that belongs to preferred stock, \
+                 which ranks ahead of common stock. It is called book value. At 1 the two are \
+                 the same. Below 1 the shares are priced at less than the stake. ",
+            ),
+            // M, "The proof the implementing tasks bring", its worked case.
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company has "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_INSTANT,
+                        amount: "110",
+                    }),
+                    Told::Said(" shares at a price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(". What it owns, less what it owes, is $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::ShareholdersEquity,
+                        at: INVENTED_INSTANT,
+                        amount: "2400",
+                    }),
+                    Told::Said(", and $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::PreferredEquity,
+                        at: INVENTED_INSTANT,
+                        amount: "200",
+                    }),
+                    Told::Said(" of that is preferred stock. Its price to book is "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "50",
+                }],
+                at: INVENTED_INSTANT,
+            }),
+        ]),
+        high: Part::Written(&[
+            // The chapter, page 1.
+            Piece::Said("Damodaran writes that shares "),
+            Piece::Quoted {
+                words: "selling for more than book value have been targets for overvalued \
+                        portfolios",
+                cited: BOOK_VALUE_CITED,
+            },
+            // The chapter, page 18.
+            Piece::Said(". He also finds it no surprise to see "),
+            Piece::Quoted {
+                words: "firms which have high returns on equity selling for well above book value",
+                cited: RETURNS_AND_BOOK_VALUE_CITED,
+            },
+            Piece::Said("."),
+            A_RETURN_ON_EQUITY_IS,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        low: Part::Written(&[
+            // The chapter, page 1.
+            Piece::Said("Damodaran writes: "),
+            Piece::Quoted {
+                words: "Stocks selling for well below the book value of equity have generally \
+                        been considered good candidates for undervalued portfolios",
+                cited: BOOK_VALUE_CITED,
+            },
+            // The chapter, page 30.
+            Piece::Said(". He also writes that "),
+            Piece::Quoted {
+                words: "only firms with high return on equity and low price-book value ratio \
+                        could be considered undervalued",
+                cited: HIGH_RETURN_AND_LOW_RATIO_CITED,
+            },
+            Piece::Said("."),
+            A_RETURN_ON_EQUITY_IS,
+            ONE_ACCOUNT_AND_NOT_ADVICE,
+        ]),
+        misleads: Part::Written(&[
+            // The chapter, pages 1 and 2.
+            Piece::Said("Damodaran says book value is "),
+            Piece::Quoted {
+                words: "largely determined by accounting conventions",
+                cited: BOOK_VALUE_CITED,
+            },
+            Piece::Said(", and that it "),
+            Piece::Quoted {
+                words: "may not carry much meaning for service and technology firms which do not \
+                        have significant tangible assets",
+                cited: PRICE_TO_BOOK_RATIO_CITED,
+            },
+            Piece::Said(". "),
+            MORE_THAN_ONE_CLASS,
+            // M, "What no check can see", "The count's date."
+            Piece::Said("Shares issued or bought back after the number was taken are not seen. "),
+            AN_OLDER_FIGURE,
+            // M, "What no check can see", "A quarter's price/book beside a
+            // year's."
+            Piece::Said(
+                "It is worked out at the end of a quarter as well as of a year, and nothing \
+                 marks which. ",
+            ),
+            // M, "By kind".
+            Piece::Said(
+                "Where a company's filings say nothing of preferred stock, the tool does not \
+                 read that as none. There is then no figure here, while its price to earnings, \
+                 price to sales and price to free cash flow can still be shown. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure where the common shareholders' stake was zero or below. ",
+            ),
+            BLANK_WITHOUT_A_PRICE,
+        ]),
+        source: Part::Written(&[
+            // The chapter, page 2.
+            Piece::Said(
+                "Damodaran's book Investment Valuation, which has a form of the price to book \
+                 ratio ",
+            ),
+            Piece::Quoted {
+                words: "using the total market value of equity and book value of equity, rather \
+                        than per share values",
+                cited: PRICE_TO_BOOK_RATIO_CITED,
+            },
+            Piece::Said(". Leaving out preferred stock is his too: "),
+            Piece::Quoted {
+                words: "You should not include the portion of the equity that is attributable to \
+                        preferred stock in computing the book value of equity",
+                cited: PRICE_TO_BOOK_RATIO_CITED,
+            },
+            Piece::Said(". "),
+            THE_PRODUCT_IS_THE_TOOLS_READING,
+            Piece::Said("The form is one author's account."),
+        ]),
         unit: Unit::Multiple,
         read_as: None,
         stated_at: Shape::Instant,

@@ -456,3 +456,35 @@ fn the_example_shows_the_figure_analyze_gives() {
         "{measures}"
     );
 }
+
+#[test]
+fn it_says_what_net_income_leaves_out_and_where_a_discontinued_business_is_counted() {
+    let [.., misleads, _] = six(NAME);
+    for held in [
+        "The profit leaves out the results of a business the company has discontinued, and the \
+         part that belongs to outside owners of companies it controls.",
+        "Where a company reports only a profit that counts a discontinued business, the tool \
+         takes that one.",
+    ] {
+        assert!(misleads.contains(held), "{misleads}");
+    }
+}
+
+#[test]
+fn the_four_figures_over_net_income_say_the_stand_in_in_the_same_words() {
+    for name in [
+        "return_on_assets",
+        "net_margin",
+        NAME,
+        "return_on_common_equity",
+    ] {
+        let [.., misleads, _] = six(name);
+        assert!(
+            misleads.contains(
+                "outside owners of companies it controls. Where a company reports only a profit \
+                 that counts a discontinued business, the tool takes that one. "
+            ),
+            "{name}: {misleads}"
+        );
+    }
+}

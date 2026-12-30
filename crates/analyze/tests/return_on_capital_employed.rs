@@ -5,7 +5,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -354,5 +355,236 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
             ("relative_dividend_yield_years", "5"),
             ("graham_aaa_bond_yield", "0.08"),
         ]
+    );
+}
+
+/// Capital employed of 100 then -50 averages 25, and of -50 then 100 the
+/// same.
+#[test]
+fn an_operating_loss_over_a_capital_employed_below_zero_at_one_end_alone_reads_as_a_loss() {
+    for (opening, closing) in [
+        (["600", "500"], ["400", "450"]),
+        (["400", "450"], ["600", "500"]),
+    ] {
+        assert_eq!(outcome(year_of("-5", opening, closing)), figure("-0.2"));
+    }
+}
+
+#[test]
+fn an_operating_loss_gives_a_figure_below_zero_and_a_profit_one_above_it() {
+    let over = |income: &str| outcome(year_of(income, ["1000", "200"], ["1400", "400"]));
+    assert_eq!(over("-135"), figure("-0.15"));
+    assert_eq!(over("135"), figure("0.15"));
+}
+
+/// Capital employed of 1 then 1 under a profit and a loss of 50.
+#[test]
+fn an_average_just_above_zero_gives_a_very_large_figure_of_the_profits_sign() {
+    for (income, expected) in [("50", "50"), ("-50", "-50")] {
+        assert_eq!(
+            outcome(year_of(income, ["101", "100"], ["101", "100"])),
+            figure(expected)
+        );
+    }
+}
+
+/// Interest and tax turn an operating income of 10 into a net loss of 5.
+#[test]
+fn a_company_with_a_figure_above_zero_can_still_make_a_loss() {
+    let balances = |at| balances(at, value("200"), value("100"));
+    let hand_over = handed(vec![
+        row(
+            year(),
+            &[
+                (Concept::OperatingIncome, value("10")),
+                (Concept::NetIncome, value("-5")),
+            ],
+        ),
+        balances(OPENING),
+        balances(CLOSING),
+    ]);
+    assert_eq!(outcome_at(&hand_over, &year(), NAME), Some(figure("0.1")));
+    assert_eq!(
+        outcome_at(&hand_over, &year(), "return_on_assets"),
+        Some(figure("-0.025"))
+    );
+}
+
+/// The same business with 100 more of cash, all of it the owners'.
+#[test]
+fn cash_held_beside_the_same_profit_lowers_the_figure() {
+    assert_eq!(
+        outcome(year_of("10", ["200", "100"], ["200", "100"])),
+        figure("0.1")
+    );
+    assert_eq!(
+        outcome(year_of("10", ["300", "100"], ["300", "100"])),
+        figure("0.05")
+    );
+}
+
+#[test]
+fn an_insurers_and_an_investment_companys_rows_have_no_figure() {
+    for kind in [Kind::Insurer, Kind::InvestmentCompany] {
+        let rows = year_of_kind(kind);
+        let reasons = absent(
+            input_not_applicable(&rows, &year(), Concept::OperatingIncome),
+            vec![
+                input_not_applicable(&rows, &instant(OPENING), Concept::CurrentLiabilities),
+                input_not_applicable(&rows, &instant(CLOSING), Concept::CurrentLiabilities),
+            ],
+        );
+        assert_eq!(outcome(rows), reasons, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_capital_employed_between_the_two_instants_is_not_read() {
+    let mut rows = year_of("10", ["200", "100"], ["200", "100"]);
+    rows.push(balances("2024-06-30", value("900"), value("100")));
+    assert_eq!(outcome(rows), figure("0.1"));
+}
+
+#[test]
+fn a_quarter_and_its_year_are_each_a_figure_of_their_own_profit() {
+    let quarter = duration("2024-10-01", CLOSING);
+    let mut rows = year_of("40", ["200", "100"], ["200", "100"]);
+    rows.push(balances("2024-09-30", value("200"), value("100")));
+    rows.push(flows(quarter.clone(), value("10")));
+    let hand_over = handed(rows);
+    assert_eq!(outcome_at(&hand_over, &year(), NAME), Some(figure("0.4")));
+    assert_eq!(outcome_at(&hand_over, &quarter, NAME), Some(figure("0.1")));
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the year");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account a reader is shown of the condition `name`.
+fn condition(name: &str) -> [String; 2] {
+    let catalogue = catalogue();
+    let held = catalogue
+        .conditions
+        .iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [Some(&held.said), held.account.as_ref()].map(|part| {
+        part.and_then(shown)
+            .expect("the condition's words are written")
+    })
+}
+
+#[test]
+fn every_part_is_written_and_the_source_says_the_form_is_the_tools_own() {
+    let [said, .., source] = six(NAME);
+    assert_eq!(said, "Return on capital employed");
+    for held in [
+        "No source opened for this figure defines it",
+        "the form is the tool's own",
+        "has not been read for this tool",
+    ] {
+        assert!(source.contains(held), "{held}: {source}");
+    }
+}
+
+#[test]
+fn a_figure_not_read_beyond_its_sign_says_the_tool_does_not_know() {
+    let [_, _, high, low, ..] = six(NAME);
+    assert!(
+        high.starts_with("A figure above zero means the business made a profit"),
+        "{high}"
+    );
+    assert!(
+        low.starts_with("A figure below zero means the business made a loss"),
+        "{low}"
+    );
+    for part in [high, low] {
+        assert!(part.contains("the tool does not know"), "{part}");
+    }
+}
+
+#[test]
+fn each_condition_says_its_own_side_of_zero_and_what_the_capital_is() {
+    for (name, side, why) in [
+        (
+            "zero_capital_employed",
+            "was zero on average",
+            "divided by zero",
+        ),
+        (
+            "negative_capital_employed",
+            "was below zero on average",
+            "a loss comes out as a gain",
+        ),
+    ] {
+        let [said, account] = condition(name);
+        assert!(said.contains(side), "{said}");
+        assert!(account.contains(why), "{account}");
+        assert!(
+            account.contains("is called its capital employed"),
+            "{account}"
+        );
+    }
+}
+
+/// The amounts the example invents, handed to analyze as a filer's.
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let [_, measures, ..] = six(NAME);
+    let worked = as_shown(
+        outcome(year_of("135", ["1000", "200"], ["1400", "400"])),
+        NAME,
+    );
+    assert!(
+        measures.ends_with(&format!(
+            "An invented company owns $1,000 at the start of the year and $1,400 at the end. Its \
+             bills due within a year are $200 and then $400. The business makes a profit of $135 \
+             before interest and tax. Its return on capital employed is {worked}."
+        )),
+        "{measures}"
     );
 }

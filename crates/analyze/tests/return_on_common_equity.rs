@@ -567,3 +567,16 @@ fn the_example_shows_the_figure_analyze_gives() {
         "{measures}"
     );
 }
+
+#[test]
+fn it_says_what_net_income_leaves_out_and_where_a_discontinued_business_is_counted() {
+    let [.., misleads, _] = six(NAME);
+    for held in [
+        "The profit leaves out the results of a business the company has discontinued, and the \
+         part that belongs to outside owners of companies it controls.",
+        "Where a company reports only a profit that counts a discontinued business, the tool \
+         takes that one.",
+    ] {
+        assert!(misleads.contains(held), "{misleads}");
+    }
+}

@@ -5,7 +5,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -550,5 +551,340 @@ fn adding_the_metric_adds_no_setting_and_keeps_the_version() {
             ("relative_dividend_yield_years", "5"),
             ("graham_aaa_bond_yield", "0.08"),
         ]
+    );
+}
+
+#[test]
+fn an_operating_loss_gives_a_figure_below_zero_which_the_rate_makes_smaller() {
+    assert_eq!(
+        outcome(worked_with_flows(["-180", "0", "100"])),
+        figure("-0.2")
+    );
+    assert_eq!(
+        outcome(worked_with_flows(["-180", "25", "100"])),
+        figure("-0.15")
+    );
+}
+
+/// Invested capital -200 then 1100 averages 450, and 1100 then -200 the same.
+#[test]
+fn an_operating_loss_over_a_capital_below_zero_at_one_end_alone_reads_as_a_loss() {
+    let above = || values(["960", "50", "250", "60", "100"]);
+    for (opening, closing) in [
+        (negative_invested_capital(), above()),
+        (above(), negative_invested_capital()),
+    ] {
+        assert_eq!(
+            outcome(year_of(values(["-120", "25", "100"]), opening, closing)),
+            figure("-0.2")
+        );
+    }
+}
+
+/// Invested capital 1 + 0 + 0 - 0 - 0 = 1 at both instants.
+#[test]
+fn an_average_just_above_zero_gives_a_very_large_figure_of_the_profits_sign() {
+    let one = || values(["1", "0", "0", "0", "0"]);
+    for (income, expected) in [("120", "90"), ("-120", "-90")] {
+        assert_eq!(
+            outcome(year_of(values([income, "25", "100"]), one(), one())),
+            figure(expected)
+        );
+    }
+}
+
+/// Invested capital 1000 at both instants, then 900 with 100 more of cash.
+#[test]
+fn more_cash_over_the_same_stake_and_debt_gives_a_higher_figure() {
+    let holding = |cash: &str| values(["800", "0", "300", cash, "0"]);
+    for (cash, expected) in [("100", "0.09"), ("200", "0.1")] {
+        assert_eq!(
+            outcome(year_of(worked_flows(), holding(cash), holding(cash))),
+            figure(expected),
+            "{cash}"
+        );
+    }
+}
+
+/// A capital of 900 read without 100 of outside owners' would be 1000 with
+/// it.
+#[test]
+fn a_part_of_the_capital_left_out_gives_a_higher_figure() {
+    let of = |stake: &str| values([stake, "0", "0", "0", "0"]);
+    assert_eq!(
+        outcome(year_of(worked_flows(), of("1000"), of("1000"))),
+        figure("0.09")
+    );
+    assert_eq!(
+        outcome(year_of(worked_flows(), of("900"), of("900"))),
+        figure("0.1")
+    );
+}
+
+#[test]
+fn an_unknown_debt_leaves_no_figure_and_a_debt_of_zero_gives_one() {
+    let owing = |debt: Resolution| [value("900"), value("0"), debt, value("0"), value("0")];
+    let closing = balances(CLOSING, owing(unknown()));
+    let reason = input_unknown(&closing, Concept::LongTermDebt);
+    assert_eq!(
+        outcome(vec![
+            flows(year(), worked_flows()),
+            balances(OPENING, owing(value("0"))),
+            closing,
+        ]),
+        absent(reason, Vec::new())
+    );
+    assert_eq!(
+        outcome(year_of(
+            worked_flows(),
+            owing(value("0")),
+            owing(value("0"))
+        )),
+        figure("0.1")
+    );
+}
+
+#[test]
+fn an_insurers_and_an_investment_companys_rows_have_no_figure() {
+    for kind in [Kind::Insurer, Kind::InvestmentCompany] {
+        let rows = worked_of_kind(kind);
+        assert_eq!(
+            outcome(rows.clone()),
+            absent(
+                input_not_applicable(&rows, &year(), Concept::OperatingIncome),
+                Vec::new()
+            ),
+            "{kind:?}"
+        );
+    }
+}
+
+/// Invested capital 900 at both ends of the year, and 9000 in the middle.
+#[test]
+fn an_invested_capital_between_the_two_instants_is_not_read() {
+    let of = |stake: &str| values([stake, "0", "0", "0", "0"]);
+    let mut rows = year_of(worked_flows(), of("900"), of("900"));
+    rows.push(balances("2024-06-30", of("9000")));
+    assert_eq!(outcome(rows), figure("0.1"));
+}
+
+#[test]
+fn a_quarter_and_its_year_are_each_a_figure_of_their_own_profit() {
+    let of = |stake: &str| values([stake, "0", "0", "0", "0"]);
+    let quarter = duration("2024-10-01", CLOSING);
+    let mut rows = year_of(values(["480", "25", "100"]), of("900"), of("900"));
+    rows.push(balances("2024-09-30", of("900")));
+    rows.push(flows(quarter.clone(), worked_flows()));
+    let hand_over = handed(rows);
+    assert_eq!(outcome_at(&hand_over, &year(), NAME), Some(figure("0.4")));
+    assert_eq!(outcome_at(&hand_over, &quarter, NAME), Some(figure("0.1")));
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure over the year");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account a reader is shown of the condition `name`.
+fn condition(name: &str) -> [String; 2] {
+    let catalogue = catalogue();
+    let held = catalogue
+        .conditions
+        .iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [Some(&held.said), held.account.as_ref()].map(|part| {
+        part.and_then(shown)
+            .expect("the condition's words are written")
+    })
+}
+
+const PAPER: &str = "Damodaran, A., \"Return on Capital (ROC), Return on Invested Capital (ROIC) \
+                     and Return on Equity (ROE): Measurement and Implications\"";
+
+#[test]
+fn every_part_is_written_and_the_source_says_where_the_tool_differs_from_the_paper() {
+    let [said, .., source] = six(NAME);
+    assert_eq!(said, "Return on invested capital");
+    for held in [
+        &format!("\"EBIT (1-t)/ (BV of Debt + BV of Equity – Cash)\" ({PAPER}")[..],
+        "\"the capital invested is from the end of the prior year\"",
+        "The tool takes the average of the start and the end of the period",
+        "one author's account",
+        "the tool's own choice",
+    ] {
+        assert!(source.contains(held), "{held}: {source}");
+    }
+}
+
+/// Each passage of the paper a reader is shown, with the page it was read on.
+#[test]
+fn each_passage_is_cited_to_the_page_it_stands_on() {
+    let parts = six(NAME).concat();
+    for (words, page) in [
+        (
+            "a measure of the return earned on the capital invested on all of the projects that \
+             the firm has on its books",
+            "page 11",
+        ),
+        (
+            "can then be compared to the firm’s cost of capital to conclude whether the firm has \
+             collectively invested in good projects",
+            "page 11",
+        ),
+        (
+            "can be a poor measure of the quality of a firm’s assets in place",
+            "page 11",
+        ),
+        (
+            "a restructuring charge taken 10 years ago can result in a lower book value of equity \
+             and a higher return on capital",
+            "page 14",
+        ),
+        (
+            "can inflate capital invested in subsequent years and reduce both returns on equity \
+             and capital",
+            "page 40",
+        ),
+        (
+            "EBIT (1-t)/ (BV of Debt + BV of Equity – Cash)",
+            "page 65, Table 3",
+        ),
+        (
+            "the capital invested is from the end of the prior year",
+            "page 7",
+        ),
+        ("some analysts", "pages 10 and 11"),
+    ] {
+        let cited = format!(
+            "\"{words}\" ({PAPER}, Stern School of Business, New York University, July 2007, \
+             {page}, read on "
+        );
+        assert!(parts.contains(&cited), "{cited}");
+    }
+}
+
+#[test]
+fn the_names_for_a_reader_tell_the_four_returns_on_capital_apart() {
+    let names = [
+        "return_on_equity",
+        "return_on_common_equity",
+        "return_on_capital_employed",
+        NAME,
+    ]
+    .map(|name| six(name)[0].clone());
+    for (at, name) in names.iter().enumerate() {
+        assert_eq!(names.iter().position(|other| other == name), Some(at));
+    }
+}
+
+#[test]
+fn a_high_and_a_low_figure_are_the_authors_account_and_the_tool_works_out_no_cost_of_capital() {
+    let [_, _, high, low, ..] = six(NAME);
+    assert!(high.starts_with("This is one author's account"), "{high}");
+    assert!(high.contains("not advice to buy or sell"), "{high}");
+    assert!(
+        low.starts_with("A figure below zero means the business made a loss"),
+        "{low}"
+    );
+    for part in [high, low] {
+        assert!(part.contains("Damodaran"), "{part}");
+        assert!(
+            part.contains("The tool does not work that out for a company"),
+            "{part}"
+        );
+    }
+}
+
+#[test]
+fn each_condition_says_which_of_the_tax_and_the_capital_leaves_no_figure() {
+    for (name, side, why) in [
+        (
+            "non_positive_pretax_income",
+            "no profit before tax",
+            "does not put another rate in its place",
+        ),
+        (
+            "tax_rate_outside_zero_to_one",
+            "below zero, or was more than the whole profit",
+            "does not put another rate in its place",
+        ),
+        (
+            "zero_invested_capital",
+            "came to zero on average",
+            "divided by zero",
+        ),
+        (
+            "negative_invested_capital",
+            "came to below zero on average",
+            "a loss comes out as a gain",
+        ),
+    ] {
+        let [said, account] = condition(name);
+        assert!(said.contains(side), "{said}");
+        assert!(account.contains(why), "{account}");
+    }
+}
+
+/// The amounts the example invents, handed to analyze as a filer's.
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let [_, measures, ..] = six(NAME);
+    let all_year = || values(["700", "0", "300", "100", "0"]);
+    let worked = as_shown(
+        outcome(year_of(worked_flows(), all_year(), all_year())),
+        NAME,
+    );
+    assert!(
+        measures.ends_with(&format!(
+            "All year, the owners of an invented company have a stake of $700 in it, its debt is \
+             $300 and its cash is $100, with no short-term investments. The business makes a \
+             profit of $120 before interest and tax. After interest that is $100, and the tax on \
+             it is $25. Its return on invested capital is {worked}."
+        )),
+        "{measures}"
     );
 }

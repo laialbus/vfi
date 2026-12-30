@@ -11,7 +11,8 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
     BasisUnproven, CoveredRange, HandOver, Names, NoPrice, Notes, Outcome, Prices, Reason, Reasons,
 };
@@ -672,4 +673,253 @@ fn adding_the_multiple_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, .. } => format!("\"{words}\""),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of the metric, in the order a reader is shown them.
+fn parts() -> [Words; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    [
+        metric.plain_name,
+        metric.measures,
+        metric.high,
+        metric.low,
+        metric.misleads,
+        metric.source,
+    ]
+}
+
+/// The six parts as a reader is shown them, each of which is written.
+fn said() -> [String; 6] {
+    parts().map(|part| shown(&part).expect("the part is written"))
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+#[test]
+fn a_blank_for_want_of_a_price_is_said_to_be_no_fault_of_the_company() {
+    let [.., misleads, _] = said();
+    for told in [
+        "no share price for the day chosen for prices",
+        "None of these is a fault of the company.",
+    ] {
+        assert!(misleads.contains(told), "{misleads}");
+    }
+}
+
+/// Whether `words` hold a passage that starts with `passage` as the source's
+/// own words, from the chapter and the page `place` names.
+fn quotes(words: &Words, passage: &str, place: &str) -> bool {
+    let Words::Written(runs) = words else {
+        return false;
+    };
+    runs.iter().any(|run| {
+        matches!(run, Run::Quoted { words, cited }
+            if words.starts_with(passage)
+                && cited.starts_with("Damodaran, A., Investment Valuation, 2nd ed.")
+                && cited.contains("chapter 20,")
+                && cited.ends_with(place))
+    })
+}
+
+/// Each part that says how a figure is read gives the author's own words, his
+/// caution beside them, whose account it is and that it is not advice.
+#[test]
+fn how_a_high_and_a_low_figure_are_read_is_the_authors_account_and_not_advice() {
+    let [_, _, high, low, ..] = parts();
+    for (part, passage, page, caution, caution_page) in [
+        (
+            high,
+            "Firms with higher net margins, other things remaining equal,",
+            "page 6",
+            "the failure to control for differences across firms in costs",
+            "page 2",
+        ),
+        (
+            low,
+            "other things remaining equal, firms that trade at low multiples",
+            "page 1",
+            "the failure to control for differences across firms in costs",
+            "page 2",
+        ),
+    ] {
+        assert!(quotes(&part, passage, page), "{part:?}");
+        assert!(quotes(&part, caution, caution_page), "{part:?}");
+        let words = shown(&part).expect("the part is written");
+        for told in [
+            "Damodaran",
+            "one author's account, and not advice to buy or sell",
+            "The tool gives no level of its own.",
+        ] {
+            assert!(words.contains(told), "{words}");
+        }
+    }
+}
+
+#[test]
+fn the_source_names_the_book_and_whose_account_the_form_is() {
+    let [.., source] = parts();
+    assert!(
+        quotes(
+            &source,
+            "the multiple of the market value of equity to the revenues of a firm",
+            "page 2"
+        ),
+        "{source:?}"
+    );
+    let words = shown(&source).expect("the part is written");
+    assert!(words.starts_with("Damodaran's book"), "{words}");
+    assert!(words.ends_with("one author's account."), "{words}");
+}
+
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let figure = as_shown(multiple(
+        history("90", "110", "12000"),
+        Some(closing_at("60")),
+    ));
+    let [_, measures, ..] = said();
+    let expected = format!(
+        "has 90 shares at the start of the year and 110 at its end. Its sales in the year are \
+         $12,000. At a share price of $60, its price to sales is {figure}."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+#[test]
+fn the_figure_is_one_where_the_shares_are_worth_the_years_sales() {
+    assert_eq!(
+        multiple(history("90", "110", "6000"), Some(preset())),
+        figure("1")
+    );
+}
+
+/// The closing count alone would give `0.55` where it rose over the year, and
+/// `0.45` where it fell.
+#[test]
+fn shares_issued_in_the_year_make_the_figure_read_low_and_shares_bought_back_high() {
+    let averaged = figure("0.5");
+    for (opening, closing, at_the_closing_count) in [("90", "110", "0.55"), ("110", "90", "0.45")] {
+        assert_eq!(
+            multiple(history(opening, closing, "12000"), Some(preset())),
+            averaged
+        );
+        assert_eq!(
+            multiple(history(closing, closing, "12000"), Some(preset())),
+            figure(at_the_closing_count)
+        );
+    }
+}
+
+/// Every concept but the count and revenue at a loss or a large debt, and the
+/// figure as it was.
+#[test]
+fn a_companys_costs_its_loss_and_its_debt_change_nothing() {
+    let rows: Vec<Row> = worked()
+        .into_iter()
+        .map(|stated| {
+            support::row_at(
+                stated.period().clone(),
+                std::array::from_fn(|at| match Concept::ALL[at] {
+                    read @ (COUNT | REVENUE) => stated.of(read).clone(),
+                    Concept::NetIncome | Concept::OperatingIncome => value("-9000"),
+                    _ => value("9000"),
+                }),
+            )
+        })
+        .collect();
+    assert_eq!(multiple(rows, Some(preset())), figure("0.5"));
+}
+
+/// Read by a price, by an enterprise value, by Altman's ratio and score, and
+/// divided by in Graham's second price.
+#[test]
+fn the_condition_on_the_count_is_said_so_as_to_hold_for_every_metric_that_asks_it() {
+    let [said, account] = condition("non_positive_shares_outstanding");
+    assert_eq!(
+        asking("non_positive_shares_outstanding"),
+        [
+            "price_to_common_book",
+            NAME,
+            "price_to_free_cash_flow",
+            "enterprise_value_to_ebit",
+            "enterprise_value_to_ebitda",
+            "altman_market_value_of_equity_to_total_liabilities",
+            "altman_z_score",
+            "graham_working_capital_buying_point",
+            "price_to_graham_working_capital_buying_point",
+        ]
+    );
+    assert!(
+        account.starts_with("This figure, or a part of it,"),
+        "{account}"
+    );
+    for words in [said, account] {
+        for of_some_alone in ["average", "price", "sales", "year"] {
+            assert!(!words.contains(of_some_alone), "{words}");
+        }
+    }
+}
+
+#[test]
+fn the_condition_below_zero_is_this_figures_alone_and_speaks_of_sales() {
+    let [said, account] = condition("negative_revenue");
+    assert_eq!(asking("negative_revenue"), [NAME]);
+    assert_eq!(said, "Sales for the year were below zero.");
+    assert!(account.contains("sales"), "{account}");
 }
