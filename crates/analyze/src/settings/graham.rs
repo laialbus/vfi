@@ -6,6 +6,7 @@ use crate::arithmetic::Number;
 use crate::constants::graham::{
     GRAHAM_MULTIPLE_CEILING, GRAHAM_MULTIPLE_FLOOR, GRAHAM_YIELD_MULTIPLE,
 };
+use crate::terms::Term;
 use crate::words::{Described, Part, Piece, Stated};
 
 /// `graham_aaa_bond_yield`: "the current yield on AAA-rated bonds, which the
@@ -38,18 +39,42 @@ impl Says for AaaBondYield {
     const SAID: Described = Described {
         // The record, "The catalogue entries' meanings": "the set AAA bond
         // yield".
-        plain_name: Part::Written(&[Piece::Said("AAA bond yield")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "AAA",
+                of: Term::Aaa,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "bond yield",
+                of: Term::BondYield,
+            },
+        ]),
         // G, the setting's paragraph, its first three sentences.
         meaning: Part::Written(&[
-            Piece::Said(
-                "What the safest corporate bonds pay a year. Graham asks a stock to earn, for \
-                 each dollar of its price, ",
-            ),
+            Piece::Said("What the safest "),
+            Piece::Term {
+                words: "corporate bonds",
+                of: Term::Bond,
+            },
+            Piece::Said(" pay a year. Graham asks a "),
+            Piece::Term {
+                words: "stock",
+                of: Term::Stock,
+            },
+            Piece::Said(" to earn, for each dollar of its price, "),
             Piece::Constant(Stated::Decimal(GRAHAM_YIELD_MULTIPLE)),
-            Piece::Said(
-                " times what such a bond pays. The higher the yield, the less he pays for a \
-                 dollar of earnings, never less than ",
-            ),
+            Piece::Said(" times what such a bond pays. The higher the "),
+            Piece::Term {
+                words: "yield",
+                of: Term::BondYield,
+            },
+            Piece::Said(", the less he pays for a dollar of "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(", never less than "),
             Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_FLOOR)),
             Piece::Said(" dollars and never more than "),
             Piece::Constant(Stated::Decimal(GRAHAM_MULTIPLE_CEILING)),
@@ -57,19 +82,39 @@ impl Says for AaaBondYield {
         ]),
         // The record, "The setting `graham_aaa_bond_yield`", "Unit", without
         // the preset said per hundred.
-        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
+        unit: Part::Written(&[
+            Piece::Said("A rate per year, "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
+        ]),
         domain: ABOVE_ZERO,
         reason: Part::Written(&[
             // G, the setting's paragraph, its last two sentences.
+            Piece::Said("Its preset is not today's "),
+            Piece::Term {
+                words: "yield",
+                of: Term::BondYield,
+            },
             Piece::Said(
-                "Its preset is not today's yield: it is a yield high enough that the rule pays \
-                 its least. Replace it with the current one. ",
+                ": it is a yield high enough that the rule pays its least. Replace it with the \
+                 current one. ",
             ),
             // The record, "The setting `graham_aaa_bond_yield`", "Reason, as
             // a user reads it".
-            Piece::Said(
-                "One series a user can look up is Moody's Seasoned Aaa Corporate Bond Yield.",
-            ),
+            Piece::Said("One series a user can look up is Moody's Seasoned "),
+            Piece::Term {
+                words: "Aaa",
+                of: Term::Aaa,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "Corporate Bond",
+                of: Term::Bond,
+            },
+            Piece::Said(" Yield."),
         ]),
         // The record, "The setting `graham_aaa_bond_yield`", "Preset".
         source: Some(Part::Written(&[Piece::Said(

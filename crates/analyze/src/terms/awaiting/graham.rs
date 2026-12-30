@@ -5,30 +5,7 @@ use super::{Excused, Family};
 use crate::terms::Term;
 
 pub(super) const FAMILY: Family = Family {
-    not_yet_passed: &[
-        (
-            "metric graham_earnings_buying_point",
-            "plain_name measures high low misleads source meaning",
-        ),
-        (
-            "metric price_to_graham_earnings_buying_point",
-            "plain_name measures high misleads source meaning",
-        ),
-        (
-            "metric graham_working_capital_buying_point",
-            "plain_name measures high low misleads source meaning",
-        ),
-        (
-            "metric price_to_graham_working_capital_buying_point",
-            "plain_name measures high misleads source meaning",
-        ),
-        (
-            "setting graham_aaa_bond_yield",
-            "plain_name meaning unit reason",
-        ),
-        ("condition negative_working_capital", "said account"),
-        ("condition zero_working_capital", "said"),
-    ],
+    not_yet_passed: &[],
     excused: &[
         Excused {
             term: Term::Raise,

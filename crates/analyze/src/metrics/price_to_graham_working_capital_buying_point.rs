@@ -31,6 +31,7 @@ use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::graham::GRAHAM_WORKING_CAPITAL_RULE_CITED;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Derivation {
@@ -38,34 +39,72 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
         name: "price_to_graham_working_capital_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's working capital \
                   buying point at an instant. At 1 or below, the price is at or under the point.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::WorkingCapital,
+            Term::Instant,
+        ],
         // The record, "The catalogue entries' meanings", the close said as G
         // says it.
-        plain_name: Part::Written(&[Piece::Said(
-            "Price over Graham's working capital buying point",
-        )]),
+        plain_name: Part::Written(&[
+            Piece::Said("Price over Graham's "),
+            Piece::Term {
+                words: "working capital",
+                of: Term::WorkingCapital,
+            },
+            Piece::Said(" buying point"),
+        ]),
         measures: Part::Written(&[
             // G, "Measures".
-            Piece::Said(
-                "Today's price as a multiple of Graham's working capital buying point. \
-                 Graham's own case was ",
-            ),
+            Piece::Said("Today's price as a "),
+            Piece::Term {
+                words: "multiple",
+                of: Term::Multiple,
+            },
+            Piece::Said(" of Graham's "),
+            Piece::Term {
+                words: "working capital",
+                of: Term::WorkingCapital,
+            },
+            Piece::Said(" buying point. Graham's own case was "),
             // G, "Measures": page 38's case in the source's own words, then
             // worked over invented amounts that make the same case.
             Piece::Quoted {
                 words: "a stock with $50 working capital sells at $32",
                 cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
             },
+            Piece::Beside(&[Term::Stock, Term::WorkingCapital]),
             Piece::Said(". "),
             Piece::Example(Example {
                 said: &[
-                    Told::Said("An invented filer in that position, with current assets of $"),
+                    Told::Said("An invented "),
+                    Told::Term {
+                        words: "filer",
+                        of: Term::Filer,
+                    },
+                    Told::Said(" in that position, with "),
+                    Told::Term {
+                        words: "current assets",
+                        of: Term::CurrentAssets,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(INVENTED_CURRENT_ASSETS),
-                    Told::Said(", current liabilities of $"),
+                    Told::Said(", "),
+                    Told::Term {
+                        words: "current liabilities",
+                        of: Term::CurrentLiabilities,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(INVENTED_CURRENT_LIABILITIES),
                     Told::Said(" and "),
                     Told::Shown(INVENTED_SHARES_OUTSTANDING),
-                    Told::Said(" shares at a price of $"),
+                    Told::Said(" "),
+                    Told::Term {
+                        words: "shares",
+                        of: Term::Share,
+                    },
+                    Told::Said(" at a price of $"),
                     Told::Shown(Invented::Close {
                         asked: "2025-06-30",
                         traded: "2025-06-30",
@@ -84,18 +123,39 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
             }),
         ]),
         // G, "High and low", its second sentence.
-        high: Part::Written(&[Piece::Said(
-            "Most filers are far above Graham's buying point, and a high figure does not mean \
-             overpriced: a business whose value is in its plant, brands or people holds little \
-             working capital.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("Most "),
+            Piece::Term {
+                words: "filers",
+                of: Term::Filer,
+            },
+            Piece::Said(
+                " are far above Graham's buying point, and a high figure does not mean overpriced: \
+                 a business whose value is in its ",
+            ),
+            Piece::Term {
+                words: "plant",
+                of: Term::Plant,
+            },
+            Piece::Said(", brands or people holds little "),
+            Piece::Term {
+                words: "working capital",
+                of: Term::WorkingCapital,
+            },
+            Piece::Said("."),
+        ]),
         // G, "High and low", its first sentence.
         low: Part::Written(&[Piece::Said(
             "1 or below is at or under Graham's buying point.",
         )]),
         misleads: Part::Written(&[
             // G, "Misleads".
-            Piece::Said("As Graham's working capital buying point does. Graham's claim was for "),
+            Piece::Said("As Graham's "),
+            Piece::Term {
+                words: "working capital",
+                of: Term::WorkingCapital,
+            },
+            Piece::Said(" buying point does. Graham's claim was for "),
             Piece::Quoted {
                 words: "30 companies of that sort",
                 cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
@@ -105,9 +165,15 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
                 words: "a dependable indication of group undervaluation",
                 cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
             },
+            Piece::Beside(&[Term::Undervaluation]),
+            Piece::Said(". One "),
+            Piece::Term {
+                words: "stock",
+                of: Term::Stock,
+            },
             Piece::Said(
-                ". One stock this cheap may be cheap for a reason the figure cannot see; the \
-                 claim is about that many bought together.",
+                " this cheap may be cheap for a reason the figure cannot see; the claim is about \
+                 that many bought together.",
             ),
         ]),
         // The point's: the ratio is the same rule's.
