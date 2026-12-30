@@ -183,7 +183,7 @@ shapes! {
 #[cfg(test)]
 mod states_what_is_published {
     use super::{Answer, CloseCurrency, Crossing, Reason, SplitFactor, Splits, Unstated};
-    use crate::published::{as_published, Contract};
+    use crate::published::Contract;
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
@@ -191,14 +191,6 @@ mod states_what_is_published {
 
     fn published() -> Contract {
         Contract::at(PATH)
-    }
-
-    fn shape_names(shapes: &[(&str, &[&str])]) -> Vec<String> {
-        shapes.iter().map(|(shape, _)| as_published(shape)).collect()
-    }
-
-    fn owned(names: Vec<&str>) -> Vec<String> {
-        names.into_iter().map(str::to_owned).collect()
     }
 
     #[test]
@@ -217,17 +209,17 @@ mod states_what_is_published {
     fn an_answer_takes_the_shapes_the_published_bytes_name_with_their_fields() {
         let published = published();
         assert_eq!(
-            shape_names(Answer::SHAPES),
-            owned(published.names_under("answer.shape")),
+            Answer::PUBLISHED_NAMES,
+            published.names_under("answer.shape"),
             "the shapes `Answer` declares are not the [[answer.shape]] names {PATH} states"
         );
 
-        for (shape, carried) in Answer::SHAPES {
-            let table = format!("{}.field", as_published(shape));
+        for (shape, carried) in Answer::offered() {
+            let table = format!("{shape}.field");
             assert_eq!(
-                *carried,
-                published.names_under(&table).as_slice(),
-                "the fields `Answer::{shape}` carries are not the [[{table}]] names {PATH} states"
+                carried,
+                published.names_under(&table),
+                "the fields `Answer`'s `{shape}` carries are not the [[{table}]] names {PATH} states"
             );
         }
     }
@@ -236,8 +228,8 @@ mod states_what_is_published {
     fn the_split_list_takes_the_shapes_the_published_bytes_name() {
         let published = published();
         assert_eq!(
-            shape_names(Splits::SHAPES),
-            owned(published.names_under("splits.shape")),
+            Splits::PUBLISHED_NAMES,
+            published.names_under("splits.shape"),
             "the shapes `Splits` declares are not the [[splits.shape]] names {PATH} states"
         );
         assert_eq!(
@@ -253,17 +245,17 @@ mod states_what_is_published {
     fn the_close_currency_takes_the_shapes_the_published_bytes_name_with_their_fields() {
         let published = published();
         assert_eq!(
-            shape_names(CloseCurrency::SHAPES),
-            owned(published.names_under("close_currency.shape")),
+            CloseCurrency::PUBLISHED_NAMES,
+            published.names_under("close_currency.shape"),
             "the shapes `CloseCurrency` declares are not the [[close_currency.shape]] names {PATH} states"
         );
 
-        for (shape, carried) in CloseCurrency::SHAPES {
-            let table = format!("{}.field", as_published(shape));
+        for (shape, carried) in CloseCurrency::offered() {
+            let table = format!("{shape}.field");
             assert_eq!(
-                *carried,
-                published.names_under(&table).as_slice(),
-                "the fields `CloseCurrency::{shape}` carries are not the [[{table}]] names {PATH} states"
+                carried,
+                published.names_under(&table),
+                "the fields `CloseCurrency`'s `{shape}` carries are not the [[{table}]] names {PATH} states"
             );
         }
     }
@@ -271,15 +263,11 @@ mod states_what_is_published {
     #[test]
     fn the_reasons_are_the_ones_the_published_bytes_name_with_what_each_carries() {
         let published = published();
-        for (shapes, table) in [
-            (Reason::SHAPES, "reason"),
-            (Unstated::SHAPES, "unstated_reason"),
+        for (offered, table) in [
+            (Reason::offered(), "reason"),
+            (Unstated::offered(), "unstated_reason"),
         ] {
-            let declared: Vec<(String, Vec<&str>)> = shapes
-                .iter()
-                .map(|(reason, carried)| (as_published(reason), carried.to_vec()))
-                .collect();
-            let stated: Vec<(String, Vec<&str>)> = published
+            let stated: Vec<(&str, Vec<&str>)> = published
                 .occurrences(table)
                 .iter()
                 .map(|pairs| {
@@ -289,12 +277,12 @@ mod states_what_is_published {
                         .into_iter()
                         .map(|field| published.unquoted(field))
                         .collect();
-                    (name.to_owned(), carried)
+                    (name, carried)
                 })
                 .collect();
 
             assert_eq!(
-                declared, stated,
+                offered, stated,
                 "the reasons declared are not the [[{table}]] entries {PATH} states"
             );
         }

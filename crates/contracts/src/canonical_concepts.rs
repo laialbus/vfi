@@ -376,53 +376,57 @@ carries! {
     }
 }
 
-/// The way a `Value` was set: one of three, never both and never neither.
-///
-/// The way is carried, not inferred from which fields are filled in. Read off
-/// the fields instead, a value that lost its source tag would be a well-formed
-/// asserted one and a value that lost its rule a well-formed silence zero —
-/// each the plausible wrong answer, and each invisible to a reader checking
-/// only that the value is well formed.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum SetBy {
-    /// A registry rule read the figure out of an answering filing's facts.
+shapes! {
+    /// The way a `Value` was set: one of three, never both and never neither.
     ///
-    /// Every element the rule read directly: one for a `tag`, one per operand
-    /// for a `sum`, the element term for a `difference`. A difference's concept
-    /// operand is a resolved concept rather than an element, and the rule's id
-    /// names it, so a replay walks to it again rather than reading a copy kept
-    /// here.
-    ///
-    /// Only this way holds figures kept beside it, because only a reading has
-    /// a filing whose other candidates candidate choice ranked.
-    Read {
-        source_tags: Vec<SourceTag>,
-        filing: Box<str>,
-        rule: Rule,
-        kept_beside: Vec<KeptBeside>,
-    },
-    /// An override in the filer's registry file stated the figure outright for
-    /// the period.
-    ///
-    /// The filing is the one the assertion cites, and not the filing that
-    /// answered the period: an assertion is total, so which answering filing
-    /// was filed last says nothing about where the figure came from. No source
-    /// tag, because it was read from none.
-    Asserted { rule: Rule, filing: Box<str> },
-    /// No filing answering the period reached the concept, and the concept's
-    /// published silence reading supplied the figure.
-    ///
-    /// The registry is the version under which nothing reached the concept,
-    /// which is what a replay of the figure needs and the only thing this way
-    /// has to name. A version with no rule id beside it is not a rule, so this
-    /// way still carries no tag, no filing and no rule.
-    Silence {
-        reading: Silence,
-        registry: Box<str>,
-    },
+    /// The way is carried, not inferred from which fields are filled in. Read
+    /// off the fields instead, a value that lost its source tag would be a
+    /// well-formed asserted one and a value that lost its rule a well-formed
+    /// silence zero — each the plausible wrong answer, and each invisible to a
+    /// reader checking only that the value is well formed.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub enum SetBy {
+        /// A registry rule read the figure out of an answering filing's facts.
+        ///
+        /// Every element the rule read directly: one for a `tag`, one per
+        /// operand for a `sum`, the element term for a `difference`. A
+        /// difference's concept operand is a resolved concept rather than an
+        /// element, and the rule's id names it, so a replay walks to it again
+        /// rather than reading a copy kept here.
+        ///
+        /// Only this way holds figures kept beside it, because only a reading
+        /// has a filing whose other candidates candidate choice ranked.
+        Read {
+            source_tags: Vec<SourceTag>,
+            filing: Box<str>,
+            rule: Rule,
+            kept_beside: Vec<KeptBeside>,
+        },
+        /// An override in the filer's registry file stated the figure outright
+        /// for the period.
+        ///
+        /// The filing is the one the assertion cites, and not the filing that
+        /// answered the period: an assertion is total, so which answering
+        /// filing was filed last says nothing about where the figure came from.
+        /// No source tag, because it was read from none.
+        Asserted { rule: Rule, filing: Box<str> },
+        /// No filing answering the period reached the concept, and the
+        /// concept's published silence reading supplied the figure.
+        ///
+        /// The registry is the version under which nothing reached the concept,
+        /// which is what a replay of the figure needs and the only thing this
+        /// way has to name. A version with no rule id beside it is not a rule,
+        /// so this way still carries no tag, no filing and no rule.
+        Silence {
+            reading: Silence,
+            registry: Box<str>,
+        },
+    }
 }
 
 shapes! {
+    published as declared;
+
     /// What a concept resolves to: one of the three states, never both and
     /// never neither.
     #[derive(Clone, Debug, Eq, PartialEq)]
@@ -685,7 +689,7 @@ mod states_what_is_published {
         Concept, History, KeptBeside, Kind, Measure, Period, Resolution, Row, SetBy, Sign,
         Silence, Unit,
     };
-    use crate::published::{as_published, Contract};
+    use crate::published::Contract;
 
     /// The file this module states, relative to the repository root, named here
     /// and nowhere else in this module.
@@ -695,21 +699,14 @@ mod states_what_is_published {
         Contract::at(PATH)
     }
 
-    fn owned(names: Vec<&str>) -> Vec<String> {
-        names.into_iter().map(str::to_owned).collect()
-    }
-
-    /// A state's published name is its shape's name unchanged, so nothing is
-    /// translated here. What the published bytes do not state is which
-    /// fields a state carries, so that half of `SHAPES` has nothing to be
-    /// compared against and the comparison is over the names.
+    /// What the published bytes do not state is which fields a state carries, so
+    /// the comparison is over the names.
     #[test]
     fn the_states_are_the_ones_the_published_bytes_name() {
         let published = published();
-        let declared: Vec<&str> = Resolution::SHAPES.iter().map(|(shape, _)| *shape).collect();
 
         assert_eq!(
-            declared,
+            Resolution::PUBLISHED_NAMES,
             published.names_under("state"),
             "the shapes `Resolution` declares are not the [[state]] names {PATH} states"
         );
@@ -720,19 +717,18 @@ mod states_what_is_published {
     /// there are and how many dates each takes.
     #[test]
     fn a_period_takes_the_shapes_the_published_bytes_name() {
-        let declared: Vec<(String, usize)> = Period::SHAPES
-            .iter()
-            .map(|(shape, dates)| (as_published(shape), dates.len()))
+        let declared: Vec<(&str, usize)> = Period::offered()
+            .into_iter()
+            .map(|(shape, dates)| (shape, dates.len()))
             .collect();
 
         let published = published();
-        let stated: Vec<(String, usize)> = published
+        let stated: Vec<(&str, usize)> = published
             .occurrences("period.shape")
             .iter()
             .map(|pairs| {
-                let name = published
-                    .unquoted(published.value_of(pairs, "name", "[[period.shape]]"))
-                    .to_owned();
+                let name =
+                    published.unquoted(published.value_of(pairs, "name", "[[period.shape]]"));
                 let dates = published.value_of(pairs, "dates", "[[period.shape]]");
                 let dates = dates.parse().unwrap_or_else(|_| {
                     panic!("{PATH} states `dates = {dates}`, which is no count")
@@ -750,14 +746,10 @@ mod states_what_is_published {
     #[test]
     fn the_kinds_are_the_ones_the_published_bytes_name() {
         let published = published();
-        let declared: Vec<String> = Kind::ALL
-            .iter()
-            .map(|kind| as_published(kind.declared()))
-            .collect();
 
         assert_eq!(
-            declared,
-            owned(published.names_under("kind")),
+            Kind::PUBLISHED_NAMES,
+            published.names_under("kind"),
             "the members `Kind` declares are not the [[kind]] names {PATH} states"
         );
     }
@@ -765,14 +757,10 @@ mod states_what_is_published {
     #[test]
     fn the_concepts_are_the_ones_the_published_bytes_name() {
         let published = published();
-        let declared: Vec<String> = Concept::ALL
-            .iter()
-            .map(|concept| as_published(concept.declared()))
-            .collect();
 
         assert_eq!(
-            declared,
-            owned(published.names_under("concept")),
+            Concept::PUBLISHED_NAMES,
+            published.names_under("concept"),
             "the members `Concept` declares are not the [[concept]] names {PATH} states"
         );
     }
@@ -784,40 +772,16 @@ mod states_what_is_published {
     fn the_readings_are_the_ones_the_published_bytes_define() {
         let published = published();
         let axes = [
-            (
-                "measure",
-                Measure::ALL
-                    .iter()
-                    .map(|measure| as_published(measure.declared()))
-                    .collect::<Vec<String>>(),
-            ),
-            (
-                "unit",
-                Unit::ALL
-                    .iter()
-                    .map(|unit| as_published(unit.declared()))
-                    .collect(),
-            ),
-            (
-                "sign",
-                Sign::ALL
-                    .iter()
-                    .map(|sign| as_published(sign.declared()))
-                    .collect(),
-            ),
-            (
-                "silence",
-                Silence::ALL
-                    .iter()
-                    .map(|silence| as_published(silence.declared()))
-                    .collect(),
-            ),
+            ("measure", Measure::PUBLISHED_NAMES),
+            ("unit", Unit::PUBLISHED_NAMES),
+            ("sign", Sign::PUBLISHED_NAMES),
+            ("silence", Silence::PUBLISHED_NAMES),
         ];
 
-        for (axis, declared) in axes {
+        for (axis, offered) in axes {
             assert_eq!(
-                declared,
-                owned(published.tables_under(axis)),
+                offered,
+                published.tables_under(axis),
                 "the members declared for `{axis}` are not the [{axis}.…] tables {PATH} defines"
             );
         }
@@ -838,10 +802,10 @@ mod states_what_is_published {
             let read = concept.definition();
 
             for (axis, declared) in [
-                ("measure", as_published(read.measure.declared())),
-                ("unit", as_published(read.unit.declared())),
-                ("sign", as_published(read.sign.declared())),
-                ("silence", as_published(read.silence.declared())),
+                ("measure", read.measure.published_name()),
+                ("unit", read.unit.published_name()),
+                ("sign", read.sign.published_name()),
+                ("silence", read.silence.published_name()),
             ] {
                 assert_eq!(
                     declared,
@@ -850,16 +814,16 @@ mod states_what_is_published {
                 );
             }
 
-            let admitted: Vec<String> = read
+            let admitted: Vec<&str> = read
                 .applies_to
                 .kinds()
                 .iter()
-                .map(|kind| as_published(kind.declared()))
+                .map(Kind::published_name)
                 .collect();
-            let stated_kinds: Vec<String> = published
+            let stated_kinds: Vec<&str> = published
                 .members(published.value_of(entry, "applies_to", "[[concept]]"))
                 .into_iter()
-                .map(|kind| published.unquoted(kind).to_owned())
+                .map(|kind| published.unquoted(kind))
                 .collect();
 
             assert_eq!(
@@ -915,6 +879,53 @@ mod states_what_is_published {
         }
     }
 
+    /// The ways `carries` names, in its order: each opens a sentence of its own
+    /// and stands before that sentence's first colon, and a sentence that names
+    /// no way holds none.
+    fn ways_named(carries: &str) -> Vec<&str> {
+        carries
+            .split(". ")
+            .filter_map(|sentence| sentence.split_once(':'))
+            .map(|(way, _)| way)
+            .collect()
+    }
+
+    #[test]
+    fn the_ways_a_value_was_set_are_the_ones_the_published_bytes_name() {
+        let published = published();
+        let carries = carried_by_a_value(&published);
+
+        assert_eq!(
+            SetBy::PUBLISHED_NAMES,
+            ways_named(carries),
+            "the ways `SetBy` declares are not the ones the `Value` state of {PATH} names"
+        );
+    }
+
+    /// The comparison above over a copy of the line with a way more, at each
+    /// place one can stand, and with each way taken out.
+    #[test]
+    fn a_way_more_or_fewer_in_the_published_line_is_not_the_ways_offered() {
+        let published = published();
+        let carries = carried_by_a_value(&published);
+        let sentences: Vec<&str> = carries.split(". ").collect();
+
+        for at in 0..=sentences.len() {
+            let mut planted = sentences.clone();
+            planted.insert(at, "invented: the filing, and no tag");
+            assert_ne!(SetBy::PUBLISHED_NAMES, ways_named(&planted.join(". ")));
+        }
+        for way in SetBy::PUBLISHED_NAMES {
+            let kept: Vec<&str> = sentences
+                .iter()
+                .copied()
+                .filter(|sentence| !sentence.starts_with(&format!("{way}: ")))
+                .collect();
+            assert_eq!(kept.len() + 1, sentences.len(), "`{way}` was not taken out");
+            assert_ne!(SetBy::PUBLISHED_NAMES, ways_named(&kept.join(". ")));
+        }
+    }
+
     /// The carries line names the three ways in order, each before a colon,
     /// and states the figures kept beside under `read` alone. The match names
     /// every field of the other two ways, so either of them gaining a place
@@ -929,7 +940,10 @@ mod states_what_is_published {
                 .find(&format!(" {name}: "))
                 .unwrap_or_else(|| panic!("{PATH} does not name the way `{name}`"))
         };
-        let (read, asserted, silence) = (way("read"), way("asserted"), way("silence"));
+        let &[read, asserted, silence] = SetBy::PUBLISHED_NAMES else {
+            panic!("`SetBy` declares {:?}", SetBy::PUBLISHED_NAMES);
+        };
+        let (read, asserted, silence) = (way(read), way(asserted), way(silence));
         assert!(read < asserted && asserted < silence);
         let beside: Vec<usize> = carries.match_indices("beside").map(|(at, _)| at).collect();
         assert!(

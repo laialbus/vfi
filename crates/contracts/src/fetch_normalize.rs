@@ -147,27 +147,20 @@ mod states_what_is_published {
     /// That a period is one shape and never both and never neither is the
     /// enum's, and the compiler holds it. What is compared here is which shapes
     /// there are and how many dates each takes.
-    ///
-    /// A shape's published name is its variant name lowercased, which is the
-    /// whole of the translation between the two spellings. A name the rule does
-    /// not cover leaves the readings unequal, which is the direction to be
-    /// wrong in: it reports a difference that is only a spelling, and never
-    /// passes over one that is not.
     #[test]
     fn a_period_takes_the_shapes_the_published_bytes_name() {
-        let declared: Vec<(String, usize)> = Period::SHAPES
-            .iter()
-            .map(|(shape, dates)| (shape.to_ascii_lowercase(), dates.len()))
+        let declared: Vec<(&str, usize)> = Period::offered()
+            .into_iter()
+            .map(|(shape, dates)| (shape, dates.len()))
             .collect();
 
         let published = published();
-        let stated: Vec<(String, usize)> = published
+        let stated: Vec<(&str, usize)> = published
             .occurrences("period.shape")
             .iter()
             .map(|pairs| {
-                let name = published
-                    .unquoted(published.value_of(pairs, "name", "[[period.shape]]"))
-                    .to_owned();
+                let name =
+                    published.unquoted(published.value_of(pairs, "name", "[[period.shape]]"));
                 let dates = published.value_of(pairs, "dates", "[[period.shape]]");
                 let dates = dates.parse().unwrap_or_else(|_| {
                     panic!("{PATH} states `dates = {dates}`, which is no count")
