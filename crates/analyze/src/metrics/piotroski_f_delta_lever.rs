@@ -16,15 +16,16 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS, both_years_a_group, f_delta_lever,
-    over_a_year_and_the_year_before_averaged,
+    GOOD_SIGN, PAPER, STUDIED, ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS, both_years_a_group,
+    f_delta_lever, over_a_year_and_the_year_before_averaged,
 };
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOTAL_ASSETS};
 use crate::arithmetic::Number;
+use crate::constants::piotroski::PIOTROSKI_FUNDS_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
     entry: Entry {
@@ -33,12 +34,77 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
                   closes at, divided by the average of total assets at the instants it opens \
                   and closes at, fell from the same over the year before it; zero otherwise, \
                   and an unchanged ratio gives zero.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The nine signals, in formula order": what it asks.
+        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for less long-term debt")]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", 7. The record,
+            // "ΔLEVER: the current portion of long-term debt".
+            Piece::Said(
+                "Whether the company's long-term debt fell over the year, set against its total \
+                 assets. Debt due within a year is not counted. It is 1 where it fell, and 0 \
+                 where it did not.",
+            ),
+        ]),
+        high: Part::Written(&[
+            // The record, "The nine signals, in formula order", 7.
+            Piece::Said("1 means long-term debt became smaller against the company's assets."),
+            // The copy, §2.3, p. 6.
+            GOOD_SIGN,
+        ]),
+        low: Part::Written(&[
+            // The record, "The nine signals, in formula order", 7. The copy,
+            // §2.3.2, p. 8.
+            Piece::Said(
+                "0 means it became larger, or stayed the same. Piotroski counts a rise as a bad \
+                 sign: ",
+            ),
+            // The copy, §2.3.2, p. 8.
+            Piece::Quoted {
+                words: "an increase in long-term debt is likely to place additional constraints \
+                        on the firm's financial flexibility",
+                cited: PIOTROSKI_FUNDS_CITED,
+            },
+            // The record, "An unchanged ratio gives zero" and "What it costs".
+            Piece::Said(
+                ". His paper does not say what an unchanged figure means, and giving it 0 is the \
+                 tool's choice. So a company with no long-term debt gets 0, and for it 0 is not a \
+                 sign of more debt.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // The record, "ΔLEVER: the current portion of long-term debt".
+            Piece::Said(
+                "It can flatter a company in trouble. When long-term debt comes due within the \
+                 year, or a broken promise to lenders makes all of it due, it leaves this figure, \
+                 and the signal can read 1 though the company owes as much as before. Piotroski's \
+                 own figure still counts that debt. The tool cannot tell it apart from other \
+                 short-term borrowing. Moving debt the other way, from due soon to due later, can \
+                 read as a rise. ",
+            ),
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                "It is set against assets, so it can be 1 where the debt grew and the assets grew \
+                 faster. ",
+            ),
+            // The record, "What no check can see", a debt-free filer.
+            Piece::Said(
+                "Where the tool reads no figure for long-term debt, the signal is blank and not \
+                 0. ",
+            ),
+            // The copy and the record, as the piece says.
+            STUDIED,
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3.2, p. 8.
+            Piece::Quoted {
+                words: "the historical change in the ratio of total long-term debt to average \
+                        total assets",
+                cited: PIOTROSKI_FUNDS_CITED,
+            },
+            Piece::Said("."),
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

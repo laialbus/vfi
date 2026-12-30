@@ -7,24 +7,73 @@
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
-use super::piotroski::{ZERO_OPENING_TOTAL_ASSETS, f_roa, over_a_year};
+use super::piotroski::{
+    BAD_SIGN, GOOD_SIGN, PAPER, PROFIT_READ, STUDIED, ZERO_OPENING_TOTAL_ASSETS, f_roa, over_a_year,
+};
 use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
+use crate::constants::piotroski::PIOTROSKI_PROFITABILITY_CITED;
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_ROA: Derivation = Derivation {
     entry: Entry {
         name: "piotroski_f_roa",
         meaning: "One where net income over a year divided by total assets at the instant it \
                   opens at is above zero; zero otherwise.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record, "The nine signals, in formula order": what it asks.
+        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for a profit")]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", 1.
+            Piece::Said(
+                "Whether the company made a profit over the year. It is 1 where it did, and 0 \
+                 where it did not.",
+            ),
+        ]),
+        high: Part::Written(&[
+            // The record, "The nine signals, in formula order", 1.
+            Piece::Said("1 means the company made a profit."),
+            // The copy, §2.3, p. 6.
+            GOOD_SIGN,
+            // The copy, §2.3.1, p. 7.
+            Piece::Said(" He says that "),
+            Piece::Quoted {
+                words: "any firm currently generating positive cash flow or profits is \
+                        demonstrating a capacity to generate funds through operating activities",
+                cited: PIOTROSKI_PROFITABILITY_CITED,
+            },
+            Piece::Said("."),
+        ]),
+        low: Part::Written(&[
+            // The record, "The nine signals, in formula order", 1.
+            Piece::Said("0 means it made no profit: a loss, or exactly nothing."),
+            // The copy, §2.3, p. 6.
+            BAD_SIGN,
+        ]),
+        misleads: Part::Written(&[
+            // Follows from the definition: what the figure leaves out, and
+            // which period it reads.
+            Piece::Said(
+                "A small profit counts the same as a large one. It reads this year alone, so it \
+                 does not say whether the profit is growing. ",
+            ),
+            // The record, as the piece says.
+            PROFIT_READ,
+            // The copy and the record, as the piece says.
+            STUDIED,
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3.1, p. 7.
+            Piece::Quoted {
+                words: "I define ROA and CFO as net income before extraordinary items and cash \
+                        flow from operations, respectively, scaled by beginning of the year total \
+                        assets.",
+                cited: PIOTROSKI_PROFITABILITY_CITED,
+            },
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,
