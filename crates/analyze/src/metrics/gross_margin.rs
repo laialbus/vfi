@@ -8,6 +8,14 @@
 //! Its one group, every amount it reads, is
 //! `docs/adr/figures-in-two-currencies-without-a-price.md`'s, under the
 //! method version.
+//!
+//! Source: A. Damodaran's page "Financial Ratios and Measures", which `cited`
+//! names once, for these comments and for the sources a reader is shown of
+//! this figure, of the other two margins and of interest coverage. It is
+//! undated live HTML with no stable digest, 104,742 bytes on 2026-12-30, when
+//! it was read, and is quoted as it stood that day, its spelling included. It
+//! is his own account of ratios he did not devise, so a sentence that rests on
+//! it says whose reading it is.
 
 use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
@@ -16,19 +24,124 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined, read};
 use crate::arithmetic::Number;
-use crate::words::Part;
+use crate::words::{Dated, Example, Invented, Part, Piece, Told};
+
+/// Where a passage of the page stands.
+macro_rules! cited {
+    ($stands:literal) => {
+        concat!(
+            "Damodaran, A., Financial Ratios and Measures, Stern School of Business, New York ",
+            "University, undated, ",
+            "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/definitions.html, read on ",
+            "2026-12-30 and quoted as it stood that day, ",
+            $stands,
+        )
+    };
+}
+
+const INTRODUCTION_CITED: &str = cited!("the paragraph above the table");
+const GROSS_MARGIN_CITED: &str = cited!("row \"Gross Margin\"");
+const GROSS_PROFIT_CITED: &str = cited!("row \"Gross Profit\"");
+pub(super) const OPERATING_INCOME_CITED: &str = cited!("row \"Operating Income\"");
+pub(super) const OPERATING_MARGIN_CITED: &str = cited!("row \"Operating Margin (Pre-tax)\"");
+pub(super) const NET_MARGIN_CITED: &str = cited!("row \"Net Margin\"");
+pub(super) const INTEREST_COVERAGE_CITED: &str = cited!("row \"Interest coverage ratio\"");
+
+/// What the author calls his table, and what he says of such ratios: the
+/// words that tell a reader the account is one author's.
+pub(super) const HIS_ATTEMPT: Piece = Piece::Quoted {
+    words: "my attempt to provide some underlying rationale",
+    cited: INTRODUCTION_CITED,
+};
+pub(super) const DEFINED_IN_MANY_WAYS: Piece = Piece::Quoted {
+    words: "defined in many different (and contradictory) ways by practitioners and academics",
+    cited: INTRODUCTION_CITED,
+};
+
+/// The year the example is worked over.
+const INVENTED_YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
 
 pub(super) const GROSS_MARGIN: Derivation = Derivation {
     entry: Entry {
         name: "gross_margin",
         meaning: "Gross profit over revenue for the period: the fraction of each unit of \
                   revenue left once the cost of producing what was sold is met.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The page, row "Gross Margin".
+        plain_name: Part::Written(&[Piece::Said("Gross margin")]),
+        measures: Part::Written(&[
+            // The page, row "Gross Profit": what it measures, and the costs
+            // its note names on each side of the line.
+            Piece::Said(
+                "What part of its sales a company has left after the direct costs of what it \
+                 sold. Costs such as selling and administration, interest and taxes are not \
+                 taken off yet. ",
+            ),
+            // The form, gross profit over sales, at a gross loss.
+            Piece::Said("It is below 0 when those direct costs are more than the sales. "),
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company with sales of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::Revenue,
+                        at: INVENTED_YEAR,
+                        amount: "1000",
+                    }),
+                    Told::Said(" and a gross profit of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::GrossProfit,
+                        at: INVENTED_YEAR,
+                        amount: "400",
+                    }),
+                    Told::Said(" has a gross margin of "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // Neither copy says how either is read.
+        high: Part::Written(&[Piece::Said(
+            "Damodaran's account, where this figure comes from, does not say how to read a high \
+             gross margin, so the tool does not know.",
+        )]),
+        low: Part::Written(&[Piece::Said(
+            "Damodaran's account, where this figure comes from, does not say how to read a low \
+             gross margin, so the tool does not know.",
+        )]),
+        misleads: Part::Written(&[
+            // The page, row "Gross Profit", its note.
+            Piece::Said("Which costs count as direct is not clear-cut. Damodaran writes: "),
+            Piece::Quoted {
+                words: "The line between gross and operating profit is an artifical one.",
+                cited: GROSS_PROFIT_CITED,
+            },
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said(
+                " This figure leaves out every other cost, so a company with a gross margin above \
+                 0 can still make a loss. ",
+            ),
+            // Follows from the definition: which period it reads, and for
+            // which kinds of company it is blank.
+            Piece::Said(
+                "It reads one period alone. There is no figure for a company with no sales, \
+                 or for banks, insurers, investment companies and real estate investment \
+                 trusts, for which the tool reads no gross profit.",
+            ),
+        ]),
+        // The page, row "Gross Margin", and the paragraph above the table.
+        source: Part::Written(&[
+            Piece::Said("Damodaran's own table of financial ratios, which has it as "),
+            Piece::Quoted {
+                words: "Gross Profit/ Sales",
+                cited: GROSS_MARGIN_CITED,
+            },
+            Piece::Said(". It is one author's account. He calls the table "),
+            HIS_ATTEMPT,
+            Piece::Said(" and says such ratios are "),
+            DEFINED_IN_MANY_WAYS,
+            Piece::Said("."),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
