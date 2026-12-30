@@ -72,7 +72,7 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::altman::{
-    NEGATIVE_TOTAL_ASSETS, NEGATIVE_TOTAL_LIABILITIES, ZERO_TOTAL_LIABILITIES,
+    NEGATIVE_TOTAL_ASSETS, NEGATIVE_TOTAL_LIABILITIES, ONE_AUTHORS_METHOD, ZERO_TOTAL_LIABILITIES,
     ebit_to_total_assets, market_value_of_equity_to_total_liabilities,
     retained_earnings_to_total_assets, sales_to_total_assets, working_capital_to_total_assets,
     z_score,
@@ -85,8 +85,12 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
+use crate::constants::altman::{
+    ALTMAN_CUT_OFF_CITED, ALTMAN_DIRECTION_CITED, ALTMAN_FUNCTION_CITED, ALTMAN_SAMPLE_CITED,
+    ALTMAN_ZONE_OF_IGNORANCE_CITED, ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND,
+};
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece, Stated};
 
 pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
     entry: Entry {
@@ -99,12 +103,114 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                   outstanding, over total liabilities, every balance at the instant the year \
                   closes at. The preferred claim is not counted. A lower score is nearer \
                   distress.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The record's own name for it, "Altman's Z-score".
+        plain_name: Part::Written(&[Piece::Said("Altman's Z-score")]),
+        measures: Part::Written(&[
+            // The copy's page 14, "distress potential", and page 7, "The
+            // bankrupt (distressed) group".
+            Piece::Said(
+                "One number Altman built to tell companies near distress from the rest. The \
+                 distressed companies he built it from had filed for bankruptcy. ",
+            ),
+            // The record, "The five ratios, in formula order" and "The score".
+            Piece::Said(
+                "It puts together what a company owns, owes, earns and sells, the profit it has \
+                 kept, and what its shares are worth. ",
+            ),
+            // The record, "What a metric's catalogue entry says", on the unit.
+            Piece::Said(
+                "It is on a scale of its own and is not a percentage, and it can be below 0.",
+            ),
+        ]),
+        // The copy's page 14, the sentence `low` quotes, read at its other
+        // end.
+        high: Part::Written(&[Piece::Said(
+            "By Altman's account, the higher the score, the less a company's potential for \
+             distress.",
+        )]),
+        low: Part::Written(&[
+            // The copy's page 14.
+            Piece::Said("Altman writes: "),
+            Piece::Quoted {
+                words: "Therefore, the greater a firm’s distress potential, the lower its \
+                        discriminant score.",
+                cited: ALTMAN_DIRECTION_CITED,
+            },
+            // The copy's page 18.
+            Piece::Said(" The cut-off he advocates is a score of "),
+            Piece::Constant(Stated::Decimal(ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND)),
+            Piece::Said(", which he calls "),
+            Piece::Quoted {
+                words: "the lower bond of the zone-of-ignorance",
+                cited: ALTMAN_CUT_OFF_CITED,
+            },
+            // The copy's page 20.
+            Piece::Said(". That zone is "),
+            Piece::Quoted {
+                words: "that range of Z-Scores where misclassification can be observed",
+                cited: ALTMAN_ZONE_OF_IGNORANCE_CITED,
+            },
+            // The record, "The cut-offs": "For Z it prints none."
+            Piece::Said(
+                ": scores at which some companies were put in the wrong group. His paper gives no \
+                 upper end of that range for this score.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // The copy's page 18.
+            Piece::Said(
+                "The score can be wrong about a company. At one cut-off he tried, Altman found \
+                 that it ",
+            ),
+            Piece::Quoted {
+                words: "was between 82% and 94% accurate",
+                cited: ALTMAN_CUT_OFF_CITED,
+            },
+            // The copy's page 7.
+            Piece::Said(". He built it from manufacturers alone, "),
+            Piece::Quoted {
+                words: "66 corporations with 33 firms in each of the two groups",
+                cited: ALTMAN_SAMPLE_CITED,
+            },
+            Piece::Said(", with "),
+            Piece::Quoted {
+                words: "the asset size range restricted to between $1 and $25 million",
+                cited: ALTMAN_SAMPLE_CITED,
+            },
+            // The record, "What no check can see", on the sample.
+            Piece::Said(
+                ". The tool gives the score to companies of other trades and sizes too, and a \
+                 retailer's sales raise its score for its trade alone. ",
+            ),
+            // The same, on the pair's dates.
+            Piece::Said(
+                "The number of shares is from the last day of the company's year and the share \
+                 price is from the day chosen for prices, so the score moves with the share \
+                 price. ",
+            ),
+            // The same, on the preferred claim.
+            Piece::Said(
+                "Preferred shares are not counted, so for a company that has them the score is \
+                 lower than Altman's would be. ",
+            ),
+            // Follows from the definition: which period it reads, and for
+            // which company it is blank.
+            Piece::Said(
+                "It reads one year alone. There is no score without a share price, for a company \
+                 with no liabilities, or for banks, insurers, investment companies and real \
+                 estate investment trusts, for which the tool does not read every amount it \
+                 needs.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // The copy's page 9.
+            Piece::Said("Altman's own later paper on his score, which calls the form used here "),
+            Piece::Quoted {
+                words: "The final discriminant function",
+                cited: ALTMAN_FUNCTION_CITED,
+            },
+            ONE_AUTHORS_METHOD,
+        ]),
         unit: Unit::DiscriminantScore,
         read_as: None,
         stated_at: Shape::Duration,

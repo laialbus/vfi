@@ -40,7 +40,8 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::altman::{
-    NEGATIVE_TOTAL_LIABILITIES, ZERO_TOTAL_LIABILITIES, market_value_of_equity_to_total_liabilities,
+    FITTED_ON_MANUFACTURERS, NEGATIVE_TOTAL_LIABILITIES, ONE_AUTHORS_METHOD,
+    ZERO_TOTAL_LIABILITIES, market_value_of_equity_to_total_liabilities,
 };
 use super::discounted_cash_flow_margin_of_safety::NON_POSITIVE_CLOSE;
 use super::market_capitalisation::NON_POSITIVE_SHARES_OUTSTANDING;
@@ -49,8 +50,13 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
+use crate::constants::altman::{ALTMAN_FUNCTION_CITED, ALTMAN_MARKET_VALUE_OF_EQUITY_CITED};
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Dated, Example, Invented, Part, Piece, Told};
+
+/// The year the example is worked over, and the instant it closes at.
+const INVENTED_YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
+const INVENTED_CLOSE: Dated = Dated::At("2024-12-31");
 
 pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation = Derivation {
     entry: Entry {
@@ -59,12 +65,104 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                   unadjusted close at the valuation date times common shares outstanding at the \
                   instant the year closes at, over total liabilities at that instant. The \
                   preferred claim is not counted.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The copy's page 9, X4.
+        plain_name: Part::Written(&[Piece::Said(
+            "Altman's market value of equity to total liabilities",
+        )]),
+        measures: Part::Written(&[
+            // The copy's page 9, X4, and the record, "The five ratios, in
+            // formula order". The form, at 1.
+            Piece::Said(
+                "What all of a company's common shares are worth at the share price, compared \
+                 with everything it owes. At 1 the two are the same. ",
+            ),
+            // The copy's page 11.
+            Piece::Said("Altman writes that it "),
+            Piece::Quoted {
+                words: "shows how much the firm’s assets can decline in value (measured by market \
+                        value of equity plus debt) before the liabilities exceed the assets and \
+                        the firm becomes insolvent",
+                cited: ALTMAN_MARKET_VALUE_OF_EQUITY_CITED,
+            },
+            Piece::Said(". "),
+            // The copy's page 9, "The final discriminant function".
+            Piece::Said("It is one of the ratios in Altman's Z-score. "),
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("An invented company with "),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::SharesOutstanding,
+                        at: INVENTED_CLOSE,
+                        amount: "10",
+                    }),
+                    Told::Said(" shares at a price of $"),
+                    Told::Shown(Invented::Close {
+                        asked: "2025-06-30",
+                        traded: "2025-06-30",
+                        close: "60",
+                    }),
+                    Told::Said(" and total liabilities of $"),
+                    Told::Shown(Invented::Amount {
+                        of: Concept::TotalLiabilities,
+                        at: INVENTED_CLOSE,
+                        amount: "500",
+                    }),
+                    Told::Said(" has a figure of "),
+                    Told::Result,
+                    Told::Said("."),
+                ],
+                unshown: &[Invented::Close {
+                    asked: "2024-12-31",
+                    traded: "2024-12-31",
+                    close: "50",
+                }],
+                at: INVENTED_YEAR,
+            }),
+        ]),
+        // The copy's page 11, the sentence quoted above.
+        high: Part::Written(&[Piece::Said(
+            "By Altman's account, the higher the figure, the further what a company owns can fall \
+             in value before it owes more than it owns.",
+        )]),
+        // The same sentence, read at its other end.
+        low: Part::Written(&[Piece::Said(
+            "By Altman's account, the lower the figure, the less what a company owns can fall in \
+             value before it owes more than it owns.",
+        )]),
+        misleads: Part::Written(&[
+            // The record, "What no check can see", on the pair's dates.
+            Piece::Said(
+                "The number of shares and the amount owed are from the last day of the company's \
+                 year, and the share price is from the day chosen for prices. So the figure moves \
+                 with the share price, and an old year's figure can stand beside a much later \
+                 price. ",
+            ),
+            // The record, "Where the copy and the accepted records do not say
+            // one thing", on the preferred claim.
+            Piece::Said(
+                "Altman counts preferred shares too and the tool does not, so for a company that \
+                 has them the figure is lower than his would be. ",
+            ),
+            FITTED_ON_MANUFACTURERS,
+            // The record, "By kind".
+            Piece::Said(
+                "It is worked out for banks, insurers and investment companies too, and the tool \
+                 cannot say whether it means the same for them. ",
+            ),
+            // Follows from the definition: for which company it is blank.
+            Piece::Said(
+                "There is no figure without a share price, or for a company with no liabilities.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // The copy's page 9.
+            Piece::Said("Altman's own later paper on his Z-score, which has it as "),
+            Piece::Quoted {
+                words: "market value equity/book value of total liabilities",
+                cited: ALTMAN_FUNCTION_CITED,
+            },
+            ONE_AUTHORS_METHOD,
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,
