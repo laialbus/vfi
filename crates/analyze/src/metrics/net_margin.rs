@@ -15,6 +15,7 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::gross_margin::{DEFINED_IN_MANY_WAYS, HIS_ATTEMPT, NET_MARGIN_CITED};
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
+use super::return_on_assets::A_DISCONTINUED_BUSINESS_COUNTED;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined, read};
 use crate::arithmetic::Number;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
@@ -104,6 +105,7 @@ pub(super) const NET_MARGIN: Derivation = Derivation {
                 "It leaves out the results of a business the company has discontinued, and the \
                  part of the profit that belongs to outside owners of companies it controls. ",
             ),
+            A_DISCONTINUED_BUSINESS_COUNTED,
             // Follows from the definition: which period it reads, and for
             // which company it is blank.
             Piece::Said(

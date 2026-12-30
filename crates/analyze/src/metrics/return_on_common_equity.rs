@@ -32,9 +32,12 @@ use super::price_to_common_book::NEGATIVE_COMMON_EQUITY;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::{read_at, reads};
 use super::return_on_assets::{
-    A_QUARTER_BESIDE_A_YEAR, INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR,
+    A_DISCONTINUED_BUSINESS_COUNTED, A_QUARTER_BESIDE_A_YEAR, INVENTED_CLOSING, INVENTED_OPENING,
+    INVENTED_YEAR,
 };
-use super::return_on_equity::{A_STAKE_JUST_ABOVE_ZERO, THE_STAKE_IS_AN_AVERAGE};
+use super::return_on_equity::{
+    A_STAKE_JUST_ABOVE_ZERO, THE_STAKE_IS_AN_AVERAGE, WHAT_THE_PROFIT_LEAVES_OUT,
+};
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::RETURN_ON_COMMON_EQUITY_CITED;
@@ -141,6 +144,8 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                  off for preferred stock. The profit left for the common shareholders is then \
                  overstated, and so is this figure. ",
             ),
+            WHAT_THE_PROFIT_LEAVES_OUT,
+            A_DISCONTINUED_BUSINESS_COUNTED,
             A_QUARTER_BESIDE_A_YEAR,
             THE_STAKE_IS_AN_AVERAGE,
         ]),

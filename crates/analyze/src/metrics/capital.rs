@@ -16,7 +16,70 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::declined;
 use super::reading::Reads;
 use crate::arithmetic::Number;
-use crate::words::{Part, Sentence};
+use crate::words::{Part, Piece, Sentence};
+
+/// The paper invested capital and net operating profit after tax come from,
+/// by page. The copy is 69 pages, 7,914,220 bytes, sha256
+/// `aa3bd7206936ef4f6219c97dcc5bfe358363a6f14c08572731f2a6d37c612af6`, and
+/// the number printed on each page is its place in the file. A quotation is
+/// as printed, a line's break taken as a space.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., \"Return on Capital (ROC), Return on Invested Capital (ROIC) and ",
+            "Return on Equity (ROE): Measurement and Implications\", Stern School of Business, ",
+            "New York University, July 2007, ",
+            $page,
+            ", read on 2026-12-30 at ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/returnmeasures.pdf",
+        )
+    };
+}
+
+/// Where the return on invested capital is defined, over the capital at the
+/// start of the year.
+pub(super) const RETURN_ON_INVESTED_CAPITAL_CITED: &str = cited!("page 7");
+
+/// Where the average of the capital at the two ends of the year is given.
+pub(super) const AVERAGE_CAPITAL_CITED: &str = cited!("pages 10 and 11");
+
+/// Where what the return should measure, and that it can fail to, are said.
+pub(super) const WHAT_THE_RETURN_IS_FOR_CITED: &str = cited!("page 11");
+
+/// Where what a past charge does to the return is said.
+pub(super) const RESTRUCTURING_CHARGE_CITED: &str = cited!("page 14");
+
+/// Where what goodwill is, and does to the return, is said.
+pub(super) const GOODWILL_CITED: &str = cited!("page 40");
+
+/// Where the return's form stands on one line.
+pub(super) const FORM_ON_ONE_LINE_CITED: &str = cited!("page 65, Table 3");
+
+// K, here and below, is
+// `docs/adr/capital-employed-invested-capital-and-nopat.md`, and R is "In
+// plain words" of
+// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`, which
+// says the returns over these two capitals "go wrong the same way" as one over
+// an equity below zero.
+
+/// R's record, "The average, not each balance".
+pub(super) const CAPITAL_BELOW_ZERO_AT_ONE_END: Piece = Piece::Said(
+    "If the capital was below zero at the start or at the end but above zero on average, there is \
+     a figure, and a loss reads as a loss. ",
+);
+
+/// R's record, "Left open": "A capital just above zero gives a very large
+/// return of the right sign".
+pub(super) const CAPITAL_JUST_ABOVE_ZERO: Piece = Piece::Said(
+    "A capital just above zero gives a very large figure, above zero for a profit and below zero \
+     for a loss. ",
+);
+
+/// Follows from the definition: which period the capital is read over.
+pub(super) const THE_CAPITAL_IS_AN_AVERAGE: Piece = Piece::Said(
+    "The capital is the average of the start and the end of the period, so a change that came and \
+     went in between is not seen.",
+);
 
 /// The average capital employed a metric divides by is zero, and no ratio to
 /// zero is defined. Every metric over capital employed is undefined under
@@ -26,8 +89,18 @@ pub(super) const ZERO_CAPITAL_EMPLOYED: &str = "zero_capital_employed";
 pub(super) const ZERO_CAPITAL_EMPLOYED_SAID: Sentence = Sentence {
     name: ZERO_CAPITAL_EMPLOYED,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // R, "What you see instead", said of K's capital employed at zero.
+    said: Part::Written(&[Piece::Said(
+        "What the company owns, less its bills due within a year, was zero on average over the \
+         period.",
+    )]),
+    // K, "Capital employed"; and R's record, under Alternatives: at zero, "an
+    // undefined division".
+    account: Some(Part::Written(&[Piece::Said(
+        "What a company owns, less its bills due within a year, is called its capital employed. \
+         The return on it is the profit for each dollar of that capital, and nothing can be \
+         divided by zero.",
+    )])),
 };
 
 /// The average capital employed a metric divides by is below zero. A return
@@ -40,8 +113,17 @@ pub(super) const NEGATIVE_CAPITAL_EMPLOYED: &str = "negative_capital_employed";
 pub(super) const NEGATIVE_CAPITAL_EMPLOYED_SAID: Sentence = Sentence {
     name: NEGATIVE_CAPITAL_EMPLOYED,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // R, "What you see instead", said of K's capital employed.
+    said: Part::Written(&[Piece::Said(
+        "What the company owns, less its bills due within a year, was below zero on average over \
+         the period.",
+    )]),
+    // R, "Why one over a negative equity misleads", of K's capital employed.
+    account: Some(Part::Written(&[Piece::Said(
+        "What a company owns, less its bills due within a year, is called its capital employed. \
+         It is below zero where those bills come to more than everything the company owns. \
+         Dividing by a number below zero flips the sign, so a loss comes out as a gain.",
+    )])),
 };
 
 /// The average invested capital a metric divides by is zero, and no ratio to
@@ -52,8 +134,18 @@ pub(super) const ZERO_INVESTED_CAPITAL: &str = "zero_invested_capital";
 pub(super) const ZERO_INVESTED_CAPITAL_SAID: Sentence = Sentence {
     name: ZERO_INVESTED_CAPITAL,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // R, "What you see instead", said of K's invested capital at zero.
+    said: Part::Written(&[Piece::Said(
+        "The owners' stake and the debt, less cash and short-term investments, came to zero on \
+         average over the period.",
+    )]),
+    // K, "Invested capital"; and R's record, under Alternatives: at zero, "an
+    // undefined division".
+    account: Some(Part::Written(&[Piece::Said(
+        "The owners' stake in a company and its debt, less its cash and short-term investments, \
+         are called its invested capital. The return on it is the profit for each dollar of that \
+         capital, and nothing can be divided by zero.",
+    )])),
 };
 
 /// The average invested capital a metric divides by is below zero. A return
@@ -66,8 +158,19 @@ pub(super) const NEGATIVE_INVESTED_CAPITAL: &str = "negative_invested_capital";
 pub(super) const NEGATIVE_INVESTED_CAPITAL_SAID: Sentence = Sentence {
     name: NEGATIVE_INVESTED_CAPITAL,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // R, "What you see instead", said of K's invested capital.
+    said: Part::Written(&[Piece::Said(
+        "The owners' stake and the debt, less cash and short-term investments, came to below zero \
+         on average over the period.",
+    )]),
+    // K, "Invested capital"; and R, "Why one over a negative equity
+    // misleads".
+    account: Some(Part::Written(&[Piece::Said(
+        "The owners' stake in a company and its debt, less its cash and short-term investments, \
+         are called its invested capital. It is below zero where a company's cash and short-term \
+         investments come to more than its owners' stake and its debt. Dividing by a number below \
+         zero flips the sign, so a loss comes out as a gain.",
+    )])),
 };
 
 /// Pretax income is zero or negative: there is no profit for the effective
@@ -77,8 +180,16 @@ pub(super) const NON_POSITIVE_PRETAX_INCOME: &str = "non_positive_pretax_income"
 pub(super) const NON_POSITIVE_PRETAX_INCOME_SAID: Sentence = Sentence {
     name: NON_POSITIVE_PRETAX_INCOME,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // K, "The effective tax rate at its edges", its first two edges.
+    said: Part::Written(&[Piece::Said(
+        "The company made no profit before tax, so there is no tax rate to use.",
+    )]),
+    // The same, and "No rate is a setting."
+    account: Some(Part::Written(&[Piece::Said(
+        "The tax rate here is the part of a company's profit that is charged as tax. Where the \
+         profit before tax was zero, or was a loss, there is no profit for tax to be a part of. \
+         The tool does not put another rate in its place.",
+    )])),
 };
 
 /// Pretax income is positive and the effective tax rate is below zero or
@@ -88,8 +199,17 @@ pub(super) const TAX_RATE_OUTSIDE_ZERO_TO_ONE: &str = "tax_rate_outside_zero_to_
 pub(super) const TAX_RATE_OUTSIDE_ZERO_TO_ONE_SAID: Sentence = Sentence {
     name: TAX_RATE_OUTSIDE_ZERO_TO_ONE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // K, "The effective tax rate at its edges", its last two edges.
+    said: Part::Written(&[Piece::Said(
+        "The tax charged was below zero, or was more than the whole profit before tax.",
+    )]),
+    // The same: "A share of a profit lies between none of it and all of it."
+    account: Some(Part::Written(&[Piece::Said(
+        "The part of a profit that is charged as tax lies between none of it and all of it. \
+         Outside that, the period's tax is made up mostly of amounts that belong to other periods, \
+         so it is not a tax on this period's profit. The tool does not put another rate in its \
+         place.",
+    )])),
 };
 
 /// The one concept a `NotApplicable` lets contribute nothing, and only inside
@@ -143,15 +263,12 @@ pub(super) fn net_debt(
 /// carries it, and the cash whose income operating income excludes is
 /// netted.
 ///
-/// Source: Damodaran, A., "Return on Capital (ROC), Return on Invested
-/// Capital (ROIC) and Return on Equity (ROE): Measurement and Implications",
-/// Stern School of Business, New York University, 2007,
-/// <https://pages.stern.nyu.edu/~adamodar/pdfiles/papers/returnmeasures.pdf>,
-/// under "II. Invested Capital": "The reason we net out cash is to be
-/// consistent with the use of operating income as our measure of earnings.
-/// The interest income from cash is not part of operating income."; and Table
-/// 3, the row for Return on Invested Capital, "Measured as" "EBIT (1-t)/ (BV
-/// of Debt + BV of Equity – Cash)".
+/// Source: the paper [`RETURN_ON_INVESTED_CAPITAL_CITED`] names, page 9, under
+/// "II. Invested Capital": "The reason we net out cash is to be consistent
+/// with the use of operating income as our measure of earnings. The interest
+/// income from cash is not part of operating income."; and
+/// [`FORM_ON_ONE_LINE_CITED`], the row for Return on Invested Capital,
+/// "Measured as" "EBIT (1-t)/ (BV of Debt + BV of Equity – Cash)".
 pub(super) fn invested_capital(
     shareholders_equity: &Reads,
     short_term_debt: &Reads,
@@ -213,7 +330,7 @@ pub(super) fn effective_tax_rate(
 /// Net operating profit after tax: operating income times one less the
 /// effective tax rate, over one duration.
 ///
-/// Source: Damodaran 2007, cited at [`invested_capital`], under "a. Return on
+/// Source: [`RETURN_ON_INVESTED_CAPITAL_CITED`], under "a. Return on
 /// Invested Capital", introduced by "In practice, it is usually defined as
 /// follows", whose formula, its layout flattened, reads "Return on Capital
 /// (ROIC) = Operating Income t (1 - tax rate) Book Value of Invested Capital

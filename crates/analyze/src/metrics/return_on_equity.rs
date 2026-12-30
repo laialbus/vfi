@@ -30,7 +30,8 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::return_on_assets::{
-    A_QUARTER_BESIDE_A_YEAR, INVENTED_CLOSING, INVENTED_OPENING, INVENTED_YEAR,
+    A_DISCONTINUED_BUSINESS_COUNTED, A_QUARTER_BESIDE_A_YEAR, INVENTED_CLOSING, INVENTED_OPENING,
+    INVENTED_YEAR,
 };
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
@@ -52,6 +53,13 @@ pub(super) const THE_STAKE_IS_AN_AVERAGE: Piece = Piece::Said(
 pub(super) const A_STAKE_JUST_ABOVE_ZERO: Piece = Piece::Said(
     "A stake just above zero gives a very large figure, above zero for a profit and below zero \
      for a loss. ",
+);
+
+/// Follows from the definition of net income in `canonical-concepts`: what a
+/// return on equity leaves out.
+pub(super) const WHAT_THE_PROFIT_LEAVES_OUT: Piece = Piece::Said(
+    "The profit leaves out the results of a business the company has discontinued, and the part \
+     that belongs to outside owners of companies it controls. ",
 );
 
 /// The average of shareholders' equity at the instants a duration opens and
@@ -176,6 +184,8 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                 "It counts preferred stock, which ranks ahead of common stock, together with the \
                  common. The return on common equity leaves the preferred out. ",
             ),
+            WHAT_THE_PROFIT_LEAVES_OUT,
+            A_DISCONTINUED_BUSINESS_COUNTED,
             A_QUARTER_BESIDE_A_YEAR,
             THE_STAKE_IS_AN_AVERAGE,
         ]),
