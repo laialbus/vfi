@@ -17,6 +17,7 @@ _OFFERED = (
     "Job.stop",
     "Job.take",
     "catalogue",
+    "company",
     "premises_held",
     "ranked_list",
     "stand_in",

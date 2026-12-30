@@ -9,13 +9,14 @@
 //! name and the sentence the catalogue holds under that name, with a place
 //! where the reason itself would be filled in. A reason a company is listed
 //! apart for is whole in the answer, and its sentence is the one analyze
-//! finishes for it.
+//! finishes for it. So is each reason and each note of a company handed over
+//! whole.
 
 use vfi_analyze::catalogue::{
     Catalogue, Run, Shaped, Unheld, Words, place_named, run_named, words_named,
 };
 use vfi_analyze::settings::ShownDigits;
-use vfi_analyze::{Figure, NoShorterForm, shorter};
+use vfi_analyze::{Figure, NoShorterForm, grouped, shorter};
 
 use crate::plain::Plain;
 
@@ -23,10 +24,12 @@ use crate::plain::Plain;
 /// and no case of [`Unheld`], which says what kind of thing was named.
 const UNHELD: &str = "unheld";
 
-/// The state of a part analyze states there is none of, and of a name it
-/// states. Each is this module's own: analyze says either by an `Option`.
+/// The state of what there is none of, of a name there is, and of a number
+/// analyze grouped. Each is this module's own: analyze and a contract say
+/// each by an `Option`.
 const NONE: &str = "none";
 const NAMED: &str = "named";
+const GROUPED: &str = "grouped";
 
 /// What stands between a name store keeps and the shape it is kept with.
 const NAME_FROM_SHAPE: char = '.';
@@ -46,17 +49,17 @@ pub(crate) fn sentence(words: &Words) -> Plain {
 /// `words` as [`sentence`] gives them, or that there are none, which is not
 /// that they are not yet written.
 pub(crate) fn sentence_if_any(words: Option<&Words>) -> Plain {
-    words.map_or_else(|| Plain::state(NONE), sentence)
+    words.map_or_else(none, sentence)
 }
 
-/// The name analyze gives, or that there is none.
-pub(crate) fn name_if_any(name: Option<&'static str>) -> Plain {
+/// The name given, or that there is none.
+pub(crate) fn name_if_any(name: Option<&str>) -> Plain {
     match name {
         Some(name) => Plain::Record(vec![
             ("state", Plain::text(NAMED)),
             ("name", Plain::text(name)),
         ]),
-        None => Plain::state(NONE),
+        None => none(),
     }
 }
 
@@ -146,4 +149,27 @@ pub(crate) fn figure(
             Plain::Truth(shorter.states_another_number()),
         ),
     ]))
+}
+
+/// That there is none of what the name beside it says.
+pub(crate) fn none() -> Plain {
+    Plain::state(NONE)
+}
+
+/// A number as its source published it, which has no shorter form: the
+/// characters published, and the same with their whole part grouped by
+/// analyze's `grouped`, or that they state no number to group.
+pub(crate) fn published(written: &str) -> Plain {
+    Plain::Record(vec![
+        ("written", Plain::text(written)),
+        (
+            "grouped",
+            grouped(written).map_or_else(none, |grouped| {
+                Plain::Record(vec![
+                    ("state", Plain::text(GROUPED)),
+                    ("characters", Plain::text(grouped.characters())),
+                ])
+            }),
+        ),
+    ])
 }
