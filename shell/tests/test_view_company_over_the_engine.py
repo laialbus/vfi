@@ -68,6 +68,23 @@ class HeadingsOverTheEngineTest(unittest.TestCase):
                    for name in names),
             sorted(metric["name"] for metric in catalogue["metrics"]))
 
+    def test_every_concept_the_catalogue_gives_is_under_one_heading(self):
+        catalogue = _ended(vfi_boundary.catalogue())
+
+        self.assertEqual(
+            sorted(name for names in view_company.STATEMENT_HEADINGS.values()
+                   for name in names),
+            sorted(concept["concept"] for concept in catalogue["concepts"]))
+
+
+def _whole(sentence, otherwise):
+    """A sentence of the engine's, or what the page is to say where it is not
+    written or has a place in it."""
+    if (sentence["state"] != "written"
+            or any(run["kind"] == "place" for run in sentence["runs"])):
+        return otherwise
+    return "".join(run["words"] for run in sentence["runs"])
+
 
 class OverTheEngineTest(unittest.TestCase):
 
@@ -170,11 +187,10 @@ class OverTheEngineTest(unittest.TestCase):
                         (says,) = _says(self.page, "says")
                         self.assert_words(says)
                         continue
-                    if part != view_company.STATEMENTS:
-                        self.assertEqual(
-                            _says(self.page, "title"),
-                            [year["closes_at"]["at"]
-                             for year in company["years"]])
+                    self.assertEqual(
+                        _says(self.page, "title"),
+                        [year["closes_at"]["at"]
+                         for year in company["years"]])
                     order = [name for name in stated_at if name in names]
                     self.assertEqual(len(rows), len(order))
                     for row, name in zip(rows, order):
@@ -191,6 +207,89 @@ class OverTheEngineTest(unittest.TestCase):
         self.assertGreater(absences, 0)
         self.assertEqual([text for category, text in self.messages
                           if not category.startswith("qt.")], [])
+
+    def test_every_cell_of_the_statements_shows_what_it_was_handed(self):
+        order = [
+            concept
+            for names in view_company.STATEMENT_HEADINGS.values()
+            for concept in self.catalogue["concepts"]
+            if concept["concept"] in names]
+        met = set()
+        for place in _PLACES:
+            with self.subTest(place=place):
+                company = _ended(self.ask(_cik(place)))
+                stated_at = {
+                    series["concept"]: series["stated_at"]
+                    for series in company["series"]["concepts"]}
+                held = {
+                    (tuple(row["period"].values()), line["concept"]): line
+                    for row in company["history"] for line in row["concepts"]}
+                self.model.pick({"company": company})
+                self.wait()
+                self.assertEqual(self.model.part, view_company.STATEMENTS)
+                rows = _named(self.page, "row")
+                if not company["years"]:
+                    self.assertEqual(rows, [])
+                    continue
+                self.assertEqual(
+                    _says(self.page, "says"), [view_company.LINES_READ])
+                self.assertEqual(
+                    _says(self.page, "heading"),
+                    list(view_company.STATEMENT_HEADINGS))
+                for row, concept in zip(rows, order, strict=True):
+                    name = concept["concept"]
+                    self.assertEqual(_says(row, "measure"), [_whole(
+                        concept["plain_name"],
+                        view_list.NAME_NOT_WRITTEN.format(name=name))])
+                    for cell, year in zip(
+                            _named(row, "year"), company["years"],
+                            strict=True):
+                        (period,) = [
+                            period for period in year.values()
+                            if period["shape"] == stated_at[name]]
+                        met.add(self.assert_line_shown(cell, held.get(
+                            (tuple(period.values()), name))))
+        self.assertLessEqual(
+            {None, "Unknown", "read", "asserted", "silence"}, met)
+        self.assertEqual([text for category, text in self.messages
+                          if not category.startswith("qt.")], [])
+
+    def assert_line_shown(self, cell, line):
+        """Holds that a cell shows a line as handed, and says how the line
+        stands: its state, the way its amount was set, or None where nothing
+        is held."""
+        def said(kind, name, otherwise):
+            (told,) = [told for told in self.catalogue[kind]
+                       if told["name"] == name]
+            return _whole(told["said"], otherwise)
+
+        def characters(amount):
+            grouped = amount["grouped"]
+            return (grouped["characters"] if grouped["state"] == "grouped"
+                    else amount["written"])
+
+        self.assertEqual(_named(cell, "sign"), [])
+        because = _says(cell, "because")
+        if line is None or line["state"] != "Value":
+            self.assertEqual(_named(cell, "figure"), [])
+            self.assertEqual(_named(cell, "beside"), [])
+            self.assertEqual(because, [
+                view_company.NOT_HELD if line is None
+                else said("states", line["state"],
+                          view_company.STATE_NOT_WRITTEN)])
+            self.assert_words(because[0])
+            return line and line["state"]
+        set_by = line["set_by"]
+        self.assertEqual(because, [])
+        self.assertEqual(
+            _says(cell, "figure"), [characters(line["amount"])])
+        self.assertEqual(_says(cell, "beside"), [
+            characters(kept["amount"])
+            for kept in set_by.get("kept_beside", [])])
+        self.assertEqual(
+            _says(cell, "way"), [] if set_by["way"] == "read"
+            else [said("ways", set_by["way"], view_company.WAY_NOT_WRITTEN)])
+        return set_by["way"]
 
     def assert_shown(self, cell, outcome):
         """Holds that a cell shows an outcome, and says whether it is an
