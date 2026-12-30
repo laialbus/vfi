@@ -16,11 +16,9 @@
 //! at the base year, and nothing marks it. A zero at the computing year is the
 //! figure `-1`: a dividend that fell to nothing fell by all of itself.
 //!
-//! Source: Damodaran, A., *Investment Valuation*, 2nd ed., John Wiley and
-//! Sons, 2002, chapter 11, "Estimating Growth", read from the author's own
-//! copy of the chapter,
-//! <https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch11.pdf>, sha256
-//! `df01bdb8fc7706c1038c62b04aaebb7878f6b66acca85eeef3c8297020a44bf2`. Page 3:
+//! Source: the chapter `cited` names, once, for these comments and for the
+//! source a reader is shown. Its printed page numbers match their positions.
+//! The copy is 129,946 bytes and was read again on 2026-12-30. Page 3:
 //! "the geometric mean takes into account the compounding that occurs from
 //! period to period". The geometric average that sentence introduces is set
 //! as a fraction with a superscript: earnings now over earnings n years ago,
@@ -52,7 +50,56 @@ use super::reading::{first_and_last, first_and_last_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
-use crate::words::{Part, Sentence};
+use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
+
+/// Where a passage of the chapter stands, by its page.
+macro_rules! cited {
+    ($page:literal) => {
+        concat!(
+            "Damodaran, A., Investment Valuation, 2nd ed., John Wiley and Sons, 2002, chapter ",
+            "11, \"Estimating Growth\", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/valn2ed/ch11.pdf, 52 pages, ",
+            "sha256 df01bdb8fc7706c1038c62b04aaebb7878f6b66acca85eeef3c8297020a44bf2, page ",
+            $page,
+        )
+    };
+}
+
+/// Where the chapter says how far past growth tells of growth to come.
+const PAST_AND_FUTURE_GROWTH_CITED: &str = cited!("2");
+
+/// Where the chapter states the form, and what it is the better measure of.
+const GEOMETRIC_AVERAGE_CITED: &str = cited!("3");
+
+/// Where the chapter says what the form does not see.
+const YEARS_BETWEEN_CITED: &str = cited!("4");
+
+// G, here and below, is `docs/adr/dividend-growth-rate.md`, T is "In plain
+// words" of `docs/adr/figures-in-two-currencies-without-a-price.md`, O is
+// `docs/adr/canonical-concepts-open-questions.md` and D is
+// `docs/adr/dividend-quality-heuristics.md`.
+
+/// How many years the rate compounds over, as a sentence fills it in.
+const YEARS: Piece = Piece::Preset("dividend_growth_years");
+
+/// O, "What supports the two zeroes".
+const SILENCE_IS_NONE: Piece = Piece::Said(
+    "Where a company's filings for a year say nothing at all of dividends, the tool reads that \
+     as none. ",
+);
+
+/// The two years the example's rate reads.
+const INVENTED_EARLIER_YEAR: Dated = Dated::Over("2019-01-01", "2019-12-31");
+const INVENTED_LATER_YEAR: Dated = Dated::Over("2024-01-01", "2024-12-31");
+
+/// What the example's company declared a share in the year `at`.
+const fn invented_dividend(at: Dated, amount: &'static str) -> Invented {
+    Invented::Amount {
+        of: Concept::DividendsDeclaredPerShare,
+        at,
+        amount,
+    }
+}
 
 /// The base year declared no dividend per common share, and no rate of growth
 /// from nothing is defined. It names a zero at the year
@@ -64,8 +111,30 @@ const ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE: &str =
 pub(super) const ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Sentence {
     name: ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
     carries: &[],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // G, "A zero, and a negative", "A zero at the base year".
+    said: Part::Written(&[Piece::Said(
+        "The company declared no dividend in the year the growth is measured from.",
+    )]),
+    account: Some(Part::Written(&[
+        // G, "Which years are read"; and "A zero, and a negative": "however
+        // much it pays now".
+        Piece::Said(
+            "The growth is measured from an earlier year. Unless the setting is changed, that is \
+             the one ",
+        ),
+        YEARS,
+        Piece::Said(
+            " years before. In that year there was no dividend, and there is no rate of growth \
+             from nothing, however much the company declares now. ",
+        ),
+        // G, "Consequences": "has no rate until n years after it first paid".
+        Piece::Said(
+            "The figure can come back once the year it is measured from is one with a dividend. ",
+        ),
+        SILENCE_IS_NONE,
+        // O, "What the zero costs when it is wrong".
+        Piece::Said("So the blank can also be a dividend the tool did not find."),
+    ])),
 };
 
 pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
@@ -77,12 +146,155 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                   it, to the root of dividend_growth_years, less one. It is stated over a \
                   year, and reads this year and that year, finding each year between and \
                   reading none of them.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // G, its title.
+        plain_name: Part::Written(&[Piece::Said("Dividend growth rate")]),
+        measures: Part::Written(&[
+            // T, "What a growth rate is."
+            Piece::Said(
+                "How fast the dividend a company declares on each common share grew each year, on \
+                 average, over a number of years. ",
+            ),
+            // G, "Which years are read" and "The setting".
+            Piece::Said(
+                "It compares two years: the year the figure is for, and an earlier one. How many \
+                 years lie from the one to the other is a setting, which starts at ",
+            ),
+            YEARS,
+            // The form, on each side of 0.
+            Piece::Said(
+                ". At 0 the two dividends are the same. Above 0 the later one is larger, and \
+                 below 0 it is smaller. ",
+            ),
+            // T's invented case, its rate worked and said of each $1; and G,
+            // "Why this form": "It is a rate per year that compounds back to
+            // the figures it was read from".
+            Piece::Example(Example {
+                said: &[
+                    Told::Said("In an invented case, the dividend was $"),
+                    Told::Shown(invented_dividend(INVENTED_EARLIER_YEAR, "1.00")),
+                    Told::Said(" a share in the earlier year and is $"),
+                    Told::Shown(invented_dividend(INVENTED_LATER_YEAR, "1.25")),
+                    Told::Said(" now. The growth rate is "),
+                    Told::Result,
+                    Told::Said(". So each $1 of dividend grew by about $"),
+                    Told::Result,
+                    Told::Said(
+                        " a year. Growing by that much every year, each year on top of the last, \
+                         leads from the first dividend to the second.",
+                    ),
+                ],
+                unshown: &[
+                    invented_dividend(Dated::Over("2020-01-01", "2020-12-31"), "1.00"),
+                    invented_dividend(Dated::Over("2021-01-01", "2021-12-31"), "1.00"),
+                    invented_dividend(Dated::Over("2022-01-01", "2022-12-31"), "1.00"),
+                    invented_dividend(Dated::Over("2023-01-01", "2023-12-31"), "1.00"),
+                ],
+                at: INVENTED_LATER_YEAR,
+            }),
+        ]),
+        high: Part::Written(&[
+            // T, "What a growth rate is."; then the chapter, page 2.
+            Piece::Said(
+                "A high figure means that the dividend grew fast from the earlier year to the \
+                 later one. It does not say that it will go on growing. Damodaran writes: ",
+            ),
+            Piece::Quoted {
+                words: "While past growth is not always a good indicator of future growth, it \
+                        does convey information that can be valuable while making estimates for \
+                        the future.",
+                cited: PAST_AND_FUTURE_GROWTH_CITED,
+            },
+            // The plain-words record's review, its third condition; so too
+            // the low figure.
+            Piece::Said(
+                " He says that of a company's revenues and earnings, and not of its dividend. It \
+                 is one author's account, and not advice to buy or sell. Beyond that, the tool \
+                 does not know how to read a high figure. No source it has read for this figure \
+                 says.",
+            ),
+        ]),
+        low: Part::Written(&[
+            // The form below 0; and G, "A zero at the computing year": "a
+            // dividend that fell to nothing fell by all of itself".
+            Piece::Said(
+                "Below 0, the later dividend is smaller than the earlier one. The figure is minus \
+                 1, the lowest it can be, when the company declared a dividend in the earlier \
+                 year and none in the later one. Beyond that, the tool does not know how to read \
+                 a low figure. No source it has read for this figure says.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // G, "The one-period excess"; and "What no check can see", "A
+            // special dividend, or a declaration moved across a year end".
+            Piece::Said(
+                "It reads only the two years at the ends. A special dividend counted in the later \
+                 year reads as growth. So does a dividend declared a few weeks early, so that it \
+                 falls in that year. In the earlier year either one reads as slower growth, or as \
+                 a decline. Nothing here marks it. ",
+            ),
+            // G, "What no check can see", "The path between the ends."
+            Piece::Said(
+                "The figure does not see the years between. A dividend cut to nothing in one of \
+                 them and then restored reads the same as one that was never cut. The dividend \
+                 streak does show such a year, if it is among the years it counts. ",
+            ),
+            // The chapter, page 4.
+            Piece::Said("Damodaran, writing of earnings, says this kind of average "),
+            Piece::Quoted {
+                words: "ignores the information in the intermediate observations",
+                cited: YEARS_BETWEEN_CITED,
+            },
+            // G, "A zero at the computing year"; and "What no check can see",
+            // "A wrong silence zero."
+            Piece::Said(". A dividend stopped in the later year reads as minus 1. "),
+            SILENCE_IS_NONE,
+            Piece::Said("So minus 1 can also be a dividend the tool did not find. "),
+            // D, "Splits"; and what its Context quotes of this rate, "reads
+            // two years across the same exposure".
+            Piece::Said(
+                "If the company split its shares between the two years, the earlier dividend can \
+                 still be the one for a share before the split. The figure then reads lower than \
+                 it should. After a reverse split it can read higher. ",
+            ),
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said("It says nothing of whether the company can afford the dividend. "),
+            // G, "A zero at the base year", "Which years are read" and "How
+            // absence composes".
+            Piece::Said(
+                "There is no figure where the company declared no dividend in the earlier year. \
+                 There is none either where the dividend of one of the two years could not be \
+                 read, or where any year from the earlier to the later is missing from the \
+                 company's history, because the tool does not use fewer years instead. A year \
+                 between that is there, but whose dividend could not be read, changes nothing. ",
+            ),
+            // T, "What fixing it means here."; and the record on which
+            // duration is a year, "A duration that is not a year".
+            Piece::Said(
+                "There is no figure either where the two dividends are in different currencies, or \
+                 for a quarter.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // The chapter, page 3; and G, "What the source does not fix."
+            Piece::Said(
+                "Damodaran's book, which gives the form for a company's earnings. He calls it the \
+                 geometric average, and sets it against a simple average of each year's growth: ",
+            ),
+            Piece::Quoted {
+                words: "The geometric average is a much more accurate measure of true growth in \
+                        past earnings, especially when year-to-year growth has been erratic.",
+                cited: GEOMETRIC_AVERAGE_CITED,
+            },
+            Piece::Said(" He says that the point "),
+            Piece::Quoted {
+                words: "also applies to revenues",
+                cited: GEOMETRIC_AVERAGE_CITED,
+            },
+            Piece::Said(
+                ". That is one author's account, and he does not give the form for dividends. \
+                 Using it for a dividend is the tool's own decision.",
+            ),
+        ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
         stated_at: Shape::Duration,

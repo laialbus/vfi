@@ -2,7 +2,8 @@
 //! the consecutive paying years ending there, counted to at most
 //! `dividend_streak_years`, or the one reason it has none.
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Period, Resolution, Row, Rule, SetBy, Silence,
@@ -304,5 +305,332 @@ fn the_streak_is_stated_at_every_duration_and_at_no_instant() {
     assert_eq!(outcome_at(&hand_over, &instant), None);
     for year in 2018..=2024 {
         assert!(outcome_at(&hand_over, &calendar(year)).is_some(), "{year}");
+    }
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, .. } => format!("\"{words}\""),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts of the metric, in the order a reader is shown them.
+fn parts() -> [Words; 6] {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    [
+        metric.plain_name,
+        metric.measures,
+        metric.high,
+        metric.low,
+        metric.misleads,
+        metric.source,
+    ]
+}
+
+/// The six parts as a reader is shown them, each of which is written.
+fn said() -> [String; 6] {
+    parts().map(|part| shown(&part).expect("the part is written"))
+}
+
+/// `outcome`, a figure of the metric, as a reader is shown it.
+fn as_shown(outcome: Outcome) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("the metric is a figure over the example's amounts, and gave {outcome:?}");
+    };
+    shorter(&figure, Figure::Metric(NAME), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// The preset of the setting named `name`, as it is recorded.
+fn preset_of(name: &str) -> String {
+    handed(Vec::new(), &Settings::preset())
+        .premises()
+        .settings()
+        .iter()
+        .find(|setting| &*setting.name == name)
+        .expect("the setting is recorded")
+        .value
+        .to_string()
+}
+
+/// The sentence and the account of the condition named `name`.
+fn condition(name: &str) -> [String; 2] {
+    let told = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    [
+        shown(&told.said).expect("the sentence is written"),
+        told.account
+            .as_ref()
+            .and_then(shown)
+            .expect("the account is written"),
+    ]
+}
+
+/// The metrics that ask the condition named `name`, in the catalogue's order.
+fn asking(name: &str) -> Vec<&'static str> {
+    catalogue()
+        .metrics
+        .iter()
+        .filter(|metric| metric.conditions.iter().any(|asked| asked.name == name))
+        .map(|metric| metric.name)
+        .collect()
+}
+
+/// `rows` with the row at the calendar year `year` replaced by one whose
+/// dividend is `dividend`.
+fn with(rows: Vec<Row>, year: u32, dividend: Resolution) -> Vec<Row> {
+    rows.into_iter()
+        .map(|stated| {
+            if *stated.period() == calendar(year) {
+                row(calendar(year), dividend.clone())
+            } else {
+                stated
+            }
+        })
+        .collect()
+}
+
+/// The calendar years `from` to 2024, each declaring the same dividend.
+fn steady(from: u32) -> Vec<Row> {
+    (from..=2024)
+        .map(|year| row(calendar(year), value("0.25")))
+        .collect()
+}
+
+/// The streak at 2024 among `rows`, under the preset.
+fn at_2024(rows: Vec<Row>) -> Outcome {
+    streak(rows, &calendar(2024), &Settings::preset())
+}
+
+#[test]
+fn every_part_is_written_and_says_the_settings_preset() {
+    let [name, measures, high, _, misleads, _] = said();
+    assert_eq!(name, "Dividend streak");
+    let preset = preset_of("dividend_streak_years");
+    for (part, told) in [
+        (measures, format!("starts at {preset}. ")),
+        (high, format!("starts out counting to {preset} at most")),
+        (misleads, format!("starts at {preset} years. ")),
+    ] {
+        assert!(part.contains(&told), "{part}");
+    }
+}
+
+/// The last of the example's years is a cut.
+#[test]
+fn the_example_shows_the_figure_analyze_gives() {
+    let rows = [(2021, "0"), (2022, "0.50"), (2023, "0.60"), (2024, "0.40")]
+        .into_iter()
+        .map(|(year, amount)| row(calendar(year), value(amount)))
+        .collect();
+    let figure = as_shown(at_2024(rows));
+    let [_, measures, ..] = said();
+    let expected = format!(
+        "declared $0 a share in one year, then $0.50, then $0.60, and then $0.40. Its streak is \
+         {figure} years."
+    );
+    assert!(measures.ends_with(&expected), "{measures}");
+}
+
+#[test]
+fn a_cut_or_a_raise_changes_nothing_unless_the_cut_is_to_nothing() {
+    let paid = figure("10");
+    assert_eq!(at_2024(steady(2014)), paid);
+    for declared in ["0.01", "9"] {
+        assert_eq!(
+            at_2024(with(steady(2014), 2020, value(declared))),
+            paid,
+            "{declared}"
+        );
+    }
+    assert_eq!(at_2024(with(steady(2014), 2020, value("0"))), figure("4"));
+}
+
+#[test]
+fn a_year_the_filings_are_silent_on_ends_the_streak_at_the_years_after_it() {
+    assert_eq!(
+        at_2024(with(steady(2014), 2021, silent_zero())),
+        figure("3")
+    );
+}
+
+#[test]
+fn a_short_history_that_paid_throughout_has_no_figure_and_not_a_short_streak() {
+    assert_eq!(
+        at_2024(steady(2021)),
+        absent(Reason::no_period(calendar(2024), "preceding_year".into()))
+    );
+    let [.., misleads, _] = said();
+    assert!(
+        misleads.contains("has a blank here, and not a short streak"),
+        "{misleads}"
+    );
+}
+
+#[test]
+fn a_dividend_unread_in_a_year_the_count_reaches_leaves_no_figure_and_in_one_beyond_changes_nothing()
+ {
+    let reached = with(steady(2014), 2020, unknown());
+    let reason = Reason::input_unknown(&reached[6], Concept::DividendsDeclaredPerShare)
+        .expect("the dividend is Unknown in 2020");
+    assert_eq!(at_2024(reached.clone()), absent(reason));
+    assert_eq!(at_2024(with(reached, 2022, value("0"))), figure("2"));
+}
+
+/// Every other concept at a loss, and the figure as it was.
+#[test]
+fn whether_the_company_could_afford_the_dividend_changes_nothing() {
+    let rows = steady(2014)
+        .into_iter()
+        .map(|stated| {
+            Row::at(
+                stated.period().clone(),
+                std::array::from_fn(|at| match Concept::ALL[at] {
+                    read @ Concept::DividendsDeclaredPerShare => stated.of(read).clone(),
+                    _ => value("-9000"),
+                }),
+            )
+        })
+        .collect();
+    assert_eq!(at_2024(rows), figure("10"));
+}
+
+const CLAIM: &str = "In a sufficient number of instances, our research indicates there is a greater \
+                     likelihood for price volatility and less reliability in the trends of \
+                     earnings and dividends for companies with shorter track records of \
+                     uninterrupted dividend payments.";
+
+const CAUTION: &str = "we lack a single empirical measurement that explains this phenomenon";
+
+/// Over every part the catalogue holds, and not the streak's alone.
+#[test]
+fn the_publishers_claim_never_stands_without_its_caution_next() {
+    let quoted: Vec<Vec<String>> = catalogue()
+        .metrics
+        .iter()
+        .flat_map(|metric| {
+            [
+                &metric.plain_name,
+                &metric.measures,
+                &metric.high,
+                &metric.low,
+                &metric.misleads,
+                &metric.source,
+            ]
+        })
+        .filter_map(|part| match part {
+            Words::NotYetWritten => None,
+            Words::Written(runs) => Some(
+                runs.iter()
+                    .filter_map(|run| match run {
+                        Run::Quoted { words, .. } => Some(words.to_string()),
+                        Run::Said(_) | Run::Place(_) => None,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        })
+        .filter(|quoted| quoted.iter().any(|words| words == CLAIM))
+        .collect();
+    assert_eq!(quoted.len(), 2, "the high part and the low part");
+    for part in quoted {
+        let at = part
+            .iter()
+            .position(|words| words == CLAIM)
+            .expect("the part quotes the claim");
+        assert_eq!(part.get(at + 1).map(String::as_str), Some(CAUTION));
+    }
+}
+
+#[test]
+fn how_a_long_and_a_short_streak_are_read_is_the_publishers_view_and_not_advice() {
+    let [_, _, high, low, ..] = parts();
+    for part in [high, low] {
+        let Words::Written(runs) = &part else {
+            panic!("the part is written");
+        };
+        for run in runs {
+            if let Run::Quoted { cited, .. } = run {
+                assert!(
+                    cited.contains(
+                        "under \"Criterion 5: At Least 25 Years of Uninterrupted Dividends\", \
+                         read whole on 2026-12-30"
+                    ) && cited.ends_with("was not read"),
+                    "{cited}"
+                );
+            }
+        }
+        let words = shown(&part).expect("the part is written");
+        for told in [
+            "Investment Quality Trends, a newsletter",
+            "one publisher's view, and not advice to buy or sell",
+            "does not know how to read the figure",
+        ] {
+            assert!(words.contains(told), "{words}");
+        }
+    }
+}
+
+#[test]
+fn the_source_says_that_none_defines_it_and_that_the_form_is_the_tools_own() {
+    let [.., source] = said();
+    assert!(
+        source.starts_with(
+            "No source opened for this figure defines it. The form is the tool's own."
+        ),
+        "{source}"
+    );
+    assert!(
+        source.ends_with("this figure is not its count."),
+        "{source}"
+    );
+}
+
+/// Read as a sign, at two years, over a window, as a mean and over a price.
+#[test]
+fn the_condition_below_zero_is_said_so_as_to_hold_for_every_metric_that_asks_it() {
+    let negative = "negative_dividends_declared_per_share";
+    let [said, account] = condition(negative);
+    assert_eq!(
+        asking(negative),
+        [
+            NAME,
+            "dividend_growth_rate",
+            "dividend_discount_value_per_share",
+            "dividend_discount_margin_of_safety",
+            "dividend_yield_per_share",
+            "relative_dividend_yield_per_share",
+            "dividend_per_share_increase_years",
+        ]
+    );
+    assert!(
+        account.starts_with("This figure, or a part of it,"),
+        "{account}"
+    );
+    for words in [said, account] {
+        for of_some_alone in [
+            "streak", "growth", "yield", "average", "price", "value", "raise",
+        ] {
+            assert!(!words.contains(of_some_alone), "{words}");
+        }
     }
 }
