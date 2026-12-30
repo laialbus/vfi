@@ -3,7 +3,10 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::rank::Better;
+use vfi_analyze::settings::default_composite;
+use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row, SetBy, Silence,
@@ -390,4 +393,177 @@ fn adding_the_metrics_adds_no_setting_and_keeps_the_version() {
             ("graham_aaa_bond_yield", "0.08"),
         ]
     );
+}
+
+/// What a reader is shown of words that are written, a source's own words
+/// between marks; or none where they are not yet written.
+fn shown(words: &Words) -> Option<String> {
+    match words {
+        Words::NotYetWritten => None,
+        Words::Written(runs) => Some(
+            runs.iter()
+                .map(|run| match run {
+                    Run::Said(said) => said.to_string(),
+                    Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+                    Run::Place(place) => format!("{place:?}"),
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The six parts a reader is shown of `name`: its name, what it measures, a
+/// high figure, a low one, where it misleads and its source.
+fn six(name: &str) -> [String; 6] {
+    let catalogue = catalogue();
+    let metric = catalogue
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    [
+        &metric.plain_name,
+        &metric.measures,
+        &metric.high,
+        &metric.low,
+        &metric.misleads,
+        &metric.source,
+    ]
+    .map(|part| shown(part).expect("the part is written"))
+}
+
+/// `outcome`'s figure as a reader is shown a figure of `name`.
+fn as_shown(outcome: Outcome, name: &str) -> String {
+    let Outcome::Value { figure, .. } = outcome else {
+        panic!("{name} is a figure at the instant");
+    };
+    shorter(&figure, Figure::Metric(name), catalogue().shown.digits)
+        .expect("the catalogue holds the metric")
+        .characters()
+        .to_string()
+}
+
+/// Which way the default ranking counts `name`.
+fn better(name: &str) -> Option<Better> {
+    default_composite()
+        .criteria
+        .into_iter()
+        .find(|criterion| &*criterion.metric == name)
+        .map(|criterion| criterion.better)
+}
+
+#[test]
+fn every_part_of_the_current_ratio_is_written_and_its_source_is_its_own_item() {
+    let [name, .., source] = six("current_ratio");
+    assert_eq!(name, "Current ratio");
+    assert!(
+        source.contains(
+            "\"Current ratio = Current assets ÷ Current liabilities\" (CFA Institute, CFA Program \
+             Level II Financial Ratio List, item 1, "
+        ),
+        "{source}"
+    );
+}
+
+/// The amounts the example invents, handed to analyze as a filer's.
+#[test]
+fn the_example_of_the_current_ratio_shows_the_figure_analyze_gives() {
+    let worked = outcome(
+        "current_ratio",
+        &[
+            (Concept::CurrentAssets, value("1300")),
+            (Concept::CurrentLiabilities, value("1000")),
+        ],
+    );
+    let [_, measures, ..] = six("current_ratio");
+    let example = format!(
+        "For an invented company, $1,300 against $1,000 due gives {}.",
+        as_shown(worked, "current_ratio")
+    );
+    assert!(measures.ends_with(&example), "{measures}");
+}
+
+#[test]
+fn a_high_current_ratio_is_called_better_only_as_the_default_ranking_counts_it() {
+    assert_eq!(better("current_ratio"), Some(Better::Higher));
+    let [_, _, high, ..] = six("current_ratio");
+    assert!(
+        high.starts_with("In the tool's default ranking, higher is better."),
+        "{high}"
+    );
+    assert!(high.contains("not advice to buy or sell"), "{high}");
+}
+
+#[test]
+fn a_current_ratio_is_below_one_where_the_bills_are_the_larger_and_above_it_where_not() {
+    for (current_assets, expected) in [("3", "0.75"), ("4", "1"), ("5", "1.25")] {
+        assert_eq!(
+            outcome(
+                "current_ratio",
+                &[
+                    (Concept::CurrentAssets, value(current_assets)),
+                    (Concept::CurrentLiabilities, value("4")),
+                ]
+            ),
+            figure(expected)
+        );
+    }
+}
+
+#[test]
+fn cash_and_goods_not_yet_sold_leave_the_current_ratio_as_it_is() {
+    for (cash, inventory) in [("9", "0"), ("0", "9")] {
+        assert_eq!(
+            outcome(
+                "current_ratio",
+                &[
+                    (Concept::CurrentAssets, value("9")),
+                    (Concept::CashAndEquivalents, value(cash)),
+                    (Concept::Inventory, value(inventory)),
+                    (Concept::CurrentLiabilities, value("4")),
+                ]
+            ),
+            figure("2.25")
+        );
+    }
+}
+
+#[test]
+fn a_company_of_every_kind_but_operating_has_no_current_ratio() {
+    for concept in [Concept::CurrentAssets, Concept::CurrentLiabilities] {
+        let applies_to = concept.definition().applies_to;
+        for kind in [
+            Kind::Bank,
+            Kind::Insurer,
+            Kind::Reit,
+            Kind::InvestmentCompany,
+        ] {
+            assert!(applies_to.excluding(kind).is_some(), "{concept:?} {kind:?}");
+        }
+        assert!(applies_to.excluding(Kind::Operating).is_none());
+    }
+}
+
+#[test]
+fn each_day_is_a_current_ratio_of_its_own_balances() {
+    let quarter_end = Period::Instant {
+        at: "2025-06-28".into(),
+    };
+    let on = |period: &Period, current_assets: &str| {
+        row(
+            period.clone(),
+            &[
+                (Concept::CurrentAssets, value(current_assets)),
+                (Concept::CurrentLiabilities, value("4")),
+            ],
+        )
+    };
+    let hand_over = handed(vec![on(&quarter_end, "2"), on(&year_end(), "9")]);
+    for (period, expected) in [(&quarter_end, "0.5"), (&year_end(), "2.25")] {
+        assert_eq!(
+            outcome_at(&hand_over, period, "current_ratio"),
+            Some(figure(expected)),
+            "{period:?}"
+        );
+    }
 }
