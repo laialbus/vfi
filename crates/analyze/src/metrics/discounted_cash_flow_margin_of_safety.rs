@@ -41,6 +41,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 // Words the two margins of safety share. F is
@@ -65,24 +66,36 @@ pub(super) const A_LOW_MARGIN: Piece = Piece::Said(
 );
 
 /// What leads to the author's caution on a value that differs from a price.
-pub(super) const OF_A_VALUE_AND_A_PRICE: Piece =
-    Piece::Said("Damodaran writes of a value that differs from the market price: ");
+pub(super) const OF_A_VALUE_AND_A_PRICE: Piece = Piece::Shared(&[
+    Piece::Said("Damodaran writes of a value that differs from the "),
+    Piece::Term {
+        words: "market",
+        of: Term::Market,
+    },
+    Piece::Said(" price: "),
+]);
 
 /// The chapter on dividend discount models, page 6.
-pub(super) const YOU_ARE_RIGHT: Piece = Piece::Quoted {
-    words: "There are three possible explanations for this deviation. One is that you are right \
-            and the market is wrong",
-    cited: dividend_discount_models_cited!("6"),
-};
+pub(super) const YOU_ARE_RIGHT: Piece = Piece::Shared(&[
+    Piece::Quoted {
+        words: "There are three possible explanations for this deviation. One is that you are \
+                right and the market is wrong",
+        cited: dividend_discount_models_cited!("6"),
+    },
+    Piece::Beside(&[Term::Market]),
+]);
 
 pub(super) const THE_OTHER_TWO: Piece = Piece::Said(". The other two are ");
 
 /// The same page.
-pub(super) const YOU_ARE_WRONG: Piece = Piece::Quoted {
-    words: "that the market is right and you are wrong or that the difference is too small to \
-            draw any conclusions",
-    cited: dividend_discount_models_cited!("6"),
-};
+pub(super) const YOU_ARE_WRONG: Piece = Piece::Shared(&[
+    Piece::Quoted {
+        words: "that the market is right and you are wrong or that the difference is too small to \
+                draw any conclusions",
+        cited: dividend_discount_models_cited!("6"),
+    },
+    Piece::Beside(&[Term::Market]),
+]);
 
 /// What the second of the three comes to for a wide margin.
 pub(super) const NO_SAFETY_IF_WRONG: Piece =
@@ -103,10 +116,14 @@ pub(super) const NOT_BROUGHT_UP_TO_THE_PRICE: Piece = Piece::Said(
 
 /// F, "The margin of safety": "The value per share is computed where the
 /// margin is absent."
-pub(super) const THE_VALUE_STILL_STANDS: Piece = Piece::Said(
-    " Where the price is all that is missing, the value per share is still shown, because it \
-     needs none.",
-);
+pub(super) const THE_VALUE_STILL_STANDS: Piece = Piece::Shared(&[
+    Piece::Said(" Where the price is all that is missing, the value "),
+    Piece::Term {
+        words: "per share",
+        of: Term::Share,
+    },
+    Piece::Said(" is still shown, because it needs none."),
+]);
 
 /// F, "The margin of safety", "The origin of the term."
 pub(super) const THE_FORM_IS_THE_TOOLS: Piece = Piece::Said(

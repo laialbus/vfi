@@ -8,18 +8,23 @@
 //! every duration a reader computes at, and no year test is made here.
 
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 /// What free cash flow is, as the Commission has it, for the source a reader
 /// is shown. The passage is the one the accepted record quotes.
-pub(super) const FREE_CASH_FLOW_FORM: Piece = Piece::Quoted {
-    words: "typically calculated as cash flows from operating activities as presented in the \
-            statement of cash flows under GAAP, less capital expenditures",
-    cited: "Securities and Exchange Commission, Division of Corporation Finance, Compliance and \
-            Disclosure Interpretations: Non-GAAP Financial Measures, Section 102, Question \
-            102.07, May 17, 2016, https://www.sec.gov/corpfin/non-gaap-financial-measures, as \
-            the tool's own record of its cash flow method quotes it",
-};
+pub(super) const FREE_CASH_FLOW_FORM: Piece = Piece::Shared(&[
+    Piece::Quoted {
+        words: "typically calculated as cash flows from operating activities as presented in the \
+                statement of cash flows under GAAP, less capital expenditures",
+        cited: "Securities and Exchange Commission, Division of Corporation Finance, Compliance \
+                and Disclosure Interpretations: Non-GAAP Financial Measures, Section 102, \
+                Question 102.07, May 17, 2016, \
+                https://www.sec.gov/corpfin/non-gaap-financial-measures, as the tool's own record \
+                of its cash flow method quotes it",
+    },
+    Piece::Beside(&[Term::OperatingCashFlow, Term::CapitalExpenditure]),
+]);
 
 /// The free cash flow a metric divides by is zero, and no fraction of zero is
 /// defined. Every metric over free cash flow is undefined under this one
