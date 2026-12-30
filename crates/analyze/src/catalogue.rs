@@ -24,7 +24,7 @@ use std::fmt;
 use std::num::NonZeroU32;
 
 use vfi_contracts::analyze_store::{Note, Reason};
-use vfi_contracts::canonical_concepts::{Concept, Period};
+use vfi_contracts::canonical_concepts::{Concept, Period, Resolution, SetBy};
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
 use crate::arithmetic::places::{self, UNDRAWN};
@@ -58,6 +58,10 @@ pub struct Catalogue {
     pub shapes: Vec<ShapeSaid>,
     /// Every concept of the vocabulary, in the vocabulary's order.
     pub concepts: Vec<Input>,
+    /// Each state a concept resolves to, in the vocabulary's order.
+    pub states: Vec<Told>,
+    /// Each way a value is set, in the vocabulary's order.
+    pub ways: Vec<Told>,
     /// Every reason a metric is absent, each with the shapes it takes.
     pub reasons: Vec<Shaped>,
     /// Every rule that seeks another period, which a `no_period` reason
@@ -130,12 +134,14 @@ pub struct Metric {
     pub terms_named: Vec<ExplainedBy>,
 }
 
-/// A concept with its name for a reader.
+/// A concept with its name for a reader and what the line it names is.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Input {
     pub concept: Concept,
     pub plain_name: Words,
+    /// What the line is, and never how a high or a low amount of it is read.
+    pub what_it_is: Words,
     /// The entries that explain the terms its parts use, each once, in the
     /// order they first stand there.
     pub terms_named: Vec<ExplainedBy>,
@@ -192,8 +198,9 @@ pub struct ShapeSaid {
 }
 
 /// What a reader is told of a reason, a shape of one, a rule, a condition, a
-/// note, a reason a series is not drawn, a range, a use of a metric, a reason
-/// a company is listed apart or a reason a request is refused.
+/// note, a state of a concept, a way a value is set, a reason a series is not
+/// drawn, a range, a use of a metric, a reason a company is listed apart or a
+/// reason a request is refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Told {
@@ -356,6 +363,8 @@ pub fn catalogue() -> Catalogue {
         units: metrics::units(),
         shapes: metrics::shapes(),
         concepts: concepts::all(),
+        states: told(concepts::STATES),
+        ways: told(concepts::WAYS),
         reasons: reasons::catalogued(),
         rules: told(metrics::rules()),
         conditions: told(metrics::conditions()),
@@ -400,6 +409,18 @@ pub fn price_reason_said(reason: &fetch_analyze::Reason) -> Words {
 /// currency, or that its words are not yet written.
 pub fn unstated_said(unstated: Unstated) -> Words {
     whole(reasons::unstated_said(unstated, &kept)).expect(NAMES_NOTHING)
+}
+
+/// What a reader is told of `state`, what a concept resolved to at a period:
+/// the sentence of the entry the catalogue holds under the state's name.
+pub fn state_said(state: &Resolution) -> Words {
+    plain(concepts::state(state).said).expect(HELD)
+}
+
+/// What a reader is told of `set_by`, the way a value was set: the sentence of
+/// the entry the catalogue holds under the way's name.
+pub fn way_said(set_by: &SetBy) -> Words {
+    plain(concepts::way(set_by).said).expect(HELD)
 }
 
 /// The name a hand-over carries `series` by, what [`places`](crate::places())
@@ -1764,9 +1785,15 @@ pub(crate) mod tests {
             [("said", &shape.said), ("dated", &shape.dated)]
                 .map(|(part, words)| (format!("shape {:?}", shape.shape), part, words))
         });
-        let concepts = catalogue.concepts.iter().map(|input| {
-            let of = format!("concept {}", input.concept.published_name());
-            (of, "plain_name", &input.plain_name)
+        let concepts = catalogue.concepts.iter().flat_map(|input| {
+            [
+                ("plain_name", &input.plain_name),
+                ("what_it_is", &input.what_it_is),
+            ]
+            .map(|(part, words)| {
+                let of = format!("concept {}", input.concept.published_name());
+                (of, part, words)
+            })
         });
         let terms = catalogue.terms.iter().flat_map(|term| {
             [("explanation", &term.explanation), ("source", &term.source)]
@@ -1780,6 +1807,8 @@ pub(crate) mod tests {
             .chain(units)
             .chain(shapes)
             .chain(concepts)
+            .chain(all("state", &catalogue.states))
+            .chain(all("way", &catalogue.ways))
             .chain(shaped("reason", &catalogue.reasons))
             .chain(all("rule", &catalogue.rules))
             .chain(all("condition", &catalogue.conditions))
@@ -1839,6 +1868,14 @@ pub(crate) mod tests {
                 .filter(|(of, ..)| of.starts_with("setting "))
                 .count(),
             crate::Settings::preset().used().len() * per_setting
+        );
+        let per_concept = 2;
+        assert_eq!(
+            parts
+                .iter()
+                .filter(|(of, ..)| of.starts_with("concept "))
+                .count(),
+            Concept::ALL.len() * per_concept
         );
         let per_term = 2;
         assert_eq!(
