@@ -138,7 +138,7 @@ const fn invented_balance(of: Concept, amount: &'static str) -> Invented {
 
 /// What the example says once of the whole year, and so does not show twice:
 /// the balances at the year's close, and the two that are none.
-pub(super) const INVENTED_ALL_YEAR: [Invented; 6] = [
+pub(super) const INVENTED_ALL_YEAR: &[Invented] = &[
     Invented::Amount {
         of: Concept::LongTermDebt,
         at: INVENTED_CLOSING,
@@ -279,7 +279,7 @@ pub(super) const DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE: Derivation = Derivation {
                     Told::Result,
                     Told::Said("."),
                 ],
-                unshown: &INVENTED_ALL_YEAR,
+                unshown: INVENTED_ALL_YEAR,
                 at: INVENTED_YEAR,
             }),
             // F, "The settings", the presets.

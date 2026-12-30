@@ -96,13 +96,15 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                     Told::Said("."),
                 ],
                 unshown: &{
-                    let [a, b, c, d] = INVENTED_YEARS_BEFORE;
+                    let [a, b, c, d] = INVENTED_YEARS_BEFORE else {
+                        panic!("the value's example leaves out as many years as are named here");
+                    };
                     let year_end = Invented::Close {
                         asked: "2024-12-31",
                         traded: "2024-12-31",
                         close: "50",
                     };
-                    [a, b, c, d, year_end]
+                    [*a, *b, *c, *d, year_end]
                 },
                 at: INVENTED_YEAR,
             }),

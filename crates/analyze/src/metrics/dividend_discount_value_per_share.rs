@@ -145,7 +145,7 @@ pub(super) const fn invented_dividend(at: Dated) -> Invented {
 
 /// The example's years before the one it is worked at, each declaring what
 /// that one did, which the example says of every year at once.
-pub(super) const INVENTED_YEARS_BEFORE: [Invented; 4] = [
+pub(super) const INVENTED_YEARS_BEFORE: &[Invented] = &[
     invented_dividend(Dated::Over("2023-01-01", "2023-12-31")),
     invented_dividend(Dated::Over("2022-01-01", "2022-12-31")),
     invented_dividend(Dated::Over("2021-01-01", "2021-12-31")),
@@ -225,7 +225,7 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                     Told::Result,
                     Told::Said("."),
                 ],
-                unshown: &INVENTED_YEARS_BEFORE,
+                unshown: INVENTED_YEARS_BEFORE,
                 at: INVENTED_YEAR,
             }),
             // D, "The settings", the presets.

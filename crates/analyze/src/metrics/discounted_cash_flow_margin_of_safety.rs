@@ -212,13 +212,15 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                     Told::Said("."),
                 ],
                 unshown: &{
-                    let [a, b, c, d, e, f] = INVENTED_ALL_YEAR;
+                    let [a, b, c, d, e, f] = INVENTED_ALL_YEAR else {
+                        panic!("the value's example leaves out as many amounts as are named here");
+                    };
                     let year_end = Invented::Close {
                         asked: "2024-12-31",
                         traded: "2024-12-31",
                         close: "50",
                     };
-                    [a, b, c, d, e, f, year_end]
+                    [*a, *b, *c, *d, *e, *f, year_end]
                 },
                 at: INVENTED_YEAR,
             }),
