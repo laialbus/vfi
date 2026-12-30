@@ -103,6 +103,7 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                   outstanding, over total liabilities, every balance at the instant the year \
                   closes at. The preferred claim is not counted. A lower score is nearer \
                   distress.",
+        meaning_terms: &[],
         // The record's own name for it, "Altman's Z-score".
         plain_name: Part::Written(&[Piece::Said("Altman's Z-score")]),
         measures: Part::Written(&[

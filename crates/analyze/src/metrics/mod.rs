@@ -26,8 +26,10 @@ use crate::arithmetic::{INPUT_NOT_A_DECIMAL, Number};
 use crate::catalogue;
 use crate::concepts;
 use crate::settings::{Settings, ShownDigits};
+use crate::terms::Term;
 use crate::words::{
-    Example, Fault, HELD, Part, Piece, Place, Places, Sentence, Unheld, finish, plain,
+    Example, Fault, HELD, Part, Piece, Place, Places, Sentence, Unheld, each_once, explaining,
+    finish, named_in, plain,
 };
 use reading::{Computing, Reading, read};
 
@@ -307,6 +309,8 @@ struct Entry {
     name: &'static str,
     /// The form in words: how the figure is worked out.
     meaning: &'static str,
+    /// The terms `meaning` uses, named beside it: the form is not reworded.
+    meaning_terms: &'static [Term],
     /// A name a person reads.
     plain_name: Part,
     /// What the figure measures, said plainly.
@@ -520,6 +524,16 @@ pub(crate) fn names() -> impl Iterator<Item = &'static str> {
     DERIVATIONS.iter().map(|derivation| derivation.entry.name)
 }
 
+/// The terms the form in words of the metric named uses, or none where the
+/// catalogue holds no metric of that name.
+#[cfg(test)]
+pub(crate) fn meaning_terms(name: &str) -> &'static [Term] {
+    DERIVATIONS
+        .iter()
+        .find(|derivation| derivation.entry.name == name)
+        .map_or(&[], |derivation| derivation.entry.meaning_terms)
+}
+
 /// Whether the metric named is stated at an instant, or none where the
 /// catalogue holds no metric of that name.
 pub(crate) fn at_an_instant(name: &str) -> Option<bool> {
@@ -564,15 +578,23 @@ fn stated(
     let entry = &derivation.entry;
     let worked = |example: &Example| worked::figure(example, derivation, presets, digits);
     let explained = |part| finish(part, Places::Kept(&[]), Some(&worked));
+    let plain_name = explained(entry.plain_name)?;
+    let measures = explained(entry.measures)?;
+    let high = explained(entry.high)?;
+    let low = explained(entry.low)?;
+    let misleads = explained(entry.misleads)?;
+    let source = explained(entry.source)?;
+    let in_parts = named_in([&plain_name, &measures, &high, &low, &misleads, &source]);
     Ok(catalogue::Metric {
         name: entry.name,
-        plain_name: explained(entry.plain_name)?,
+        terms_named: each_once(in_parts.into_iter().chain(explaining(entry.meaning_terms))),
+        plain_name,
         meaning: entry.meaning,
-        measures: explained(entry.measures)?,
-        high: explained(entry.high)?,
-        low: explained(entry.low)?,
-        misleads: explained(entry.misleads)?,
-        source: explained(entry.source)?,
+        measures,
+        high,
+        low,
+        misleads,
+        source,
         unit: entry.unit,
         shortened: entry.kind() != Kind::AsWritten,
         read_as: entry.read_as,
@@ -597,9 +619,13 @@ fn stated(
 pub(crate) fn units() -> Vec<catalogue::UnitSaid> {
     Unit::ALL
         .iter()
-        .map(|unit| catalogue::UnitSaid {
-            unit: *unit,
-            said: plain(unit.said()).expect(HELD),
+        .map(|unit| {
+            let said = plain(unit.said()).expect(HELD);
+            catalogue::UnitSaid {
+                unit: *unit,
+                terms_named: named_in([&said]),
+                said,
+            }
         })
         .collect()
 }
@@ -608,11 +634,16 @@ pub(crate) fn units() -> Vec<catalogue::UnitSaid> {
 pub(crate) fn shapes() -> Vec<catalogue::ShapeSaid> {
     Shape::ALL
         .iter()
-        .map(|shape| catalogue::ShapeSaid {
-            shape: *shape,
-            said: plain(shape.said()).expect(HELD),
-            carries: shape.dates(),
-            dated: finish(shape.dated(), Places::Kept(shape.dates()), None).expect(HELD),
+        .map(|shape| {
+            let said = plain(shape.said()).expect(HELD);
+            let dated = finish(shape.dated(), Places::Kept(shape.dates()), None).expect(HELD);
+            catalogue::ShapeSaid {
+                shape: *shape,
+                terms_named: named_in([&said, &dated]),
+                said,
+                carries: shape.dates(),
+                dated,
+            }
         })
         .collect()
 }
@@ -678,6 +709,7 @@ mod tests {
     use crate::catalogue::{self, Words};
     use crate::constants::select_blue_chip::SELECT_BLUE_CHIP_YEARS;
     use crate::settings::{Settings, ShownDigits};
+    use crate::terms::{ExplainedBy, Term};
     use crate::words::{Dated, Example, Fault, Invented, Part, Piece, Run, Stated, Told, Unheld};
 
     /// An entry no catalogue holds, a fraction of one that states how it is
@@ -686,6 +718,7 @@ mod tests {
         Entry {
             name: "invented_fraction",
             meaning: "An invented fraction of revenue, which no catalogue holds.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,
@@ -842,6 +875,7 @@ mod tests {
         entry: Entry {
             name: "invented_as_read",
             meaning: "An invented amount of revenue as read, which no catalogue holds.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,
@@ -929,6 +963,25 @@ mod tests {
                 };
                 assert_eq!(*words, expected, "part {part} with part {at} written");
             }
+        }
+    }
+
+    #[test]
+    fn an_entry_says_the_terms_of_its_parts_in_order_and_then_those_of_its_meaning() {
+        let naming = Part::Written(&[Piece::Term {
+            words: "An invented margin",
+            of: Term::Margin,
+        }]);
+        for mut planted in with_each_part(naming) {
+            planted.entry.meaning_terms = &[Term::Revenue, Term::Margin];
+            let metric = stated_of(&planted).expect("the part is one a sentence may hold");
+            assert_eq!(
+                metric.terms_named,
+                [
+                    ExplainedBy::Term("margin"),
+                    ExplainedBy::Concept(Concept::Revenue),
+                ]
+            );
         }
     }
 

@@ -32,6 +32,7 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
         meaning: "One where revenue over a year divided by total assets at the instant it \
                   opens at, less the same over the year before it, is above zero; zero \
                   otherwise.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said(
             "Piotroski's signal for a higher asset turnover",

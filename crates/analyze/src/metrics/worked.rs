@@ -204,6 +204,7 @@ mod tests {
         entry: Entry {
             name: "invented_doubled",
             meaning: "An invented amount, twice over, which no catalogue holds.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,

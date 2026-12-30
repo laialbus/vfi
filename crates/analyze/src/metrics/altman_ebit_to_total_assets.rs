@@ -34,6 +34,7 @@ pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
         meaning: "Altman's third ratio, as a fraction of one: operating income for the year, \
                   which is earnings before interest and tax, over total assets at the instant \
                   the year closes at.",
+        meaning_terms: &[],
         // The copy's page 9, X3.
         plain_name: Part::Written(&[Piece::Said(
             "Altman's earnings before interest and taxes to total assets",

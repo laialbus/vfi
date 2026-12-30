@@ -33,6 +33,7 @@ pub(super) const ALTMAN_WORKING_CAPITAL_TO_TOTAL_ASSETS: Derivation = Derivation
         name: "altman_working_capital_to_total_assets",
         meaning: "Altman's first ratio, as a fraction of one: current assets less current \
                   liabilities, over total assets, each at the instant the year closes at.",
+        meaning_terms: &[],
         // The copy's page 9, X1.
         plain_name: Part::Written(&[Piece::Said("Altman's working capital to total assets")]),
         measures: Part::Written(&[

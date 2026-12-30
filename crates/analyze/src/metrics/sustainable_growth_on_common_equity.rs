@@ -45,6 +45,7 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
                   share over diluted earnings per share for the duration: the rate the common \
                   owners' claim can grow at from the part of each common share's earnings kept, \
                   at the return earned on that claim.",
+        meaning_terms: &[],
         // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
         // is as `return_on_equity.rs` has it. F, "Sustainable growth".
         plain_name: Part::Written(&[Piece::Said("Sustainable growth rate")]),

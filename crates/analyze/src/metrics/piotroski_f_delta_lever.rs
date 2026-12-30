@@ -34,6 +34,7 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
                   closes at, divided by the average of total assets at the instants it opens \
                   and closes at, fell from the same over the year before it; zero otherwise, \
                   and an unchanged ratio gives zero.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said("Piotroski's signal for less long-term debt")]),
         measures: Part::Written(&[

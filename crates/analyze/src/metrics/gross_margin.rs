@@ -67,6 +67,7 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
         name: "gross_margin",
         meaning: "Gross profit over revenue for the period: the fraction of each unit of \
                   revenue left once the cost of producing what was sold is met.",
+        meaning_terms: &[],
         // The page, row "Gross Margin".
         plain_name: Part::Written(&[Piece::Said("Gross margin")]),
         measures: Part::Written(&[

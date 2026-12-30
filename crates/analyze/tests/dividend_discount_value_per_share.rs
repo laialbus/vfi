@@ -641,8 +641,8 @@ fn shown(words: &Words) -> String {
     };
     runs.iter()
         .map(|run| match run {
-            Run::Said(said) => said.to_string(),
-            Run::Quoted { words, cited } => format!("\"{words}\" ({cited})"),
+            Run::Said(said) | Run::Term { words: said, .. } => said.to_string(),
+            Run::Quoted { words, cited, .. } => format!("\"{words}\" ({cited})"),
             Run::Place(place) => format!("{place:?}"),
         })
         .collect()

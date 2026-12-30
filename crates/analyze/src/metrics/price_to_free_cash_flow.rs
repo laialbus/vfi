@@ -139,6 +139,7 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over free cash flow for the year, operating cash flow less capital \
                   expenditure.",
+        meaning_terms: &[],
         // M, here and below, is as `market_capitalisation.rs` has it, and F is
         // `docs/adr/discounted-cash-flow-and-margin-of-safety.md`. M, "The
         // derivations, in formula order".

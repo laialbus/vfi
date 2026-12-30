@@ -84,6 +84,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
         name: "dividend_payout_on_earnings",
         meaning: "Dividends paid over net income for the period: the fraction of the \
                   period's profit paid out in cash to shareholders of every class.",
+        meaning_terms: &[],
         // `docs/adr/common-shareholder-forms.md`, "Which metrics take a common
         // form", here and in the other four names: which forms count every
         // class, and which the common share alone.

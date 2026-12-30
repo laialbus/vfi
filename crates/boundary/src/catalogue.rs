@@ -9,14 +9,18 @@
 //! named by analyze, and a concept by the contracts crate. Every list stands
 //! in the order analyze gives it.
 //!
+//! Beside each thing stand the entries that explain the terms of the trade its
+//! parts use, as analyze names them.
+//!
 //! The structs a catalogue is made of are `#[non_exhaustive]`, so a field one
 //! gains does not stop the build here. It is handed over only once a line
 //! here hands it.
 
 use pyo3::prelude::*;
 use vfi_analyze::catalogue::{
-    Catalogue, Explained, Input, Metric, Place, Ranking, Setting, ShapeSaid, Shaped, Shown, Told,
-    UnitSaid, place_named, range_named, read_as_named, shape_named, unit_named, use_named,
+    Catalogue, Explained, Input, Metric, Place, Ranking, Setting, ShapeSaid, Shaped, Shown,
+    TermSaid, Told, UnitSaid, place_named, range_named, read_as_named, shape_named, unit_named,
+    use_named,
 };
 use vfi_analyze::rank::{self, Use};
 use vfi_analyze::settings::default_composite;
@@ -24,7 +28,7 @@ use vfi_analyze::settings::default_composite;
 use crate::job::Job;
 use crate::plain::Plain;
 use crate::request;
-use crate::said::{name_if_any, sentence, sentence_if_any};
+use crate::said::{name_if_any, sentence, sentence_if_any, terms_named};
 
 type Fields = Vec<(&'static str, Plain)>;
 
@@ -77,6 +81,7 @@ fn whole(catalogue: &Catalogue) -> Fields {
         ),
         ("notes", Plain::list(&catalogue.notes, shaped)),
         ("ranking", ranking(&catalogue.ranking)),
+        ("terms", Plain::list(&catalogue.terms, term)),
     ]
 }
 
@@ -104,6 +109,7 @@ fn metric(metric: &Metric) -> Plain {
         ("stated_at", Plain::text(shape_named(metric.stated_at))),
         ("inputs", Plain::list(&metric.inputs, concept)),
         ("conditions", Plain::list(&metric.conditions, told)),
+        ("terms_named", terms_named(&metric.terms_named)),
     ])
 }
 
@@ -111,6 +117,7 @@ fn concept(input: &Input) -> Plain {
     Plain::Record(vec![
         ("concept", Plain::text(input.concept.published_name())),
         ("plain_name", sentence(&input.plain_name)),
+        ("terms_named", terms_named(&input.terms_named)),
     ])
 }
 
@@ -124,6 +131,7 @@ fn setting(setting: &Setting) -> Plain {
         ("preset_value", Plain::text(&setting.preset_value)),
         ("reason", sentence(&setting.reason)),
         ("source", sentence_if_any(setting.source.as_ref())),
+        ("terms_named", terms_named(&setting.terms_named)),
     ])
 }
 
@@ -131,6 +139,7 @@ fn unit(unit: &UnitSaid) -> Plain {
     Plain::Record(vec![
         ("unit", Plain::text(unit_named(unit.unit))),
         ("said", sentence(&unit.said)),
+        ("terms_named", terms_named(&unit.terms_named)),
     ])
 }
 
@@ -140,6 +149,7 @@ fn shape(shape: &ShapeSaid) -> Plain {
         ("said", sentence(&shape.said)),
         ("carries", places(shape.carries)),
         ("dated", sentence(&shape.dated)),
+        ("terms_named", terms_named(&shape.terms_named)),
     ])
 }
 
@@ -157,6 +167,7 @@ fn told_fields(told: &Told) -> Fields {
         ("carries", places(told.carries)),
         ("said", sentence(&told.said)),
         ("account", sentence_if_any(told.account.as_ref())),
+        ("terms_named", terms_named(&told.terms_named)),
     ]
 }
 
@@ -185,6 +196,18 @@ fn explained(explained: &Explained) -> Plain {
         ("low", sentence(&explained.low)),
         ("misleads", sentence(&explained.misleads)),
         ("source", sentence(&explained.source)),
+        ("terms_named", terms_named(&explained.terms_named)),
+    ])
+}
+
+/// A term of the trade that has an entry of its own.
+fn term(term: &TermSaid) -> Plain {
+    Plain::Record(vec![
+        ("name", Plain::text(term.name)),
+        ("term", Plain::text(term.term)),
+        ("explanation", sentence(&term.explanation)),
+        ("source", sentence(&term.source)),
+        ("terms_named", terms_named(&term.terms_named)),
     ])
 }
 

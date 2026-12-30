@@ -26,6 +26,7 @@ pub(super) const CASH_RATIO: Derivation = Derivation {
         name: "cash_ratio",
         meaning: "Cash and cash equivalents over current liabilities at the period's end: \
                   the cash on hand for each unit the business owes within a year.",
+        meaning_terms: &[],
         plain_name: Part::NotYetWritten,
         measures: Part::NotYetWritten,
         high: Part::NotYetWritten,

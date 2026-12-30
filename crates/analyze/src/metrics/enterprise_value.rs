@@ -282,6 +282,7 @@ mod tests {
             name: "averaged_term",
             meaning: "Market capitalisation plus net debt at each of the year's two instants, \
                       averaged.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,

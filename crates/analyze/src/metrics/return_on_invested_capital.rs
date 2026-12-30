@@ -61,6 +61,7 @@ pub(super) const RETURN_ON_INVESTED_CAPITAL: Derivation = Derivation {
                   the business earned after tax for each unit of the capital its owners and \
                   lenders invested in it, the preferred claim included and cash and \
                   short-term investments netted.",
+        meaning_terms: &[],
         // K and R, here and below, are as `capital.rs` has them, and the paper
         // is the one cited there. K, "The two metrics".
         plain_name: Part::Written(&[Piece::Said("Return on invested capital")]),

@@ -185,6 +185,7 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                   relative_dividend_yield_years years before it, each of those a year's \
                   dividends declared per common share over the unadjusted close on the last \
                   trading day on or before that year's own end.",
+        meaning_terms: &[],
         // The record, "The name".
         plain_name: Part::Written(&[Piece::Said("Relative dividend yield")]),
         measures: Part::Written(&[

@@ -98,6 +98,7 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
         meaning: "Dividends declared per share over diluted earnings per share for the \
                   period: the fraction of each common share's earnings declared to it as \
                   dividends.",
+        meaning_terms: &[],
         plain_name: Part::Written(&[Piece::Said(
             "Dividend payout per share (declared, common shares)",
         )]),

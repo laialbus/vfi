@@ -22,6 +22,7 @@ pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
         name: "piotroski_f_cfo",
         meaning: "One where cash flow from operations over a year divided by total assets at \
                   the instant it opens at is above zero; zero otherwise.",
+        meaning_terms: &[],
         // The record, "The nine signals, in formula order": what it asks.
         plain_name: Part::Written(&[Piece::Said("Piotroski's signal for cash from operations")]),
         measures: Part::Written(&[

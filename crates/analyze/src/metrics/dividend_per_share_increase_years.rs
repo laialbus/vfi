@@ -43,6 +43,7 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   of the 13 is read. It reads the criterion 'Dividend increases 5 times in the \
                   last 12 years' of Investment Quality Trends' Criteria for Select Blue Chips, \
                   and is not that criterion's count.",
+        meaning_terms: &[],
         // D, here and below, is "Plain words for each figure" of
         // `docs/adr/dividend-quality-heuristics.md`. D, the figure's heading.
         plain_name: Part::Written(&[

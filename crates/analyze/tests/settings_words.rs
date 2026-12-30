@@ -73,7 +73,7 @@ fn own_words(words: &Words) -> String {
     };
     runs.iter()
         .filter_map(|run| match run {
-            Run::Said(text) => Some(&**text),
+            Run::Said(text) | Run::Term { words: text, .. } => Some(&**text),
             Run::Quoted { .. } | Run::Place(_) => None,
         })
         .collect::<Vec<_>>()

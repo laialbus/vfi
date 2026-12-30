@@ -2902,7 +2902,7 @@ fn filled(words: &Words, carried: &[(Place, String)]) -> String {
     runs(words)
         .iter()
         .map(|run| match run {
-            Run::Said(text) => text.to_string(),
+            Run::Said(text) | Run::Term { words: text, .. } => text.to_string(),
             Run::Quoted { words, .. } => words.to_string(),
             Run::Place(place) => carried
                 .iter()
@@ -2919,7 +2919,7 @@ fn numbers_said(words: &Words) -> Vec<String> {
     runs(words)
         .iter()
         .filter_map(|run| match run {
-            Run::Said(text) => Some(text),
+            Run::Said(text) | Run::Term { words: text, .. } => Some(text),
             Run::Quoted { .. } | Run::Place(_) => None,
         })
         .flat_map(|text| text.split(|character: char| !character.is_numeric()))
@@ -3026,7 +3026,7 @@ fn months_said(words: &Words) -> Vec<usize> {
     runs(words)
         .iter()
         .filter_map(|run| match run {
-            Run::Said(text) => Some(text),
+            Run::Said(text) | Run::Term { words: text, .. } => Some(text),
             Run::Quoted { .. } | Run::Place(_) => None,
         })
         .flat_map(|text| text.split(|character: char| !character.is_alphabetic()))

@@ -57,6 +57,7 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   year and the 12 years before it, and is absent unless every one of the 13 is \
                   read. It reads the criterion 'Earnings improved in at least 7 of the last 12 \
                   years' of Investment Quality Trends' Criteria for Select Blue Chips.",
+        meaning_terms: &[],
         // D, here and below, is "Plain words for each figure" of
         // `docs/adr/dividend-quality-heuristics.md`. D, the figure's heading.
         plain_name: Part::Written(&[

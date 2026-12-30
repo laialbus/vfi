@@ -174,6 +174,7 @@ mod tests {
         entry: Entry {
             name: "averaged_market_capitalisation",
             meaning: "The close times the count at each of the year's two instants, averaged.",
+            meaning_terms: &[],
             plain_name: Part::NotYetWritten,
             measures: Part::NotYetWritten,
             high: Part::NotYetWritten,
