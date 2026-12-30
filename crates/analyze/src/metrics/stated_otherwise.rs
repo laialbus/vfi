@@ -23,28 +23,99 @@ use vfi_contracts::canonical_concepts::{Concept, Resolution, Row, SetBy};
 use crate::arithmetic::Number;
 use crate::catalogue;
 use crate::words::{
-    Entries, Fault, Filling, HELD, Of, Part, Place, Sentence, Words, period_in, said_in, told,
+    Entries, Fault, Filling, HELD, Of, Part, Piece, Place, Sentence, Words, period_in, said_in,
+    told,
 };
+
+/// Which of the two amounts is used, as an account says it.
+// The record this file's head names, Decision, 1, "Where step 2 drops a
+// stand-in", and `docs/adr/candidate-choice.md`, "Exact before stand-in". That
+// the tool does not know why: the first record, "How it stands to what is
+// decided", "The tool does not say which tag is right, nor why they part."
+const WHICH_IS_USED: Piece = Piece::Said(
+    " The tool uses the one that is exactly what the figure calls for, and it does not know why \
+     the two differ.",
+);
+
+/// What a difference may mean, said as an example and of no line's own.
+// The same record, "The two figures may part with nothing wrong", and "For the
+// owner", its first paragraph and "What the mark does not mean".
+const WHAT_IT_MAY_MEAN: Piece = Piece::Said(
+    " Both can be right. For example, one amount for a year's income can take in a business \
+     the company sold or closed, and another can leave it out.",
+);
 
 const STATED_OTHERWISE: Sentence = Sentence {
     name: "stated_otherwise",
     carries: &[Place::Shape],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // As `WHICH_IS_USED`.
+    said: Part::Written(&[
+        Piece::Place(Place::Shape),
+        Piece::Said(
+            " The tool uses the one that is exactly what this line stands for, and it does not \
+             know why the two differ.",
+        ),
+    ]),
+    account: Some(Part::Written(&[
+        // The record, Decision, 1 and 2.
+        Piece::Said(
+            "For one of the amounts this figure is worked out from, the same report also gives a \
+             second amount, which is a different number.",
+        ),
+        WHICH_IS_USED,
+        WHAT_IT_MAY_MEAN,
+    ])),
 };
 
 const OTHER_SIGN: Sentence = Sentence {
     name: "other_sign",
     carries: &[Place::Concept, Place::Period],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The record, Decision, 1, and 2, its first shape.
+    said: Part::Written(&[
+        Piece::Place(Place::Concept),
+        Piece::Said(", for "),
+        Piece::Place(Place::Period),
+        Piece::Said(
+            ": the report this amount was read from also gives a second one, and one of the two \
+             is above zero and the other below.",
+        ),
+    ]),
+    account: Some(Part::Written(&[
+        // The same.
+        Piece::Said(
+            "For one of the amounts this figure is worked out from, the same report also gives a \
+             second amount, and one of the two is above zero and the other below.",
+        ),
+        WHICH_IS_USED,
+        WHAT_IT_MAY_MEAN,
+    ])),
 };
 
 const OTHER_SIZE: Sentence = Sentence {
     name: "other_size",
     carries: &[Place::Concept, Place::Period],
-    said: Part::NotYetWritten,
-    account: Some(Part::NotYetWritten),
+    // The record, Decision, 1, and 2, its second shape: "the two differ in any
+    // other way". One of the two can be zero, so they are not said to stand on
+    // one side of it.
+    said: Part::Written(&[
+        Piece::Place(Place::Concept),
+        Piece::Said(", for "),
+        Piece::Place(Place::Period),
+        Piece::Said(
+            ": the report this amount was read from also gives a second one. The two are \
+             different numbers, but not one above zero and the other below.",
+        ),
+    ]),
+    account: Some(Part::Written(&[
+        // The same.
+        Piece::Said(
+            "For one of the amounts this figure is worked out from, the same report also gives a \
+             second amount. The two are different numbers, but not one above zero and the other \
+             below.",
+        ),
+        WHICH_IS_USED,
+        WHAT_IT_MAY_MEAN,
+    ])),
 };
 
 pub(crate) fn noted(noted: &Noted) -> &'static Sentence {
