@@ -9,39 +9,56 @@
 use vfi_contracts::canonical_concepts::Concept;
 
 use crate::catalogue;
-use crate::words::{Fault, HELD, Part, plain};
+use crate::words::{Fault, HELD, Part, Piece, plain};
 
-/// The name a person reads for `concept`.
+/// The name a person reads for `concept`: a name and no sentence, which stands
+/// at the head of a line and inside a sentence. Each comes from the concept's
+/// `meaning` in the vocabulary, in the words the metrics' own entries use for
+/// the same line.
 pub(crate) fn plain_name(concept: Concept) -> Part {
     match concept {
-        Concept::Revenue => Part::NotYetWritten,
-        Concept::GrossProfit => Part::NotYetWritten,
-        Concept::OperatingIncome => Part::NotYetWritten,
-        Concept::PretaxIncome => Part::NotYetWritten,
-        Concept::IncomeTaxExpense => Part::NotYetWritten,
-        Concept::NetIncome => Part::NotYetWritten,
-        Concept::InterestExpense => Part::NotYetWritten,
-        Concept::DepreciationAndAmortization => Part::NotYetWritten,
-        Concept::PreferredDividends => Part::NotYetWritten,
-        Concept::EarningsPerShareDiluted => Part::NotYetWritten,
-        Concept::DilutedSharesWeightedAverage => Part::NotYetWritten,
-        Concept::SharesOutstanding => Part::NotYetWritten,
-        Concept::DividendsDeclaredPerShare => Part::NotYetWritten,
-        Concept::TotalAssets => Part::NotYetWritten,
-        Concept::CurrentAssets => Part::NotYetWritten,
-        Concept::Inventory => Part::NotYetWritten,
-        Concept::CashAndEquivalents => Part::NotYetWritten,
-        Concept::ShortTermInvestments => Part::NotYetWritten,
-        Concept::TotalLiabilities => Part::NotYetWritten,
-        Concept::CurrentLiabilities => Part::NotYetWritten,
-        Concept::ShortTermDebt => Part::NotYetWritten,
-        Concept::LongTermDebt => Part::NotYetWritten,
-        Concept::ShareholdersEquity => Part::NotYetWritten,
-        Concept::PreferredEquity => Part::NotYetWritten,
-        Concept::RetainedEarnings => Part::NotYetWritten,
-        Concept::OperatingCashFlow => Part::NotYetWritten,
-        Concept::CapitalExpenditure => Part::NotYetWritten,
-        Concept::DividendsPaid => Part::NotYetWritten,
+        Concept::Revenue => Part::Written(&[Piece::Said("Revenue")]),
+        Concept::GrossProfit => Part::Written(&[Piece::Said("Gross profit")]),
+        Concept::OperatingIncome => Part::Written(&[Piece::Said("Operating income")]),
+        Concept::PretaxIncome => Part::Written(&[Piece::Said("Profit before tax")]),
+        Concept::IncomeTaxExpense => Part::Written(&[Piece::Said("Income tax expense")]),
+        // The meaning leaves out what "net income" alone takes in.
+        Concept::NetIncome => {
+            Part::Written(&[Piece::Said("Net income from continuing operations")])
+        }
+        Concept::InterestExpense => Part::Written(&[Piece::Said("Interest expense")]),
+        Concept::DepreciationAndAmortization => {
+            Part::Written(&[Piece::Said("Depreciation and amortization")])
+        }
+        Concept::PreferredDividends => Part::Written(&[Piece::Said("Preferred dividends")]),
+        Concept::EarningsPerShareDiluted => Part::Written(&[Piece::Said(
+            "Diluted earnings per share from continuing operations",
+        )]),
+        Concept::DilutedSharesWeightedAverage => {
+            Part::Written(&[Piece::Said("Weighted average diluted shares")])
+        }
+        Concept::SharesOutstanding => Part::Written(&[Piece::Said("Common shares outstanding")]),
+        Concept::DividendsDeclaredPerShare => {
+            Part::Written(&[Piece::Said("Dividends declared per common share")])
+        }
+        Concept::TotalAssets => Part::Written(&[Piece::Said("Total assets")]),
+        Concept::CurrentAssets => Part::Written(&[Piece::Said("Current assets")]),
+        Concept::Inventory => Part::Written(&[Piece::Said("Inventory")]),
+        Concept::CashAndEquivalents => Part::Written(&[Piece::Said("Cash and equivalents")]),
+        Concept::ShortTermInvestments => Part::Written(&[Piece::Said("Short-term investments")]),
+        Concept::TotalLiabilities => Part::Written(&[Piece::Said("Total liabilities")]),
+        Concept::CurrentLiabilities => Part::Written(&[Piece::Said("Current liabilities")]),
+        // The meaning counts the part of long-term debt that is due within a year.
+        Concept::ShortTermDebt => Part::Written(&[Piece::Said("Debt due within a year")]),
+        Concept::LongTermDebt => Part::Written(&[Piece::Said("Long-term debt")]),
+        Concept::ShareholdersEquity => Part::Written(&[Piece::Said("Shareholders' equity")]),
+        Concept::PreferredEquity => Part::Written(&[Piece::Said("Preferred stock")]),
+        Concept::RetainedEarnings => Part::Written(&[Piece::Said("Retained earnings")]),
+        Concept::OperatingCashFlow => Part::Written(&[Piece::Said("Cash from operations")]),
+        Concept::CapitalExpenditure => Part::Written(&[Piece::Said(
+            "Cash spent on property, equipment and software",
+        )]),
+        Concept::DividendsPaid => Part::Written(&[Piece::Said("Dividends paid")]),
     }
 }
 
