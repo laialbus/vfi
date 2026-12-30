@@ -354,13 +354,18 @@ class FrameTest(_FrameCase):
     def test_every_text_of_the_frame_is_plain_and_shows_no_figure(self):
         handed = [words.NAME for _, _, _, words in _VIEWS]
         handed += [window.FOLD_WORDS]
-        handed += [text for _, _, _, words in _VIEWS if words is not view_list
+        built = (view_list, view_company)
+        handed += [text for _, _, _, words in _VIEWS if words not in built
                    for text in (words.NAME, words.SAYS)]
         handed += [view_list.NAME, view_list.NO_LIST]
         ranked = list(_under(self.found("viewList")))
+        # The company's page is not the view shown, and is read below.
+        page = self.found("viewCompany")
         texts = []
 
         def gather(item):
+            if item is page:
+                return
             # The list is the view shown, and what it holds out of sight has
             # nothing to say until there is a list.
             if item.inherits("QQuickText") and (
@@ -370,6 +375,13 @@ class FrameTest(_FrameCase):
                 gather(child)
 
         gather(self.frame)
+        _press(self.view, self.found("toCompany"))
+        self.turn_until(
+            lambda: self.places_shown() == ["companyPlace"],
+            "the company never came to be the one shown")
+        handed += [view_company.NAME, view_company.NOT_PICKED]
+        texts += [item for item in _under(page)
+                  if item.inherits("QQuickText") and item.isVisible()]
 
         self.assertEqual(
             sorted(text.property("text") for text in texts), sorted(handed))
@@ -379,6 +391,32 @@ class FrameTest(_FrameCase):
                 _asked(text, "textFormat === Text.PlainText"), True, shows)
             self.assertFalse(
                 any(letter.isdigit() for letter in shows), shows)
+
+
+class PickedRowTest(_FrameCase):
+    """A row picked in the list, and the page it opens."""
+
+    def load(self):
+        return window.load(_invented_list())
+
+    def test_a_picked_row_opens_the_company_s_page(self):
+        (first, *_) = [item for item in _under(self.found("rows"))
+                       if item.objectName() == "company" and item.isVisible()]
+        name = first.property("text")
+
+        _press(self.view, first)
+
+        self.assertIs(self.found("toCompany").property("chosen"), True)
+        self.turn_until(
+            lambda: self.places_shown() == ["companyPlace"],
+            "the page was never opened")
+        shown = [item.property("text")
+                 for item in _under(self.found("viewCompany"))
+                 if item.inherits("QQuickText") and item.isVisible()]
+        self.assertEqual(shown[0], name)
+        # The window was handed no way to ask for a company, and says so.
+        self.assertIn(view_company.NO_WAY, shown)
+        self.assertEqual(self.said_by_the_qml(), [])
 
 
 class FoldTest(_FrameCase):
@@ -604,6 +642,9 @@ class FoldTest(_FrameCase):
 
     def test_no_name_of_a_view_is_in_reach_while_the_names_are_folded(self):
         names = [self.found(to) for to, _, _, _ in _VIEWS]
+        # The rows of the list come to stand where the names stood, and one
+        # pressed opens a company.
+        self.found("rows").setEnabled(False)
 
         _press(self.view, self.fold)
 

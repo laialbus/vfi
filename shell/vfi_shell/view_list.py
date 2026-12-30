@@ -47,7 +47,7 @@ SCREENED_OUT_SAYS = (
 HINT = "Type part of a name, ticker or CIK"
 NARROWED = ("Showing only companies whose name, ticker or CIK holds what is "
             "typed.")
-PICKED = "You picked {company}. Its page is not built yet."
+PICKED = "You picked {company}."
 DIGITS = "A figure with this mark is shown rounded, to {digits} digits."
 ASK_AGAIN = "Ask for the list again"
 
@@ -249,6 +249,27 @@ def _laid_out(listed: dict, words: _Words) -> list[dict]:
     return lines
 
 
+def _handed_on(listed: dict) -> dict:
+    """What the list holds of each company as the engine handed it, by its
+    CIK: the company, and its place, its score and the year read, each where
+    there is one."""
+    order = listed["order"]
+    if order["kind"] == "scored":
+        rows = [{name: scored[name] for name in ("company", "place", "score")}
+                for scored in order["companies"]]
+    elif order["kind"] == "only":
+        rows = [{"company": order["company"]}]
+    else:
+        rows = [{"company": company} for company in order["companies"]]
+    rows += [{"company": out["company"]} for out in listed["screened_out"]]
+    rows += [{"company": company} for company in listed["apart"]]
+    for row in rows:
+        read = row["company"].get("read", row["company"])
+        if "year" in read:
+            row["year"] = read["year"]
+    return {row["company"]["cik"]: row for row in rows}
+
+
 class Rows(QAbstractListModel):
     """The rows of a list, each one record of text, less those a typed word
     hides."""
@@ -295,6 +316,8 @@ class View(QObject):
     listChanged = Signal()
     typedChanged = Signal()
     pickedChanged = Signal()
+    # A row picked, as `_handed_on` holds it, for the company's page.
+    handedOn = Signal(object)
 
     def __init__(self, parent=None, catalogue=None, ask=None, notice=""):
         """Holds no list until one is handed over or asked for.
@@ -324,6 +347,7 @@ class View(QObject):
         self._state = "none"
         self._engine_words = ""
         self._listed = None
+        self._handed_on = {}
         self._columns = []
 
     def show(self, listed: dict) -> None:
@@ -341,6 +365,7 @@ class View(QObject):
         # that no row is ever laid out over another list's columns.
         self._rows.hold([])
         self._listed = listed
+        self._handed_on = _handed_on(listed)
         self._columns = [
             # Every form of the column, one to a line, for the QML to set the
             # column as wide as the widest of them.
@@ -425,9 +450,10 @@ class View(QObject):
     @Slot(str, str)
     def pick(self, cik: str, name: str) -> None:
         """Holds which company was picked, by its CIK and by its name or an
-        empty text where none is held. It opens nothing."""
+        empty text where none is held, and hands its row on."""
         self._picked = (cik, name)
         self.pickedChanged.emit()
+        self.handedOn.emit(self._handed_on[cik])
 
     @Property(str, constant=True)
     def name(self) -> str:

@@ -445,6 +445,25 @@ class ModelTest(unittest.TestCase):
         for note in line["notes"]:
             self.assertTrue(note["says"].endswith(view_list.NOTE_NOT_WRITTEN))
 
+    def test_the_year_read_is_handed_on_with_the_row_where_one_was(self):
+        year = {"shape": "duration", "start": "2001-01-01",
+                "end": "2001-12-31"}
+        read = {**_company(1), "year": year}
+        apart = {**_company(2), "reasons": [],
+                 "read": {"state": "read", "year": year}}
+        unread = {**_company(3), "reasons": [], "read": {"state": "not_read"}}
+        for order in ({"kind": "passing", "companies": [read]},
+                      {"kind": "only", "company": read, "figures": []}):
+            view = view_list.View(catalogue=_catalogue())
+            handed = []
+            view.handedOn.connect(handed.append)
+            view.show(_listed(order, apart=[apart, unread]))
+            for company in (read, apart, unread):
+                view.pick(company["cik"], "")
+            self.assertEqual(handed, [
+                {"company": read, "year": year},
+                {"company": apart, "year": year}, {"company": unread}])
+
     def test_a_condition_says_each_bound_as_it_was_typed(self):
         name = "First invented measure"
         typed = {"figure": "00.50", "inclusive": True}
@@ -983,25 +1002,45 @@ class ListTest(unittest.TestCase):
         # What was asked again is still a list by one measure.
         self.assertTrue(self.found("back").isVisible())
 
-    def test_a_row_picked_says_which_and_opens_nothing(self):
+    def test_a_row_picked_opens_the_company_and_the_list_says_which(self):
         self.assertEqual(_says(self.ranked, "picked"), [])
         rows = self.companies_shown()
+        listed = _small()
+        ranked = listed["order"]["companies"]
+        handed = []
+        self.model.handedOn.connect(handed.append)
 
-        for at, wanted in (
-                (0, "Invented Company 7"),
-                (2, view_list.NAMELESS.format(cik="9000000009")),
-                (6, "Invented Company 41")):
+        for at, wanted, row in (
+                (0, "Invented Company 7", {
+                    name: ranked[0][name]
+                    for name in ("company", "place", "score")}),
+                (2, view_list.NAMELESS.format(cik="9000000009"), {
+                    name: ranked[2][name]
+                    for name in ("company", "place", "score")}),
+                (4, "Invented Company 31", {"company": listed["apart"][0]}),
+                (6, "Invented Company 41", {
+                    "company": listed["screened_out"][0]["company"]})):
             (name,) = _named(rows[at], "company")
             _press(self.view, name)
-            self.settle()
+            self.turn_until(
+                lambda: (self.found("companyPlace").opacity() == 1
+                         and not self.found("listPlace").isVisible()),
+                "the company's page was never opened")
+            self.assertEqual(handed.pop(), row)
+            self.assertEqual(handed, [])
+            _press(self.view, self.found("toList"))
+            self.turn_until(
+                lambda: (self.found("listPlace").opacity() == 1
+                         and not self.found("companyPlace").isVisible()),
+                "the list never came back")
             self.assertEqual(
                 _says(self.ranked, "picked"),
                 [view_list.PICKED.format(company=wanted)])
             self.assertEqual(
                 [bool(_named(row, "mark")) for row in rows],
                 [other == at for other in range(len(rows))])
-        self.assertTrue(self.found("listPlace").isVisible())
         self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.said_by_the_qml(), [])
 
     def test_a_screen_alone_shows_its_companies_and_no_place_or_score(self):
         request = _request()
