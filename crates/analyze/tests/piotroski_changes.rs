@@ -542,3 +542,78 @@ fn adding_the_signals_adds_no_setting_and_keeps_the_version() {
         ]
     );
 }
+
+/// Each week of both years earns, sells and keeps the same, over the same
+/// assets, and the later year has one week more.
+#[test]
+fn a_week_more_reads_as_a_rise_in_roa_and_in_turnover_and_not_in_the_margin() {
+    let year_before = duration("2023-01-01", "2023-12-30");
+    let year = duration("2023-12-31", "2025-01-04");
+    let flows = |net_income, gross_profit, revenue| {
+        vec![
+            (Concept::NetIncome, value(net_income)),
+            (Concept::GrossProfit, value(gross_profit)),
+            (Concept::Revenue, value(revenue)),
+        ]
+    };
+    let assets = || vec![(Concept::TotalAssets, value("1000"))];
+    let history = vec![
+        (year_before, flows("52", "208", "520")),
+        (year.clone(), flows("53", "212", "530")),
+        (instant("2022-12-31"), assets()),
+        (instant("2023-12-30"), assets()),
+        (instant("2025-01-04"), assets()),
+    ];
+    assert_eq!(at(history, &year), [one(), zero(), one(), one()]);
+}
+
+#[test]
+fn a_margin_rises_in_a_year_when_sales_and_gross_profit_both_fell() {
+    let history = with_value(worked(), &calendar(2024), Concept::Revenue, "500");
+    let history = with_value(history, &calendar(2024), Concept::GrossProfit, "200");
+    assert_eq!(at_2024(history)[1], one());
+}
+
+#[test]
+fn a_turnover_rises_in_a_year_of_loss() {
+    let history = with_value(worked(), &calendar(2024), Concept::NetIncome, "-1000");
+    let [roa, _, turnover, _] = at_2024(history);
+    assert_eq!([roa, turnover], [zero(), one()]);
+}
+
+/// Over the year's average the turnover would be 1100 / 3000, below the year
+/// before's 800 / 900.
+#[test]
+fn the_turnover_is_over_the_assets_the_year_opens_with_and_not_its_average() {
+    let history = with_value(
+        worked(),
+        &instant("2024-12-31"),
+        Concept::TotalAssets,
+        "5000",
+    );
+    assert_eq!(at_2024(history)[2], one());
+}
+
+/// The year before's ROA is 0.06, its margin 0.3, its turnover 1 and its share
+/// count 100.
+#[test]
+fn a_small_rise_gives_each_of_the_four_what_a_large_one_does() {
+    let before = with_value(worked(), &calendar(2023), Concept::NetIncome, "48");
+    for (at, concept, small, large, gives) in [
+        (0, Concept::NetIncome, "60.01", "1000000", one()),
+        (1, Concept::GrossProfit, "330.01", "1099", one()),
+        (2, Concept::Revenue, "1000.01", "1000000", one()),
+        (
+            3,
+            Concept::DilutedSharesWeightedAverage,
+            "100.01",
+            "1000000",
+            zero(),
+        ),
+    ] {
+        for amount in [small, large] {
+            let history = with_value(before.clone(), &calendar(2024), concept, amount);
+            assert_eq!(at_2024(history)[at], gives, "{concept:?} {amount}");
+        }
+    }
+}

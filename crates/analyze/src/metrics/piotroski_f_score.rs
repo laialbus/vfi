@@ -20,15 +20,9 @@
 //! after its reads and before its eight conditions, and gives the reason
 //! once.
 //!
-//! Origin, named as `docs/adr/which-other-period-a-metric-reads.md` names it
-//! and not read from the workspace: Piotroski, J. D., "Value Investing: The
-//! Use of Historical Financial Statement Information to Separate Winners from
-//! Losers", *Journal of Accounting Research* 38, Supplement, 2000, pp. 1–41.
-//!
-//! The open copy beside it: *Selected Paper 84*, The University of Chicago
-//! Graduate School of Business, 2002, read from
-//! <https://www.chicagobooth.edu/~/media/FE874EE65F624AAEBD0166B1974FD74D.pdf>.
-//! The section numbers below are this copy's, and its printed page numbers.
+//! Source: the origin and the open copy beside it, which
+//! `constants/piotroski.rs` names once.
+//! The section numbers below are the copy's, and its printed page numbers.
 //! §2.3, p. 6: "I define the aggregate signal measure, F_SCORE, as the sum of
 //! the nine binary signals." §2.3.4, p. 9: "F_SCORE = F_ROA + F_ΔROA + F_CFO +
 //! F_ACCRUAL + F_ΔMARGIN + F_ΔTURN + F_ΔLEVER + F_ΔLIQUID + EQ_OFFER.", whose
@@ -59,7 +53,7 @@ use vfi_contracts::analyze_store::Reasons;
 use vfi_contracts::canonical_concepts::Concept;
 
 use super::piotroski::{
-    ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
+    PAPER, ZERO_OPENING_TOTAL_ASSETS, ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
     ZERO_PRECEDING_CURRENT_LIABILITIES, ZERO_PRECEDING_OPENING_TOTAL_ASSETS,
     ZERO_PRECEDING_REVENUE, accrual_group, both_years_a_group, each_year_a_group, eq_offer,
     f_accrual, f_cfo, f_delta_lever, f_delta_liquid, f_delta_margin, f_delta_roa, f_delta_turn,
@@ -78,20 +72,97 @@ use super::{
     ZERO_CURRENT_LIABILITIES, ZERO_REVENUE,
 };
 use crate::arithmetic::Number;
+use crate::constants::piotroski::{PIOTROSKI_SIGNALS, PIOTROSKI_SIGNALS_CITED};
 use crate::date::START_NOT_A_DATE;
-use crate::words::Part;
+use crate::words::{Part, Piece, Stated};
+
+/// How many signals there are, as a sentence fills it in.
+const SIGNALS: Piece = Piece::Constant(Stated::Count(PIOTROSKI_SIGNALS));
 
 pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
     entry: Entry {
         name: "piotroski_f_score",
         meaning: "The count of Piotroski's nine signals that are one for a year and the year \
                   before it, from zero to nine.",
-        plain_name: Part::NotYetWritten,
-        measures: Part::NotYetWritten,
-        high: Part::NotYetWritten,
-        low: Part::NotYetWritten,
-        misleads: Part::NotYetWritten,
-        source: Part::NotYetWritten,
+        // The author's own name for it, from the record, "Ten metrics".
+        plain_name: Part::Written(&[Piece::Said("Piotroski's score")]),
+        measures: Part::Written(&[
+            // The record, "The nine signals, in formula order", F_SCORE.
+            Piece::Said("How many of Piotroski's "),
+            // The constant, filled in.
+            SIGNALS,
+            // The copy, §2.3, p. 6, the "three areas".
+            Piece::Said(
+                " signals are good for the company this year. They look at its profit and cash, \
+                 at its debt and its means to pay, and at how well it uses what it has. ",
+            ),
+            // The copy, §2.3.4, p. 9.
+            Piece::Said("It runs from 0 to "),
+            // The constant, filled in.
+            SIGNALS,
+            // The copy, §2.3.4, p. 9.
+            Piece::Said("."),
+        ]),
+        high: Part::Written(&[
+            // The copy, §2.3.4, p. 9.
+            Piece::Said(
+                "A high score means most of the signals are good. Piotroski's paper says the \
+                 count ",
+            ),
+            // The copy, §2.3, p. 6.
+            Piece::Quoted {
+                words: "is designed to measure the overall quality, or strength, of the firm's \
+                        financial position",
+                cited: PIOTROSKI_SIGNALS_CITED,
+            },
+            Piece::Said("."),
+        ]),
+        low: Part::Written(&[
+            // The copy, §2.3.4, pp. 9–10.
+            Piece::Said(
+                "A low score means very few of the signals are good. Piotroski uses the count to \
+                 tell weak companies from strong ones.",
+            ),
+        ]),
+        misleads: Part::Written(&[
+            // The record, "The proof the implementing tasks bring", the F_ROA
+            // row of its flips.
+            Piece::Said(
+                "A company that lost money can still have a high score, where the other signals \
+                 are good. ",
+            ),
+            // Follows from the definition: what the figure leaves out.
+            Piece::Said("Each good signal adds 1, however small the change behind it. "),
+            // The record, "What no check can see".
+            Piece::Said(
+                "Some signals can flatter: debt that moves into the part due within a year reads \
+                 as less debt, and new shares do not show where as many were bought back. ",
+            ),
+            // The record, "What no check can see", the score outside the
+            // copy's population. The copy, §3.1, p. 10.
+            Piece::Said(
+                "Piotroski formed the score for companies with a low market value beside their \
+                 book value. What a high score means for a growth company is not something the \
+                 tool can measure. ",
+            ),
+            // The record, "By kind" and "Consequences".
+            Piece::Said(
+                "Where any signal is blank the score is blank, and never a count of the rest. So \
+                 there is no score for the first year the tool holds of a company, and none for \
+                 banks, insurers, investment companies and REITs, for which the tool reads no \
+                 gross profit, no current assets and no current liabilities.",
+            ),
+        ]),
+        source: Part::Written(&[
+            // The record, "The source".
+            PAPER,
+            // The copy, §2.3, p. 6.
+            Piece::Quoted {
+                words: "the sum of the nine binary signals",
+                cited: PIOTROSKI_SIGNALS_CITED,
+            },
+            Piece::Said("."),
+        ]),
         unit: Unit::Signals,
         read_as: None,
         stated_at: Shape::Duration,

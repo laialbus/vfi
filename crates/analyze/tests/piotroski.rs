@@ -395,3 +395,37 @@ fn adding_the_signals_adds_no_setting_and_keeps_the_version() {
         ]
     );
 }
+
+#[test]
+fn a_small_figure_gives_each_of_the_three_what_a_large_one_does() {
+    for [net_income, operating_cash_flow] in [["0.01", "0.02"], ["1000000", "9000000"]] {
+        let history = with(
+            worked(),
+            &calendar(2024),
+            Concept::NetIncome,
+            value(net_income),
+        );
+        let history = with(
+            history,
+            &calendar(2024),
+            Concept::OperatingCashFlow,
+            value(operating_cash_flow),
+        );
+        assert_eq!(
+            at_2024(history),
+            [figure("1"), figure("1"), figure("1")],
+            "{net_income}"
+        );
+    }
+}
+
+#[test]
+fn capital_expenditure_moves_none_of_the_three() {
+    let history = with(
+        worked(),
+        &calendar(2024),
+        Concept::CapitalExpenditure,
+        value("1000000"),
+    );
+    assert_eq!(at_2024(history), [figure("1"), figure("1"), figure("1")]);
+}
