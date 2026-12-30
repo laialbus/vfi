@@ -16,7 +16,7 @@ them, and in no file of the shell's package.
 import unittest
 
 from PySide6.QtCore import QDir, QDirIterator, Qt, QUrl
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 from vfi_shell import window
@@ -38,9 +38,16 @@ _COLOUR_MAKERS = ("rgba", "hsla", "hsva", "color", "darker", "lighter",
                   "tint", "alpha")
 
 
-# The one property of the look that may be set, whole: which mode, bound to
-# what the system states.
+# The two properties of the look that may be set, whole: which type, which
+# opens as the revised, and which mode, bound to what the system states.
+_TYPE = "property bool earlierType: false"
 _MODE = "property int mode: Application.styleHints.colorScheme"
+
+# The family the look asks for by name, and one that no machine has.
+_ASKED = "Charter"
+_NO_FAMILY = "No Family Has This Name"
+
+_VOICES = ("heading", "label", "figure", "note")
 
 _MODES = (Qt.ColorScheme.Light, Qt.ColorScheme.Dark)
 
@@ -251,6 +258,8 @@ class LookTest(unittest.TestCase):
         # A look of the test's own, as Qt makes it from the look's file, so
         # that a mode one test sets is not the mode another finds.
         self.look = self.component.create()
+        # Each further component a test makes: a look goes when its own does.
+        self.made = []
         errors = [error.toString() for error in self.component.errors()]
         self.assertEqual(errors, [], "\n".join(errors))
 
@@ -265,6 +274,28 @@ class LookTest(unittest.TestCase):
         self.assertTrue(self.look.setProperty("mode", mode.value))
         return {name: self.look.property(name)
                 for name in self.colour_lines()}
+
+    def asking_for(self, family):
+        """A look made from the look's own file, but for the family it asks
+        for by name."""
+        text = self.files[_LOOK]
+        self.assertEqual(text.count('"' + _ASKED + '"'), 1)
+        component = QQmlComponent(self.engine)
+        component.setData(
+            text.replace('"' + _ASKED + '"', '"' + family + '"').encode(),
+            window.QML.resolved(QUrl(_LOOK)))
+        self.made.append(component)
+        look = component.create()
+        errors = [error.toString() for error in component.errors()]
+        self.assertEqual(errors, [], "\n".join(errors))
+        self.assertEqual(look.property("wordsFamilyAsked"), family)
+        return look
+
+    def voices(self, look):
+        """The family, the size and the weight of each of the four."""
+        return {name: tuple(look.property(name + part)
+                            for part in ("Family", "Size", "Weight"))
+                for name in _VOICES}
 
     def planted(self, *lines):
         """What is found in a file that is not the look's, once the lines
@@ -380,19 +411,19 @@ class LookTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.planted(line), [])
 
-    def test_every_property_of_the_look_is_named_and_one_may_be_set(self):
+    def test_every_property_of_the_look_is_named_and_two_may_be_set(self):
         properties = [line.strip()
                       for line in self.files[_LOOK].splitlines()
                       if " property " in " " + line.strip()
                       and not line.strip().startswith("//")]
 
         self.assertGreater(len(properties), 0)
-        # The one that may be set says which mode, and is no colour, size or
-        # family.
+        # The two that may be set say which type and which mode, and neither
+        # is a colour, a size or a family.
         self.assertEqual(
             [line for line in properties
              if not line.startswith("readonly property ")],
-            [_MODE])
+            [_TYPE, _MODE])
         named = [line.removeprefix("readonly ").split()[2].rstrip(":")
                  for line in properties]
         self.assertEqual(len(set(named)), len(named))
@@ -404,7 +435,7 @@ class LookTest(unittest.TestCase):
                     not _numbers_and_hex_colours(line)
                     or line.strip().startswith("readonly property "), line)
 
-    def test_the_page_of_samples_alone_sets_the_mode_and_none_reads_it(self):
+    def test_the_page_of_samples_alone_sets_mode_and_type_and_none_reads(self):
         sets = {}
         for name, text in self.files.items():
             if name == _LOOK:
@@ -415,14 +446,17 @@ class LookTest(unittest.TestCase):
                 for of_the_mode in ("dark", "colorScheme", "ColorScheme",
                                     "styleHints"):
                     self.assertNotIn(of_the_mode, names, name)
-                if "mode" in names or "otherMode" in names:
+                if {"mode", "otherMode", "earlierType", "otherType"} & set(
+                        names):
                     sets.setdefault(name, []).append(line.strip())
 
         self.assertEqual(
             sets,
-            {"Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
+            {"Samples.qml": [
+                "onPressed: theLook.mode = theLook.otherMode",
+                "onPressed: theLook.earlierType = theLook.otherType"]})
 
-    def test_the_look_has_nine_colours_in_each_mode_and_one_family(self):
+    def test_the_look_has_nine_colours_in_each_mode_and_two_families(self):
         properties = [line.split() for line in self.files[_LOOK].splitlines()
                       if line.strip().startswith("readonly property ")]
 
@@ -433,7 +467,20 @@ class LookTest(unittest.TestCase):
              "pressInk:", "chosenInk:", "ruleInk:", "columnInk:"])
         self.assertEqual(
             [words[3] for words in properties if "amily" in words[3]],
-            ["family:"])
+            ["family:", "wordsFamilyAsked:", "wordsFamily:",
+             "headingFamily:", "labelFamily:", "figureFamily:",
+             "noteFamily:"])
+        # The system's own and the one asked for by name, and no third.
+        self.assertEqual(
+            self.look.property("family"), self.app.font().family())
+        self.assertEqual(self.look.property("wordsFamilyAsked"), _ASKED)
+        self.assertIn(
+            self.look.property("wordsFamily"),
+            (_ASKED, self.look.property("family")))
+        for name, (family, _, _) in self.voices(self.look).items():
+            self.assertIn(
+                family, (self.look.property("family"),
+                         self.look.property("wordsFamily")), name)
         # The two modes name the same colours: each colour's one line gives
         # the dark mode's value and then the light mode's, and no third.
         written = {}
@@ -467,6 +514,53 @@ class LookTest(unittest.TestCase):
                     len(colours))
                 self.assertIs(
                     self.look.property("dark"), mode is Qt.ColorScheme.Dark)
+
+    def test_no_two_of_the_four_voices_are_alike_and_the_type_is_few(self):
+        sizes = [self.look.property(name) for name in (
+            "typeSmall", "typeBody", "typeLarge")]
+        # Whether or not the machine has the family asked for.
+        for look in (self.look, self.asking_for(_NO_FAMILY)):
+            voices = self.voices(look)
+            self.assertEqual(len(set(voices.values())), len(_VOICES), voices)
+            families, used, weights = map(set, zip(*voices.values()))
+            self.assertLessEqual(len(families), 2)
+            self.assertLessEqual(used, set(sizes))
+            self.assertEqual(
+                weights, {look.property("weightPlain"),
+                          look.property("weightFigure")})
+            self.assertEqual(len(weights), 2)
+
+    def test_the_earlier_type_is_one_family_and_one_weight(self):
+        self.assertTrue(self.look.setProperty("earlierType", True))
+
+        family, plain, small, body = (self.look.property(name) for name in (
+            "family", "weightPlain", "typeSmall", "typeBody"))
+        self.assertEqual(self.voices(self.look), {
+            "heading": (family, small, plain),
+            "label": (family, small, plain),
+            "figure": (family, body, plain),
+            "note": (family, small, plain),
+        })
+
+    def test_a_family_the_machine_lacks_falls_back_to_the_system_s_own(self):
+        has = QFontDatabase.families()
+        self.assertNotIn(_NO_FAMILY, has)
+
+        lacking = self.asking_for(_NO_FAMILY)
+
+        self.assertEqual(
+            lacking.property("wordsFamily"), self.app.font().family())
+        for name, (family, _, _) in self.voices(lacking).items():
+            self.assertEqual(family, self.app.font().family(), name)
+        # And one it has is the one set.
+        for family in has[:1]:
+            having = self.asking_for(family)
+            self.assertEqual(having.property("wordsFamily"), family)
+            self.assertEqual(having.property("headingFamily"), family)
+            self.assertEqual(having.property("noteFamily"), family)
+        self.assertEqual(
+            self.look.property("wordsFamily"),
+            _ASKED if _ASKED in has else self.app.font().family())
 
     def test_the_look_opens_in_the_mode_the_system_states(self):
         stated = self.app.styleHints().colorScheme()

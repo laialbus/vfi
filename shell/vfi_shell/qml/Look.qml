@@ -7,7 +7,8 @@ import QtQuick
 // None is a claim about taste. The owner corrects them on the page of samples,
 // by docs/adr/what-each-view-shows-and-how-it-is-laid-out.md, "The look".
 QtObject {
-    // Type: one family, three sizes and one weight.
+    // Type: two families, three sizes and two weights, and four voices made of
+    // them: a heading, a label, a figure and a note.
 
     // The system's own family, so that no font is installed or carried and
     // none is missing on a machine.
@@ -21,17 +22,66 @@ QtObject {
     // its text at thirteen, and this is one more.
     readonly property int typeBody: 14
     // A heading: half as large again as a row's text and a little over, so
-    // that a heading is told by its size and needs no second weight.
+    // that a heading is told by its size and needs no heavier weight.
     readonly property int typeLarge: 22
     // A column's heading, a date and a remark: one step below a row's text.
     readonly property int typeSmall: 12
+
+    // The second family, asked for by name: a face with serifs, so that what
+    // is told in words is told from what is counted by the shape of its
+    // letters. This one was drawn for coarse printing, so its strokes stay
+    // even and it can be read at a row's size. A Mac carries it.
+    readonly property string wordsFamilyAsked: "Charter"
+    // The second family as it is set: the system's own where the machine
+    // lacks the one asked for. Qt would put a family of its own choosing in
+    // its place.
+    readonly property string wordsFamily:
+        Qt.fontFamilies().includes(wordsFamilyAsked) ? wordsFamilyAsked : family
+    // The weight of everything but a figure: the family's plain one.
+    readonly property int weightPlain: Font.Normal
+    // The weight of a figure: heavier than the words beside it by enough to
+    // be seen at a row's size, and short of the family's bold.
+    readonly property int weightFigure: Font.DemiBold
+
+    // Whether the four voices are set as they were before the owner's
+    // correction of 2026-12-30, in one family and one weight. The page of
+    // samples alone sets it, to show both, until the owner has chosen.
+    property bool earlierType: false
+    // The type the look is not in, which the page of samples changes to.
+    readonly property bool otherType: !earlierType
+
+    // The four voices. No two are alike in family, size and weight together,
+    // and that stays so where the second family is the system's.
+    //
+    // A heading: the second family at the largest size, so that it is found
+    // first by its shape and its size, and stays light.
+    readonly property string headingFamily: earlierType ? family : wordsFamily
+    readonly property int headingSize: earlierType ? typeSmall : typeLarge
+    readonly property int headingWeight: weightPlain
+    // A label, which is the title of a column or a date: the smallest and
+    // plainest of the four, since it is read only to learn what a figure is.
+    readonly property string labelFamily: family
+    readonly property int labelSize: typeSmall
+    readonly property int labelWeight: weightPlain
+    // A figure: the one heavy thing, so that the eye goes to it in a row. It
+    // keeps the system's family, whose digits can be had in one width, and a
+    // row's size, so that the longest still fits its column.
+    readonly property string figureFamily: family
+    readonly property int figureSize: typeBody
+    readonly property int figureWeight: earlierType ? weightPlain : weightFigure
+    // A note, which is a remark in a sentence: the second family, as a
+    // heading's words are, at a row's size, since a sentence is read through
+    // and not glanced at.
+    readonly property string noteFamily: earlierType ? family : wordsFamily
+    readonly property int noteSize: earlierType ? typeSmall : typeBody
+    readonly property int noteWeight: weightPlain
 
     // Mode: the light or the dark. It is what the system states, as Qt
     // hands it to QML, and it follows the system's while a window is open.
     // Nothing is kept, so a window opens on the system's each time. Where
     // the system states neither, the look is the light one, the mode the
-    // owner has seen on a screen. It is the one value here that may be set,
-    // and the page of samples alone sets it, to show both.
+    // owner has seen on a screen. The page of samples alone sets it, to show
+    // both.
     property int mode: Application.styleHints.colorScheme
     readonly property bool dark: mode === Qt.ColorScheme.Dark
     // The mode the look is not in, which the page of samples changes to.

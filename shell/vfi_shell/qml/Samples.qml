@@ -61,8 +61,9 @@ Rectangle {
             text: cell.handed.text
             textFormat: Text.PlainText
             color: cell.look.ink
-            font.family: cell.look.family
-            font.pixelSize: cell.look.typeBody
+            font.family: cell.look.figureFamily
+            font.pixelSize: cell.look.figureSize
+            font.weight: cell.look.figureWeight
             font.features: cell.look.figureFeatures
         }
 
@@ -140,8 +141,34 @@ Rectangle {
             text: title.says
             textFormat: Text.PlainText
             color: title.look.quietInk
-            font.family: title.look.family
-            font.pixelSize: title.look.typeSmall
+            font.family: title.look.labelFamily
+            font.pixelSize: title.look.labelSize
+            font.weight: title.look.labelWeight
+        }
+    }
+
+    // One kind of text, handed whole, beside its name in words, both on one
+    // baseline.
+    component Voice: Item {
+        id: voice
+
+        required property Look look
+        required property string name
+        required property Item specimen
+
+        objectName: "cell"
+        width: look.measure
+        height: look.rowHeight
+
+        Text {
+            objectName: "name"
+            anchors.left: parent.left
+            anchors.baseline: voice.specimen.baseline
+            text: voice.name
+            textFormat: Text.PlainText
+            color: voice.look.ink
+            font.family: voice.look.family
+            font.pixelSize: voice.look.typeBody
         }
     }
 
@@ -182,13 +209,24 @@ Rectangle {
                 font.pixelSize: theLook.typeBody
             }
 
-            // The page in the other mode, for as long as it is open: the
-            // look is told, and nothing is kept.
-            Press {
-                objectName: "toOtherMode"
-                look: theLook
-                words: page.samples.lightOrDark
-                onPressed: theLook.mode = theLook.otherMode
+            // The page in the other mode or the other type, for as long as it
+            // is open: the look is told, and nothing is kept.
+            Row {
+                spacing: theLook.spaceApart
+
+                Press {
+                    objectName: "toOtherMode"
+                    look: theLook
+                    words: page.samples.lightOrDark
+                    onPressed: theLook.mode = theLook.otherMode
+                }
+
+                Press {
+                    objectName: "toOtherType"
+                    look: theLook
+                    words: page.samples.revisedOrEarlier
+                    onPressed: theLook.earlierType = theLook.otherType
+                }
             }
 
             Column {
@@ -200,32 +238,90 @@ Rectangle {
                     text: page.samples.type.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeSmall
+                    font.family: theLook.headingFamily
+                    font.pixelSize: theLook.headingSize
+                    font.weight: theLook.headingWeight
                 }
 
-                Text {
-                    text: page.samples.type.large
-                    textFormat: Text.PlainText
-                    color: theLook.ink
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeLarge
+                Voice {
+                    look: theLook
+                    name: page.samples.type.aHeadingName
+                    specimen: aHeading
+
+                    Text {
+                        id: aHeading
+
+                        objectName: "specimen"
+                        x: theLook.columnName
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.samples.type.aHeading
+                        textFormat: Text.PlainText
+                        color: theLook.quietInk
+                        font.family: theLook.headingFamily
+                        font.pixelSize: theLook.headingSize
+                        font.weight: theLook.headingWeight
+                    }
                 }
 
-                Text {
-                    text: page.samples.type.body
-                    textFormat: Text.PlainText
-                    color: theLook.ink
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeBody
+                Voice {
+                    look: theLook
+                    name: page.samples.type.aLabelName
+                    specimen: aLabel
+
+                    Text {
+                        id: aLabel
+
+                        objectName: "specimen"
+                        x: theLook.columnName
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.samples.type.aLabel
+                        textFormat: Text.PlainText
+                        color: theLook.quietInk
+                        font.family: theLook.labelFamily
+                        font.pixelSize: theLook.labelSize
+                        font.weight: theLook.labelWeight
+                    }
                 }
 
-                Text {
-                    text: page.samples.type.small
-                    textFormat: Text.PlainText
-                    color: theLook.ink
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeSmall
+                Voice {
+                    look: theLook
+                    name: page.samples.type.aFigureName
+                    specimen: aFigure
+
+                    Text {
+                        id: aFigure
+
+                        objectName: "specimen"
+                        x: theLook.columnName
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.samples.type.aFigure
+                        textFormat: Text.PlainText
+                        color: theLook.ink
+                        font.family: theLook.figureFamily
+                        font.pixelSize: theLook.figureSize
+                        font.weight: theLook.figureWeight
+                        font.features: theLook.figureFeatures
+                    }
+                }
+
+                Voice {
+                    look: theLook
+                    name: page.samples.type.aNoteName
+                    specimen: aNote
+
+                    Text {
+                        id: aNote
+
+                        objectName: "specimen"
+                        x: theLook.columnName
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.samples.type.aNote
+                        textFormat: Text.PlainText
+                        color: theLook.notedInk
+                        font.family: theLook.noteFamily
+                        font.pixelSize: theLook.noteSize
+                        font.weight: theLook.noteWeight
+                    }
                 }
             }
 
@@ -245,8 +341,9 @@ Rectangle {
                         text: group.modelData.heading
                         textFormat: Text.PlainText
                         color: theLook.quietInk
-                        font.family: theLook.family
-                        font.pixelSize: theLook.typeSmall
+                        font.family: theLook.headingFamily
+                        font.pixelSize: theLook.headingSize
+                        font.weight: theLook.headingWeight
                     }
 
                     Column {
@@ -267,8 +364,9 @@ Rectangle {
                                 text: page.samples.rows.titles.name
                                 textFormat: Text.PlainText
                                 color: theLook.quietInk
-                                font.family: theLook.family
-                                font.pixelSize: theLook.typeSmall
+                                font.family: theLook.labelFamily
+                                font.pixelSize: theLook.labelSize
+                                font.weight: theLook.labelWeight
                             }
 
                             Text {
@@ -277,8 +375,9 @@ Rectangle {
                                 text: page.samples.rows.titles.ticker
                                 textFormat: Text.PlainText
                                 color: theLook.quietInk
-                                font.family: theLook.family
-                                font.pixelSize: theLook.typeSmall
+                                font.family: theLook.labelFamily
+                                font.pixelSize: theLook.labelSize
+                                font.weight: theLook.labelWeight
                             }
 
                             Title {
@@ -381,6 +480,7 @@ Rectangle {
 
                                         Text {
                                             objectName: "sign"
+                                            anchors.baseline: sentence.baseline
                                             width: theLook.signWidth
                                             text: note.modelData.ofSign
                                                 ? theLook.signOtherSign
@@ -392,13 +492,16 @@ Rectangle {
                                         }
 
                                         Text {
+                                            id: sentence
+
                                             width: theLook.measure
                                             text: note.modelData.sentence
                                             textFormat: Text.PlainText
                                             wrapMode: Text.WordWrap
                                             color: theLook.notedInk
-                                            font.family: theLook.family
-                                            font.pixelSize: theLook.typeSmall
+                                            font.family: theLook.noteFamily
+                                            font.pixelSize: theLook.noteSize
+                                            font.weight: theLook.noteWeight
                                         }
                                     }
                                 }
@@ -420,6 +523,7 @@ Rectangle {
 
                         Text {
                             objectName: "sign"
+                            anchors.baseline: digits.baseline
                             width: theLook.signWidth
                             text: theLook.signRounded
                             textFormat: Text.PlainText
@@ -429,13 +533,16 @@ Rectangle {
                         }
 
                         Text {
+                            id: digits
+
                             width: theLook.measure
                             text: page.samples.rows.digits
                             textFormat: Text.PlainText
                             wrapMode: Text.WordWrap
                             color: theLook.quietInk
-                            font.family: theLook.family
-                            font.pixelSize: theLook.typeSmall
+                            font.family: theLook.noteFamily
+                            font.pixelSize: theLook.noteSize
+                            font.weight: theLook.noteWeight
                         }
                     }
                 }
@@ -450,8 +557,9 @@ Rectangle {
                     text: page.samples.trend.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeSmall
+                    font.family: theLook.headingFamily
+                    font.pixelSize: theLook.headingSize
+                    font.weight: theLook.headingWeight
                 }
 
                 // The plot's height is shared out by the steps it is handed
@@ -495,8 +603,9 @@ Rectangle {
                                         ? "" : year.modelData.form
                                     textFormat: Text.PlainText
                                     color: theLook.ink
-                                    font.family: theLook.family
-                                    font.pixelSize: theLook.typeBody
+                                    font.family: theLook.figureFamily
+                                    font.pixelSize: theLook.figureSize
+                                    font.weight: theLook.figureWeight
                                     font.features: theLook.figureFeatures
                                 }
                             }
@@ -556,8 +665,9 @@ Rectangle {
                                     text: year.modelData.closes
                                     textFormat: Text.PlainText
                                     color: theLook.quietInk
-                                    font.family: theLook.family
-                                    font.pixelSize: theLook.typeSmall
+                                    font.family: theLook.labelFamily
+                                    font.pixelSize: theLook.labelSize
+                                    font.weight: theLook.labelWeight
                                 }
                             }
                         }
@@ -589,8 +699,9 @@ Rectangle {
                     text: page.samples.change.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeSmall
+                    font.family: theLook.headingFamily
+                    font.pixelSize: theLook.headingSize
+                    font.weight: theLook.headingWeight
                 }
 
                 Press {
@@ -647,8 +758,9 @@ Rectangle {
                     text: page.samples.field.heading
                     textFormat: Text.PlainText
                     color: theLook.quietInk
-                    font.family: theLook.family
-                    font.pixelSize: theLook.typeSmall
+                    font.family: theLook.headingFamily
+                    font.pixelSize: theLook.headingSize
+                    font.weight: theLook.headingWeight
                 }
 
                 Field {

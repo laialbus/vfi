@@ -8,8 +8,9 @@ by a person, from `shell/`, it opens the page:
 
     .venv/bin/python -m tests.test_samples
 
-The page opens in the mode the system states, light or dark, and a press on
-its second line shows it in the other for as long as it is open.
+The page opens in the mode the system states, light or dark, and in the revised
+type. Its second line holds two presses: the first shows it in the other mode
+and the second in the other type, for as long as it is open.
 """
 
 import sys
@@ -24,7 +25,13 @@ from PySide6.QtCore import (
     QTimer,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent, QMouseEvent
+from PySide6.QtGui import (
+    QColor,
+    QFontMetricsF,
+    QGuiApplication,
+    QKeyEvent,
+    QMouseEvent,
+)
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
@@ -37,6 +44,9 @@ _GIVE_UP_AFTER_MS = 10_000
 # Qt sets a thing that is centred on a whole pixel, so its centre may stand
 # this far from the centre it was given.
 _HALF_A_PIXEL = 0.5
+
+# How many of one digit are measured in a row.
+_MANY = 20
 
 
 def _figure(text, rounded=True, noted_sign=False, noted_size=False):
@@ -75,11 +85,18 @@ SAMPLES = {
         "figure and sentence on it is invented. Nothing here is read from a "
         "filing, a store or the engine."),
     "lightOrDark": "Show this invented page in the other mode, light or dark",
+    "revisedOrEarlier": (
+        "Show this invented page in the other type, revised or earlier"),
     "type": {
-        "heading": "Each size of type, over invented words",
-        "large": "An invented heading, at the largest size",
-        "body": "An invented row's words, at the size of a row",
-        "small": "An invented remark, at the smallest size",
+        "heading": "Four kinds of text, over invented words",
+        "aHeadingName": "A heading",
+        "aHeading": "An invented heading",
+        "aLabelName": "A label",
+        "aLabel": "An invented column's title",
+        "aFigureName": "A figure",
+        "aFigure": "1,234.5",
+        "aNoteName": "A note",
+        "aNote": "An invented remark on an invented figure.",
     },
     "rows": {
         "titles": {
@@ -249,6 +266,12 @@ def _features(text):
             for tag in font.featureTags()}
 
 
+def _set_in(text):
+    """The family, the size and the weight a text is set in."""
+    font = text.property("font")
+    return font.family(), font.pixelSize(), font.weight()
+
+
 def _laid_out(item):
     """The things under an item that take room in it, in their order. What
     makes its rows takes none, and is left out."""
@@ -286,13 +309,15 @@ class _Heard(QObject):
 
 
 class SamplesTest(unittest.TestCase):
-    """The page in the light mode. Every test sets the mode it is of, and
-    none rests on what the machine it runs on states."""
+    """The page in the light mode and the revised type. Every test sets the
+    mode and the type it is of, and none rests on what the machine it runs on
+    states."""
 
     maxDiff = None
 
     MODE = Qt.ColorScheme.Light
     OTHER_MODE = Qt.ColorScheme.Dark
+    EARLIER_TYPE = False
 
     @classmethod
     def setUpClass(cls):
@@ -318,13 +343,20 @@ class SamplesTest(unittest.TestCase):
         self.page = self.view.rootObject()
         self.look = self.page.findChild(QObject, "look")
         self.assertTrue(self.look.setProperty("mode", self.MODE.value))
+        self.assertTrue(
+            self.look.setProperty("earlierType", self.EARLIER_TYPE))
         self.view.show()
         self.settle()
 
     def settle(self):
         """Turns the event loop, then draws: a view lays out as it draws."""
-        QTimer.singleShot(_SETTLE_MS, self.app.quit)
+        settled = QTimer()
+        settled.setSingleShot(True)
+        settled.setInterval(_SETTLE_MS)
+        settled.timeout.connect(self.app.quit)
+        settled.start()
         self.app.exec()
+        settled.stop()
         self.assertFalse(self.view.grabWindow().isNull())
 
     def turn_until(self, holds, what):
@@ -379,7 +411,7 @@ class SamplesTest(unittest.TestCase):
         look's own sign wherever a cell, a note or the line on the digits
         shown is handed one."""
         texts = [SAMPLES["notice"], SAMPLES["lightOrDark"],
-                 *SAMPLES["type"].values()]
+                 SAMPLES["revisedOrEarlier"], *SAMPLES["type"].values()]
         titles = SAMPLES["rows"]["titles"]
         for group in SAMPLES["rows"]["groups"]:
             texts.append(group["heading"])
@@ -479,6 +511,147 @@ class SamplesTest(unittest.TestCase):
         self.assertEqual(self.colours_shown(), shown)
         self.assertEqual(self.shown(), self.handed())
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def voice(self, name):
+        """What the look says one of its four voices is set in."""
+        return (self.look.property(name + "Family"),
+                self.look.property(name + "Size"),
+                self.look.property(name + "Weight"))
+
+    def voices_shown(self):
+        """Each text the page shows in one of the four voices, by the voice."""
+        titles = SAMPLES["rows"]["titles"]
+        remarks = [SAMPLES["rows"]["digits"], *(
+            note["sentence"] for row in _all_rows() for note in row["notes"])]
+        visible = [text for text in _texts(self.page) if text.isVisible()]
+        specimens = _named(self.page, "specimen")
+        self.assertEqual(
+            [text.property("text") for text in specimens],
+            [SAMPLES["type"][kind] for kind in (
+                "aHeading", "aLabel", "aFigure", "aNote")])
+        heading, label, figure, note = specimens
+        return {
+            "heading": [heading] + [
+                text for text in visible if text.objectName() == "heading"],
+            "label": [label] + [
+                text for text in visible
+                if text.objectName() in ("title", "closes")
+                or text.property("text") in (
+                    titles["name"], titles["ticker"])],
+            "figure": [figure] + [
+                text for text in visible
+                if text.objectName() in ("figure", "form")],
+            "note": [note] + [
+                text for text in visible
+                if text.property("text") in remarks],
+        }
+
+    def test_the_page_opens_on_the_revised_type(self):
+        view = window.load_samples(SAMPLES)
+        self.assertEqual(view.status(), QQuickView.Status.Ready)
+        look = view.rootObject().findChild(QObject, "look")
+
+        self.assertIs(look.property("earlierType"), False)
+
+    def test_each_voice_is_set_as_the_look_says_and_named_in_words(self):
+        for name, texts in self.voices_shown().items():
+            self.assertGreater(len(texts), 1, name)
+            for text in texts:
+                self.assertEqual(
+                    _set_in(text), self.voice(name), text.property("text"))
+        named = _named(self.page, "name")
+        specimens = _named(self.page, "specimen")
+        self.assertEqual(
+            [text.property("text") for text in named],
+            ["A heading", "A label", "A figure", "A note"])
+        # The four stand in the one sample, each beside its name.
+        self.assertEqual(
+            len({text.parentItem().parentItem() for text in named}), 1)
+        for name, specimen in zip(named, specimens):
+            self.assertTrue(name.isVisible())
+            self.assertTrue(specimen.isVisible())
+            self.assertIs(name.parentItem(), specimen.parentItem())
+            self.assertLess(self.ends(name), self.begins(specimen))
+
+    def test_a_press_shows_the_other_type_and_a_second_the_first_again(self):
+        (to_other,) = _named(self.page, "toOtherType")
+        (to_other_mode,) = _named(self.page, "toOtherMode")
+        self.assertIs(to_other.parentItem(), to_other_mode.parentItem())
+        texts = [text for text in _texts(self.page) if text.isVisible()]
+        voiced = {name: self.voice(name) for name in self.voices_shown()}
+        was = [_set_in(text) for text in texts]
+        colours = self.colours_shown()
+
+        _press(self.view, to_other)
+        self.settle()
+
+        self.assertIs(
+            self.look.property("earlierType"), not self.EARLIER_TYPE)
+        for name, shown in self.voices_shown().items():
+            for text in shown:
+                self.assertEqual(
+                    _set_in(text), self.voice(name), text.property("text"))
+            # A label is the one voice the two types set alike.
+            (self.assertEqual if name == "label" else self.assertNotEqual)(
+                self.voice(name), voiced[name], name)
+        # The type changes no word, no colour and not the mode.
+        self.assertEqual(self.shown(), self.handed())
+        self.assertEqual(self.colours_shown(), colours)
+        self.assertEqual(self.look.property("mode"), self.MODE.value)
+
+        _press(self.view, to_other)
+        self.settle()
+
+        self.assertIs(self.look.property("earlierType"), self.EARLIER_TYPE)
+        self.assertEqual([_set_in(text) for text in texts], was)
+        self.assertEqual(self.shown(), self.handed())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_figure_s_ten_digits_are_of_one_width_on_this_machine(self):
+        for figure in self.voices_shown()["figure"]:
+            shows = figure.property("text")
+            measure = QFontMetricsF(figure.property("font"))
+            # The measure is of the text as it is drawn.
+            self.assertAlmostEqual(
+                measure.horizontalAdvance(shows),
+                figure.property("contentWidth"), delta=_HALF_A_PIXEL,
+                msg=shows)
+            # Many of a digit in a row, so that a small difference in one
+            # is a large one in all.
+            widths = {digit: measure.horizontalAdvance(digit * _MANY)
+                      for digit in "0123456789"}
+            self.assertGreater(widths["0"], 0)
+            for digit, width in widths.items():
+                self.assertAlmostEqual(width, widths["0"], msg=(shows, digit))
+
+    def test_no_text_is_cut_or_meets_another(self):
+        placed = []
+        for text in _texts(self.page):
+            if not text.isVisible():
+                continue
+            shows = text.property("text")
+            self.assertIs(text.property("truncated"), False, shows)
+            self.assertLessEqual(
+                text.property("contentWidth"),
+                text.width() + _HALF_A_PIXEL, shows)
+            self.assertLessEqual(
+                text.property("contentHeight"),
+                text.height() + _HALF_A_PIXEL, shows)
+            at = text.mapRectToItem(self.page, text.boundingRect())
+            self.assertGreaterEqual(at.left(), 0, shows)
+            self.assertLessEqual(at.right(), self.page.width(), shows)
+            cell = text.parentItem()
+            while cell is not None and cell.objectName() != "cell":
+                cell = cell.parentItem()
+            if cell is not None:
+                room = cell.mapRectToItem(self.page, cell.boundingRect())
+                self.assertTrue(room.contains(at), (shows, room, at))
+            placed.append((shows, at.adjusted(
+                _HALF_A_PIXEL, _HALF_A_PIXEL, -_HALF_A_PIXEL, -_HALF_A_PIXEL)))
+        self.assertEqual(len(placed), len(self.handed()))
+        for at, (shows, room) in enumerate(placed):
+            for other, its_room in placed[at + 1:]:
+                self.assertFalse(room.intersects(its_room), (shows, other))
 
     def test_what_is_chosen_is_told_by_its_mark_and_by_no_colour(self):
         (to_other,) = _named(self.page, "toOtherMode")
@@ -1026,6 +1199,18 @@ class SamplesInTheDarkTest(SamplesTest):
 
     MODE = Qt.ColorScheme.Dark
     OTHER_MODE = Qt.ColorScheme.Light
+
+
+class SamplesInTheEarlierTypeTest(SamplesTest):
+    """The page in the light mode and the earlier type."""
+
+    EARLIER_TYPE = True
+
+
+class SamplesInTheDarkAndTheEarlierTypeTest(SamplesInTheDarkTest):
+    """The page in the dark mode and the earlier type."""
+
+    EARLIER_TYPE = True
 
 
 def main() -> int:
