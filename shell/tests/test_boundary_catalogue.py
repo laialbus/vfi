@@ -30,7 +30,7 @@ _WHOLE = {
     "state", "method_version", "ranking_version", "shown", "metrics",
     "settings", "units", "shapes", "concepts", "states", "ways", "reasons",
     "rules", "conditions", "price_reasons", "unstated_currencies", "notes",
-    "undrawn", "ranking", "default_composite", "uses", "terms",
+    "undrawn", "per_share", "ranking", "default_composite", "uses", "terms",
 }
 _SHOWN = {"digits", "full_digits", "rounded"}
 _METRIC = {
@@ -48,6 +48,7 @@ _CONCEPT = {"concept", "plain_name", "what_it_is", "terms_named"}
 _TOLD = {"name", "carries", "said", "account", "terms_named"}
 _TERM = {"name", "term", "explanation", "source", "terms_named"}
 _SHAPED = _TOLD | {"shapes"}
+_BESIDE = _TOLD | {"metrics", "concepts"}
 _RANKING = {"score", "share", "apart", "ranges", "refusals"}
 _EXPLAINED = {
     "plain_name", "measures", "high", "low", "misleads", "source"}
@@ -179,6 +180,8 @@ class ValuesTest(unittest.TestCase):
                      *_shaped_lists(catalogue).values()]:
             always += _names(told, "said")
             if_any += _names(told, "account")
+        always.append(catalogue["per_share"]["said"])
+        if_any.append(catalogue["per_share"]["account"])
         for name in ("score", "share"):
             always += [catalogue["ranking"][name][part] for part in _EXPLAINED]
         for term in catalogue["terms"]:
@@ -224,6 +227,7 @@ class WholeTest(unittest.TestCase):
         self.assertEqual(set(catalogue), _WHOLE)
         self.assertEqual(catalogue["state"], "done")
         self.assertEqual(set(catalogue["shown"]), _SHOWN)
+        self.assertEqual(set(catalogue["per_share"]), _BESIDE)
         self.assertEqual(set(catalogue["ranking"]), _RANKING)
         for name in ("score", "share"):
             self.assertEqual(
@@ -325,6 +329,30 @@ class WholeTest(unittest.TestCase):
         self.assertEqual(entry["carries"], [])
         self.assertIn("one currency", _words(entry["said"]))
         self.assertIn("exchange rate", _words(entry["account"]))
+
+    def test_the_words_on_splits_cross_with_the_lines_they_stand_beside(self):
+        catalogue = _made["catalogue"]
+        entry = catalogue["per_share"]
+
+        self.assertEqual(entry["name"], "may_be_a_split")
+        self.assertEqual(entry["carries"], [])
+        self.assertIn("sudden halving", _words(entry["said"]))
+        self.assertIn("cannot see a split", _words(entry["account"]))
+        self.assertEqual(entry["metrics"], [
+            metric["name"] for metric in catalogue["metrics"]
+            if metric["unit"] == "currency_per_share"])
+        self.assertEqual(entry["concepts"], [
+            "earnings_per_share_diluted", "dividends_declared_per_share"])
+
+    def test_a_term_crosses_by_the_name_of_what_explains_it(self):
+        said = _entry(_made["catalogue"]["reasons"], "no_price")["said"]
+        needed, named, *_ = said["runs"]
+
+        self.assertTrue(needed["words"].endswith("needs a "))
+        self.assertEqual(
+            named,
+            {"kind": "term", "words": "share price",
+             "explained_by": {"kind": "term", "name": "share_price"}})
 
     def test_what_a_line_is_crosses_with_the_terms_it_names(self):
         [revenue] = [line for line in _made["catalogue"]["concepts"]
@@ -444,6 +472,7 @@ class TermsTest(unittest.TestCase):
               for entries in [*_told_lists(catalogue).values(),
                               *_shaped_lists(catalogue).values()]
               for told in entries),
+            (catalogue["per_share"], ("said", "account")),
             *((term, ("explanation", "source"))
               for term in catalogue["terms"]),
         ]
