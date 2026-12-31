@@ -10,7 +10,9 @@ use vfi_analyze::catalogue::{
 };
 use vfi_analyze::rank::{Struck, Why};
 use vfi_analyze::settings::ShownDigits;
-use vfi_analyze::{Figure, SeriesOf, Settings, Written, catalogue, metric_names, places, shorter};
+use vfi_analyze::{
+    Codes, Figure, SeriesOf, Settings, Written, catalogue, metric_names, places, shorter,
+};
 use vfi_contracts::analyze_store::Reason;
 use vfi_contracts::canonical_concepts::{Concept, Period, SourceTag};
 use vfi_contracts::fetch_analyze::{self, Unstated};
@@ -191,16 +193,16 @@ fn series_of(of: SeriesOf<'_>, codes: &[&str]) -> vfi_analyze::Places {
         .collect();
     let written = Written {
         figure: "3",
-        source_tags: &source_tags,
+        codes: Codes::OfTags(&source_tags),
     };
     places(&[Some(written)], of, 4, ShownDigits::preset()).expect("the figure is a number")
 }
 
 #[test]
 fn a_series_is_named_by_its_case_and_one_in_more_than_one_currency_says_why_it_is_not_drawn() {
-    let placed = series_of(SeriesOf::Amount, &["AAA"]);
+    let placed = series_of(SeriesOf::Amount(Concept::Revenue), &["AAA"]);
     let counted = series_of(SeriesOf::Figure(Figure::Metric("piotroski_f_score")), &[]);
-    let undrawn = series_of(SeriesOf::Amount, &["AAA", "BBB"]);
+    let undrawn = series_of(SeriesOf::Amount(Concept::Revenue), &["AAA", "BBB"]);
     assert_eq!(
         [&placed, &counted, &undrawn].map(series_named),
         ["placed", "counted", "in_more_than_one_currency"]
@@ -225,12 +227,13 @@ fn a_series_is_named_by_its_case_and_one_in_more_than_one_currency_says_why_it_i
         own_words(entry.account.as_ref().expect("the entry has an account")),
         "A drawing of a company's amounts over the years stands them side by side on one scale, \
          so that the length of each bar says how large its amount is. That works only where every \
-         amount is in the same currency, such as US dollars. Here the amounts are not all known \
-         to be. A company can change the currency it reports in, one amount can be made up of \
-         parts in different currencies, or the tool can have an amount with no currency stated \
-         for it. Putting them all in one currency would need an exchange rate for each date, from \
-         a source the tool does not have. So nothing is drawn. The amounts themselves are still \
-         shown."
+         amount that is not zero is in the same currency, such as US dollars. A zero is the same \
+         amount in every currency, so it never stops a drawing. Here the amounts that are not \
+         zero are not all known to be in one currency. A company can change the currency it \
+         reports in, one amount can be made up of parts in different currencies, or the tool can \
+         have an amount that is not zero and has no currency stated for it. Putting them all in \
+         one currency would need an exchange rate for each date, from a source the tool does not \
+         have. So nothing is drawn. The amounts themselves are still shown."
     );
 }
 

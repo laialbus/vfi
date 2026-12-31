@@ -552,6 +552,15 @@ pub(crate) fn kind(name: &str) -> Option<Kind> {
         .map(|derivation| derivation.entry.kind())
 }
 
+/// The unit the metric named is stated in, or none where the catalogue holds
+/// no metric of that name.
+pub(crate) fn unit(name: &str) -> Option<Unit> {
+    DERIVATIONS
+        .iter()
+        .find(|derivation| derivation.entry.name == name)
+        .map(|derivation| derivation.entry.unit)
+}
+
 /// The one reason a metric is absent where every input was read and its
 /// definition is undefined at them, under `condition`, which its entry names.
 fn declined(condition: &'static str) -> Reasons {

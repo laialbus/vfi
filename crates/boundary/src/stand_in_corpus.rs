@@ -38,6 +38,9 @@
 //! | 22 | Priced, with every absence a date can be answered by, and absent for the reasons a price answered can give | Named |
 //! | 23 | Priced, with no split list and no currency stated, and absent for each | Named |
 //! | 24 | Eighteen years, each with three quarters, and every concept and metric stated at each | Named |
+//! | 25 | Began to pay a dividend: two years of zero set by silence, then three read in one currency | Named |
+//! | 26 | Stopped paying one: three years read in one currency, then two of zero set by silence | Named |
+//! | 27 | A dividend of zero read in one currency, then three years read in another | Named |
 //! | Any other | Every figure of the year | Named |
 
 use std::fs;
@@ -209,6 +212,9 @@ enum Role {
     AbsentPriced,
     AbsentUnlisted,
     Long,
+    BeganToPay,
+    StoppedPaying,
+    ZeroInTheOther,
 }
 
 impl Role {
@@ -234,6 +240,9 @@ impl Role {
             22 => Role::AbsentPriced,
             23 => Role::AbsentUnlisted,
             24 => Role::Long,
+            25 => Role::BeganToPay,
+            26 => Role::StoppedPaying,
+            27 => Role::ZeroInTheOther,
             _ => Role::Plain,
         }
     }
@@ -285,6 +294,26 @@ impl Invented {
             Role::AbsentPriced => self.absent_priced(),
             Role::AbsentUnlisted => self.absent_unlisted(),
             Role::Long => self.long(),
+            Role::BeganToPay => self.paying(&[
+                ("2020", silent()),
+                ("2021", silent()),
+                ("2022", read("0.20", &[Some("USD")])),
+                ("2023", read("0.30", &[Some("USD")])),
+                ("2024", read("0.50", &[Some("USD")])),
+            ]),
+            Role::StoppedPaying => self.paying(&[
+                ("2020", read("0.50", &[Some("USD")])),
+                ("2021", read("0.40", &[Some("USD")])),
+                ("2022", read("0.10", &[Some("USD")])),
+                ("2023", silent()),
+                ("2024", silent()),
+            ]),
+            Role::ZeroInTheOther => self.paying(&[
+                ("2021", read("0", &[Some("CAD")])),
+                ("2022", read("0.25", &[Some("USD")])),
+                ("2023", read("0.40", &[Some("USD")])),
+                ("2024", read("0.50", &[Some("USD")])),
+            ]),
             _ => self.of_one_year(),
         }
     }
@@ -330,13 +359,6 @@ impl Invented {
                 )],
             )
             .undecided_by(Tie::between(vec![FILING.into(), OTHER_FILING.into()])),
-        };
-        let silent = || Resolution::Value {
-            amount: "0".into(),
-            set_by: SetBy::Silence {
-                reading: Silence::Zero,
-                registry: "1".into(),
-            },
         };
         let year = |year: &str,
                     revenue: &str,
@@ -451,6 +473,22 @@ impl Invented {
             total_assets("2023", &[Some("USD"), Some("CAD")]),
             total_assets("2024", &[Some("USD")]),
         ];
+        self.handing(history, Prices::NotAsked {}, Vec::new())
+    }
+
+    /// A company whose dividend for each share is as `dividends` has it for
+    /// each year, and of which every other concept is unknown.
+    fn paying(&self, dividends: &[(&str, Resolution)]) -> HandOver {
+        let history = dividends
+            .iter()
+            .map(|(year, dividend)| {
+                stating(
+                    year_of(year),
+                    Concept::DividendsDeclaredPerShare,
+                    dividend.clone(),
+                )
+            })
+            .collect();
         self.handing(history, Prices::NotAsked {}, Vec::new())
     }
 
@@ -913,6 +951,17 @@ fn read(amount: &str, codes: &[Option<&str>]) -> Resolution {
                 id: "exact".into(),
             },
             kept_beside: Vec::new(),
+        },
+    }
+}
+
+/// A value of zero that a silence reading supplied.
+fn silent() -> Resolution {
+    Resolution::Value {
+        amount: "0".into(),
+        set_by: SetBy::Silence {
+            reading: Silence::Zero,
+            registry: "1".into(),
         },
     }
 }

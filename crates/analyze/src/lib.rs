@@ -29,7 +29,11 @@
 //! zero, where the line stands and how many steps tall the plot is. A series
 //! of a whole number that counts, or in more than one currency, is handed
 //! back as that and not placed: an amount is handed in with every tag it was
-//! read from, and the currencies they carry are judged here.
+//! read from, a figure analyze wrote with its one code or none, and the
+//! currencies they carry are judged here. A zero is the same in every
+//! currency and never keeps a series from being placed, and a series placed
+//! says which one currency it is in, or that it is in none. Why is
+//! `docs/adr/which-currency-a-series-over-years-is-drawn-in.md`.
 //! [`catalogue::series_named`] names what a series is handed back as, and
 //! [`catalogue::undrawn_said`] says why one is not drawn. Why is
 //! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`. It keeps
@@ -84,7 +88,9 @@ mod terms;
 mod words;
 mod years;
 
-pub use arithmetic::places::{End, Place, Places, Plot, RefusedSeries, SeriesOf, Written, places};
+pub use arithmetic::places::{
+    Codes, End, Place, Places, Plot, RefusedSeries, SeriesOf, Written, places,
+};
 pub use arithmetic::shorter::{Figure, Grouped, NoShorterForm, Shorter, grouped, shorter};
 pub use catalogue::catalogue;
 pub use rank::rank;
