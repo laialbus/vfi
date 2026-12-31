@@ -2,14 +2,15 @@
 over.
 
 The engine names the years, works out every figure, shortens it and says why
-one is absent. This model lays that out as rows of text, a figure to a row and
-a year to a column, and changes none of it. No figure is read here: a figure
-is the characters handed, and nothing orders, counts or compares one. A figure
-is found at a year by the equality of the periods handed.
+one is absent. This model lays that out as rows of text, a figure or a line of
+a statement to a row and a year to a column, and changes none of it. No number
+is read here: a figure and an amount are the characters handed, and nothing
+orders, counts or compares one. Each is found at a year by the equality of the
+periods handed.
 
 What it shows is view 2 of
-docs/adr/what-each-view-shows-and-how-it-is-laid-out.md: the head and the
-figures. The statements and the drawings are not built.
+docs/adr/what-each-view-shows-and-how-it-is-laid-out.md: the head, the
+statements and the figures. The drawings are not built.
 """
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -24,7 +25,6 @@ TRENDS = "Trends"
 # Which figure stands under which heading, by the record's table under "What a
 # company opens to". The order of the figures under one is the engine's.
 HEADINGS = {
-    STATEMENTS: (),
     TRENDS: (
         "gross_margin",
         "operating_margin",
@@ -91,7 +91,49 @@ HEADINGS = {
         "earnings_per_share_increase_years",
     ),
 }
-PARTS = tuple(HEADINGS)
+PARTS = (STATEMENTS, *HEADINGS)
+
+# Which line stands under which heading of the statements, by the headings the
+# comments of contracts/canonical-concepts/v4.toml give. The order of the lines
+# under one is the engine's.
+STATEMENT_HEADINGS = {
+    "Income statement": (
+        "revenue",
+        "gross_profit",
+        "operating_income",
+        "pretax_income",
+        "income_tax_expense",
+        "net_income",
+        "interest_expense",
+        "depreciation_and_amortization",
+        "preferred_dividends",
+    ),
+    "Shares and amounts per share": (
+        "earnings_per_share_diluted",
+        "diluted_shares_weighted_average",
+        "shares_outstanding",
+        "dividends_declared_per_share",
+    ),
+    "Balance sheet": (
+        "total_assets",
+        "current_assets",
+        "inventory",
+        "cash_and_equivalents",
+        "short_term_investments",
+        "total_liabilities",
+        "current_liabilities",
+        "short_term_debt",
+        "long_term_debt",
+        "shareholders_equity",
+        "preferred_equity",
+        "retained_earnings",
+    ),
+    "Cash flow": (
+        "operating_cash_flow",
+        "capital_expenditure",
+        "dividends_paid",
+    ),
+}
 
 NOT_PICKED = "No company has been picked. Pick one in the list to see it here."
 READING = "This company is being read."
@@ -100,12 +142,17 @@ REFUSED = "This company was not read. The engine refused it, in these words:"
 FAILED = "This company was not read. The engine stopped, with these words:"
 ASK_AGAIN = "Ask for this company again"
 
-NOT_BUILT = ("The statements are not built yet. This part will show the lines "
-             "the tool reads from the company's filings.")
+LINES_READ = ("These are the lines the tool reads from the company's filings, "
+              "and not the whole statement.")
 NOT_DRAWN = "These figures are not drawn yet. They stand here as numbers."
 NO_YEAR = ("No full year of this company is held, so there is no figure to "
            "show by year.")
 NOT_HELD = "Nothing is held for this year."
+STATE_NOT_WRITTEN = ("There is no amount here, and the words for why are not "
+                     "written yet.")
+WAY_NOT_WRITTEN = ("The words for how this amount was set are not written "
+                   "yet.")
+BESIDE = "The same filing also gives this one, which is not used:"
 
 CLOSES = "Year closing on"
 SLIDES = "Slide sideways for more years"
@@ -135,7 +182,7 @@ def _plain_name(name: str, sentence: dict) -> str:
 
 
 def _absent(words: list) -> dict:
-    return {"absent": True, "words": words, "notes": []}
+    return {"absent": True, "words": words, "beside": [], "notes": []}
 
 
 def _cell(outcome: dict | None) -> dict:
@@ -160,7 +207,37 @@ def _cell(outcome: dict | None) -> dict:
         "otherSign": any(note["otherSign"] for note in notes),
         "otherSize": any(note["otherSize"] for note in notes),
         "words": [],
+        "beside": [],
         "notes": notes,
+    }
+
+
+def _published(amount: dict) -> str:
+    """An amount as published: with its whole part grouped, or as it is
+    written where the engine grouped none."""
+    return amount["grouped"].get("characters", amount["written"])
+
+
+def _amount_cell(line: dict | None, states: dict, ways: dict) -> dict:
+    """What stands for one line of a statement at one year: the characters
+    handed, or words. An amount not read from a filing says how it was set,
+    and one with others kept beside it has them under it."""
+    if line is None:
+        return _absent([NOT_HELD])
+    if line["state"] != "Value":
+        return _absent([states.get(line["state"]) or STATE_NOT_WRITTEN])
+    set_by = line["set_by"]
+    return {
+        "absent": False,
+        "text": _published(line["amount"]),
+        "rounded": False,
+        "otherSign": False,
+        "otherSize": False,
+        "words": ([] if set_by["way"] == "read"
+                  else [ways.get(set_by["way"]) or WAY_NOT_WRITTEN]),
+        "beside": [_published(kept["amount"])
+                   for kept in set_by.get("kept_beside", [])],
+        "notes": [],
     }
 
 
@@ -185,6 +262,43 @@ def _rows(company: dict, metrics: list) -> dict:
                        for year in years]}
             for metric in metrics if metric["name"] in names]
         for part, names in HEADINGS.items()}
+
+
+def _lines_at(company: dict, period: dict) -> dict:
+    """Each line of the statements held at a period, by its concept's name."""
+    return {line["concept"]: line
+            for row in company["history"] if row["period"] == period
+            for line in row["concepts"]}
+
+
+def _statement_rows(company: dict, catalogue: dict) -> list:
+    """The rows of the statements, those under one heading together and each
+    in the order the concepts are handed. The first under a heading carries
+    it."""
+    states, ways = (
+        {told["name"]: _whole(told["said"]) for told in catalogue[kind]}
+        for kind in ("states", "ways"))
+    stated_at = {series["concept"]: series["stated_at"]
+                 for series in company["series"]["concepts"]}
+    years = [
+        {period["shape"]: _lines_at(company, period)
+         for period in (year["year"], year["closes_at"])}
+        for year in company["years"]]
+    rows = []
+    for heading, names in STATEMENT_HEADINGS.items():
+        for concept in catalogue["concepts"]:
+            name = concept["concept"]
+            if name not in names:
+                continue
+            rows.append({
+                "heading": heading,
+                "name": _plain_name(name, concept["plain_name"]),
+                "cells": [
+                    _amount_cell(
+                        year[stated_at[name]].get(name), states, ways)
+                    for year in years]})
+            heading = ""
+    return rows
 
 
 class View(QObject):
@@ -216,8 +330,7 @@ class View(QObject):
         self._job = None
         self._engine_words = ""
         self._company = None
-        # The first part that shows a figure.
-        self._part = TRENDS
+        self._part = STATEMENTS
         self._years = []
         self._rows = {part: [] for part in PARTS}
 
@@ -259,7 +372,9 @@ class View(QObject):
             self._years = [year["closes_at"]["at"] for year in ended["years"]]
             self.yearsChanged.emit()
             if self._years:
-                self._rows = _rows(ended, self._catalogue["metrics"])
+                self._rows = {
+                    STATEMENTS: _statement_rows(ended, self._catalogue),
+                    **_rows(ended, self._catalogue["metrics"])}
             self.rowsChanged.emit()
         else:
             self._engine_words = ended[
@@ -377,11 +492,9 @@ class View(QObject):
         if self._state != "done":
             return {"none": NOT_PICKED, "unread": NO_WAY, "running": READING,
                     "refused": REFUSED, "failed": FAILED}[self._state]
-        if self._part == STATEMENTS:
-            return NOT_BUILT
         if not self._years:
             return NO_YEAR
-        return NOT_DRAWN if self._part == TRENDS else ""
+        return {STATEMENTS: LINES_READ, TRENDS: NOT_DRAWN}.get(self._part, "")
 
     @Property(str, notify=stateChanged)
     def engineWords(self) -> str:
@@ -415,8 +528,14 @@ class View(QObject):
         to a line, for the QML to set the column as wide as the widest."""
         return [
             "\n".join(dict.fromkeys(
-                cell["text"] for cell in column if not cell["absent"]))
+                text for cell in column if not cell["absent"]
+                for text in (cell["text"], *cell["beside"])))
             for column in zip(*(row["cells"] for row in self.rows))]
+
+    @Property(str, constant=True)
+    def besideWords(self) -> str:
+        """What stands over an amount kept beside the one used."""
+        return BESIDE
 
     @Property(str, notify=stateChanged)
     def digits(self) -> str:

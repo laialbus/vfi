@@ -1,8 +1,9 @@
 """One company's page, over invented companies and with no engine.
 
-Every company, name, ticker, CIK, figure and sentence below is invented. The
-companies are records of the shape the engine hands over, written here, so
-that a note, an absence, a year of nothing or the longest form can stand in
+Every company, name, ticker, CIK, figure, amount and sentence below is
+invented. The companies are records of the shape the engine hands over,
+written here, so that a note, an absence, an amount no filing states, a second
+amount beside the one used, a year of nothing or the longest form can stand in
 one whatever the engine's own words are today. What asks for a company is a
 stand-in that ends when a test says so.
 
@@ -93,6 +94,14 @@ _METRICS = [name for names in view_company.HEADINGS.values()
 # What stands at a period the page has no business reading a figure from.
 _DECOY = "999,999"
 
+_CONCEPTS = [name for names in view_company.STATEMENT_HEADINGS.values()
+             for name in names]
+# Stated at the end of a year, where every other line is stated over one.
+_BALANCES = (
+    "shares_outstanding",
+    *view_company.STATEMENT_HEADINGS["Balance sheet"])
+_PER_SHARE = ("earnings_per_share_diluted", "dividends_declared_per_share")
+
 
 def _written(*words):
     """A sentence, a None among its words being a place left unfilled."""
@@ -105,7 +114,15 @@ def _plain(name):
     return name.replace("_", " ").capitalize()
 
 
-def _catalogue(written=True, metrics=None):
+_NO_SUCH_LINE_SAYS = "Invented words: a company of this kind has no such line."
+_UNSETTLED_SAYS = "Invented words: the tool looked and could not settle one."
+_SILENCE_SAYS = "Invented words: no filing states this. It was taken as zero."
+_ASSERTED_SAYS = "Invented words: a rule of the tool's own states this."
+_READ_SAYS = "Invented words: read from a filing."
+_VALUE_SAYS = "Invented words: there is an amount."
+
+
+def _catalogue(written=True, metrics=None, concepts=None):
     """What a catalogue holds that the two views read, with every sentence
     written or with none."""
     def sentence(*words):
@@ -117,6 +134,17 @@ def _catalogue(written=True, metrics=None):
              "stated_at": ("instant" if name in _AT_AN_INSTANT
                            else "duration")}
             for name in metrics or _METRICS],
+        "concepts": [
+            {"concept": name, "plain_name": sentence(_plain(name))}
+            for name in concepts or _CONCEPTS],
+        "states": [{"name": name, "said": sentence(says)}
+                   for name, says in (("Value", _VALUE_SAYS),
+                                      ("NotApplicable", _NO_SUCH_LINE_SAYS),
+                                      ("Unknown", _UNSETTLED_SAYS))],
+        "ways": [{"name": name, "said": sentence(says)}
+                 for name, says in (("read", _READ_SAYS),
+                                    ("asserted", _ASSERTED_SAYS),
+                                    ("silence", _SILENCE_SAYS))],
         "reasons": [], "notes": [],
         "ranking": {"score": {"plain_name": sentence("Score")}},
         "shown": {"rounded": sentence("Invented words on rounding.")},
@@ -171,9 +199,63 @@ def _form(at, number):
     return _value(f"0.{150 + (at * 53) % 600 + number * 11}", at % 5 != 0)
 
 
-def _company(cik, closes, instead=None, priced=False):
+def _published(grouped):
+    """An amount by its grouped form, made of characters alone."""
+    return {"written": grouped.replace(",", ""),
+            "grouped": {"state": "grouped", "characters": grouped}}
+
+
+def _read(grouped, beside=()):
+    return {"state": "Value", "amount": _published(grouped), "set_by": {
+        "way": "read", "source_tags": _NotRead(), "filing": "invented",
+        "rule": _NotRead(), "kept_beside": [
+            {"amount": _published(kept), "source_tags": _NotRead(),
+             "rule": _NotRead()} for kept in beside]}}
+
+
+def _set_by(way, grouped):
+    return {"state": "Value", "amount": _published(grouped),
+            "set_by": {"way": way}}
+
+
+_NO_SUCH_LINE = {"state": "NotApplicable", "kind": "invented",
+                 "applies_to": _NotRead()}
+_UNSETTLED = {"state": "Unknown", "attempted": _NotRead(),
+              "tie": _NotRead()}
+
+
+def _line(at, number):
+    """An invented line of a statement."""
+    if _CONCEPTS[at] in _PER_SHARE:
+        return _read(f"{at % 4}.{10 + number}")
+    return _read(f"{11 + at},{100 + (at * 137 + number * 41) % 900},000")
+
+
+def _history(years, instead):
+    """The lines at each period of the years, each as given instead where one
+    is. A period, by its year's number and its shape, given as None is not
+    held at all."""
+    rows = []
+    for number, year in enumerate(years):
+        for period in (year["closes_at"], year["year"]):
+            lines = []
+            for at, name in enumerate(_CONCEPTS):
+                shape = "instant" if name in _BALANCES else "duration"
+                line = (instead.get((name, number)) or _line(at, number)
+                        if shape == period["shape"] else _read(_DECOY))
+                lines.append({"concept": name, **line})
+            if (number, period["shape"]) not in instead:
+                rows.append({"period": period, "concepts": lines})
+        quarter = {**year["year"], "end": f"{year['year']['end'][:4]}-03-31"}
+        rows.append({"period": quarter, "concepts": [
+            {"concept": name, **_read(_DECOY)} for name in _CONCEPTS]})
+    return rows
+
+
+def _company(cik, closes, instead=None, priced=False, lines=None):
     """A company of the years that close as given, each metric at each year
-    but where another outcome, or None for nothing held, is given instead."""
+    but where another outcome, or None for nothing held, is given instead, and
+    each line of its statements but where another is given among `lines`."""
     instead = instead or {}
     years = [_year(year) for year in closes]
     results = []
@@ -198,7 +280,11 @@ def _company(cik, closes, instead=None, priced=False):
     return {"state": "done", "cik": cik, "name": {"state": "not_held"},
             "ticker": {"state": "not_held"}, "written": _WRITTEN,
             "digits": 3, "steps": 1, "years": years, "results": results,
-            "series": _NotRead(), "history": _NotRead(),
+            "series": {"metrics": _NotRead(), "concepts": [
+                {"concept": name, "drawn": _NotRead(),
+                 "stated_at": ("instant" if name in _BALANCES
+                               else "duration")} for name in _CONCEPTS]},
+            "history": _history(years, lines or {}),
             "prices": _NotRead(), "premises": _NotRead()}
 
 
@@ -231,6 +317,34 @@ _LONG_FORMS_INSTEAD = {
     ("price_to_sales", 4): _value(_LONGEST_FORMS[0], True),
 }
 
+# In its statements: an amount beside the one used, and two; a line this kind
+# of company has not, and one that could not be settled; a zero that was read,
+# one taken from silence, and an amount a rule states; and a year whose end is
+# not held.
+_LINES = {
+    ("net_income", _LAST): _read("41,250,000", ["-39,875,000"]),
+    ("revenue", _LAST - 1): _read("512,000,000", ["498,000,000", "0"]),
+    **{("current_assets", number): _NO_SUCH_LINE
+       for number in range(_LAST + 1)},
+    ("interest_expense", _LAST): _UNSETTLED,
+    ("interest_expense", 0): _UNSETTLED,
+    ("inventory", _LAST): _read("0"),
+    ("preferred_equity", _LAST): _set_by("silence", "0"),
+    ("dividends_paid", _LAST): _set_by("silence", "0"),
+    ("long_term_debt", _LAST): _set_by("asserted", "7,300,000"),
+    ("operating_income", _LAST): _read("-2,480,000"),
+    (_LAST - 2, "instant"): None,
+}
+_AS_WRITTEN = "4125 and no number"
+_LONG_LINES = {
+    ("revenue", 0): _read(_LONGEST_FORMS[0]),
+    ("net_income", 4): _read("1", [_LONGEST_FORMS[0], _LONGEST_FORMS[1]]),
+    ("total_assets", 2): _read(_LONGEST_FORMS[1]),
+    ("total_liabilities", 3): _set_by("silence", _LONGEST_FORMS[0]),
+    ("dividends_paid", 4): {**_read("1"), "amount": {
+        "written": _AS_WRITTEN, "grouped": {"state": "none"}}},
+}
+
 _CAUSE = "invented: the store holds no company under this CIK"
 _PANIC = "invented words of a stop"
 
@@ -247,13 +361,14 @@ _GONE = "9000000404"
 # Each invented company: its name, its ticker, and what its reading ends as.
 _COMPANIES = {
     _LONG: ("Invented Eighteen Years Ltd", "INV-18",
-            _company(_LONG, _EIGHTEEN, _INSTEAD)),
+            _company(_LONG, _EIGHTEEN, _INSTEAD, lines=_LINES)),
     _PRICE: ("Invented Five Years With a Price Ltd", "INV-5",
              _company(_PRICE, _FIVE, priced=True)),
     _ONE: ("Invented One Year Ltd", "INV-1", _company(_ONE, _FIVE[-1:])),
     _NAMELESS: (None, None, _company(_NAMELESS, _FIVE[:4])),
     _WIDE: ("Invented Very Long Figures Ltd", "INV-34",
-            _company(_WIDE, _FIVE, _LONG_FORMS_INSTEAD, priced=True)),
+            _company(_WIDE, _FIVE, _LONG_FORMS_INSTEAD, priced=True,
+                     lines=_LONG_LINES)),
     _SLOW: ("Invented Slow To Read Ltd", "INV-60", _company(_SLOW, _FIVE)),
     _FAILING: ("Invented Failing Ltd", "INV-500",
                {"state": "failed", "words": _PANIC}),
@@ -414,7 +529,43 @@ def _handed(company, name, year):
     return {metric["metric"]: metric for metric in at["metrics"]}.get(name)
 
 
+def _line_handed(company, name, year):
+    """The line a record holds of a concept at a year, or None where nothing
+    is held, found by the test's own way."""
+    period = _year(year)["closes_at" if name in _BALANCES else "year"]
+    for row in company["history"]:
+        if row["period"] == period:
+            return {line["concept"]: line for line in row["concepts"]}[name]
+    return None
+
+
+def _expected(line):
+    """What the page is to show of a line at one year: its amount, the words
+    of its absence, the words of how it was set, and each amount kept beside
+    it."""
+    if line is None:
+        return [], [view_company.NOT_HELD], [], []
+    if line["state"] != "Value":
+        return [], [{"NotApplicable": _NO_SUCH_LINE_SAYS,
+                     "Unknown": _UNSETTLED_SAYS}[line["state"]]], [], []
+    amounts = [amount["grouped"].get("characters", amount["written"])
+               for amount in (line["amount"], *(
+                   kept["amount"]
+                   for kept in line["set_by"].get("kept_beside", [])))]
+    says = {"read": [], "asserted": [_ASSERTED_SAYS],
+            "silence": [_SILENCE_SAYS]}[line["set_by"]["way"]]
+    return amounts[:1], [], says, amounts[1:]
+
+
 class HeadingsTest(unittest.TestCase):
+
+    def test_the_statements_hold_each_line_once_under_four_headings(self):
+        self.assertEqual(
+            {heading: len(names) for heading, names
+             in view_company.STATEMENT_HEADINGS.items()},
+            {"Income statement": 9, "Shares and amounts per share": 4,
+             "Balance sheet": 12, "Cash flow": 3})
+        self.assertEqual(len(set(_CONCEPTS)), 28)
 
     def test_the_five_parts_hold_each_figure_once(self):
         self.assertEqual(view_company.PARTS, (
@@ -422,7 +573,7 @@ class HeadingsTest(unittest.TestCase):
             "Dividend safety"))
         self.assertEqual(
             [len(names) for names in view_company.HEADINGS.values()],
-            [0, 15, 15, 14, 13])
+            [15, 15, 14, 13])
         self.assertEqual(len(set(_METRICS)), 57)
 
 
@@ -431,14 +582,86 @@ class ModelTest(unittest.TestCase):
 
     maxDiff = None
 
-    def open(self, cik=_LONG, company=None, **catalogue):
+    def open(self, cik=_LONG, company=None, part=_TRENDS, **catalogue):
         engine = _Engine()
         view = view_company.View(
             catalogue=_catalogue(**catalogue), ask=engine.ask)
         view.pick({"company": _filer(cik)})
         engine.jobs[0].ended = company or _COMPANIES[cik][-1]
         view.poll()
+        view.turnTo(part)
         return view
+
+    def test_every_line_is_the_one_handed_in_the_order_handed(self):
+        # Neither the table's order nor any order a view would make.
+        concepts = _CONCEPTS[::-1]
+        for cik, closes in ((_LONG, _EIGHTEEN), (_WIDE, _FIVE)):
+            company = _COMPANIES[cik][-1]
+            backwards = {**company, "years": company["years"][::-1]}
+            for handed, years in ((company, closes),
+                                  (backwards, closes[::-1])):
+                view = self.open(
+                    company=handed, part=_STATEMENTS, concepts=concepts)
+                stand = [
+                    (heading if name == names[-1] else "", name)
+                    for heading, names
+                    in view_company.STATEMENT_HEADINGS.items()
+                    for name in concepts if name in names]
+                self.assertEqual(
+                    [(row["heading"], row["name"]) for row in view.rows],
+                    [(heading, _plain(name)) for heading, name in stand])
+                for row, (_, name) in zip(view.rows, stand):
+                    for cell, year in zip(row["cells"], years, strict=True):
+                        amount, because, way, beside = _expected(
+                            _line_handed(handed, name, year))
+                        self.assertIs(cell["absent"], not amount)
+                        self.assertEqual(
+                            [cell["text"]] if amount else [], amount)
+                        self.assertEqual(cell["words"], because or way)
+                        self.assertEqual(cell["beside"], beside)
+                        self.assertEqual(cell["notes"], [])
+                        if amount:
+                            self.assertIs(cell["rounded"], False)
+                            self.assertNotEqual(cell["text"], _DECOY)
+
+    def line(self, view, name, year):
+        (row,) = [row for row in view.rows if row["name"] == _plain(name)]
+        return row["cells"][year]
+
+    def test_a_zero_read_and_a_zero_from_silence_are_told_apart(self):
+        view = self.open(part=_STATEMENTS)
+        read = self.line(view, "inventory", _LAST)
+        silent = self.line(view, "preferred_equity", _LAST)
+
+        self.assertEqual((read["text"], silent["text"]), ("0", "0"))
+        self.assertEqual(read["words"], [])
+        self.assertEqual(silent["words"], [_SILENCE_SAYS])
+
+    def test_an_amount_with_no_grouped_form_is_shown_as_written(self):
+        view = self.open(_WIDE, part=_STATEMENTS)
+        self.assertEqual(
+            self.line(view, "dividends_paid", 4)["text"], _AS_WRITTEN)
+
+    def test_a_line_s_words_not_written_are_said_in_the_view_s_own(self):
+        view = self.open(part=_STATEMENTS, written=False)
+
+        self.assertEqual(
+            view.rows[0]["name"],
+            view_list.NAME_NOT_WRITTEN.format(name="revenue"))
+        for name, says in (
+                ("current_assets", view_company.STATE_NOT_WRITTEN),
+                ("interest_expense", view_company.STATE_NOT_WRITTEN),
+                ("preferred_equity", view_company.WAY_NOT_WRITTEN),
+                ("long_term_debt", view_company.WAY_NOT_WRITTEN)):
+            at = _CONCEPTS.index(name)
+            self.assertEqual(view.rows[at]["cells"][_LAST]["words"], [says])
+        self.assertEqual(
+            view.rows[_CONCEPTS.index("inventory")]["cells"][_LAST]["words"],
+            [])
+
+    def test_the_page_begins_on_the_statements(self):
+        self.assertEqual(view_company.View().part, _STATEMENTS)
+        self.assertEqual(view_company.PARTS[0], _STATEMENTS)
 
     def test_every_figure_is_the_one_handed_in_the_order_handed(self):
         # Neither the table's order nor any order a view would make.
@@ -544,10 +767,14 @@ class ModelTest(unittest.TestCase):
             self.assertEqual(set(row), {"name", "cells"})
 
 
-class CompanyTest(unittest.TestCase):
-    """The page in the light mode, in a window tall enough for every row."""
+class _PageTest(unittest.TestCase):
+    """What each test of the page drawn is made with."""
 
     MODE = Qt.ColorScheme.Light
+    # How many times the height it opens at the window has. It is set before
+    # the window is shown, and the page takes its height from the window's, so
+    # no later word of the window's size changes what a test stands on.
+    WINDOWS_TALL = 1
 
     maxDiff = None
 
@@ -577,7 +804,8 @@ class CompanyTest(unittest.TestCase):
         self.assertEqual(self.view.status(), QQuickView.Status.Ready)
         self.look = self.view.rootObject().findChild(QObject, "look")
         self.assertTrue(self.look.setProperty("mode", self.MODE.value))
-        self.view.resize(self.view.width(), 3 * self.view.height())
+        self.view.resize(
+            self.view.width(), self.WINDOWS_TALL * self.view.height())
         self.ranked.show(_listed())
         self.page = self.found("viewCompany")
         self.table = self.found("table")
@@ -642,11 +870,10 @@ class CompanyTest(unittest.TestCase):
         self.turn_until(lambda: job.taken, "the page never took the job")
         self.settle()
 
-    def open(self, cik=_LONG, part=None):
+    def open(self, cik=_LONG, part=_TRENDS):
         self.pick(cik)
         self.end(_COMPANIES[cik][-1])
-        if part:
-            self.go_to(part)
+        self.go_to(part)
 
     def go_to(self, part):
         (press,) = [press for press in _named(self.page, "part")
@@ -682,6 +909,12 @@ class CompanyTest(unittest.TestCase):
             said.append((label, text))
         return said
 
+
+class CompanyTest(_PageTest):
+    """The page in the light mode, in a window tall enough for every row."""
+
+    WINDOWS_TALL = 3
+
     def test_a_row_picked_shows_its_head_while_it_is_being_read(self):
         self.pick(_LONG)
 
@@ -704,6 +937,13 @@ class CompanyTest(unittest.TestCase):
         self.end(_COMPANIES[_LONG][-1])
 
         self.assertEqual(self.facts()[-1], ("Worked out at", _WRITTEN))
+        # The first of the five parts is the one it opens on.
+        self.assertEqual(
+            [press.property("chosen")
+             for press in _named(self.page, "part")], [True] + [False] * 4)
+        self.assertEqual(
+            _says(self.table, "heading"),
+            list(view_company.STATEMENT_HEADINGS))
         self.assertTrue(self.found("figures").isVisible())
         self.assertEqual(self.said_by_the_qml(), [])
 
@@ -734,9 +974,15 @@ class CompanyTest(unittest.TestCase):
                      if press.property("chosen")], [part])
                 self.assertEqual(
                     _says(self.table, "measure"),
-                    [_plain(name) for name in view_company.HEADINGS[part]])
+                    [_plain(name) for name in (
+                        _CONCEPTS if part == _STATEMENTS
+                        else view_company.HEADINGS[part])])
+                self.assertEqual(
+                    _says(self.table, "heading"),
+                    list(view_company.STATEMENT_HEADINGS)
+                    if part == _STATEMENTS else [])
                 self.assertEqual(_says(self.page, "says"), {
-                    _STATEMENTS: [view_company.NOT_BUILT],
+                    _STATEMENTS: [view_company.LINES_READ],
                     _TRENDS: [view_company.NOT_DRAWN]}.get(part, []))
                 tops.add(self.table.mapToScene(QPointF(0, 0)).y())
         self.assertEqual(len(tops), 1, "the figures moved with the part")
@@ -768,6 +1014,63 @@ class CompanyTest(unittest.TestCase):
                         len(because), len(held["reasons"]) if held else 1)
                     for words in because:
                         self.assertGreater(len(words.split()), 2)
+
+    def test_each_cell_of_the_statements_shows_what_it_was_handed(self):
+        for cik, closes in ((_LONG, _EIGHTEEN), (_WIDE, _FIVE)):
+            self.open(cik, _STATEMENTS)
+            for row, name in zip(self.rows(), _CONCEPTS, strict=True):
+                for cell, year in zip(
+                        _named(row, "year"), closes, strict=True):
+                    amount, because, way, beside = _expected(
+                        _line_handed(_COMPANIES[cik][-1], name, year))
+                    self.assertEqual(_says(cell, "figure"), amount)
+                    self.assertEqual(_says(cell, "because"), because)
+                    self.assertEqual(_says(cell, "way"), way)
+                    self.assertEqual(_says(cell, "beside"), beside)
+                    self.assertEqual(
+                        _says(cell, "besideSays"),
+                        [view_company.BESIDE] * len(beside))
+                    self.assertEqual(_named(cell, "sign"), [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_each_heading_stands_over_the_lines_it_names(self):
+        self.open(part=_STATEMENTS)
+        tops = {name: row.mapToScene(QPointF(0, 0)).y()
+                for row in self.rows() for name in _says(row, "measure")}
+        reached = 0
+        for heading, names in zip(
+                _named(self.table, "heading"),
+                view_company.STATEMENT_HEADINGS.values(), strict=True):
+            begins, ends = (
+                heading.mapToScene(QPointF(0, at)).y()
+                for at in (0, heading.height()))
+            self.assertGreater(begins, reached)
+            self.assertAlmostEqual(ends, tops[_plain(names[0])])
+            reached = tops[_plain(names[-1])]
+
+    def test_it_is_plain_which_of_two_amounts_is_used(self):
+        self.open(part=_STATEMENTS)
+        for name, year, count in (
+                ("net_income", _LAST, 1), ("revenue", _LAST - 1, 2)):
+            row = self.row(name)
+            cell = _named(row, "year")[year]
+            (used,) = _named(cell, "figure")
+            (shown,) = _named(row, "measure")
+            self.assertAlmostEqual(
+                self.line_of(used), self.line_of(shown),
+                delta=_HALF_A_PIXEL)
+            others = _named(cell, "beside")
+            labels = _named(cell, "besideSays")
+            self.assertEqual((len(others), len(labels)), (count, count))
+            under = self.line_of(used)
+            for label, other in zip(labels, others):
+                self.assertGreater(self.line_of(label), under)
+                self.assertGreater(self.line_of(other), self.line_of(label))
+                under = self.line_of(other)
+                self.assertAlmostEqual(
+                    self.across(other)[1], self.across(used)[1])
+                self.assertNotEqual(
+                    other.property("color"), used.property("color"))
 
     def test_it_opens_on_the_last_year_and_is_led_to_the_first(self):
         self.open()
@@ -902,7 +1205,12 @@ class CompanyTest(unittest.TestCase):
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_no_year_is_shown_in_part(self):
-        self.open()
+        for part in (_TRENDS, _STATEMENTS):
+            with self.subTest(part=part):
+                self.assert_no_year_is_shown_in_part(part)
+
+    def assert_no_year_is_shown_in_part(self, part):
+        self.open(part=part)
         self.found("figures").setProperty("atLast", False)
         begins, ends = self.across(self.found("yearsBed"))
         for at in (0, 0.3, 0.77, 1):
@@ -923,7 +1231,12 @@ class CompanyTest(unittest.TestCase):
         self.open()
         least = self.look.property("companyYear")
         counts = []
-        for _ in range(2):
+        for folded in (False, True):
+            if folded:
+                _press(self.view, self.found("fold"))
+                self.turn_until(
+                    lambda: self.found("side").width() == 0,
+                    "the names were never folded away")
             begins, ends = self.across(self.found("yearsBed"))
             years = [self.across(title.parentItem())
                      for title in self.dates_in_sight()]
@@ -932,16 +1245,12 @@ class CompanyTest(unittest.TestCase):
             self.assertLess(years[0][0] - begins, len(years))
             for left, right in years:
                 self.assertGreaterEqual(right - left, least)
-            _press(self.view, self.found("fold"))
-            self.turn_until(
-                lambda: self.found("side").width() == 0,
-                "the names were never folded away")
         self.assertGreater(counts[1], counts[0])
 
     def test_the_figures_of_a_year_and_its_date_end_at_one_edge(self):
         for cik in (_LONG, _WIDE):
             self.open(cik)
-            for part in view_company.PARTS[1:]:
+            for part in view_company.PARTS:
                 self.go_to(part)
                 edges = [self.across(title)[1] for title in self.titles()]
                 self.assertEqual(edges, sorted(set(edges)))
@@ -952,7 +1261,8 @@ class CompanyTest(unittest.TestCase):
                 for row in self.rows():
                     for cell, edge in zip(
                             _named(row, "year"), edges, strict=True):
-                        for figure in _named(cell, "figure"):
+                        for figure in (_named(cell, "figure")
+                                       + _named(cell, "beside")):
                             self.assertAlmostEqual(
                                 figure.width(),
                                 figure.property("contentWidth"))
@@ -961,21 +1271,25 @@ class CompanyTest(unittest.TestCase):
 
     def test_a_row_stands_on_one_line(self):
         self.open()
-        for row in self.rows():
-            (name,) = _named(row, "measure")
-            for cell in _named(row, "year"):
-                first = (_named(cell, "figure") + _named(cell, "because"))[0]
-                self.assertAlmostEqual(
-                    self.line_of(first), self.line_of(name),
-                    delta=_HALF_A_PIXEL)
+        for part in (_TRENDS, _STATEMENTS):
+            self.go_to(part)
+            for row in self.rows():
+                (name,) = _named(row, "measure")
+                for cell in _named(row, "year"):
+                    first = (_named(cell, "figure")
+                             + _named(cell, "because"))[0]
+                    self.assertAlmostEqual(
+                        self.line_of(first), self.line_of(name),
+                        delta=_HALF_A_PIXEL)
 
     def test_the_longest_form_stands_whole_in_its_cell(self):
         self.open(_WIDE)
         shown = []
-        for part in view_company.PARTS[1:]:
+        for part in view_company.PARTS:
             self.go_to(part)
             for cell in _named(self.table, "year"):
-                for figure in _named(cell, "figure"):
+                for figure in (_named(cell, "figure")
+                               + _named(cell, "beside")):
                     text = figure.property("text")
                     shown.append(text)
                     self.assertIs(figure.property("truncated"), False, text)
@@ -989,11 +1303,17 @@ class CompanyTest(unittest.TestCase):
                         ends = self.across(sign)[1]
                     self.assertLessEqual(
                         ends, self.across(cell)[1] + _HALF_A_PIXEL, text)
+        # Twice among the figures, and as an amount used and one beside it.
         for form in _LONGEST_FORMS:
-            self.assertGreater(shown.count(form), 1)
+            self.assertGreater(shown.count(form), 3)
 
     def test_no_text_of_a_number_can_be_cut_and_every_text_is_plain(self):
         self.open()
+        for part in (_TRENDS, _STATEMENTS):
+            self.go_to(part)
+            self.assert_no_number_can_be_cut()
+
+    def assert_no_number_can_be_cut(self):
         for text in _under(self.page):
             if not text.inherits("QQuickText"):
                 continue
@@ -1004,14 +1324,14 @@ class CompanyTest(unittest.TestCase):
                 _asked(text, "elide === Text.ElideNone && !clip"), True,
                 shows)
             self.assertIs(text.property("truncated"), False, shows)
-            if text.objectName() in ("figure", "sign", "said"):
+            if text.objectName() in ("figure", "beside", "sign", "said"):
                 self.assertIs(
                     _asked(text, "wrapMode === Text.NoWrap"), True, shows)
 
     def test_no_two_texts_of_a_row_meet(self):
         for cik in (_LONG, _WIDE):
             self.open(cik)
-            for part in view_company.PARTS[1:]:
+            for part in view_company.PARTS:
                 self.go_to(part)
                 for row in self.rows():
                     whole = row.mapRectToScene(row.boundingRect())
@@ -1035,10 +1355,13 @@ class CompanyTest(unittest.TestCase):
                                 min(room.left() for room in rooms), reached)
                         reached = max(room.right() for room in rooms)
 
-    def cell(self, name, year):
+    def row(self, name):
         (row,) = [row for row in self.rows()
                   if _says(row, "measure") == [_plain(name)]]
-        return _named(row, "year")[year]
+        return row
+
+    def cell(self, name, year):
+        return _named(self.row(name), "year")[year]
 
     def test_a_rounded_form_and_a_noted_figure_carry_their_signs(self):
         rounded, sign, size = (self.look.property(name) for name in (
@@ -1090,17 +1413,28 @@ class CompanyTest(unittest.TestCase):
                 ("label", "label", "quietInk"),
                 ("closes", "label", "quietInk"),
                 ("slides", "label", "quietInk")):
-            texts = _named(self.page, name)
-            self.assertGreater(len(texts), 0, name)
-            for text in texts:
-                font = text.property("font")
-                self.assertEqual(
-                    (font.family(), font.pixelSize(), font.weight()),
-                    tuple(self.look.property(voice + part)
-                          for part in ("Family", "Size", "Weight")), name)
-                # No colour depends on what a figure is worth.
-                self.assertEqual(
-                    text.property("color"), self.look.property(colour), name)
+            self.assert_set_as_the_look_says(name, voice, colour)
+        self.go_to(_STATEMENTS)
+        for name, voice, colour in (
+                ("figure", "figure", "ink"), ("because", "note", "absentInk"),
+                ("heading", "heading", "quietInk"),
+                ("way", "note", "notedInk"),
+                ("besideSays", "note", "notedInk"),
+                ("beside", "figure", "quietInk")):
+            self.assert_set_as_the_look_says(name, voice, colour)
+
+    def assert_set_as_the_look_says(self, name, voice, colour):
+        texts = _named(self.page, name)
+        self.assertGreater(len(texts), 0, name)
+        for text in texts:
+            font = text.property("font")
+            self.assertEqual(
+                (font.family(), font.pixelSize(), font.weight()),
+                tuple(self.look.property(voice + part)
+                      for part in ("Family", "Size", "Weight")), name)
+            # No colour depends on what a figure is worth.
+            self.assertEqual(
+                text.property("color"), self.look.property(colour), name)
 
     def test_a_refusal_is_shown_in_the_engine_s_words(self):
         cause = "invented: <b>no company</b> stands under this CIK"
@@ -1133,9 +1467,8 @@ class CompanyTest(unittest.TestCase):
         self.open(_NO_YEARS)
         for part in view_company.PARTS:
             self.go_to(part)
-            self.assertEqual(_says(self.page, "says"), [
-                view_company.NOT_BUILT if part == _STATEMENTS
-                else view_company.NO_YEAR])
+            self.assertEqual(
+                _says(self.page, "says"), [view_company.NO_YEAR])
             self.assertFalse(self.found("figures").isVisible())
         self.assertEqual(self.said_by_the_qml(), [])
 
@@ -1155,6 +1488,7 @@ class CompanyTest(unittest.TestCase):
         self.assertEqual(_says(self.page, "name"), [_COMPANIES[_PRICE][0]])
 
         self.end(_COMPANIES[_PRICE][-1])
+        self.go_to(_TRENDS)
 
         self.assertEqual(
             _says(self.rows()[0], "figure"),
@@ -1162,10 +1496,32 @@ class CompanyTest(unittest.TestCase):
              ["figure"]["shorter"] for year in _FIVE])
         self.assertEqual(self.said_by_the_qml(), [])
 
+    def test_it_is_reached_from_the_frame_with_no_company_picked(self):
+        self.assertFalse(self.page.isVisible())
+        self.assertIs(self.page.parentItem(), self.found("companyPlace"))
+
+        _press(self.view, self.found("toCompany"))
+
+        self.turn_to("companyPlace", "listPlace")
+        self.assertIs(self.found("toCompany").property("chosen"), True)
+        self.assertEqual(
+            [text.property("text") for text in _texts(self.page)],
+            [view_company.NAME, _NOTICE, view_company.NOT_PICKED])
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+
+class CompanyInTheDarkTest(CompanyTest):
+    """The page in the dark mode: every test above, run again."""
+
+    MODE = Qt.ColorScheme.Dark
+
+
+class ShortWindowTest(_PageTest):
+    """The page in a window as high as it opens, which holds no part whole."""
+
     def test_rows_past_the_foot_are_scrolled_to_and_the_dates_stay(self):
         self.open()
-        self.view.rootObject().setHeight(self.look.property("windowHeight"))
-        self.settle()
         dates = [title.mapToScene(QPointF(0, 0)) for title in self.titles()]
         most = self.table.property("contentHeight") - self.table.height()
         self.assertGreater(most, 0)
@@ -1186,23 +1542,8 @@ class CompanyTest(unittest.TestCase):
         self.go_to(_SCORES)
         self.assertEqual(self.table.property("contentY"), 0)
 
-    def test_it_is_reached_from_the_frame_with_no_company_picked(self):
-        self.assertFalse(self.page.isVisible())
-        self.assertIs(self.page.parentItem(), self.found("companyPlace"))
 
-        _press(self.view, self.found("toCompany"))
-
-        self.turn_to("companyPlace", "listPlace")
-        self.assertIs(self.found("toCompany").property("chosen"), True)
-        self.assertEqual(
-            [text.property("text") for text in _texts(self.page)],
-            [view_company.NAME, _NOTICE, view_company.NOT_PICKED])
-        self.assertEqual(self.engine.asked, [])
-        self.assertEqual(self.said_by_the_qml(), [])
-
-
-class CompanyInTheDarkTest(CompanyTest):
-    """The page in the dark mode: every test above, run again."""
+class ShortWindowInTheDarkTest(ShortWindowTest):
 
     MODE = Qt.ColorScheme.Dark
 
