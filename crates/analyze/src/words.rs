@@ -60,6 +60,9 @@ pub(crate) enum Piece {
     Example(Example),
     /// What the thing the sentence is of carries there.
     Place(Place),
+    /// A sentence more than one part uses, stated once and held in pieces of
+    /// its own, which stand here as if the part held each.
+    Shared(&'static [Piece]),
 }
 
 /// A constant, as its one definition states it.
@@ -518,12 +521,29 @@ pub(crate) fn finish(
         return Ok(Words::NotYetWritten);
     };
     let mut runs = Vec::new();
+    if !lay(&mut runs, pieces, places, worked)? {
+        return Ok(Words::NotYetWritten);
+    }
+    if runs.iter().all(blank) {
+        return Err(Fault::Empty);
+    }
+    Ok(Words::Written(runs))
+}
+
+/// `pieces` finished after the runs so far, or false where a place among them
+/// is filled by words that are not yet written.
+fn lay(
+    runs: &mut Vec<Run>,
+    pieces: &[Piece],
+    places: Places<'_>,
+    worked: Option<Worked<'_>>,
+) -> Result<bool, Fault> {
     for piece in pieces {
         match piece {
-            Piece::Said(text) => say(&mut runs, typed(text)?),
-            Piece::Constant(stated) => say(&mut runs, &written(*stated)?),
+            Piece::Said(text) => say(runs, typed(text)?),
+            Piece::Constant(stated) => say(runs, &written(*stated)?),
             Piece::Preset(setting) => say(
-                &mut runs,
+                runs,
                 &number(&settings::preset_written(setting).ok_or(Fault::NoSuchSetting)?)?,
             ),
             Piece::Quoted { words, cited } => runs.push(Run::Quoted {
@@ -536,29 +556,31 @@ pub(crate) fn finish(
                 Some(Run::Quoted { terms_named, .. }) => *terms_named = explaining(terms),
                 _ => return Err(Fault::BesideNoPassage),
             },
-            Piece::Example(example) => append(&mut runs, &example_said(example, worked)?),
+            Piece::Example(example) => append(runs, &example_said(example, worked)?),
             Piece::Place(place) => match places {
                 Places::Kept(carried) if carried.contains(place) => runs.push(Run::Place(*place)),
                 Places::Kept(_) => return Err(Fault::PlaceNotCarried(*place)),
                 Places::Filled(fillings) => {
                     match fillings.iter().find(|(filled, _)| filled == place) {
                         None => return Err(Fault::PlaceNotCarried(*place)),
-                        Some((_, Filling::Characters(characters))) => say(&mut runs, characters),
+                        Some((_, Filling::Characters(characters))) => say(runs, characters),
                         Some((_, Filling::Words(Words::NotYetWritten))) => {
-                            return Ok(Words::NotYetWritten);
+                            return Ok(false);
                         }
                         Some((_, Filling::Words(Words::Written(filled)))) => {
-                            append(&mut runs, filled);
+                            append(runs, filled);
                         }
                     }
                 }
             },
+            Piece::Shared(shared) => {
+                if !lay(runs, shared, places, worked)? {
+                    return Ok(false);
+                }
+            }
         }
     }
-    if runs.iter().all(blank) {
-        return Err(Fault::Empty);
-    }
-    Ok(Words::Written(runs))
+    Ok(true)
 }
 
 /// A part that holds no place and no example.
@@ -926,6 +948,61 @@ mod tests {
         ] {
             assert_eq!(plain(part(astray)), Err(Fault::BesideNoPassage));
         }
+    }
+
+    /// A sentence parts share is finished, and refused, as its pieces are where
+    /// a part holds each itself.
+    #[test]
+    fn a_shared_sentence_reads_as_its_pieces_do() {
+        const PASSAGE: Piece = Piece::Quoted {
+            words: "an invented passage on margins",
+            cited: "an invented page",
+        };
+        const TERM: Piece = Piece::Term {
+            words: "margin",
+            of: Term::Margin,
+        };
+        let shared: [&[Piece]; 9] = [
+            &[Piece::Said("an invented "), TERM, Piece::Said(". ")],
+            &[PASSAGE, Piece::Beside(&[Term::Margin, Term::Share])],
+            &[Piece::Shared(&[Piece::Said("an invented "), TERM])],
+            &[Piece::Said("of "), Piece::Place(Place::Concept)],
+            &[Piece::Place(Place::Date)],
+            &[Piece::Said("an invented 2")],
+            &[Piece::Beside(&[Term::Margin])],
+            &[Piece::Preset("an_invented_setting")],
+            &[Piece::Example(EXAMPLE)],
+        ];
+        let filled = [(Place::Concept, Filling::Words(Words::NotYetWritten))];
+        for pieces in shared {
+            let within = |middle: &[Piece]| {
+                let ends = [Piece::Said("First, "), Piece::Said("and last.")];
+                part([&ends[..1], middle, &ends[1..]].concat())
+            };
+            let (whole, apart) = (within(&[Piece::Shared(pieces)]), within(pieces));
+            for places in [
+                Places::Kept(&[]),
+                Places::Kept(&[Place::Concept]),
+                Places::Filled(&filled),
+            ] {
+                assert_eq!(
+                    finish(whole, places, None),
+                    finish(apart, places, None),
+                    "{pieces:?}"
+                );
+            }
+        }
+        for empty in [&[][..], &[Piece::Said(" ")]] {
+            assert_eq!(plain(part(vec![Piece::Shared(empty)])), Err(Fault::Empty));
+        }
+
+        let twice = plain(part(vec![
+            Piece::Shared(shared[0]),
+            Piece::Shared(shared[0]),
+        ]))
+        .expect("the part holds what a part may");
+        assert_eq!(said(&twice), "an invented [margin]. an invented [margin]. ");
+        assert_eq!(twice.terms_named(), [ExplainedBy::Term("margin")]);
     }
 
     #[test]

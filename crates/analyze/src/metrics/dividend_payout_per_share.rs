@@ -33,6 +33,7 @@ use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::DIVIDEND_PAYOUT_RATIO_CITED;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 // F, here and below, is `docs/adr/common-shareholder-forms.md`, R is
@@ -43,27 +44,87 @@ use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 /// paid". And O, answer 6, of a special dividend, with what
 /// `registry/concepts/dividends_declared_per_share.toml` says of one a filer
 /// reports apart.
-pub(super) const DECLARED: Piece = Piece::Said(
-    "It counts the dividends declared for the period, and not the cash paid in it. A special \
-     dividend is counted where a filing gives it in one total with the regular ones. It then \
-     moves one period's figure and falls out of the next. Where a filing gives it apart, the \
-     tool can miss it. ",
-);
+pub(super) const DECLARED: Piece = Piece::Shared(&[
+    Piece::Said("It counts the "),
+    Piece::Term {
+        words: "dividends",
+        of: Term::Dividend,
+    },
+    Piece::Said(" "),
+    Piece::Term {
+        words: "declared",
+        of: Term::Declared,
+    },
+    Piece::Said(" for the period, and not the cash paid in it. A "),
+    Piece::Term {
+        words: "special dividend",
+        of: Term::SpecialDividend,
+    },
+    Piece::Said(" is counted where a "),
+    Piece::Term {
+        words: "filing",
+        of: Term::Filing,
+    },
+    Piece::Said(" gives it in one total with the "),
+    Piece::Term {
+        words: "regular",
+        of: Term::Regular,
+    },
+    Piece::Said(
+        " ones. It then moves one period's figure and falls out of the next. Where a filing gives \
+         it apart, the tool can miss it. ",
+    ),
+]);
 
 /// O, answer 3, "already common-specific"; and V, `dividends_paid`: what the
 /// figure leaves out.
-pub(super) const COMMON_ALONE: Piece = Piece::Said(
-    "It is for common shares alone. Dividends on preferred stock, which ranks ahead of common \
-     stock, are not in the dividend, and the earnings are what is left after them. Cash spent on \
-     buying back shares is not counted as a dividend. ",
-);
+pub(super) const COMMON_ALONE: Piece = Piece::Shared(&[
+    Piece::Said("It is for "),
+    Piece::Term {
+        words: "common shares",
+        of: Term::Common,
+    },
+    Piece::Said(" alone. "),
+    Piece::Term {
+        words: "Dividends",
+        of: Term::Dividend,
+    },
+    Piece::Said(" on "),
+    Piece::Term {
+        words: "preferred stock",
+        of: Term::PreferredStock,
+    },
+    Piece::Said(", which ranks ahead of common stock, are not in the dividend, and the "),
+    Piece::Term {
+        words: "earnings",
+        of: Term::Earnings,
+    },
+    Piece::Said(" are what is left after them. Cash spent on "),
+    Piece::Term {
+        words: "buying back shares",
+        of: Term::BuyingBackShares,
+    },
+    Piece::Said(" is not counted as a dividend. "),
+]);
 
 /// Follows from V, `earnings_per_share_diluted`: what the figure leaves out.
 /// And `registry/concepts/earnings_per_share_diluted.toml`, its stand-in.
-pub(super) const WHAT_EARNINGS_LEAVE_OUT: Piece = Piece::Said(
-    "The earnings leave out the results of a business the company has discontinued. Where a \
-     company reports only earnings that count a discontinued business, the tool takes those. ",
-);
+pub(super) const WHAT_EARNINGS_LEAVE_OUT: Piece = Piece::Shared(&[
+    Piece::Said("The "),
+    Piece::Term {
+        words: "earnings",
+        of: Term::Earnings,
+    },
+    Piece::Said(" leave out the results of a "),
+    Piece::Term {
+        words: "business the company has discontinued",
+        of: Term::DiscontinuedBusiness,
+    },
+    Piece::Said(
+        ". Where a company reports only earnings that count a discontinued business, the tool \
+         takes those. ",
+    ),
+]);
 
 /// Diluted earnings per share are zero, and no fraction of zero is defined.
 /// Every metric over diluted earnings per share is undefined under this one

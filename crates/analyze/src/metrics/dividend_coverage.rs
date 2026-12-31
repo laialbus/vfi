@@ -24,6 +24,7 @@ use super::reading::read_at;
 use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 // V and O, here and below, are as `dividend_payout_on_earnings.rs` has them.
@@ -31,11 +32,27 @@ use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 /// The plain-words record, "How the missing words come to be written": "Where
 /// no copy defines the figure, the source part says so". Both coverages have
 /// this one.
-pub(super) const NO_SOURCE_DEFINES_A_COVERAGE: Piece = Piece::Said(
-    "No source opened for this figure defines it. Damodaran's table and the CFA Institute's list \
-     of financial ratios, where the payout on earnings and the payout per share come from, do not \
-     have it. The form is the tool's own.",
-);
+pub(super) const NO_SOURCE_DEFINES_A_COVERAGE: Piece = Piece::Shared(&[
+    Piece::Said(
+        "No source opened for this figure defines it. Damodaran's table and the CFA Institute's \
+         list of financial ratios, where the ",
+    ),
+    Piece::Term {
+        words: "payout",
+        of: Term::Payout,
+    },
+    Piece::Said(" on "),
+    Piece::Term {
+        words: "earnings",
+        of: Term::Earnings,
+    },
+    Piece::Said(" and the payout "),
+    Piece::Term {
+        words: "per share",
+        of: Term::Share,
+    },
+    Piece::Said(" come from, do not have it. The form is the tool's own."),
+]);
 
 /// Dividends paid are zero, and nothing is a multiple of zero.
 const ZERO_DIVIDENDS_PAID: &str = "zero_dividends_paid";

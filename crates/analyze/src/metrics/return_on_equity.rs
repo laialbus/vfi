@@ -37,6 +37,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::RETURN_ON_EQUITY_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 // R, here and below, is "In plain words" of
@@ -50,17 +51,35 @@ pub(super) const THE_STAKE_IS_AN_AVERAGE: Piece = Piece::Said(
 
 /// R's record, "Left open": "A capital just above zero gives a very large
 /// return of the right sign".
-pub(super) const A_STAKE_JUST_ABOVE_ZERO: Piece = Piece::Said(
-    "A stake just above zero gives a very large figure, above zero for a profit and below zero \
-     for a loss. ",
-);
+pub(super) const A_STAKE_JUST_ABOVE_ZERO: Piece = Piece::Shared(&[
+    Piece::Said("A stake just above zero gives a very large figure, above zero for a "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" and below zero for a "),
+    Piece::Term {
+        words: "loss",
+        of: Term::Loss,
+    },
+    Piece::Said(". "),
+]);
 
 /// Follows from the definition of net income in `canonical-concepts`: what a
 /// return on equity leaves out.
-pub(super) const WHAT_THE_PROFIT_LEAVES_OUT: Piece = Piece::Said(
-    "The profit leaves out the results of a business the company has discontinued, and the part \
-     that belongs to outside owners of companies it controls. ",
-);
+pub(super) const WHAT_THE_PROFIT_LEAVES_OUT: Piece = Piece::Shared(&[
+    Piece::Said("The "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" leaves out the results of a "),
+    Piece::Term {
+        words: "business the company has discontinued",
+        of: Term::DiscontinuedBusiness,
+    },
+    Piece::Said(", and the part that belongs to outside owners of companies it controls. "),
+]);
 
 /// The average of shareholders' equity at the instants a duration opens and
 /// closes at is zero, and no ratio to zero is defined.

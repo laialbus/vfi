@@ -16,6 +16,7 @@ use vfi_contracts::canonical_concepts::Concept;
 use super::declined;
 use super::reading::Reads;
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 /// The paper invested capital and net operating profit after tax come from,
@@ -63,23 +64,56 @@ pub(super) const FORM_ON_ONE_LINE_CITED: &str = cited!("page 65, Table 3");
 // an equity below zero.
 
 /// R's record, "The average, not each balance".
-pub(super) const CAPITAL_BELOW_ZERO_AT_ONE_END: Piece = Piece::Said(
-    "If the capital was below zero at the start or at the end but above zero on average, there is \
-     a figure, and a loss reads as a loss. ",
-);
+pub(super) const CAPITAL_BELOW_ZERO_AT_ONE_END: Piece = Piece::Shared(&[
+    Piece::Said("If the "),
+    Piece::Term {
+        words: "capital",
+        of: Term::Capital,
+    },
+    Piece::Said(
+        " was below zero at the start or at the end but above zero on average, there is a figure, \
+         and a ",
+    ),
+    Piece::Term {
+        words: "loss",
+        of: Term::Loss,
+    },
+    Piece::Said(" reads as a loss. "),
+]);
 
 /// R's record, "Left open": "A capital just above zero gives a very large
 /// return of the right sign".
-pub(super) const CAPITAL_JUST_ABOVE_ZERO: Piece = Piece::Said(
-    "A capital just above zero gives a very large figure, above zero for a profit and below zero \
-     for a loss. ",
-);
+pub(super) const CAPITAL_JUST_ABOVE_ZERO: Piece = Piece::Shared(&[
+    Piece::Said("A "),
+    Piece::Term {
+        words: "capital",
+        of: Term::Capital,
+    },
+    Piece::Said(" just above zero gives a very large figure, above zero for a "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" and below zero for a "),
+    Piece::Term {
+        words: "loss",
+        of: Term::Loss,
+    },
+    Piece::Said(". "),
+]);
 
 /// Follows from the definition: which period the capital is read over.
-pub(super) const THE_CAPITAL_IS_AN_AVERAGE: Piece = Piece::Said(
-    "The capital is the average of the start and the end of the period, so a change that came and \
-     went in between is not seen.",
-);
+pub(super) const THE_CAPITAL_IS_AN_AVERAGE: Piece = Piece::Shared(&[
+    Piece::Said("The "),
+    Piece::Term {
+        words: "capital",
+        of: Term::Capital,
+    },
+    Piece::Said(
+        " is the average of the start and the end of the period, so a change that came and went \
+         in between is not seen.",
+    ),
+]);
 
 /// The average capital employed a metric divides by is zero, and no ratio to
 /// zero is defined. Every metric over capital employed is undefined under

@@ -9,15 +9,20 @@
 use super::Term;
 
 mod altman;
+mod enterprise_value_multiples;
 mod graham;
 mod growth_and_streak;
 mod leverage_and_liquidity;
 mod margins_and_coverage;
+mod margins_of_safety;
 mod names_and_units;
-mod payouts_and_prices;
+mod payouts;
 mod piotroski;
+mod price_multiples;
 mod ranking;
-mod returns;
+mod returns_on_assets;
+mod returns_on_capital;
+mod returns_on_equity;
 mod rises;
 mod settings;
 mod valuations;
@@ -48,15 +53,20 @@ pub(super) struct Excused {
 
 const FAMILIES: &[Family] = &[
     altman::FAMILY,
+    enterprise_value_multiples::FAMILY,
     graham::FAMILY,
     growth_and_streak::FAMILY,
     leverage_and_liquidity::FAMILY,
     margins_and_coverage::FAMILY,
+    margins_of_safety::FAMILY,
     names_and_units::FAMILY,
-    payouts_and_prices::FAMILY,
+    payouts::FAMILY,
     piotroski::FAMILY,
+    price_multiples::FAMILY,
     ranking::FAMILY,
-    returns::FAMILY,
+    returns_on_assets::FAMILY,
+    returns_on_capital::FAMILY,
+    returns_on_equity::FAMILY,
     rises::FAMILY,
     settings::FAMILY,
     valuations::FAMILY,
