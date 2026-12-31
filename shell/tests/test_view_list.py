@@ -40,6 +40,12 @@ _HALF_A_PIXEL = 0.5
 _SCORED = 3158
 _APART = 1870
 
+# The names of the six views, as Tab leads through them.
+_NAMES = ("toList", "toCompany", "toAccount", "toMadeUnder", "toUpdate",
+          "toShortlist")
+# More than there are things for Tab to lead to over any list here.
+_STOPS_AT_MOST = 20
+
 _NOTICE = "Invented: every company, name and figure here was made up."
 
 _UNWRITTEN = {"state": "not_yet_written"}
@@ -115,6 +121,12 @@ def _company(at, named=True):
     } if named else {"name": {"state": "not_held"},
                      "ticker": {"state": "not_held"}}
     return {"cik": f"9{at:09}", **held}
+
+
+def _company_apart(at):
+    return {**_company(at), "read": {"state": "not_read"}, "reasons": [
+        {"kind": "no_year", "passed_over": [],
+         "said": _written("Invented: no year ended.")}]}
 
 
 def _placed(metric, figure, notes=()):
@@ -296,7 +308,10 @@ def _pointer(view, kind, at, held):
 
 def _press(view, item):
     """Presses and lets go in the middle of an item, as a pointer does."""
-    at = item.mapToScene(item.boundingRect().center())
+    _press_at(view, item.mapToScene(item.boundingRect().center()))
+
+
+def _press_at(view, at):
     _pointer(view, QEvent.Type.MouseButtonPress, at, _HELD)
     _pointer(view, QEvent.Type.MouseButtonRelease, at, _FREE)
 
@@ -324,10 +339,22 @@ def _signs(item):
             and found.childItems()]
 
 
+def _key(view, kind, key, text="", repeats=False):
+    QCoreApplication.sendEvent(view, QKeyEvent(
+        kind, key, Qt.KeyboardModifier.NoModifier, text, repeats))
+
+
 def _strike(view, key, text=""):
     for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
-        QCoreApplication.sendEvent(view, QKeyEvent(
-            kind, key, Qt.KeyboardModifier.NoModifier, text))
+        _key(view, kind, key, text)
+
+
+def _underlined(item):
+    """The words of each text in sight under an item that is underlined, and so
+    of what the keyboard is on."""
+    return [text.property("text") for text in _under(item)
+            if text.isVisible() and text.property("text")
+            and text.property("font").underline()]
 
 
 class ModelTest(unittest.TestCase):
@@ -540,7 +567,7 @@ class ListTest(unittest.TestCase):
         self.messages.clear()
         self.open()
 
-    def open(self, listed=None, written=True):
+    def open(self, listed=None, written=True, tall=True):
         """Opens the window over a list, with a stand-in for the engine."""
         self.engine = _Engine()
         self.model = view_list.View(
@@ -553,7 +580,8 @@ class ListTest(unittest.TestCase):
         self.look = self.view.rootObject().findChild(QObject, "look")
         self.assertTrue(self.look.setProperty("mode", self.MODE.value))
         # As tall as it takes to hold every row of the small list at once.
-        self.view.resize(self.view.width(), 2 * self.view.height())
+        if tall:
+            self.view.resize(self.view.width(), 2 * self.view.height())
         self.ranked = self.found("viewList")
         self.rows = self.found("rows")
         self.model.show(_small() if listed is None else listed)
@@ -1060,25 +1088,415 @@ class ListTest(unittest.TestCase):
             with self.subTest(stops=stops):
                 hints.setTabFocusBehavior(stops)
                 fold.forceActiveFocus()
-                _strike(self.view, Qt.Key.Key_Tab)
+                self.assertNotIn(back, self.led_through(Qt.Key.Key_Tab))
                 self.assertTrue(fold.hasActiveFocus())
                 _press(self.view, self.title("First invented measure"))
                 self.end(self.one_measure())
-                for way in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
-                    _strike(self.view, way)
-                    self.assertTrue(back.hasActiveFocus())
-                    _strike(self.view, way)
+                # After the six names, and before the field.
+                for way, at in ((Qt.Key.Key_Tab, len(_NAMES) + 1),
+                                (Qt.Key.Key_Backtab, -len(_NAMES) - 2)):
+                    led = self.led_through(way)
+                    self.assertIs(led[at], back)
                     self.assertTrue(fold.hasActiveFocus())
-                _strike(self.view, Qt.Key.Key_Tab)
+                back.forceActiveFocus()
                 _strike(self.view, Qt.Key.Key_Space)
                 self.assertEqual(self.engine.asked[-1], _request())
                 self.end(_small())
                 self.assertFalse(back.isVisible())
-                # The press that had the keyboard is gone, and Tab still
-                # leads somewhere.
+                # The press that had the keyboard is gone, and the first row
+                # has it, the last thing Tab leads to.
+                self.assertEqual(
+                    _underlined(self.view.rootObject()),
+                    ["Invented Company 7"])
                 _strike(self.view, Qt.Key.Key_Tab)
                 self.assertTrue(fold.hasActiveFocus())
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def led_through(self, way):
+        """What a key leads through, from where the keyboard is and until it is
+        there again."""
+        led = [self.view.activeFocusItem()]
+        while len(led) == 1 or led[-1] is not led[0]:
+            self.assertLess(len(led), _STOPS_AT_MOST, led)
+            _strike(self.view, way)
+            led.append(self.view.activeFocusItem())
+        return led
+
+    def tab_to(self, words):
+        """Leads the keyboard by Tab from the fold to what has these words."""
+        self.found("fold").forceActiveFocus()
+        for _ in range(_STOPS_AT_MOST):
+            if self.keyed() == words:
+                return
+            _strike(self.view, Qt.Key.Key_Tab)
+        self.fail(f"Tab never led to {words}")
+
+    def keyed(self):
+        """The one text underlined in the window."""
+        (words,) = _underlined(self.view.rootObject())
+        return words
+
+    def assert_in_sight(self, item, within):
+        """An item stands whole within another, up and down and across."""
+        self.assertTrue(
+            within.mapRectToScene(within.boundingRect()).adjusted(
+                -_HALF_A_PIXEL, -_HALF_A_PIXEL,
+                _HALF_A_PIXEL, _HALF_A_PIXEL).contains(
+                    item.mapRectToScene(item.boundingRect())),
+            item.property("text"))
+
+    def assert_row_keyed(self, name):
+        """The keyboard is on this company's row, which is in sight."""
+        self.assertTrue(self.found("rowKeys").hasActiveFocus())
+        self.assertEqual(self.keyed(), name)
+        (company,) = [text for text in _named(self.rows, "company")
+                      if text.property("font").underline()]
+        self.assert_in_sight(company, self.rows)
+
+    def test_tab_leads_through_all_the_list_has_in_the_order_it_is_read(self):
+        hints = self.app.styleHints()
+        self.addCleanup(hints.setTabFocusBehavior, hints.tabFocusBehavior())
+        plain = [says for _, says in _METRICS]
+        # A list by one title that failed to be made again: all there can be.
+        back, again = window.BACK_WORDS, view_list.ASK_AGAIN
+        rows = "Invented Company 7"
+        for stops in (Qt.TabFocusBehavior.TabFocusTextControls,
+                      Qt.TabFocusBehavior.TabFocusAllControls):
+            hints.setTabFocusBehavior(stops)
+            self.open()
+            self.assert_led_by_words([view_list.HINT, *plain, rows])
+            _press(self.view, self.title(plain[0]))
+            self.end(self.one_measure())
+            self.assert_led_by_words(
+                [back, view_list.HINT, plain[0], rows])
+            self.model.ask_for(_request())
+            self.end({"state": "failed", "words": "invented words"})
+            self.assert_led_by_words(
+                [back, again, view_list.HINT, plain[0], rows])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_led_by_words(self, of_the_list):
+        """Both ways round, each stop underlines its own words alone."""
+        fold = self.found("fold")
+        path = [window.FOLD_WORDS,
+                *(self.found(name).property("words") for name in _NAMES),
+                *of_the_list]
+        for way, wanted in (
+                (Qt.Key.Key_Tab, path),
+                (Qt.Key.Key_Backtab, path[:1] + path[:0:-1])):
+            fold.forceActiveFocus()
+            led = []
+            for _ in range(len(path) + 1):
+                led.append(self.keyed())
+                _strike(self.view, way)
+            self.assertEqual(led, wanted + path[:1])
+
+    def test_a_list_not_yet_made_and_titles_that_ask_nothing_are_passed(self):
+        model = view_list.View(catalogue=_catalogue())
+        self.view = window.load(model)
+        self.view.show()
+        self.found("fold").forceActiveFocus()
+        names = ["fold", *_NAMES]
+        self.assertEqual(
+            [item.objectName() for item in self.led_through(Qt.Key.Key_Tab)],
+            [*names, "fold"])
+        # With no way to ask for a list, no title can be picked.
+        model.show(_small())
+        self.assertEqual(
+            [item.objectName() for item in self.led_through(Qt.Key.Key_Tab)],
+            [*names, "typed", "rowKeys", "fold"])
+
+    def test_up_and_down_lead_from_row_to_row_and_pass_over_headings(self):
+        names = [_says(row, "company")[0] for row in self.companies_shown()]
+        self.assertGreater(len(self.rows_shown()), len(names))
+        # As tall as the window opens, which does not hold every row.
+        self.open(tall=False)
+        self.assertLess(
+            self.rows.property("last"), self.rows.property("count"))
+        self.found("rowKeys").forceActiveFocus()
+        self.assert_row_keyed(names[0])
+        _strike(self.view, Qt.Key.Key_Up)
+        self.assert_row_keyed(names[0])
+        for name in names[1:] + names[-1:]:
+            _strike(self.view, Qt.Key.Key_Down)
+            self.assertFalse(self.view.grabWindow().isNull())
+            self.assert_row_keyed(name)
+        for name in names[-2::-1]:
+            # A key held down goes on from row to row.
+            _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Up,
+                 repeats=True)
+            self.assertFalse(self.view.grabWindow().isNull())
+            self.assert_row_keyed(name)
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_heading_above_the_first_company_comes_into_sight_again(self):
+        self.open(_listed({"kind": "scored", "companies": []},
+                          apart=[_company_apart(at) for at in range(60)]))
+        self.found("rowKeys").forceActiveFocus()
+        for key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            for _ in range(59):
+                _strike(self.view, key)
+            self.settle()
+        self.assert_row_keyed("Invented Company 0")
+        self.assertGreater(self.rows.property("first"), 0)
+        _strike(self.view, Qt.Key.Key_Up)
+        self.assert_row_keyed("Invented Company 0")
+        self.assertEqual(self.rows.property("first"), 0)
+
+    def test_the_keys_that_press_the_fold_open_a_row_as_a_pointer_does(self):
+        handed = []
+        self.model.handedOn.connect(handed.append)
+        rows = self.companies_shown()
+        opened = []
+        for at in (0, 2, 4, 6):
+            _press(self.view, rows[at])
+            opened.append((handed.pop(), self.model.pickedSays))
+            _press(self.view, self.found("toList"))
+        self.turn_until(
+            lambda: (self.found("listPlace").opacity() == 1
+                     and not self.found("companyPlace").isVisible()),
+            "the list never came back")
+        for key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            for at, wanted in zip((0, 2, 4, 6), opened):
+                with self.subTest(key=key, row=at):
+                    self.open()
+                    self.model.handedOn.connect(handed.append)
+                    self.found("rowKeys").forceActiveFocus()
+                    for _ in range(at):
+                        _strike(self.view, Qt.Key.Key_Down)
+                    _key(self.view, QEvent.Type.KeyPress, key)
+                    for _ in range(3):
+                        _key(self.view, QEvent.Type.KeyPress, key,
+                             repeats=True)
+                    _key(self.view, QEvent.Type.KeyRelease, key)
+                    self.assertEqual(
+                        [(row, self.model.pickedSays) for row in handed],
+                        [wanted])
+                    handed.clear()
+                    self.assertIs(
+                        self.found("toCompany").property("chosen"), True)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_keyboard_comes_back_to_the_row_it_opened(self):
+        self.found("rowKeys").forceActiveFocus()
+        for _ in range(2):
+            _strike(self.view, Qt.Key.Key_Down)
+        keyed = self.keyed()
+        _strike(self.view, Qt.Key.Key_Return)
+        self.assertEqual(self.keyed(), "The company")
+        _strike(self.view, Qt.Key.Key_Backtab)
+        _strike(self.view, Qt.Key.Key_Return)
+        self.turn_until(
+            lambda: self.found("listPlace").opacity() == 1,
+            "the list never came back")
+        for _ in range(2):
+            _strike(self.view, Qt.Key.Key_Backtab)
+        self.assert_row_keyed(keyed)
+
+    def test_a_title_is_brought_into_sight_and_picked_by_the_keyboard(self):
+        for key, (metric, plain) in zip(
+                (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter),
+                _METRICS):
+            with self.subTest(metric=metric):
+                self.open()
+                self.tab_to(plain)
+                title = self.title(plain)
+                begins, ends = self.across(title)
+                self.assertLessEqual(ends, self.across(self.rows)[1])
+                # The longest form's column is wider than its title, and its
+                # end is where the title stands.
+                self.assertGreaterEqual(begins, self.across(self.rows)[0])
+                _key(self.view, QEvent.Type.KeyPress, key)
+                self.assertEqual(
+                    title.opacity(), self.look.property("held"))
+                _key(self.view, QEvent.Type.KeyPress, key, repeats=True)
+                self.assertEqual(self.engine.asked, [_request(metric)])
+                _key(self.view, QEvent.Type.KeyRelease, key)
+                self.assertEqual(title.opacity(), 1)
+                self.assertTrue(title.property("font").underline())
+        # From the last title, past the edge, on to the rows: the company's
+        # name is led back into sight.
+        self.assertGreater(self.rows.property("contentX"), 0)
+        _strike(self.view, Qt.Key.Key_Tab)
+        self.assert_row_keyed("Invented Company 7")
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_list_that_lands_leaves_the_keyboard_on_its_first_row(self):
+        for name in ("title", "rowKeys", "back"):
+            with self.subTest(on=name):
+                self.open()
+                if name == "back":
+                    _press(self.view, self.title("First invented measure"))
+                    self.end(self.one_measure())
+                if name == "title":
+                    self.found("typed").forceActiveFocus()
+                    _strike(self.view, Qt.Key.Key_Tab)
+                else:
+                    self.found(name).forceActiveFocus()
+                if name == "rowKeys":
+                    for _ in range(3):
+                        _strike(self.view, Qt.Key.Key_Down)
+                    self.model.ask_for(_request("first_measure"))
+                else:
+                    _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space)
+                asked = len(self.engine.asked)
+                self.end(_small() if name == "back" else self.one_measure())
+                self.assert_row_keyed("Invented Company 7")
+                # A key still down opens no row.
+                _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space,
+                     repeats=name != "rowKeys")
+                self.assertEqual(self.model.pickedCik == "", name != "rowKeys")
+                self.assertEqual(len(self.engine.asked), asked)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_list_that_lands_leaves_the_keyboard_in_the_field(self):
+        typed = self.found("typed")
+        typed.forceActiveFocus()
+        self.model.ask_for(_request("first_measure"))
+        self.end(self.one_measure())
+        self.assertTrue(typed.hasActiveFocus())
+
+    def test_a_list_that_lands_with_no_row_leads_the_keyboard_to_the_fold(self):
+        self.model.narrow("no company has this")
+        self.found("typed").forceActiveFocus()
+        _strike(self.view, Qt.Key.Key_Tab)
+        _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space)
+        self.end(self.one_measure())
+        self.assertEqual(self.keyed(), window.FOLD_WORDS)
+        _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space, repeats=True)
+        self.assertEqual(self.keyed(), window.FOLD_WORDS)
+
+    def test_a_list_that_failed_is_asked_for_again_by_the_keyboard(self):
+        for held in (True, False):
+            with self.subTest(held=held):
+                self.open()
+                if not held:
+                    # Not even a first list was made.
+                    self.model = view_list.View(
+                        catalogue=_catalogue(), ask=self.engine.ask)
+                    self.view = window.load(self.model)
+                    self.view.show()
+                    self.settle()
+                self.model.ask_for(_request())
+                job = self.engine.jobs[-1]
+                job.ended = {"state": "failed", "words": "invented words"}
+                self.turn_until(lambda: job.taken, "the job was not taken")
+                self.tab_to(view_list.ASK_AGAIN)
+                _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space)
+                self.assertEqual(self.engine.asked, [_request()] * 2)
+                self.assertFalse(self.found("again").isVisible())
+                # The press is gone as it is pressed, and the key still down.
+                led_to = "Invented Company 7" if held else window.FOLD_WORDS
+                self.assertEqual(self.keyed(), led_to)
+                _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space,
+                     repeats=True)
+                self.assertEqual(self.keyed(), led_to)
+                self.assertEqual(self.model.pickedCik, "")
+
+    def test_a_narrowing_leaves_the_keyboard_on_a_row_in_sight(self):
+        self.found("rowKeys").forceActiveFocus()
+        for _ in range(3):
+            _strike(self.view, Qt.Key.Key_Down)
+        self.assert_row_keyed("Invented Company 5")
+        # As many rows each time, the headings among them, and other ones.
+        for typed, name in (("inv-2", "Invented Company 2"),
+                            ("inv-7", "Invented Company 7"),
+                            ("inv-42", "Invented Company 42")):
+            self.model.narrow(typed)
+            self.settle()
+            self.assertEqual(self.rows.property("count"), 3)
+            self.assert_row_keyed(name)
+        self.model.narrow("no company has this")
+        self.settle()
+        self.assertEqual(self.keyed(), window.FOLD_WORDS)
+        # Two headings are left, and Tab leads to neither.
+        self.assertNotIn(
+            "rowKeys",
+            [item.objectName() for item in self.led_through(Qt.Key.Key_Tab)])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_key_typed_in_the_field_is_the_field_s(self):
+        typed = self.found("typed")
+        typed.forceActiveFocus()
+        for key, text in ((Qt.Key.Key_unknown, "a"), (Qt.Key.Key_Space, " "),
+                          (Qt.Key.Key_unknown, "b"), (Qt.Key.Key_Left, ""),
+                          (Qt.Key.Key_Left, ""), (Qt.Key.Key_Down, ""),
+                          (Qt.Key.Key_unknown, "c"), (Qt.Key.Key_Up, ""),
+                          (Qt.Key.Key_Return, "\r")):
+            _strike(self.view, key, text)
+        self.assertEqual(typed.property("text"), "ac b")
+        self.assertTrue(typed.hasActiveFocus())
+        self.assertEqual(self.keyed(), "ac b")
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.model.pickedCik, "")
+
+    def test_the_row_the_keyboard_is_on_is_told_from_every_other_state(self):
+        row = self.companies_shown()[0]
+        keys, frame = self.found("rowKeys"), self.view.rootObject()
+
+        def drawn():
+            image = self.view.grabWindow()
+            return image.copy(
+                row.mapRectToScene(row.boundingRect()).toAlignedRect())
+
+        states = []
+        for picked in (False, True):
+            if picked:
+                _press(self.view, row)
+                _press(self.view, self.found("toList"))
+                self.turn_until(
+                    lambda: (self.found("listPlace").opacity() == 1
+                             and not self.found("companyPlace").isVisible()),
+                    "the list never came back")
+            for rests, keyed in ((False, False), (True, False),
+                                 (False, True), (True, True)):
+                (keys if keyed else frame).forceActiveFocus()
+                _rest(self.view, row) if rests else _leave(self.view)
+                self.assertEqual(len(_underlined(frame)), keyed)
+                self.assertEqual(len(_signs(self.view.contentItem())), rests)
+                states.append(drawn())
+        for one, state in enumerate(states):
+            for other in states[one + 1:]:
+                self.assertFalse(state == other, one)
+
+    def test_the_keyboard_reaches_the_last_of_every_row_and_the_first(self):
+        self.open(_at_the_corpus_s_size())
+        self.found("rowKeys").forceActiveFocus()
+        for key, last in ((Qt.Key.Key_Down, _SCORED + _APART),
+                          (Qt.Key.Key_Up, 1)):
+            for _ in range(_SCORED + _APART - 1):
+                _strike(self.view, key)
+            self.settle()
+            self.assert_row_keyed(f"Invented Company {last}")
+        self.assertEqual(self.rows.property("first"), 0)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_tab_leads_to_a_row_in_sight_where_a_pointer_scrolled_away(self):
+        self.open(_at_the_corpus_s_size())
+        track = self.found("track")
+        for share in (0.5, 0.999, 0.25):
+            _press_at(self.view, track.mapToScene(
+                QPointF(1, share * track.height())))
+            self.settle()
+            shown = self.rows.property("first")
+            self.view.rootObject().forceActiveFocus()
+            self.found("rowKeys").forceActiveFocus()
+            self.settle()
+            self.assert_row_keyed(self.keyed())
+            self.assertAlmostEqual(
+                self.rows.property("first"), shown, delta=1)
+
+    def test_the_row_stays_in_sight_where_the_list_grows_shorter(self):
+        self.open(_at_the_corpus_s_size())
+        self.found("rowKeys").forceActiveFocus()
+        for _ in range(int(self.rows.property("last")) + 1):
+            _strike(self.view, Qt.Key.Key_Down)
+        self.assertGreater(self.rows.property("first"), 0)
+        keyed = self.keyed()
+        self.model.ask_for(_request())
+        self.end({"state": "failed", "words": "invented words\n" * 5})
+        self.assert_row_keyed(keyed)
 
     def test_while_a_list_is_made_the_last_stays_quieter_and_says_so(self):
         before = _says(self.rows, "figure")

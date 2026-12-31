@@ -131,6 +131,14 @@ def _strike(view, key):
     _key(view, QEvent.Type.KeyRelease, key)
 
 
+def _underlined(item):
+    """The words of each text in sight under an item that is underlined, and so
+    of what the keyboard is on."""
+    return [text.property("text") for text in _under(item)
+            if text.isVisible() and text.property("text")
+            and text.property("font").underline()]
+
+
 def _application():
     """The one application of this process, made where there is none yet."""
     app = QGuiApplication.instance()
@@ -650,6 +658,120 @@ class FoldTest(_FrameCase):
                 field.findChild(QQuickItem, "typed").forceActiveFocus()
                 _strike(self.view, Qt.Key.Key_Tab)
                 self.assertTrue(self.fold.hasActiveFocus())
+
+    def assert_led_round(self, stops):
+        """Tab leads through these and no more, from the fold round to the fold
+        again, and back the other way, however Tab is set to stop."""
+        hints = self.app.styleHints()
+        self.addCleanup(hints.setTabFocusBehavior, hints.tabFocusBehavior())
+        for behaviour in (Qt.TabFocusBehavior.TabFocusTextControls,
+                          Qt.TabFocusBehavior.TabFocusAllControls):
+            hints.setTabFocusBehavior(behaviour)
+            for way, path in ((Qt.Key.Key_Tab, stops),
+                              (Qt.Key.Key_Backtab, stops[:1] + stops[:0:-1])):
+                with self.subTest(behaviour=behaviour, way=way):
+                    self.fold.forceActiveFocus()
+                    led = []
+                    for _ in range(len(path) + 1):
+                        led.append(self.view.activeFocusItem().objectName())
+                        self.assertEqual(
+                            len(_underlined(self.frame)), 1, led)
+                        _strike(self.view, way)
+                    self.assertEqual(led, path + stops[:1])
+
+    def test_tab_leads_through_what_stands_in_sight_and_round_again(self):
+        names = [to for to, _, _, _ in _VIEWS]
+        of_the_list = ["typed", "rowKeys"]
+        self.assert_led_round(["fold", *names, *of_the_list])
+
+        _press(self.view, self.fold)
+        # From the press on, and not only once the names are out of sight.
+        self.assert_led_round(["fold", *of_the_list])
+        self.turn_until_folded()
+        self.assert_led_round(["fold", *of_the_list])
+        _press(self.view, self.fold)
+        self.turn_until_open()
+
+        for to, place, _, _ in _VIEWS[1:]:
+            _press(self.view, self.found(to))
+            self.assert_led_round(["fold", *names])
+            self.turn_until(lambda: self.places_shown() == [place], place)
+            self.assert_led_round(["fold", *names])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_keyboard_alone_opens_each_view(self):
+        # The list is open as the window opens, and so comes last.
+        for _ in ("fold", "toList", "toCompany"):
+            _strike(self.view, Qt.Key.Key_Tab)
+        keys = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        for (to, place, _, words), key in zip(_VIEWS[1:], keys + keys):
+            with self.subTest(view=to, key=key):
+                self.assertTrue(self.found(to).hasActiveFocus())
+                self.assertEqual(_underlined(self.frame), [words.NAME])
+                _strike(self.view, key)
+                self.turn_until(
+                    lambda: self.places_shown() == [place], place)
+                self.assertTrue(self.found(to).hasActiveFocus())
+                self.assertEqual(_underlined(self.frame), [words.NAME])
+            _strike(self.view, Qt.Key.Key_Tab)
+        # Round by way of the fold.
+        _strike(self.view, Qt.Key.Key_Tab)
+        _strike(self.view, Qt.Key.Key_Space)
+        self.turn_until(
+            lambda: self.places_shown() == ["listPlace"], "listPlace")
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_folding_leads_the_keyboard_from_a_name_to_the_fold(self):
+        for to, _, _, _ in _VIEWS:
+            with self.subTest(name=to):
+                self.found(to).forceActiveFocus()
+                _press(self.view, self.fold)
+                self.assertTrue(self.fold.hasActiveFocus())
+                self.turn_until_folded()
+                self.assertEqual(
+                    _underlined(self.frame), [window.UNFOLD_WORDS])
+                _press(self.view, self.fold)
+                self.turn_until_open()
+
+    def test_a_row_opened_leads_the_keyboard_to_what_is_in_sight(self):
+        for folded, to in ((False, "toCompany"), (True, "fold")):
+            with self.subTest(folded=folded):
+                self.found("rowKeys").forceActiveFocus()
+                _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space)
+                self.assertIs(
+                    _asked(self.frame, "shown === companyPlace"), True)
+                self.assertTrue(self.found(to).hasActiveFocus())
+                # The key that opened the row does not press what is come to.
+                for _ in range(_TURNS):
+                    _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Space,
+                         True)
+                _key(self.view, QEvent.Type.KeyRelease, Qt.Key.Key_Space)
+                self.assertIs(self.frame.property("folded"), folded)
+                self.turn_until(
+                    lambda: self.places_shown() == ["companyPlace"],
+                    "the page was never opened")
+                # And the next one does.
+                _strike(self.view, Qt.Key.Key_Space)
+                self.assertIs(self.frame.property("folded"), False)
+                self.turn_until_open()
+                _press(self.view, self.found("toList"))
+                self.turn_until(
+                    lambda: self.places_shown() == ["listPlace"],
+                    "the list never came back")
+                if not folded:
+                    _press(self.view, self.fold)
+                    self.turn_until_folded()
+
+    def test_a_view_left_by_a_pointer_keeps_no_keyboard(self):
+        for name in ("typed", "rowKeys"):
+            with self.subTest(stop=name):
+                self.found(name).forceActiveFocus()
+                _press(self.view, self.found("toUpdate"))
+                self.assertTrue(self.found("toUpdate").hasActiveFocus())
+                _press(self.view, self.found("toList"))
+                self.turn_until(
+                    lambda: self.places_shown() == ["listPlace"],
+                    "the list never came back")
 
     def test_a_key_held_down_presses_once(self):
         self.fold.forceActiveFocus()

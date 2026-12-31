@@ -20,16 +20,54 @@ Rectangle {
     property Item shown: listPlace
     property bool folded: false
 
+    // The names and the place each opens, in one order.
+    readonly property list<Item> names: [
+        toList, toCompany, toAccount, toMadeUnder, toUpdate, toShortlist]
+    readonly property list<Item> places: [
+        listPlace, companyPlace, accountPlace, madeUnderPlace, updatePlace,
+        shortlistPlace]
+
+    // What Tab leads through, in the order it is read: what stands in sight
+    // and answers.
+    readonly property list<Item> stops: {
+        const open = [];
+        for (const stop of [fold, ...names,
+                            ...(shown === listPlace ? ranked.stops : [])]) {
+            if (stop.visible && stop.enabled)
+                open.push(stop);
+        }
+        return open;
+    }
+    // The place among them of the one the keyboard is on, below 0 where it is
+    // on none.
+    readonly property int at: stops.indexOf(Window.activeFocusItem)
+
     width: theLook.windowWidth
     height: theLook.windowHeight
     color: theLook.ground
 
-    // Where nothing else has the keyboard, Tab leads it to the fold. Qt's own
-    // order would not on a Mac set as it comes, where Tab stops at fields
-    // alone.
+    // Every Tab nothing else takes comes here. Qt's own order would not do on
+    // a Mac set as it comes, where Tab stops at fields alone. From what is no
+    // stop, the way leads to the fold.
     focus: true
-    Keys.onTabPressed: fold.forceActiveFocus(Qt.TabFocusReason)
-    Keys.onBacktabPressed: fold.forceActiveFocus(Qt.BacktabFocusReason)
+    Keys.onTabPressed: (at < 0 ? fold : stops[(at + 1) % stops.length])
+        .forceActiveFocus(Qt.TabFocusReason)
+    Keys.onBacktabPressed:
+        (at < 0 ? fold : stops[(at + stops.length - 1) % stops.length])
+            .forceActiveFocus(Qt.BacktabFocusReason)
+
+    // An item out of sight would keep the keyboard, and answer it. A key that
+    // is held down still does not press what the keyboard comes to.
+    onShownChanged: {
+        for (const stop of ranked.stops) {
+            if (stop.activeFocus) {
+                const keyHeld = stop.keyHeld ?? false;
+                const to = folded ? fold : names[places.indexOf(shown)];
+                to.forceActiveFocus(Qt.OtherFocusReason);
+                to.keyHeld = keyHeld;
+            }
+        }
+    }
 
     Look {
         id: theLook
@@ -45,16 +83,15 @@ Rectangle {
         anchors.left: parent.left
         anchors.topMargin: theLook.spaceClose
         anchors.leftMargin: theLook.spaceApart
-        activeFocusOnTab: true
         look: theLook
         words: frame.folded ? frame.unfoldWords : frame.foldWords
-        onPressed: frame.folded = !frame.folded
-        // Tab leads on from here to the way back to an earlier list, while
-        // there is one, and from there to here again.
-        Keys.onTabPressed: (ranked.wayBack.visible ? ranked.wayBack : fold)
-            .forceActiveFocus(Qt.TabFocusReason)
-        Keys.onBacktabPressed: (ranked.wayBack.visible ? ranked.wayBack : fold)
-            .forceActiveFocus(Qt.BacktabFocusReason)
+        onPressed: {
+            for (const name of frame.names) {
+                if (name.activeFocus)
+                    forceActiveFocus(Qt.OtherFocusReason);
+            }
+            frame.folded = !frame.folded;
+        }
     }
 
     // The room the names stand in, which closes over them as they are folded
@@ -81,14 +118,14 @@ Rectangle {
         }
 
         Column {
-            id: names
-
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.topMargin: theLook.spaceApart
             width: theLook.namesWidth
 
             Press {
+                id: toList
+
                 objectName: "toList"
                 look: theLook
                 words: frame.viewList.name
@@ -97,6 +134,8 @@ Rectangle {
             }
 
             Press {
+                id: toCompany
+
                 objectName: "toCompany"
                 look: theLook
                 words: frame.viewCompany.name
@@ -105,6 +144,8 @@ Rectangle {
             }
 
             Press {
+                id: toAccount
+
                 objectName: "toAccount"
                 look: theLook
                 words: frame.viewAccount.name
@@ -113,6 +154,8 @@ Rectangle {
             }
 
             Press {
+                id: toMadeUnder
+
                 objectName: "toMadeUnder"
                 look: theLook
                 words: frame.viewMadeUnder.name
@@ -121,6 +164,8 @@ Rectangle {
             }
 
             Press {
+                id: toUpdate
+
                 objectName: "toUpdate"
                 look: theLook
                 words: frame.viewUpdate.name
@@ -129,6 +174,8 @@ Rectangle {
             }
 
             Press {
+                id: toShortlist
+
                 objectName: "toShortlist"
                 look: theLook
                 words: frame.viewShortlist.name
@@ -161,6 +208,10 @@ Rectangle {
                 view: frame.viewList
                 backWords: frame.backWords
                 onPicked: frame.shown = companyPlace
+                onStrayed: {
+                    fold.forceActiveFocus(Qt.OtherFocusReason);
+                    fold.keyHeld = keyHeld;
+                }
             }
         }
 
