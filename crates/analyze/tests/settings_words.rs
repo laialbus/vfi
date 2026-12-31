@@ -11,6 +11,7 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Setting, Words};
 use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Outcome};
@@ -581,4 +582,421 @@ fn a_split_the_preset_years_do_not_reach_makes_the_figure_absent_under_one_year_
         outcome(&unsplit, RELATIVE_YIELD),
         Outcome::Value { .. }
     ));
+}
+
+const CAPITAL_EXPENDITURE: ExplainedBy = ExplainedBy::Concept(Concept::CapitalExpenditure);
+const DIVIDEND_GROWTH_RATE: ExplainedBy = ExplainedBy::Metric("dividend_growth_rate");
+const DIVIDEND_STREAK: ExplainedBy = ExplainedBy::Metric("dividend_streak");
+const DIVIDEND_YIELD: ExplainedBy = ExplainedBy::Metric("dividend_yield_per_share");
+const RELATIVE_DIVIDEND_YIELD: ExplainedBy = ExplainedBy::Metric(RELATIVE_YIELD);
+const DISCOUNT_RATE: ExplainedBy = ExplainedBy::Setting("discounted_cash_flow_discount_rate");
+const REQUIRED_RETURN: ExplainedBy = ExplainedBy::Setting("dividend_discount_required_return");
+const TERMINAL_GROWTH_RATE: ExplainedBy =
+    ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate");
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// The words that name a term, and the entry it leads to.
+type Named<'a> = (&'a str, ExplainedBy);
+
+/// Each term `words` names, in order. A term beside a passage stands as named
+/// by the passage.
+fn named(words: &Words) -> Vec<Named<'_>> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// What each part of the setting `name` names, from its name to its source,
+/// and that the setting's own list is those entries, each once.
+fn names_its_terms(name: &str, expected: [&[Named]; 5]) {
+    let setting = setting(name);
+    for ((part, words), expected) in parts(&setting).into_iter().zip(expected) {
+        let words = words.expect("every part is written");
+        assert_eq!(named(words), expected, "{name}, its {part}");
+    }
+    let mut once = Vec::new();
+    for (_, entry) in expected.into_iter().flatten() {
+        if !once.contains(entry) {
+            once.push(*entry);
+        }
+    }
+    assert_eq!(setting.terms_named, once, "{name}");
+}
+
+#[test]
+fn the_dividend_streaks_years_name_each_term_they_use() {
+    names_its_terms(
+        "dividend_streak_years",
+        [
+            &[("Dividend streak", DIVIDEND_STREAK)],
+            &[
+                ("consecutive paying years", Term("consecutive_paying_years")),
+                (
+                    "the year the streak is computed at",
+                    Term("year_computed_at"),
+                ),
+                ("dividend streak", DIVIDEND_STREAK),
+            ],
+            &[],
+            &[
+                ("business cycle", Term("business_cycle")),
+                ("downturn", Term("downturn")),
+                ("dividend", Term("dividend")),
+                ("cut", Term("cut")),
+                ("fiscal years", Term("fiscal_year")),
+                ("structured history", Term("structured_history")),
+                ("filer", Term("filer")),
+                ("filed", Term("filing")),
+                ("XBRL", Term("xbrl")),
+                ("phase-in", Term("phase_in")),
+                (
+                    "measured rather than absent",
+                    Term("measured_rather_than_absent"),
+                ),
+            ],
+            &[],
+        ],
+    );
+}
+
+/// It is the discount rate's own explanation, and does not name that term.
+#[test]
+fn the_discount_rate_names_each_term_it_uses() {
+    names_its_terms(
+        "discounted_cash_flow_discount_rate",
+        [
+            &[("Discounted cash flow", Term("discounted_cash_flow"))],
+            &[
+                ("flow", Term("flow")),
+                ("terminal value", Term("terminal_value")),
+                ("discounted", Term("discounted")),
+                ("return required", REQUIRED_RETURN),
+                ("capital", Term("capital")),
+            ],
+            &[("a fraction of one", Term("fraction_of_one"))],
+            &[
+                ("cost of capital", Term("cost_of_capital")),
+                ("market", Term("market")),
+                ("financial firms", Term("financial_firm")),
+                ("filer", Term("filer")),
+                ("valued", Term("valuation")),
+                ("capital", Term("capital")),
+                ("discounted cash flow", Term("discounted_cash_flow")),
+                (PASSAGE, CAPITAL_EXPENDITURE),
+                (PASSAGE, Term("working_capital")),
+                (PASSAGE, Term("bank")),
+                (PASSAGE, Term("investment_bank")),
+                (PASSAGE, Term("insurer")),
+            ],
+            &[
+                ("Cost of Equity", Term("cost_of_equity")),
+                ("Capital", Term("cost_of_capital")),
+                (PASSAGE, Term("cost_of_capital")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("financial_firm")),
+                ("a fraction of one", Term("fraction_of_one")),
+            ],
+        ],
+    );
+}
+
+/// A cash flow's growth rate is not the dividend's, and is named by nothing.
+#[test]
+fn the_cash_flows_growth_rate_names_each_term_it_uses() {
+    names_its_terms(
+        "discounted_cash_flow_growth_rate",
+        [
+            &[
+                ("Discounted cash flow", Term("discounted_cash_flow")),
+                ("forecast", Term("forecast")),
+            ],
+            &[("base flow", Term("flow")), ("forecast", Term("forecast"))],
+            &[("a fraction of one", Term("fraction_of_one"))],
+            &[
+                ("terminal growth rate", TERMINAL_GROWTH_RATE),
+                ("filer", Term("filer")),
+                ("excess growth", Term("excess_growth")),
+                ("filings", Term("filing")),
+                ("forecast", Term("forecast")),
+                ("perpetuity", Term("perpetuity")),
+            ],
+            &[],
+        ],
+    );
+}
+
+#[test]
+fn the_forecasts_years_name_each_term_they_use() {
+    names_its_terms(
+        "discounted_cash_flow_years",
+        [
+            &[
+                ("Discounted cash flow", Term("discounted_cash_flow")),
+                ("forecast", Term("forecast")),
+            ],
+            &[
+                ("forecast", Term("forecast")),
+                ("perpetuity", Term("perpetuity")),
+            ],
+            &[],
+            &[
+                ("forecast", Term("forecast")),
+                ("dividend growth rate", DIVIDEND_GROWTH_RATE),
+                ("excess growth", Term("excess_growth")),
+            ],
+            &[],
+        ],
+    );
+}
+
+/// It is that term's own explanation, and does not name it.
+#[test]
+fn the_terminal_growth_rate_names_each_term_it_uses() {
+    names_its_terms(
+        "discounted_cash_flow_terminal_growth_rate",
+        [
+            &[("Discounted cash flow", Term("discounted_cash_flow"))],
+            &[("flow", Term("flow")), ("forecast", Term("forecast"))],
+            &[("a fraction of one", Term("fraction_of_one"))],
+            &[
+                ("inflation", Term("inflation")),
+                ("perpetuity", Term("perpetuity")),
+                ("real", Term("real")),
+                ("nominal", Term("nominal")),
+                ("discount rate", DISCOUNT_RATE),
+            ],
+            &[
+                (PASSAGE, Term("inflation")),
+                (PASSAGE, Term("consumption_price_index")),
+                (PASSAGE, Term("federal_reserve_mandates")),
+            ],
+        ],
+    );
+}
+
+#[test]
+fn the_dividend_growth_rates_years_name_each_term_they_use() {
+    names_its_terms(
+        "dividend_growth_years",
+        [
+            &[("Dividend", Term("dividend"))],
+            &[
+                ("dividend growth rate", DIVIDEND_GROWTH_RATE),
+                ("compounds", Term("compounding")),
+                ("the year it is computed at", Term("year_computed_at")),
+            ],
+            &[],
+            &[
+                ("dividend decisions", Term("dividend_decision")),
+                ("special dividend", Term("special_dividend")),
+                ("skipped raise", Term("skipped_raise")),
+                ("the year the rate is computed at", Term("year_computed_at")),
+                ("structured history", Term("structured_history")),
+                ("filer", Term("filer")),
+                ("filed", Term("filing")),
+                ("XBRL", Term("xbrl")),
+                ("phase-in", Term("phase_in")),
+            ],
+            &[],
+        ],
+    );
+}
+
+/// It is the required return's own explanation, and does not name that term.
+#[test]
+fn the_required_return_names_each_term_it_uses() {
+    names_its_terms(
+        "dividend_discount_required_return",
+        [
+            &[("Dividend discount", Term("dividend_discount"))],
+            &[
+                ("equity", Term("equity")),
+                ("share", Term("share")),
+                ("perpetuity", Term("perpetuity")),
+            ],
+            &[("a fraction of one", Term("fraction_of_one"))],
+            &[
+                ("cost of equity", Term("cost_of_equity")),
+                ("market", Term("market")),
+                ("financial firms", Term("financial_firm")),
+                ("filer", Term("filer")),
+                ("filing", Term("filing")),
+                ("beta", Term("beta")),
+                ("riskless rate", Term("riskless_rate")),
+                ("risk premium", Term("risk_premium")),
+                ("dividend discount", Term("dividend_discount")),
+                ("valuation", Term("valuation")),
+                ("discounts", Term("discounted")),
+                ("flow to equity", Term("flow")),
+                ("cost of capital", Term("cost_of_capital")),
+                ("discounted cash flow", Term("discounted_cash_flow")),
+                (PASSAGE, Term("dividend_discount")),
+                (PASSAGE, Term("financial_firm")),
+                (PASSAGE, CAPITAL_EXPENDITURE),
+                (PASSAGE, Term("working_capital")),
+                (PASSAGE, Term("bank")),
+                (PASSAGE, Term("investment_bank")),
+                (PASSAGE, Term("insurer")),
+            ],
+            &[
+                ("Cost of Equity", Term("cost_of_equity")),
+                ("Capital", Term("cost_of_capital")),
+                (PASSAGE, Term("cost_of_equity")),
+                (PASSAGE, Term("market")),
+                ("a fraction of one", Term("fraction_of_one")),
+            ],
+        ],
+    );
+}
+
+/// A rate assumed for ever is not the one the dividend grew at, and is named by
+/// nothing.
+#[test]
+fn the_dividends_growth_rate_for_ever_names_each_term_it_uses() {
+    names_its_terms(
+        "dividend_discount_growth_rate",
+        [
+            &[("Dividend discount", Term("dividend_discount"))],
+            &[
+                ("dividend", Term("dividend")),
+                ("the base", Term("base_dividend")),
+            ],
+            &[("a fraction of one", Term("fraction_of_one"))],
+            &[
+                ("inflation", Term("inflation")),
+                ("dividend", Term("dividend")),
+                ("purchasing power", Term("purchasing_power")),
+                ("real", Term("real")),
+                ("nominal", Term("nominal")),
+                ("required return", REQUIRED_RETURN),
+                ("filer", Term("filer")),
+                ("discounted cash flow", Term("discounted_cash_flow")),
+                ("terminal growth rate", TERMINAL_GROWTH_RATE),
+                ("flow", Term("flow")),
+                ("forecast", Term("forecast")),
+            ],
+            &[
+                (PASSAGE, Term("inflation")),
+                (PASSAGE, Term("consumption_price_index")),
+                (PASSAGE, Term("federal_reserve_mandates")),
+            ],
+        ],
+    );
+}
+
+#[test]
+fn the_base_dividends_years_name_each_term_they_use() {
+    names_its_terms(
+        "dividend_discount_base_years",
+        [
+            &[
+                ("Dividend discount", Term("dividend_discount")),
+                ("base", Term("base_dividend")),
+            ],
+            &[
+                ("base dividend", Term("base_dividend")),
+                ("the mean", Term("mean")),
+                ("the year computed at", Term("year_computed_at")),
+            ],
+            &[],
+            &[
+                ("dividend decisions", Term("dividend_decision")),
+                ("fiscal years", Term("fiscal_year")),
+                ("structured history", Term("structured_history")),
+                ("filer", Term("filer")),
+                ("filed", Term("filing")),
+                ("XBRL", Term("xbrl")),
+                ("phase-in", Term("phase_in")),
+                ("special dividend", Term("special_dividend")),
+                ("the base", Term("base_dividend")),
+                ("dividend growth rate", DIVIDEND_GROWTH_RATE),
+                ("compounds", Term("compounding")),
+            ],
+            &[],
+        ],
+    );
+}
+
+/// The yield is a dividend's in every part, and never a bond's.
+#[test]
+fn the_relative_yields_years_name_each_term_they_use() {
+    names_its_terms(
+        "relative_dividend_yield_years",
+        [
+            &[("Relative dividend yield", RELATIVE_DIVIDEND_YIELD)],
+            &[
+                ("the year stated at", Term("year_stated_at")),
+                ("yields", DIVIDEND_YIELD),
+                ("year's end", Term("year_end")),
+                ("the mean", Term("mean")),
+            ],
+            &[],
+            &[
+                ("the year stated at", Term("year_stated_at")),
+                ("structured history", Term("structured_history")),
+                ("filer", Term("filer")),
+                ("filed", Term("filing")),
+                ("XBRL", Term("xbrl")),
+                ("phase-in", Term("phase_in")),
+                ("special dividend", Term("special_dividend")),
+                ("the mean", Term("mean")),
+                ("split exposure", Term("split_exposure")),
+                ("split", Term("split")),
+                ("period end", Term("period_end")),
+                ("makes the figure absent", Term("absent_figure")),
+                (PASSAGE, DIVIDEND_YIELD),
+                (PASSAGE, Term("undervalue_area")),
+                (PASSAGE, Term("market_cycle")),
+                ("year-ends", Term("year_end")),
+                ("dividend growth rate", DIVIDEND_GROWTH_RATE),
+                ("compounds", Term("compounding")),
+                ("dividend discount", Term("dividend_discount")),
+                ("base", Term("base_dividend")),
+            ],
+            &[],
+        ],
+    );
+}
+
+/// The title is cut where it uses a term, and reads whole as it is cited.
+#[test]
+fn the_table_a_source_names_is_said_in_the_words_it_is_cited_by() {
+    for name in [
+        "discounted_cash_flow_discount_rate",
+        "dividend_discount_required_return",
+    ] {
+        let Some(Words::Written(runs)) = setting(name).source else {
+            panic!("{name} says its source");
+        };
+        let cited = runs.iter().find_map(|run| match run {
+            Run::Quoted { cited, .. } => Some(&**cited),
+            Run::Said(_) | Run::Term { .. } | Run::Place(_) => None,
+        });
+        let title = cited
+            .and_then(|cited| cited.split_once(", https://"))
+            .expect("the table is cited by its title and its address")
+            .0;
+        let opening: String = runs
+            .iter()
+            .map_while(|run| match run {
+                Run::Said(words) | Run::Term { words, .. } => Some(&**words),
+                Run::Quoted { .. } | Run::Place(_) => None,
+            })
+            .collect();
+        assert_eq!(opening, format!("{title}. The preset is the "), "{name}");
+    }
 }

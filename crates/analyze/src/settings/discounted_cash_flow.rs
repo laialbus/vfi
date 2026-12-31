@@ -17,6 +17,7 @@ use super::{
     read_above_zero,
 };
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Described, Part, Piece};
 
 /// `discounted_cash_flow_discount_rate`. Its meaning, its unit, its preset's
@@ -72,48 +73,129 @@ impl Says for DiscountRate {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "r, the discount
         // rate", after the method's name.
-        plain_name: Part::Written(&[Piece::Said("Discounted cash flow discount rate")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
+            Piece::Said(" discount rate"),
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "The annual rate each year's flow and the terminal value are discounted at, the \
-             return required of the capital the flow serves.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("The annual rate each year's "),
+            Piece::Term {
+                words: "flow",
+                of: Term::Flow,
+            },
+            Piece::Said(" and the "),
+            Piece::Term {
+                words: "terminal value",
+                of: Term::TerminalValue,
+            },
+            Piece::Said(" are "),
+            Piece::Term {
+                words: "discounted",
+                of: Term::Discounted,
+            },
+            Piece::Said(" at, the "),
+            Piece::Term {
+                words: "return required",
+                of: Term::RequiredReturn,
+            },
+            Piece::Said(" of the "),
+            Piece::Term {
+                words: "capital",
+                of: Term::Capital,
+            },
+            Piece::Said(" the flow serves."),
+        ]),
         // The record, "The settings", the table's unit.
-        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
+        unit: Part::Written(&[
+            Piece::Said("A rate per year, "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
+        ]),
         domain: ABOVE_ZERO,
         // The record, "The presets and their reasons", with the preset filled
         // in as analyze writes it, and "By kind" for the survey's own words.
         reason: Part::Written(&[
             Piece::Said("Its preset, "),
             Piece::Preset("discounted_cash_flow_discount_rate"),
-            Piece::Said(
-                ", is the cost of capital of the United States market outside financial firms. \
-                 A filer valued at the preset is asked to earn what the average non-financial \
-                 firm's capital costs. Financial firms are left out because the discounted \
-                 cash flow's form is the one Damodaran says is hard to apply to them: ",
-            ),
+            Piece::Said(", is the "),
+            Piece::Term {
+                words: "cost of capital",
+                of: Term::CostOfCapital,
+            },
+            Piece::Said(" of the United States "),
+            Piece::Term {
+                words: "market",
+                of: Term::Market,
+            },
+            Piece::Said(" outside "),
+            Piece::Term {
+                words: "financial firms",
+                of: Term::FinancialFirm,
+            },
+            Piece::Said(". A "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "valued",
+                of: Term::Valuation,
+            },
+            Piece::Said(" at the preset is asked to earn what the average non-financial firm's "),
+            Piece::Term {
+                words: "capital",
+                of: Term::Capital,
+            },
+            Piece::Said(" costs. Financial firms are left out because the "),
+            Piece::Term {
+                words: "discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
+            Piece::Said("'s form is the one Damodaran says is hard to apply to them: "),
             Piece::Quoted {
                 words: "estimating capital expenditures and working capital for a bank, an \
                         investment bank or an insurance company is difficult to do.",
                 cited: SURVEY_FINANCIAL_FIRMS_CITED,
             },
+            Piece::Beside(&[
+                Term::CapitalExpenditure,
+                Term::WorkingCapital,
+                Term::Bank,
+                Term::InvestmentBank,
+                Term::Insurer,
+            ]),
         ]),
         // The record, "The presets and their reasons": the table by its
         // name, its row and its column, and the line the page dates itself
         // by.
         source: Some(Part::Written(&[
-            Piece::Said(COST_OF_CAPITAL_TABLE_SAID),
+            Piece::Shared(COST_OF_CAPITAL_TABLE_SAID),
             Piece::Said(". The preset is the "),
             Piece::Quoted {
                 words: "Cost of Capital",
                 cited: COST_OF_CAPITAL_TABLE_CITED,
             },
+            Piece::Beside(&[Term::CostOfCapital]),
             Piece::Said(" of the row "),
             Piece::Quoted {
                 words: "Total Market (without financials)",
                 cited: COST_OF_CAPITAL_TABLE_CITED,
             },
-            Piece::Said(", written as a fraction of one. The page says: "),
+            Piece::Beside(&[Term::Market, Term::FinancialFirm]),
+            Piece::Said(", written as "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said(". The page says: "),
             Piece::Quoted {
                 words: "Date of Analysis: Data used is as of January 2026",
                 cited: COST_OF_CAPITAL_TABLE_CITED,
@@ -127,27 +209,81 @@ impl Says for GrowthRate {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "g, the growth
         // rate over the forecast", after the method's name.
-        plain_name: Part::Written(&[Piece::Said(
-            "Discounted cash flow growth rate over the forecast",
-        )]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
+            Piece::Said(" growth rate over the "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "The annual rate the base flow grows at in each forecast year.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("The annual rate the "),
+            Piece::Term {
+                words: "base flow",
+                of: Term::Flow,
+            },
+            Piece::Said(" grows at in each "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said(" year."),
+        ]),
         // The record, "The settings", the table's unit.
-        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
+        unit: Part::Written(&[
+            Piece::Said("A rate per year, "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
+        ]),
         domain: ABOVE_MINUS_ONE,
         // The record, "The presets and their reasons", with the preset filled
         // in as analyze writes it.
         reason: Part::Written(&[
             Piece::Said("Its preset, "),
             Piece::Preset("discounted_cash_flow_growth_rate"),
+            Piece::Said(", is the "),
+            Piece::Term {
+                words: "terminal growth rate",
+                of: Term::TerminalGrowthRate,
+            },
+            Piece::Said("'s preset. No source fixes a "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said("'s "),
+            Piece::Term {
+                words: "excess growth",
+                of: Term::ExcessGrowth,
+            },
+            Piece::Said(", and the "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(" state a past, not a "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
             Piece::Said(
-                ", is the terminal growth rate's preset. No source fixes a filer's excess \
-                 growth, and the filings state a past, not a forecast. A preset above the \
-                 terminal rate would credit every filer with growth it has not shown, so the \
-                 preset assumes none, and the forecast grows at the rate the perpetuity does. A \
-                 user who expects more growth sets it, and the result records it.",
+                ". A preset above the terminal rate would credit every filer with growth it has \
+                 not shown, so the preset assumes none, and the forecast grows at the rate the ",
+            ),
+            Piece::Term {
+                words: "perpetuity",
+                of: Term::Perpetuity,
+            },
+            Piece::Said(
+                " does. A user who expects more growth sets it, and the result records it.",
             ),
         ]),
         // The record, "The presets and their reasons": "No source fixes a
@@ -162,25 +298,60 @@ impl Says for ForecastYears {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "n, the forecast
         // years", after the method's name.
-        plain_name: Part::Written(&[Piece::Said("Discounted cash flow forecast years")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said(" years"),
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "How many years the forecast runs before the perpetuity.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("How many years the "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said(" runs before the "),
+            Piece::Term {
+                words: "perpetuity",
+                of: Term::Perpetuity,
+            },
+            Piece::Said("."),
+        ]),
         // The record, "The settings", the table's unit.
         unit: Part::Written(&[Piece::Said("Years.")]),
         domain: POSITIVE_INTEGERS,
         // The record, "The presets and their reasons", with the preset filled
         // in and the setting it is set beside said by the figure it is of.
         reason: Part::Written(&[
-            Piece::Said("A forecast of "),
+            Piece::Said("A "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said(" of "),
             Piece::Preset("discounted_cash_flow_years"),
+            Piece::Said(" years looks as far ahead as the "),
+            Piece::Term {
+                words: "dividend growth rate",
+                of: Term::DividendGrowthRate,
+            },
             Piece::Said(
-                " years looks as far ahead as the dividend growth rate looks back at its \
-                 preset, so the forecast span a user starts from is the span over which the \
-                 history shows growth at its preset. At the presets the years change nothing. \
-                 They matter only once a user sets an excess growth.",
+                " looks back at its preset, so the forecast span a user starts from is the span \
+                 over which the history shows growth at its preset. At the presets the years \
+                 change nothing. They matter only once a user sets an ",
             ),
+            Piece::Term {
+                words: "excess growth",
+                of: Term::ExcessGrowth,
+            },
+            Piece::Said("."),
         ]),
         // The record, "The presets and their reasons": "No source fixes it".
         source: Some(Part::Written(&[Piece::Said(
@@ -193,25 +364,68 @@ impl Says for TerminalGrowthRate {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "the terminal
         // growth rate", after the method's name.
-        plain_name: Part::Written(&[Piece::Said("Discounted cash flow terminal growth rate")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
+            Piece::Said(" terminal growth rate"),
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "The annual rate the flow grows at for ever after the forecast.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("The annual rate the "),
+            Piece::Term {
+                words: "flow",
+                of: Term::Flow,
+            },
+            Piece::Said(" grows at for ever after the "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said("."),
+        ]),
         // The record, "The settings", the table's unit.
-        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
+        unit: Part::Written(&[
+            Piece::Said("A rate per year, "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
+        ]),
         domain: ABOVE_MINUS_ONE,
         // The record, "The presets and their reasons", with the preset filled
         // in as analyze writes it.
         reason: Part::Written(&[
             Piece::Said("Its preset, "),
             Piece::Preset("discounted_cash_flow_terminal_growth_rate"),
-            Piece::Said(
-                ", is the inflation the Federal Reserve takes as its goal. A perpetuity growing \
-                 at expected inflation grows at no real rate for ever, which is below the \
-                 nominal growth of any economy that grows in real terms. The discount rate's \
-                 preset is nominal, so the growth beside it is nominal too.",
-            ),
+            Piece::Said(", is the "),
+            Piece::Term {
+                words: "inflation",
+                of: Term::Inflation,
+            },
+            Piece::Said(" the Federal Reserve takes as its goal. A "),
+            Piece::Term {
+                words: "perpetuity",
+                of: Term::Perpetuity,
+            },
+            Piece::Said(" growing at expected inflation grows at no "),
+            Piece::Term {
+                words: "real",
+                of: Term::Real,
+            },
+            Piece::Said(" rate for ever, which is below the "),
+            Piece::Term {
+                words: "nominal",
+                of: Term::Nominal,
+            },
+            Piece::Said(" growth of any economy that grows in real terms. The "),
+            Piece::Term {
+                words: "discount rate",
+                of: Term::DiscountRate,
+            },
+            Piece::Said("'s preset is nominal, so the growth beside it is nominal too."),
         ]),
         // The record, "The presets and their reasons": the statement by its
         // name, and the sentence of it that states the goal.
@@ -226,6 +440,11 @@ impl Says for TerminalGrowthRate {
                         stability mandates.",
                 cited: LONGER_RUN_GOALS_CITED,
             },
+            Piece::Beside(&[
+                Term::Inflation,
+                Term::ConsumptionPriceIndex,
+                Term::FederalReserveMandates,
+            ]),
         ])),
     };
 }
