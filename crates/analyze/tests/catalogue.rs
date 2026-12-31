@@ -5,8 +5,8 @@
 //! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`.
 
 use vfi_analyze::catalogue::{
-    Catalogue, Place, Run, Shape, Unheld, Words, apart_said, price_reason_said, reason_said,
-    series_named, undrawn_said, unstated_said,
+    Catalogue, ExplainedBy, Place, Run, Shape, Unheld, Unit, Words, apart_said, price_reason_said,
+    reason_said, series_named, undrawn_said, unstated_said,
 };
 use vfi_analyze::rank::{Struck, Why};
 use vfi_analyze::settings::ShownDigits;
@@ -14,7 +14,7 @@ use vfi_analyze::{
     Codes, Figure, SeriesOf, Settings, Written, catalogue, metric_names, places, shorter,
 };
 use vfi_contracts::analyze_store::Reason;
-use vfi_contracts::canonical_concepts::{Concept, Period, SourceTag};
+use vfi_contracts::canonical_concepts::{self, Concept, Period, SourceTag};
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
 fn year() -> Period {
@@ -235,6 +235,82 @@ fn a_series_is_named_by_its_case_and_one_in_more_than_one_currency_says_why_it_i
          one currency would need an exchange rate for each date, from a source the tool does not \
          have. So nothing is drawn. The amounts themselves are still shown."
     );
+}
+
+/// The words of a part that holds no passage and no place, each term it names
+/// in brackets.
+fn terms_marked(words: &Words) -> String {
+    let Words::Written(runs) = words else {
+        panic!("the part is not yet written");
+    };
+    runs.iter()
+        .map(|run| match run {
+            Run::Said(said) => said.to_string(),
+            Run::Term { words, .. } => format!("[{words}]"),
+            run => panic!("the part holds more than its own words: {run:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn a_line_per_share_says_that_a_sudden_halving_may_be_a_split() {
+    let told = catalogue().per_share.told;
+    assert_eq!(told.name, "may_be_a_split");
+    assert_eq!(told.carries, []);
+    assert_eq!(
+        terms_marked(&told.said),
+        "A sudden halving here may be a [split] of the [shares], and not a [cut] in the \
+         [dividend] or a fall in [earnings] or in value."
+    );
+    assert_eq!(
+        terms_marked(told.account.as_ref().expect("the entry has an account")),
+        "In a drawing of an amount per [share] over the years, each bar is the amount for one \
+         share. A company can [split] its shares, for example by turning each share into two. If \
+         the [dividend] on each share is then halved, nobody is paid less, because each owner has \
+         twice as many shares. [Earnings per share] and an estimate of value per share halve in \
+         the same way when the same whole is divided among twice as many shares. Years from \
+         before the split may still be counted in the old, larger shares, where no later report \
+         gives them again in the new ones. The bars can then drop by half. That looks like a \
+         [cut] in the dividend, or a fall in [earnings] or in value, and is none. An estimate \
+         that averages several years can drop in smaller steps instead. The tool cannot see a \
+         split between two years, so it cannot say whether a drop comes from one."
+    );
+    assert_eq!(
+        told.terms_named,
+        [
+            "split",
+            "share",
+            "cut",
+            "dividend",
+            "earnings",
+            "earnings_per_share"
+        ]
+        .map(ExplainedBy::Term)
+    );
+}
+
+#[test]
+fn the_words_on_splits_are_for_every_line_in_a_currency_per_share_and_no_other() {
+    let catalogue = catalogue();
+    let held = &catalogue.per_share;
+
+    let metrics: Vec<&str> = catalogue
+        .metrics
+        .iter()
+        .filter(|metric| metric.unit == Unit::CurrencyPerShare)
+        .map(|metric| metric.name)
+        .collect();
+    assert!(metrics.contains(&"graham_earnings_buying_point"));
+    assert_eq!(held.metrics, metrics);
+
+    let concepts: Vec<Concept> = catalogue
+        .concepts
+        .iter()
+        .map(|input| input.concept)
+        .filter(|concept| concept.definition().unit == canonical_concepts::Unit::CurrencyPerShare)
+        .collect();
+    assert!(concepts.contains(&Concept::DividendsDeclaredPerShare));
+    assert_eq!(held.concepts, concepts);
 }
 
 #[test]
