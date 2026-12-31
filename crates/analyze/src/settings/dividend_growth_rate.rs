@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Described, Part, Piece};
 
 /// `dividend_growth_years`. Its meaning, its unit and its preset's reason are
@@ -28,13 +29,33 @@ const DOMAIN: &str = "the positive integers";
 impl Says for DividendGrowthYears {
     const SAID: Described = Described {
         // The growth-rate record, "The setting": the rate's years.
-        plain_name: Part::Written(&[Piece::Said("Dividend growth years")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" growth years"),
+        ]),
         // The growth-rate record, "The setting", "the meaning", and "Which
         // years are read".
-        meaning: Part::Written(&[Piece::Said(
-            "How many years the dividend growth rate compounds over, ending at the year it is \
-             computed at. The rate reads that year and the year this many years before it.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("How many years the "),
+            Piece::Term {
+                words: "dividend growth rate",
+                of: Term::DividendGrowthRate,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "compounds",
+                of: Term::Compounding,
+            },
+            Piece::Said(" over, ending at "),
+            Piece::Term {
+                words: "the year it is computed at",
+                of: Term::YearComputedAt,
+            },
+            Piece::Said(". The rate reads that year and the year this many years before it."),
+        ]),
         // The growth-rate record, "The setting", "the unit".
         unit: Part::Written(&[Piece::Said("Years.")]),
         domain: DOMAIN,
@@ -46,20 +67,56 @@ impl Says for DividendGrowthYears {
             Piece::Preset("dividend_growth_years"),
             Piece::Said(" annual steps hold "),
             Piece::Preset("dividend_growth_years"),
-            Piece::Said(
-                " dividend decisions, so one year's special dividend or one skipped raise moves \
-                 the rate through one step of ",
-            ),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "dividend decisions",
+                of: Term::DividendDecision,
+            },
+            Piece::Said(", so one year's "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(" or one "),
+            Piece::Term {
+                words: "skipped raise",
+                of: Term::SkippedRaise,
+            },
+            Piece::Said(" moves the rate through one step of "),
             Piece::Preset("dividend_growth_years"),
-            Piece::Said(
-                " rather than through the whole rate. And the year the rate is computed at and \
-                 the ",
-            ),
+            Piece::Said(" rather than through the whole rate. And "),
+            Piece::Term {
+                words: "the year the rate is computed at",
+                of: Term::YearComputedAt,
+            },
+            Piece::Said(" and the "),
             Piece::Preset("dividend_growth_years"),
-            Piece::Said(
-                " years before it are inside the structured history of any filer that has filed \
-                 XBRL since its phase-in.",
-            ),
+            Piece::Said(" years before it are inside the "),
+            Piece::Term {
+                words: "structured history",
+                of: Term::StructuredHistory,
+            },
+            Piece::Said(" of any "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said(" that has "),
+            Piece::Term {
+                words: "filed",
+                of: Term::Filing,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "XBRL",
+                of: Term::Xbrl,
+            },
+            Piece::Said(" since its "),
+            Piece::Term {
+                words: "phase-in",
+                of: Term::PhaseIn,
+            },
+            Piece::Said("."),
         ]),
         // The series record, "A series of years": "No source fixes the
         // window".
