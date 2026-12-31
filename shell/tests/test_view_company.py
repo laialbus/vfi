@@ -1231,7 +1231,12 @@ class CompanyTest(_PageTest):
         self.open()
         least = self.look.property("companyYear")
         counts = []
-        for _ in range(2):
+        for folded in (False, True):
+            if folded:
+                _press(self.view, self.found("fold"))
+                self.turn_until(
+                    lambda: self.found("side").width() == 0,
+                    "the names were never folded away")
             begins, ends = self.across(self.found("yearsBed"))
             years = [self.across(title.parentItem())
                      for title in self.dates_in_sight()]
@@ -1240,10 +1245,6 @@ class CompanyTest(_PageTest):
             self.assertLess(years[0][0] - begins, len(years))
             for left, right in years:
                 self.assertGreaterEqual(right - left, least)
-            _press(self.view, self.found("fold"))
-            self.turn_until(
-                lambda: self.found("side").width() == 0,
-                "the names were never folded away")
         self.assertGreater(counts[1], counts[0])
 
     def test_the_figures_of_a_year_and_its_date_end_at_one_edge(self):
