@@ -18,7 +18,7 @@
 
 use pyo3::prelude::*;
 use vfi_analyze::catalogue::{
-    Catalogue, Explained, Input, Metric, Place, Ranking, Setting, ShapeSaid, Shaped, Shown,
+    Beside, Catalogue, Explained, Input, Metric, Place, Ranking, Setting, ShapeSaid, Shaped, Shown,
     TermSaid, Told, UnitSaid, place_named, range_named, read_as_named, shape_named, unit_named,
     use_named,
 };
@@ -83,6 +83,7 @@ fn whole(catalogue: &Catalogue) -> Fields {
         ),
         ("notes", Plain::list(&catalogue.notes, shaped)),
         ("undrawn", Plain::list(&catalogue.undrawn, told)),
+        ("per_share", beside(&catalogue.per_share)),
         ("ranking", ranking(&catalogue.ranking)),
         ("terms", Plain::list(&catalogue.terms, term)),
     ]
@@ -179,6 +180,23 @@ fn told_fields(told: &Told) -> Fields {
 fn shaped(shaped: &Shaped) -> Plain {
     let mut record = told_fields(&shaped.told);
     record.push(("shapes", Plain::list(&shaped.shapes, told)));
+    Plain::Record(record)
+}
+
+/// An entry as [`told`] gives it, with the metrics and the concepts whose
+/// series it stands beside.
+fn beside(beside: &Beside) -> Plain {
+    let mut record = told_fields(&beside.told);
+    record.push((
+        "metrics",
+        Plain::list(&beside.metrics, |name| Plain::text(name)),
+    ));
+    record.push((
+        "concepts",
+        Plain::list(&beside.concepts, |concept| {
+            Plain::text(concept.published_name())
+        }),
+    ));
     Plain::Record(record)
 }
 

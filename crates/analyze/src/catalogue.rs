@@ -24,7 +24,7 @@ use std::fmt;
 use std::num::NonZeroU32;
 
 use vfi_contracts::analyze_store::{Note, Reason};
-use vfi_contracts::canonical_concepts::{Concept, Period, Resolution, SetBy};
+use vfi_contracts::canonical_concepts::{self, Concept, Period, Resolution, SetBy};
 use vfi_contracts::fetch_analyze::{self, Unstated};
 
 use crate::arithmetic::places::{self, UNDRAWN};
@@ -32,7 +32,10 @@ use crate::arithmetic::shorter::ROUNDED;
 use crate::constants::figure::SIGNIFICANT_DIGITS;
 use crate::rank::{self, Better, Condition, Order, Refusal, Use, Why};
 use crate::settings::{self, ShownDigits};
-use crate::words::{Fault, HELD, Of, Part, Parts, Places, Sentence, finish, named_in, plain};
+use crate::terms::Term;
+use crate::words::{
+    Fault, HELD, Of, Part, Parts, Piece, Places, Sentence, finish, named_in, plain,
+};
 use crate::{concepts, metrics, reasons, terms};
 
 pub use crate::metrics::{ReadAs, Shape, Unit};
@@ -79,6 +82,8 @@ pub struct Catalogue {
     /// number that counts has none here: it is shown as written, and nothing
     /// of it is missing.
     pub undrawn: Vec<Told>,
+    /// What stands beside every series over the years of an amount per share.
+    pub per_share: Beside,
     pub ranking: Ranking,
     /// Every term of the trade that has an entry of its own.
     pub terms: Vec<TermSaid>,
@@ -199,8 +204,8 @@ pub struct ShapeSaid {
 
 /// What a reader is told of a reason, a shape of one, a rule, a condition, a
 /// note, a state of a concept, a way a value is set, a reason a series is not
-/// drawn, a range, a use of a metric, a reason a company is listed apart or a
-/// reason a request is refused.
+/// drawn, a series that is drawn, a range, a use of a metric, a reason a
+/// company is listed apart or a reason a request is refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Told {
@@ -217,6 +222,19 @@ pub struct Told {
     /// The entries that explain the terms its parts use, each once, in the
     /// order they first stand there.
     pub terms_named: Vec<ExplainedBy>,
+}
+
+/// What a reader is told beside each drawn series of one kind, and the series
+/// it stands beside.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Beside {
+    pub told: Told,
+    /// Each metric whose series it stands beside, by the name the hand-over
+    /// carries it by, in the catalogue's order.
+    pub metrics: Vec<&'static str>,
+    /// Each concept whose series it stands beside, in the vocabulary's order.
+    pub concepts: Vec<Concept>,
 }
 
 /// A reason, a note, a reason a company is listed apart or a reason a request
@@ -305,6 +323,26 @@ impl Shaped {
     }
 }
 
+impl Beside {
+    /// `sentence` beside every series stated in a currency per share, read
+    /// from the unit each metric and each concept already has.
+    fn per_share(sentence: &Sentence) -> Result<Beside, Fault> {
+        Ok(Beside {
+            told: Told::of(sentence)?,
+            metrics: metrics::names()
+                .filter(|name| metrics::unit(name) == Some(Unit::CurrencyPerShare))
+                .collect(),
+            concepts: Concept::ALL
+                .iter()
+                .copied()
+                .filter(|concept| {
+                    concept.definition().unit == canonical_concepts::Unit::CurrencyPerShare
+                })
+                .collect(),
+        })
+    }
+}
+
 impl Explained {
     pub(crate) fn of(parts: Parts) -> Result<Explained, Fault> {
         let plain_name = plain(parts.plain_name)?;
@@ -336,6 +374,112 @@ impl fmt::Display for Unheld {
 }
 
 impl std::error::Error for Unheld {}
+
+/// What a line of an amount per share says of itself.
+///
+/// S is `docs/adr/which-currency-a-series-over-years-is-drawn-in.md`, and D is
+/// `docs/adr/dividend-discount-valuation-and-margin-of-safety.md`, "What no
+/// check can see", "A split inside the window."
+const MAY_BE_A_SPLIT: Sentence = Sentence {
+    name: "may_be_a_split",
+    carries: &[],
+    // S, the owner's third answer: "a sudden halving may be a split and not a
+    // cut." A cut is said of a dividend alone, so what it would be of earnings
+    // and of an estimate of value is said beside it.
+    said: Part::Written(&[
+        Piece::Said("A sudden halving here may be a "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(" of the "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(", and not a "),
+        Piece::Term {
+            words: "cut",
+            of: Term::Cut,
+        },
+        Piece::Said(" in the "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" or a fall in "),
+        Piece::Term {
+            words: "earnings",
+            of: Term::Earnings,
+        },
+        Piece::Said(" or in value."),
+    ]),
+    account: Some(Part::Written(&[
+        // S, "For the owner": "The tool draws a company's history as bars, one
+        // for each year."
+        Piece::Said("In a drawing of an amount per "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(" over the years, each bar is the amount for one share. "),
+        // S, case 7: "each share becomes two, and 0.50 is paid on each: the
+        // same money to every owner."
+        Piece::Said("A company can "),
+        Piece::Term {
+            words: "split",
+            of: Term::Split,
+        },
+        Piece::Said(" its shares, for example by turning each share into two. If the "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(
+            " on each share is then halved, nobody is paid less, because each owner has twice as \
+             many shares. ",
+        ),
+        // S, the owner's question 3: "The bars the engine already prepares for
+        // dividends and earnings per share have the same fault". Why they halve
+        // follows from an amount per share being a whole divided among shares.
+        Piece::Term {
+            words: "Earnings per share",
+            of: Term::EarningsPerShare,
+        },
+        Piece::Said(
+            " and an estimate of value per share halve in the same way when the same whole is \
+             divided among twice as many shares. ",
+        ),
+        // D: "A split at year S restates the years the filings after S still
+        // quote, and the older ones keep the old basis." S, the owner's
+        // question 3: "Older years may still be counted in the old, larger
+        // shares. The bars then drop by half and look like a cut."
+        Piece::Said(
+            "Years from before the split may still be counted in the old, larger shares, where \
+             no later report gives them again in the new ones. The bars can then drop by half. \
+             That looks like a ",
+        ),
+        Piece::Term {
+            words: "cut",
+            of: Term::Cut,
+        },
+        Piece::Said(" in the dividend, or a fall in "),
+        Piece::Term {
+            words: "earnings",
+            of: Term::Earnings,
+        },
+        Piece::Said(" or in value, and is none. "),
+        // D: "A 2-for-1 split with two old-basis years reads 1, 1, 1, 2 and 2",
+        // whose mean "is 1.4": each later year drops one old amount from it.
+        Piece::Said("An estimate that averages several years can drop in smaller steps instead. "),
+        // S, the owner's question 3: "the tool cannot tell whether the company
+        // split its shares in between".
+        Piece::Said(
+            "The tool cannot see a split between two years, so it cannot say whether a drop \
+             comes from one.",
+        ),
+    ])),
+};
 
 /// The catalogue, made from analyze's definitions as they stand.
 ///
@@ -372,6 +516,7 @@ pub fn catalogue() -> Catalogue {
         unstated_currencies: reasons::unstated_currencies(),
         notes: metrics::notes(),
         undrawn: told(UNDRAWN),
+        per_share: Beside::per_share(&MAY_BE_A_SPLIT).expect(HELD),
         ranking: rank::told_of_a_ranking(),
         terms: terms::catalogued(),
     }
@@ -1816,6 +1961,7 @@ pub(crate) mod tests {
             .chain(all("unstated currency", &catalogue.unstated_currencies))
             .chain(shaped("note", &catalogue.notes))
             .chain(all("undrawn", &catalogue.undrawn))
+            .chain(told("per share", &catalogue.per_share.told))
             .chain(explained("score", &catalogue.ranking.score))
             .chain(explained("share", &catalogue.ranking.share))
             .chain(shaped("listed apart", &catalogue.ranking.apart))
