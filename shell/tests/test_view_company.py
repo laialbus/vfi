@@ -101,6 +101,7 @@ _BALANCES = (
     "shares_outstanding",
     *view_company.STATEMENT_HEADINGS["Balance sheet"])
 _PER_SHARE = ("earnings_per_share_diluted", "dividends_declared_per_share")
+_SHARES = ("diluted_shares_weighted_average", "shares_outstanding")
 
 
 def _written(*words):
@@ -184,6 +185,28 @@ class _NotRead:
     __iter__ = __getitem__
 
 
+class _Only(dict):
+    """A record of which the page may read some names, and fails at any
+    other."""
+
+    def __init__(self, may, **record):
+        super().__init__(record)
+        self._may = may
+
+    def __getitem__(self, name):
+        if name not in self._may:
+            raise AssertionError(f"the page read {name}, which it may not")
+        return super().__getitem__(name)
+
+    def get(self, name, default=None):
+        return self[name] if name in self else default
+
+    def __iter__(self):
+        raise AssertionError("the page went through what it may not")
+
+    keys = values = items = __iter__
+
+
 def _year(closes):
     return {
         "year": {"shape": "duration", "start": f"{closes}-01-01",
@@ -205,12 +228,26 @@ def _published(grouped):
             "grouped": {"state": "grouped", "characters": grouped}}
 
 
-def _read(grouped, beside=()):
+def _code(code):
+    return {"state": "none"} if code is None else {
+        "state": "named", "name": code}
+
+
+def _tags(codes):
+    return [_Only(("currency",), taxonomy="invented", tag="invented",
+                  currency=_code(code)) for code in codes]
+
+
+def _read(grouped, beside=(), codes=("USD",)):
+    """An amount read from a tag of each code, and each kept beside it: its
+    characters, and its own codes where they are not a dollar's."""
+    beside = [(kept, ("USD",)) if isinstance(kept, str) else kept
+              for kept in beside]
     return {"state": "Value", "amount": _published(grouped), "set_by": {
-        "way": "read", "source_tags": _NotRead(), "filing": "invented",
+        "way": "read", "source_tags": _tags(codes), "filing": "invented",
         "rule": _NotRead(), "kept_beside": [
-            {"amount": _published(kept), "source_tags": _NotRead(),
-             "rule": _NotRead()} for kept in beside]}}
+            {"amount": _published(kept), "source_tags": _tags(its),
+             "rule": _NotRead()} for kept, its in beside]}}
 
 
 def _set_by(way, grouped):
@@ -224,11 +261,31 @@ _UNSETTLED = {"state": "Unknown", "attempted": _NotRead(),
               "tie": _NotRead()}
 
 
-def _line(at, number):
+def _placed(code):
+    """What a series the engine placed hands over, of which the page may read
+    its state and its currency."""
+    return _Only(("state", "currency"), state="placed", currency=_code(code),
+                 least=_NotRead(), greatest=_NotRead(), line=0, height=1,
+                 places=_NotRead())
+
+
+_NOT_IN_ONE = _Only(("state",), state="in_more_than_one_currency",
+                    said=_NotRead())
+_NO_NUMBER = _Only(("state",), state="refused", cause="invented")
+
+
+def _line(at, number, code="USD"):
     """An invented line of a statement."""
     if _CONCEPTS[at] in _PER_SHARE:
-        return _read(f"{at % 4}.{10 + number}")
-    return _read(f"{11 + at},{100 + (at * 137 + number * 41) % 900},000")
+        return _read(f"{at % 4}.{10 + number}", codes=(code,))
+    if _CONCEPTS[at] in _SHARES:
+        code = None
+    return _read(f"{11 + at},{100 + (at * 137 + number * 41) % 900},000",
+                 codes=(code,))
+
+
+# Of an amount at another period, the code is as wrong as the characters.
+_OTHER_PERIOD = _read(_DECOY, codes=("XXX",))
 
 
 def _history(years, instead):
@@ -242,21 +299,23 @@ def _history(years, instead):
             for at, name in enumerate(_CONCEPTS):
                 shape = "instant" if name in _BALANCES else "duration"
                 line = (instead.get((name, number)) or _line(at, number)
-                        if shape == period["shape"] else _read(_DECOY))
+                        if shape == period["shape"] else _OTHER_PERIOD)
                 lines.append({"concept": name, **line})
             if (number, period["shape"]) not in instead:
                 rows.append({"period": period, "concepts": lines})
         quarter = {**year["year"], "end": f"{year['year']['end'][:4]}-03-31"}
         rows.append({"period": quarter, "concepts": [
-            {"concept": name, **_read(_DECOY)} for name in _CONCEPTS]})
+            {"concept": name, **_OTHER_PERIOD} for name in _CONCEPTS]})
     return rows
 
 
-def _company(cik, closes, instead=None, priced=False, lines=None):
+def _company(cik, closes, instead=None, priced=False, lines=None, drawn=None):
     """A company of the years that close as given, each metric at each year
     but where another outcome, or None for nothing held, is given instead, and
-    each line of its statements but where another is given among `lines`."""
+    each line of its statements but where another is given among `lines`. Each
+    line of money is placed in dollars but where `drawn` has it otherwise."""
     instead = instead or {}
+    drawn = {**{name: _placed(None) for name in _SHARES}, **(drawn or {})}
     years = [_year(year) for year in closes]
     results = []
     for number, year in enumerate(years):
@@ -281,7 +340,7 @@ def _company(cik, closes, instead=None, priced=False, lines=None):
             "ticker": {"state": "not_held"}, "written": _WRITTEN,
             "digits": 3, "steps": 1, "years": years, "results": results,
             "series": {"metrics": _NotRead(), "concepts": [
-                {"concept": name, "drawn": _NotRead(),
+                {"concept": name, "drawn": drawn.get(name) or _placed("USD"),
                  "stated_at": ("instant" if name in _BALANCES
                                else "duration")} for name in _CONCEPTS]},
             "history": _history(years, lines or {}),
@@ -345,6 +404,53 @@ _LONG_LINES = {
         "written": _AS_WRITTEN, "grouped": {"state": "none"}}},
 }
 
+# In its statements each amount of money is in one currency for two years and
+# in another for three. But for these: a zero read in the first, and one no
+# filing states, before amounts in the second; zeros alone; an amount read in
+# both at once; and two amounts beside one, in the first and in the second.
+_CHANGED_LINES = {
+    **{(name, number): _line(at, number, "CAD" if number < 2 else "USD")
+       for at, name in enumerate(_CONCEPTS) for number in range(5)},
+    **{("preferred_dividends", number): _read("0", codes=("CAD",))
+       for number in range(2)},
+    **{("dividends_declared_per_share", number): _set_by("silence", "0")
+       for number in range(2)},
+    **{("preferred_equity", number): _read(
+        "0", codes=("CAD" if number < 2 else "USD",)) for number in range(4)},
+    ("preferred_equity", 4): _set_by("silence", "0"),
+    ("inventory", 1): _read("22,900,000", codes=("CAD", "USD", "CAD")),
+    ("net_income", 4): _read(
+        "41,250,000", [("55,000,000", ("CAD",)), "-39,875,000"]),
+}
+_CHANGED_DRAWN = {
+    **{name: _NOT_IN_ONE for name in _CONCEPTS if name not in _SHARES},
+    "preferred_dividends": _placed("USD"),
+    "dividends_declared_per_share": _placed("USD"),
+    "preferred_equity": _placed(None),
+}
+# In its statements, all in dollars: an amount whose tag carries no code, one
+# of two tags where one carries none, one a rule states, and amounts beside
+# one used that are in another code or in none. Beside a count of shares
+# nothing is said, nor where the engine could place no line of them.
+_UNHELD_LINES = {
+    ("short_term_debt", 4): _read("6,100,000", codes=(None,)),
+    ("cash_and_equivalents", 4): _read("9,400,000", codes=("USD", None)),
+    ("long_term_debt", 4): _set_by("asserted", "7,300,000"),
+    ("revenue", 4): _read("512,000,000", [("498,000,000", ("CAD",))]),
+    ("net_income", 4): _read("41,250,000", [("40,000,000", (None,)), "0"]),
+    ("income_tax_expense", 4): _read(
+        "3,000,000", [("3,100,000", ("CAD",))], codes=("CAD", "USD")),
+    **{("preferred_equity", number): _read("0") for number in range(4)},
+    ("preferred_equity", 4): _read("0", [("5,000", ("USD",))]),
+    ("diluted_shares_weighted_average", 4): _read(
+        "20,000,000", [("21,000,000", (None,))], codes=(None,)),
+}
+_UNHELD_DRAWN = {
+    "short_term_debt": _NOT_IN_ONE, "cash_and_equivalents": _NOT_IN_ONE,
+    "long_term_debt": _NOT_IN_ONE, "income_tax_expense": _NOT_IN_ONE,
+    "preferred_equity": _placed(None), "shares_outstanding": _NO_NUMBER,
+}
+
 _CAUSE = "invented: the store holds no company under this CIK"
 _PANIC = "invented words of a stop"
 
@@ -353,6 +459,8 @@ _PRICE = "9000000005"
 _ONE = "9000000001"
 _NAMELESS = "9000000004"
 _WIDE = "9000000034"
+_CHANGED = "9000000124"
+_UNHELD = "9000000125"
 _SLOW = "9000000060"
 _FAILING = "9000000500"
 _NO_YEARS = "9000000000"
@@ -361,20 +469,66 @@ _GONE = "9000000404"
 # Each invented company: its name, its ticker, and what its reading ends as.
 _COMPANIES = {
     _LONG: ("Invented Eighteen Years Ltd", "INV-18",
-            _company(_LONG, _EIGHTEEN, _INSTEAD, lines=_LINES)),
+            _company(_LONG, _EIGHTEEN, _INSTEAD, lines=_LINES,
+                     drawn={"long_term_debt": _NOT_IN_ONE})),
     _PRICE: ("Invented Five Years With a Price Ltd", "INV-5",
              _company(_PRICE, _FIVE, priced=True)),
     _ONE: ("Invented One Year Ltd", "INV-1", _company(_ONE, _FIVE[-1:])),
     _NAMELESS: (None, None, _company(_NAMELESS, _FIVE[:4])),
     _WIDE: ("Invented Very Long Figures Ltd", "INV-34",
             _company(_WIDE, _FIVE, _LONG_FORMS_INSTEAD, priced=True,
-                     lines=_LONG_LINES)),
+                     lines=_LONG_LINES, drawn={
+                         "total_liabilities": _NOT_IN_ONE,
+                         "dividends_paid": _NO_NUMBER})),
+    _CHANGED: ("Invented Changed Its Currency Ltd", "INV-CAD",
+               _company(_CHANGED, _FIVE, lines=_CHANGED_LINES,
+                        drawn=_CHANGED_DRAWN)),
+    _UNHELD: ("Invented Currency Not Held Ltd", "INV-NONE",
+              _company(_UNHELD, _FIVE, lines=_UNHELD_LINES,
+                       drawn=_UNHELD_DRAWN)),
     _SLOW: ("Invented Slow To Read Ltd", "INV-60", _company(_SLOW, _FIVE)),
     _FAILING: ("Invented Failing Ltd", "INV-500",
                {"state": "failed", "words": _PANIC}),
     _NO_YEARS: ("Invented No Year Ltd", "INV-0", _company(_NO_YEARS, [])),
     _GONE: ("Invented Refused Ltd", "INV-404",
             {"state": "refused", "cause": _CAUSE}),
+}
+
+
+# What each line of the statements is to say of its currency, written out:
+# once for the line, at each year, and beside each amount kept, by its year.
+_NONE_HELD = "No currency is held."
+_BY_YEAR = ["in CAD", "in CAD", "in USD", "in USD", "in USD"]
+_IN_DOLLARS = ("in USD", [""] * 5, {})
+_NOTHING_SAID = ("", [""] * 5, {})
+_SAID = {
+    _CHANGED: {
+        **{name: ("", _BY_YEAR, {}) for name in _CONCEPTS},
+        **dict.fromkeys(_SHARES, _NOTHING_SAID),
+        "preferred_dividends": (
+            "in USD", ["in CAD", "in CAD", "", "", ""], {}),
+        "dividends_declared_per_share": (
+            "in USD", [_NONE_HELD, _NONE_HELD, "", "", ""], {}),
+        "preferred_equity": _NOTHING_SAID,
+        "inventory": ("", ["in CAD", "in CAD and USD", *_BY_YEAR[2:]], {}),
+        "net_income": ("", _BY_YEAR, {4: ["in CAD", ""]}),
+    },
+    _UNHELD: {
+        **{name: _IN_DOLLARS for name in _CONCEPTS},
+        "short_term_debt": ("", ["in USD"] * 4 + [_NONE_HELD], {}),
+        "cash_and_equivalents": ("", ["in USD"] * 4 + [
+            "in USD, and for a part no currency is held"], {}),
+        "long_term_debt": ("", ["in USD"] * 4 + [_NONE_HELD], {}),
+        "revenue": ("in USD", [""] * 5, {4: ["in CAD"]}),
+        "net_income": ("in USD", [""] * 5, {4: [_NONE_HELD, ""]}),
+        "income_tax_expense": (
+            "", ["in USD"] * 4 + ["in CAD and USD"], {4: ["in CAD"]}),
+        "preferred_equity": ("", [""] * 5, {4: ["in USD"]}),
+        "diluted_shares_weighted_average": ("", [""] * 5, {4: [""]}),
+        "shares_outstanding": _NOTHING_SAID,
+    },
+    _PRICE: {**{name: _IN_DOLLARS for name in _CONCEPTS},
+             **dict.fromkeys(_SHARES, _NOTHING_SAID)},
 }
 
 
@@ -618,7 +772,8 @@ class ModelTest(unittest.TestCase):
                         self.assertEqual(
                             [cell["text"]] if amount else [], amount)
                         self.assertEqual(cell["words"], because or way)
-                        self.assertEqual(cell["beside"], beside)
+                        self.assertEqual(
+                            [kept["text"] for kept in cell["beside"]], beside)
                         self.assertEqual(cell["notes"], [])
                         if amount:
                             self.assertIs(cell["rounded"], False)
@@ -627,6 +782,33 @@ class ModelTest(unittest.TestCase):
     def line(self, view, name, year):
         (row,) = [row for row in view.rows if row["name"] == _plain(name)]
         return row["cells"][year]
+
+    def test_each_line_and_amount_says_its_currency(self):
+        for cik, said in _SAID.items():
+            view = self.open(cik, part=_STATEMENTS)
+            for row, name in zip(view.rows, _CONCEPTS, strict=True):
+                with self.subTest(cik=cik, name=name):
+                    line, years, beside = said[name]
+                    self.assertEqual(row["currency"], line)
+                    self.assertEqual(
+                        [cell["currency"] for cell in row["cells"]], years)
+                    self.assertEqual(
+                        {number: [kept["currency"] for kept in cell["beside"]]
+                         for number, cell in enumerate(row["cells"])
+                         if cell["beside"]}, beside)
+
+    def test_a_code_is_shown_in_the_characters_handed(self):
+        for code in ("usd", " U.S.D ", "$", "X1Y"):
+            with self.subTest(code=code):
+                view = self.open(part=_STATEMENTS, company=_company(
+                    _ONE, ["2001"],
+                    lines={("revenue", 0): _read("1", codes=(code,)),
+                           ("inventory", 0): _read("0", codes=(code,))},
+                    drawn={"revenue": _placed(code)}))
+                self.assertEqual(view.rows[0]["currency"], f"in {code}")
+                self.assertEqual(self.line(view, "revenue", 0)["currency"], "")
+                self.assertEqual(
+                    self.line(view, "inventory", 0)["currency"], f"in {code}")
 
     def test_a_zero_read_and_a_zero_from_silence_are_told_apart(self):
         view = self.open(part=_STATEMENTS)
@@ -1033,6 +1215,74 @@ class CompanyTest(_PageTest):
                     self.assertEqual(_named(cell, "sign"), [])
         self.assertEqual(self.said_by_the_qml(), [])
 
+    def test_each_line_and_amount_shows_its_currency(self):
+        for cik, said in _SAID.items():
+            self.open(cik, _STATEMENTS)
+            for row, name in zip(self.rows(), _CONCEPTS, strict=True):
+                with self.subTest(cik=cik, name=name):
+                    line, years, beside = said[name]
+                    self.assertEqual(
+                        _says(row, "lineCurrency"), [line] if line else [])
+                    for number, (cell, says) in enumerate(zip(
+                            _named(row, "year"), years, strict=True)):
+                        self.assertEqual(
+                            _says(cell, "currency"), [says] if says else [])
+                        self.assertEqual(
+                            _says(cell, "besideCurrency"),
+                            [one for one in beside.get(number, []) if one])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_no_other_part_says_a_currency(self):
+        self.open(_CHANGED)
+        for part in view_company.PARTS[1:]:
+            self.go_to(part)
+            for name in ("lineCurrency", "currency", "besideCurrency"):
+                self.assertEqual(_named(self.page, name), [], part)
+
+    def test_a_currency_stands_under_what_it_is_said_of(self):
+        met = set()
+        for cik in _SAID:
+            self.open(cik, _STATEMENTS)
+            for row in self.rows():
+                (name,) = _named(row, "measure")
+                for says in _named(row, "lineCurrency"):
+                    self.assert_under(says, name)
+                    self.assertAlmostEqual(
+                        self.across(says)[0], self.across(name)[0])
+                    self.assertLessEqual(
+                        self.across(says)[1],
+                        self.across(self.found("yearsBed"))[0])
+                    met.add("lineCurrency")
+                for cell in _named(row, "year"):
+                    for kind, of in (("currency", "figure"),
+                                     ("besideCurrency", "beside")):
+                        for says in _named(cell, kind):
+                            # The amount it is said of is the nearest over it.
+                            amounts = [
+                                amount for amount in (
+                                    _named(cell, "figure")
+                                    + _named(cell, "beside"))
+                                if self.line_of(amount) < self.line_of(says)]
+                            nearest = max(amounts, key=self.line_of)
+                            self.assertEqual(nearest.objectName(), of)
+                            self.assert_under(says, nearest)
+                            self.assertAlmostEqual(
+                                self.across(says)[1], self.across(nearest)[1])
+                            self.assertIs(_asked(
+                                says, "horizontalAlignment"
+                                " === Text.AlignRight"), True)
+                            met.add(kind)
+        self.assertEqual(met, {"lineCurrency", "currency", "besideCurrency"})
+
+    def assert_under(self, says, what):
+        """Words begin where a text ends, or lower, and no farther from it
+        than a gap within a row."""
+        ends = what.mapToScene(QPointF(0, what.height())).y()
+        begins = says.mapToScene(QPointF(0, 0)).y()
+        self.assertGreaterEqual(begins, ends - _HALF_A_PIXEL)
+        self.assertLessEqual(
+            begins, ends + self.look.property("spaceClose"))
+
     def test_each_heading_stands_over_the_lines_it_names(self):
         self.open(part=_STATEMENTS)
         tops = {name: row.mapToScene(QPointF(0, 0)).y()
@@ -1329,7 +1579,7 @@ class CompanyTest(_PageTest):
                     _asked(text, "wrapMode === Text.NoWrap"), True, shows)
 
     def test_no_two_texts_of_a_row_meet(self):
-        for cik in (_LONG, _WIDE):
+        for cik in (_LONG, _WIDE, _CHANGED, _UNHELD):
             self.open(cik)
             for part in view_company.PARTS:
                 self.go_to(part)
@@ -1338,6 +1588,9 @@ class CompanyTest(_PageTest):
                     (name,) = _named(row, "measure")
                     self.assertTrue(whole.contains(
                         name.mapRectToScene(name.boundingRect())))
+                    for says in _named(row, "lineCurrency"):
+                        self.assertTrue(whole.contains(
+                            says.mapRectToScene(says.boundingRect())))
                     reached = 0
                     for cell in _named(row, "year"):
                         rooms = [
@@ -1414,7 +1667,10 @@ class CompanyTest(_PageTest):
                 ("closes", "label", "quietInk"),
                 ("slides", "label", "quietInk")):
             self.assert_set_as_the_look_says(name, voice, colour)
-        self.go_to(_STATEMENTS)
+        self.open(_CHANGED, _STATEMENTS)
+        for name in ("lineCurrency", "currency", "besideCurrency"):
+            self.assert_set_as_the_look_says(name, "label", "quietInk")
+        self.open(part=_STATEMENTS)
         for name, voice, colour in (
                 ("figure", "figure", "ink"), ("because", "note", "absentInk"),
                 ("heading", "heading", "quietInk"),

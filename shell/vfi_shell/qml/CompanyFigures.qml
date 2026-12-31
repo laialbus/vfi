@@ -54,15 +54,31 @@ Item {
     component Sign: ViewList.Sign {}
     component Sentence: ViewList.Sentence {}
 
+    // The words for a currency. They stand under what they are said of, so
+    // that no code is read as part of a number.
+    component Currency: Text {
+        required property Look look
+
+        visible: text.length > 0
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        color: look.quietInk
+        font.family: look.labelFamily
+        font.pixelSize: look.labelSize
+        font.weight: look.labelWeight
+    }
+
     // What stands at one year: a figure with its signs and its notes, an amount
-    // with how it was set and any other the same filing gives, or the words of
-    // an absence.
+    // with its currency where the line does not say it, how it was set and any
+    // other the same filing gives, or the words of an absence.
     component Year: Item {
         id: year
 
         required property Look look
         required property var handed
         required property real line
+        // Where the text of a figure on that line ends, down the row.
+        required property real under
         required property string besideWords
 
         objectName: "year"
@@ -91,9 +107,19 @@ Item {
             y: year.handed.absent
                 ? year.line - (sentences.count > 0
                     ? sentences.itemAt(0)?.baselineOffset ?? 0 : 0)
-                : cell.height
+                : currency.visible ? year.under : cell.height
             width: parent.width - year.look.spaceNear
             spacing: year.look.spaceClose
+
+            Currency {
+                id: currency
+
+                objectName: "currency"
+                look: year.look
+                width: words.width - look.signRoom
+                horizontalAlignment: Text.AlignRight
+                text: year.handed.currency ?? ""
+            }
 
             Repeater {
                 id: sentences
@@ -121,7 +147,7 @@ Item {
                 Column {
                     id: beside
 
-                    required property string modelData
+                    required property var modelData
 
                     ViewList.Sentence {
                         objectName: "besideSays"
@@ -142,9 +168,17 @@ Item {
                             look: year.look
                             anchors.right: parent.right
                             anchors.rightMargin: look.signRoom
-                            text: beside.modelData
+                            text: beside.modelData.text
                             color: look.quietInk
                         }
+                    }
+
+                    Currency {
+                        objectName: "besideCurrency"
+                        look: year.look
+                        width: words.width - look.signRoom
+                        horizontalAlignment: Text.AlignRight
+                        text: beside.modelData.currency
                     }
                 }
             }
@@ -316,20 +350,33 @@ Item {
                         width: rows.width
                         height: Math.max(
                             cells.height,
-                            name.y + name.height + figures.look.spaceClose)
+                            named.y + named.height + figures.look.spaceClose)
 
-                        Text {
-                            id: name
+                        Column {
+                            id: named
 
-                            objectName: "measure"
-                            y: figures.line - baselineOffset
+                            y: figures.line - name.baselineOffset
                             width: figures.look.companyMeasure
-                            text: entry.modelData.name
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            color: figures.look.ink
-                            font.family: figures.look.family
-                            font.pixelSize: figures.look.typeBody
+
+                            Text {
+                                id: name
+
+                                objectName: "measure"
+                                width: parent.width
+                                text: entry.modelData.name
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: figures.look.ink
+                                font.family: figures.look.family
+                                font.pixelSize: figures.look.typeBody
+                            }
+
+                            Currency {
+                                objectName: "lineCurrency"
+                                look: figures.look
+                                width: parent.width
+                                text: entry.modelData.currency ?? ""
+                            }
                         }
 
                         Item {
@@ -355,6 +402,7 @@ Item {
 
                                         look: figures.look
                                         line: figures.line
+                                        under: first.y + first.height
                                         besideWords: figures.view.besideWords
                                         handed: modelData
                                         width: column?.width ?? 0
