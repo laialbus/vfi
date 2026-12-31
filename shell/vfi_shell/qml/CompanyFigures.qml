@@ -1,9 +1,10 @@
 import QtQuick
 
-// The figures of one part of a company's page: a row for each figure and a
-// column for each year, in the orders handed. The names of the figures stay in
-// sight as the years move sideways, and the dates of the years as the rows
-// move up. It opens on the last year handed.
+// The figures of one part of a company's page: a row for each figure, or for
+// each line of a statement, and a column for each year, in the orders handed.
+// Where a row is handed a heading, it stands above the row. The names of the
+// figures stay in sight as the years move sideways, and the dates of the years
+// as the rows move up. It opens on the last year handed.
 //
 // The only lengths worked out are where things stand. No text of a figure is
 // read.
@@ -53,19 +54,21 @@ Item {
     component Sign: ViewList.Sign {}
     component Sentence: ViewList.Sentence {}
 
-    // What stands at one year: a figure with its signs and its notes, or the
-    // words of an absence.
+    // What stands at one year: a figure with its signs and its notes, an amount
+    // with how it was set and any other the same filing gives, or the words of
+    // an absence.
     component Year: Item {
         id: year
 
         required property Look look
         required property var handed
         required property real line
+        required property string besideWords
 
         objectName: "year"
         height: Math.max(
             look.rowHeight,
-            year.handed.absent || year.handed.notes.length > 0
+            words.height > 0
                 ? words.y + words.height + look.spaceNear : 0)
 
         ViewList.Cell {
@@ -100,11 +103,49 @@ Item {
                 ViewList.Sentence {
                     required property string modelData
 
-                    objectName: "because"
+                    objectName: year.handed.absent ? "because" : "way"
                     look: year.look
                     width: words.width
                     text: modelData
-                    color: look.absentInk
+                    color: year.handed.absent
+                        ? look.absentInk : look.notedInk
+                }
+            }
+
+            // The amount used stands above, on the row's line and in the ink
+            // of a figure. One that is not used is under its words, in the
+            // quieter ink, and ends at the same edge.
+            Repeater {
+                model: year.handed.beside
+
+                Column {
+                    id: beside
+
+                    required property string modelData
+
+                    ViewList.Sentence {
+                        objectName: "besideSays"
+                        look: year.look
+                        width: words.width
+                        text: year.besideWords
+                        color: look.notedInk
+                    }
+
+                    Item {
+                        width: words.width
+                        height: other.height
+
+                        ViewList.Figure {
+                            id: other
+
+                            objectName: "beside"
+                            look: year.look
+                            anchors.right: parent.right
+                            anchors.rightMargin: look.signRoom
+                            text: beside.modelData
+                            color: look.quietInk
+                        }
+                    }
                 }
             }
 
@@ -251,68 +292,85 @@ Item {
             Repeater {
                 model: figures.view.rows
 
-                Item {
-                    id: row
+                Column {
+                    id: entry
 
                     required property var modelData
-
-                    objectName: "row"
-                    width: rows.width
-                    height: Math.max(
-                        cells.height,
-                        name.y + name.height + figures.look.spaceClose)
+                    readonly property string heading: modelData.heading ?? ""
 
                     Text {
-                        id: name
-
-                        objectName: "measure"
-                        y: figures.line - baselineOffset
-                        width: figures.look.companyMeasure
-                        text: row.modelData.name
+                        objectName: "heading"
+                        visible: entry.heading.length > 0
+                        topPadding: figures.look.spaceApart
+                        bottomPadding: figures.look.spaceNear
+                        text: entry.heading
                         textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        color: figures.look.ink
-                        font.family: figures.look.family
-                        font.pixelSize: figures.look.typeBody
+                        color: figures.look.quietInk
+                        font.family: figures.look.headingFamily
+                        font.pixelSize: figures.look.headingSize
+                        font.weight: figures.look.headingWeight
                     }
 
                     Item {
-                        x: figures.look.companyMeasure
-                        width: figures.room
-                        height: parent.height
-                        clip: true
+                        objectName: "row"
+                        width: rows.width
+                        height: Math.max(
+                            cells.height,
+                            name.y + name.height + figures.look.spaceClose)
 
-                        Row {
-                            id: cells
+                        Text {
+                            id: name
 
-                            x: -table.contentX
+                            objectName: "measure"
+                            y: figures.line - baselineOffset
+                            width: figures.look.companyMeasure
+                            text: entry.modelData.name
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: figures.look.ink
+                            font.family: figures.look.family
+                            font.pixelSize: figures.look.typeBody
+                        }
 
-                            Repeater {
-                                model: row.modelData.cells
+                        Item {
+                            x: figures.look.companyMeasure
+                            width: figures.room
+                            height: parent.height
+                            clip: true
 
-                                Year {
-                                    required property int index
-                                    required property var modelData
-                                    readonly property Item column:
-                                        columns.count > index
-                                            ? columns.itemAt(index) : null
+                            Row {
+                                id: cells
 
-                                    look: figures.look
-                                    line: figures.line
-                                    handed: modelData
-                                    width: column?.width ?? 0
-                                    opacity: column?.opacity ?? 0
+                                x: -table.contentX
+
+                                Repeater {
+                                    model: entry.modelData.cells
+
+                                    Year {
+                                        required property int index
+                                        required property var modelData
+                                        readonly property Item column:
+                                            columns.count > index
+                                                ? columns.itemAt(index) : null
+
+                                        look: figures.look
+                                        line: figures.line
+                                        besideWords: figures.view.besideWords
+                                        handed: modelData
+                                        width: column?.width ?? 0
+                                        opacity: column?.opacity ?? 0
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        width: parent.width
-                        height: figures.look.rule
-                        color: figures.look.ruleInk
-                        opacity: figures.look.faded
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: figures.look.rule
+                            color: figures.look.ruleInk
+                            opacity: figures.look.faded
+                        }
                     }
                 }
             }
