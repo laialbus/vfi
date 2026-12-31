@@ -1,7 +1,8 @@
 //! The two estimates of a value per share, and the conditions that stand
 //! beside them.
 
-use super::Family;
+use super::{Excused, Family};
+use crate::terms::Term;
 
 pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[
@@ -24,5 +25,11 @@ pub(super) const FAMILY: Family = Family {
             "said account",
         ),
     ],
-    excused: &[],
+    excused: &[Excused {
+        term: Term::Flow,
+        form: "flows",
+        of: "metric discounted_cash_flow_value_per_share",
+        part: "source",
+        reason: "the cash flows of a company's accounts, and no flow of a valuation",
+    }],
 };

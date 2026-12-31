@@ -23,6 +23,7 @@ use super::reading::read_at;
 use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 // The page, here and below, is the one `gross_margin` names, and its row is
@@ -31,36 +32,93 @@ use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 // and D is `docs/adr/dividend-quality-heuristics.md`.
 
 /// V, `dividends_paid`; and the page, row "Dividends".
-pub(super) const DIVIDENDS_ARE: Piece =
-    Piece::Said("Dividends are cash a company hands to its shareholders. ");
+pub(super) const DIVIDENDS_ARE: Piece = Piece::Shared(&[
+    Piece::Term {
+        words: "Dividends",
+        of: Term::Dividend,
+    },
+    Piece::Said(" are cash a company hands to its "),
+    Piece::Term {
+        words: "shareholders",
+        of: Term::Shareholder,
+    },
+    Piece::Said(". "),
+]);
 
 /// D, "Plain words for each figure", of the dividend raises: "It says nothing
 /// of whether the dividend is affordable. Payout and coverage do."
-pub(super) const AFFORDABLE: Piece =
-    Piece::Said("It is one way to ask whether the company can afford its dividend. ");
+pub(super) const AFFORDABLE: Piece = Piece::Shared(&[
+    Piece::Said("It is one way to ask whether the company can afford its "),
+    Piece::Term {
+        words: "dividend",
+        of: Term::Dividend,
+    },
+    Piece::Said(". "),
+]);
 
 /// O, "What supports the two zeroes" and "What the zero costs when it is
 /// wrong".
-pub(super) const ZERO_PAID: Piece = Piece::Said(
-    "A figure of 0 can mean that the company paid no dividend, or that it paid one the tool did \
-     not find in its filings. ",
-);
+pub(super) const ZERO_PAID: Piece = Piece::Shared(&[
+    Piece::Said("A figure of 0 can mean that the company paid no "),
+    Piece::Term {
+        words: "dividend",
+        of: Term::Dividend,
+    },
+    Piece::Said(", or that it paid one the tool did not find in its "),
+    Piece::Term {
+        words: "filings",
+        of: Term::Filing,
+    },
+    Piece::Said(". "),
+]);
 
 /// Follows from V, `dividends_paid`: what the figure leaves out. And
 /// `docs/adr/declared-cash-dividends-stand-in.md`, "Decision".
-pub(super) const CASH_PAID: Piece = Piece::Said(
-    "It counts cash paid, and not a dividend declared and still to be paid. Where a filing does \
-     not state the cash paid, the tool can take the cash dividends declared instead. Those can \
-     differ from the cash paid, and can leave out preferred stock. ",
-);
+pub(super) const CASH_PAID: Piece = Piece::Shared(&[
+    Piece::Said("It counts cash paid, and not a "),
+    Piece::Term {
+        words: "dividend",
+        of: Term::Dividend,
+    },
+    Piece::Said(" "),
+    Piece::Term {
+        words: "declared",
+        of: Term::Declared,
+    },
+    Piece::Said(" and still to be paid. Where a "),
+    Piece::Term {
+        words: "filing",
+        of: Term::Filing,
+    },
+    Piece::Said(
+        " does not state the cash paid, the tool can take the cash dividends declared instead. \
+         Those can differ from the cash paid, and can leave out ",
+    ),
+    Piece::Term {
+        words: "preferred stock",
+        of: Term::PreferredStock,
+    },
+    Piece::Said(". "),
+]);
 
 /// Follows from V, `net_income`: what the figure leaves out. And
 /// `registry/concepts/net_income.toml`, its stand-in.
-pub(super) const WHAT_PROFIT_LEAVES_OUT: Piece = Piece::Said(
-    "The profit leaves out the results of a business the company has discontinued, and the part \
-     that belongs to outside owners of companies it controls. Where a company reports only a \
-     profit that counts a discontinued business, the tool takes that one. ",
-);
+pub(super) const WHAT_PROFIT_LEAVES_OUT: Piece = Piece::Shared(&[
+    Piece::Said("The "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" leaves out the results of a "),
+    Piece::Term {
+        words: "business the company has discontinued",
+        of: Term::DiscontinuedBusiness,
+    },
+    Piece::Said(
+        ", and the part that belongs to outside owners of companies it controls. Where a company \
+         reports only a profit that counts a discontinued business, the tool takes that one. ",
+    ),
+]);
 
 /// Net income is zero, and no fraction of zero is defined.
 const ZERO_NET_INCOME: &str = "zero_net_income";

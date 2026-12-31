@@ -12,6 +12,7 @@
 //! outcome says the term was absent.
 
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 // E, here and below, is `docs/adr/enterprise-value-and-its-multiples.md`.
@@ -42,11 +43,36 @@ pub(super) const ZERO_EBITDA_SAID: Sentence = Sentence {
 /// E, "The two denominators"; and the vocabulary's own `meaning` of
 /// `depreciation_and_amortization`, "depreciation of tangible assets and
 /// amortisation of intangibles charged to the period".
-pub(super) const WHAT_EBITDA_ADDS_BACK: Piece = Piece::Said(
-    "Depreciation and amortization are what a company charges to the year for the tangible and the \
-     intangible things it owns. EBITDA is its operating income, the profit from the business \
-     before interest and taxes, with those charges added back. ",
-);
+pub(super) const WHAT_EBITDA_ADDS_BACK: Piece = Piece::Shared(&[
+    Piece::Term {
+        words: "Depreciation and amortization",
+        of: Term::DepreciationAndAmortisation,
+    },
+    Piece::Said(
+        " are what a company charges to the year for the tangible and the intangible things it \
+         owns. EBITDA is its ",
+    ),
+    Piece::Term {
+        words: "operating income",
+        of: Term::OperatingIncome,
+    },
+    Piece::Said(", the "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" from the business before "),
+    Piece::Term {
+        words: "interest",
+        of: Term::InterestExpense,
+    },
+    Piece::Said(" and "),
+    Piece::Term {
+        words: "taxes",
+        of: Term::IncomeTaxExpense,
+    },
+    Piece::Said(", with those charges added back. "),
+]);
 
 /// EBITDA: operating income plus depreciation and amortisation, over one
 /// duration. It gives a number with its sign and asks no condition: a

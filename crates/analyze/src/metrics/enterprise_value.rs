@@ -39,6 +39,7 @@ use super::market_capitalisation::market_capitalisation;
 use super::reading::Reads;
 use crate::arithmetic::Number;
 use crate::settings::sources::survey_cited;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 // E, here and below, is `docs/adr/enterprise-value-and-its-multiples.md`.
@@ -87,27 +88,59 @@ pub(super) const NON_POSITIVE_ENTERPRISE_VALUE_SAID: Sentence = Sentence {
 /// does not fit.": "what a buyer pays for the firm at the valuation date: the
 /// market value of the equity then, plus the debt taken on, less the cash
 /// acquired."
-pub(super) const WHAT_ENTERPRISE_VALUE_IS: Piece = Piece::Said(
-    "What it would take to buy a whole company at its share price is the price of all its common \
-     shares, plus the debt the buyer takes on, less the cash and short-term investments the buyer \
-     gets. That is called its enterprise value. ",
-);
+pub(super) const WHAT_ENTERPRISE_VALUE_IS: Piece = Piece::Shared(&[
+    Piece::Said("What it would take to buy a whole company at its "),
+    Piece::Term {
+        words: "share price",
+        of: Term::SharePrice,
+    },
+    Piece::Said(" is the price of all its "),
+    Piece::Term {
+        words: "common shares",
+        of: Term::Common,
+    },
+    Piece::Said(", plus the "),
+    Piece::Term {
+        words: "debt",
+        of: Term::Debt,
+    },
+    Piece::Said(" the buyer takes on, less the cash and "),
+    Piece::Term {
+        words: "short-term investments",
+        of: Term::ShortTermInvestments,
+    },
+    Piece::Said(" the buyer gets. That is called its "),
+    Piece::Term {
+        words: "enterprise value",
+        of: Term::EnterpriseValue,
+    },
+    Piece::Said(". "),
+]);
 
 /// The survey, page 60: the author's account of a low figure of either
 /// multiple, and his caution in the same sentence.
-pub(super) const A_LOWER_MULTIPLE: Piece = Piece::Quoted {
-    words: "While, as a buyer of the equity or the firm, a lower multiple is better than a higher \
-            one, these multiples will be affected by the growth potential and risk of the business \
-            being acquired.",
-    cited: survey_cited!("60"),
-};
+pub(super) const A_LOWER_MULTIPLE: Piece = Piece::Shared(&[
+    Piece::Quoted {
+        words: "While, as a buyer of the equity or the firm, a lower multiple is better than a \
+                higher one, these multiples will be affected by the growth potential and risk of \
+                the business being acquired.",
+        cited: survey_cited!("60"),
+    },
+    Piece::Beside(&[Term::Equity, Term::Multiple]),
+]);
 
 /// `docs/adr/market-capitalisation-and-the-equity-multiples.md`, "The one
 /// reason.", for what a multiple is.
-pub(super) const WHAT_A_MULTIPLE_IS: Piece = Piece::Said(
-    " A multiple is a figure like this one, the price paid for each $1 of something a company \
-     reports. ",
-);
+pub(super) const WHAT_A_MULTIPLE_IS: Piece = Piece::Shared(&[
+    Piece::Said(" A "),
+    Piece::Term {
+        words: "multiple",
+        of: Term::Multiple,
+    },
+    Piece::Said(
+        " is a figure like this one, the price paid for each $1 of something a company reports. ",
+    ),
+]);
 
 /// `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`, its Decision
 /// review, the third condition.
@@ -116,68 +149,188 @@ pub(super) const WHICH_LIES_BEHIND_IT: Piece =
 
 /// E, "What no check can see", "The claims v2 does not carry."; and the
 /// chapter, page 47, for a company owned in part.
-pub(super) const OWNED_IN_PART: Piece = Piece::Said(
-    "A company that owns most of another, but not all of it, reads low. All of the other company's \
-     earnings are counted, but only the part of its worth that belongs to the company. ",
-);
+pub(super) const OWNED_IN_PART: Piece = Piece::Shared(&[
+    Piece::Said(
+        "A company that owns most of another, but not all of it, reads low. All of the other \
+         company's ",
+    ),
+    Piece::Term {
+        words: "earnings",
+        of: Term::Earnings,
+    },
+    Piece::Said(" are counted, but only the part of its worth that belongs to the company. "),
+]);
 
 /// E, "Non-controlling interests are not counted", its last item; and the
 /// chapter, page 46.
-pub(super) const A_SMALLER_HOLDING: Piece = Piece::Said(
-    "A company that owns a smaller part of another, whose earnings are not counted in its own, \
-     reads high. ",
-);
+pub(super) const A_SMALLER_HOLDING: Piece = Piece::Shared(&[
+    Piece::Said("A company that owns a smaller part of another, whose "),
+    Piece::Term {
+        words: "earnings",
+        of: Term::Earnings,
+    },
+    Piece::Said(" are not counted in its own, reads high. "),
+]);
 
 /// E, "The preferred claim is not counted", and "By kind".
-pub(super) const PREFERRED_IS_NOT_COUNTED: Piece = Piece::Said(
-    "Preferred stock, which ranks ahead of common stock, is not counted, so a company that has \
-     some reads low. A company whose filings say nothing of preferred stock still has a figure. ",
-);
+pub(super) const PREFERRED_IS_NOT_COUNTED: Piece = Piece::Shared(&[
+    Piece::Term {
+        words: "Preferred stock",
+        of: Term::PreferredStock,
+    },
+    Piece::Said(", which ranks ahead of "),
+    Piece::Term {
+        words: "common stock",
+        of: Term::Common,
+    },
+    Piece::Said(", is not counted, so a company that has some reads low. A company whose "),
+    Piece::Term {
+        words: "filings",
+        of: Term::Filing,
+    },
+    Piece::Said(" say nothing of preferred stock still has a figure. "),
+]);
 
 /// E, "What no check can see", "The claims v2 does not carry."
-pub(super) const PENSIONS_AND_LEASES: Piece = Piece::Said(
-    "Pensions and health care the company has promised and not yet paid for are left out, and that \
-     makes the figure read low. What the company owes on operating leases is left out too. Their \
-     cost is already taken off its operating income, but a company that leases still does not \
-     compare with one that borrows to buy. ",
-);
+pub(super) const PENSIONS_AND_LEASES: Piece = Piece::Shared(&[
+    Piece::Said(
+        "Pensions and health care the company has promised and not yet paid for are left out, and \
+         that makes the figure read low. What the company owes on operating leases is left out \
+         too. Their cost is already taken off its ",
+    ),
+    Piece::Term {
+        words: "operating income",
+        of: Term::OperatingIncome,
+    },
+    Piece::Said(
+        ", but a company that leases still does not compare with one that borrows to buy. ",
+    ),
+]);
 
 /// E, "Enterprise value, formed once", what it says each netting costs.
-pub(super) const ALL_CASH_IS_TAKEN_OFF: Piece = Piece::Said(
-    "All of the company's cash is taken off, even the cash it needs to run, and that makes the \
-     figure read low. Investments it does not class as short-term are not taken off, and that \
-     makes it read high. ",
-);
+pub(super) const ALL_CASH_IS_TAKEN_OFF: Piece = Piece::Shared(&[
+    Piece::Said(
+        "All of the company's cash is taken off, even the cash it needs to run, and that makes \
+         the figure read low. Investments it does not class as ",
+    ),
+    Piece::Term {
+        words: "short-term",
+        of: Term::ShortTermInvestments,
+    },
+    Piece::Said(" are not taken off, and that makes it read high. "),
+]);
 
 /// E, "Debt is at its carrying amount.", its cost.
-pub(super) const DEBT_AS_THE_BOOKS_HAVE_IT: Piece = Piece::Said(
-    "Debt stands as the balance sheet has it, and not as it would sell for. Where the debt of a \
-     company in trouble would sell for less, the figure reads high. Where debt would sell for \
-     more, it reads low. ",
-);
+pub(super) const DEBT_AS_THE_BOOKS_HAVE_IT: Piece = Piece::Shared(&[
+    Piece::Term {
+        words: "Debt",
+        of: Term::Debt,
+    },
+    Piece::Said(" stands as the "),
+    Piece::Term {
+        words: "balance sheet",
+        of: Term::BalanceSheet,
+    },
+    Piece::Said(
+        " has it, and not as it would sell for. Where the debt of a company in trouble would sell \
+         for less, the figure reads high. Where debt would sell for more, it reads low. ",
+    ),
+]);
 
 /// E, "Which instants the count and net debt are read at", "What it costs".
-pub(super) const DEBT_AND_CASH_ARE_AVERAGES: Piece = Piece::Said(
-    "The debt and the cash are averages of the start and the end of the year too. Where debt, less \
-     cash, rose in the year, the figure reads low, and where it fell, high. ",
-);
+pub(super) const DEBT_AND_CASH_ARE_AVERAGES: Piece = Piece::Shared(&[
+    Piece::Said("The "),
+    Piece::Term {
+        words: "debt",
+        of: Term::Debt,
+    },
+    Piece::Said(
+        " and the cash are averages of the start and the end of the year too. Where debt, less \
+         cash, rose in the year, the figure reads low, and where it fell, high. ",
+    ),
+]);
 
 /// Follows from the definition: for which company the figure is blank. E, "By
 /// kind".
-pub(super) const BLANK_WITHOUT_THE_BALANCES: Piece = Piece::Said(
-    "There is no figure either where the filings do not give the shares, the debt and the cash at \
-     both ends of the year. Where they say nothing of debt, the tool does not read that as none, \
-     so a company with no debt at all can be blank. There is none for banks, insurers and \
-     investment companies, for which the tool reads no operating income. A property trust (REIT) \
-     has one, with no short-term investments taken off, so it reads high where it holds some. ",
-);
+pub(super) const BLANK_WITHOUT_THE_BALANCES: Piece = Piece::Shared(&[
+    Piece::Said("There is no figure either where the "),
+    Piece::Term {
+        words: "filings",
+        of: Term::Filing,
+    },
+    Piece::Said(" do not give the "),
+    Piece::Term {
+        words: "shares",
+        of: Term::Share,
+    },
+    Piece::Said(", the "),
+    Piece::Term {
+        words: "debt",
+        of: Term::Debt,
+    },
+    Piece::Said(
+        " and the cash at both ends of the year. Where they say nothing of debt, the tool does \
+         not read that as none, so a company with no debt at all can be blank. There is none for ",
+    ),
+    Piece::Term {
+        words: "banks",
+        of: Term::Bank,
+    },
+    Piece::Said(", "),
+    Piece::Term {
+        words: "insurers",
+        of: Term::Insurer,
+    },
+    Piece::Said(" and "),
+    Piece::Term {
+        words: "investment companies",
+        of: Term::InvestmentCompany,
+    },
+    Piece::Said(", for which the tool reads no "),
+    Piece::Term {
+        words: "operating income",
+        of: Term::OperatingIncome,
+    },
+    Piece::Said(". A property trust ("),
+    Piece::Term {
+        words: "REIT",
+        of: Term::Reit,
+    },
+    Piece::Said(") has one, with no "),
+    Piece::Term {
+        words: "short-term investments",
+        of: Term::ShortTermInvestments,
+    },
+    Piece::Said(" taken off, so it reads high where it holds some. "),
+]);
 
 /// E, "Where no source fixes a form, an instant or a condition".
-pub(super) const THE_TOOLS_OWN_CHOICES: Piece = Piece::Said(
-    "Taking the debt as the balance sheet has it, taking off short-term investments beside the \
-     cash, and averaging the shares, the debt and the cash over the year are the tool's own \
-     choices. The form is one author's account.",
-);
+pub(super) const THE_TOOLS_OWN_CHOICES: Piece = Piece::Shared(&[
+    Piece::Said("Taking the "),
+    Piece::Term {
+        words: "debt",
+        of: Term::Debt,
+    },
+    Piece::Said(" as the "),
+    Piece::Term {
+        words: "balance sheet",
+        of: Term::BalanceSheet,
+    },
+    Piece::Said(" has it, taking off "),
+    Piece::Term {
+        words: "short-term investments",
+        of: Term::ShortTermInvestments,
+    },
+    Piece::Said(" beside the cash, and averaging the "),
+    Piece::Term {
+        words: "shares",
+        of: Term::Share,
+    },
+    Piece::Said(
+        ", the debt and the cash over the year are the tool's own choices. The form is one \
+         author's account.",
+    ),
+]);
 
 /// Enterprise value at each instant its inputs were read at: the market
 /// capitalisation [`market_capitalisation`] gives for `close` and

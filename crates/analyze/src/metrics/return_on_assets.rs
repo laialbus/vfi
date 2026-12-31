@@ -25,6 +25,7 @@ use super::{
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::RETURN_ON_ASSETS_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
 
 /// The periods an example over a year's flow and its two balances is worked
@@ -50,19 +51,37 @@ pub(super) const INVENTED_CLOSING_ASSETS: Invented = Invented::Amount {
 /// `docs/adr/which-other-period-a-metric-reads.md`, "Consequences": "A return
 /// over a quarter is stated beside a return over a year", and "A ranking that
 /// mixes them misleads."
-pub(super) const A_QUARTER_BESIDE_A_YEAR: Piece = Piece::Said(
-    "The tool works this out for a quarter as well as for a year. A quarter's figure counts \
-     only that quarter's profit, so comparing it with a year's misleads. ",
-);
+pub(super) const A_QUARTER_BESIDE_A_YEAR: Piece = Piece::Shared(&[
+    Piece::Said("The tool works this out for a "),
+    Piece::Term {
+        words: "quarter",
+        of: Term::Quarter,
+    },
+    Piece::Said(" as well as for a year. A quarter's figure counts only that quarter's "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(", so comparing it with a year's misleads. "),
+]);
 
 /// `registry/concepts/net_income.toml`, its stand-in, against the meaning
 /// `canonical-concepts` v4 gives net income; and
 /// `docs/adr/what-a-reader-is-told-where-a-filers-own-tags-disagree.md`,
 /// "Decision": "where the company gives only a total, the total is used."
-pub(super) const A_DISCONTINUED_BUSINESS_COUNTED: Piece = Piece::Said(
-    "Where a company reports only a profit that counts a discontinued business, the tool takes \
-     that one. ",
-);
+pub(super) const A_DISCONTINUED_BUSINESS_COUNTED: Piece = Piece::Shared(&[
+    Piece::Said("Where a company reports only a "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" that counts a "),
+    Piece::Term {
+        words: "discontinued business",
+        of: Term::DiscontinuedBusiness,
+    },
+    Piece::Said(", the tool takes that one. "),
+]);
 
 pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
     entry: Entry {
