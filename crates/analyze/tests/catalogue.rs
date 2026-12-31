@@ -169,18 +169,6 @@ fn a_reason_handed_in_comes_back_as_its_sentence_whole_or_as_not_yet_written() {
     }
 }
 
-/// The words of a part that holds the tool's own words alone, and names no
-/// term.
-fn own_words(words: &Words) -> &str {
-    match words {
-        Words::Written(runs) => match &runs[..] {
-            [Run::Said(said)] => said,
-            runs => panic!("the part holds more than its own words: {runs:?}"),
-        },
-        Words::NotYetWritten => panic!("the part is not yet written"),
-    }
-}
-
 /// `figure` in a series alone, read from one tag for each of `codes`.
 fn series_of(of: SeriesOf<'_>, codes: &[&str]) -> vfi_analyze::Places {
     let source_tags: Vec<SourceTag> = codes
@@ -217,22 +205,28 @@ fn a_series_is_named_by_its_case_and_one_in_more_than_one_currency_says_why_it_i
     assert_eq!(entry.name, series_named(&undrawn));
     assert_eq!(undrawn_said(&undrawn).as_ref(), Some(&entry.said));
     assert_eq!(entry.carries, []);
-    assert_eq!(entry.terms_named, []);
     assert_eq!(
-        own_words(&entry.said),
-        "Not drawn: these amounts are not all known to be in one currency, so no one scale fits \
+        entry.terms_named,
+        [
+            ExplainedBy::Term("currency"),
+            ExplainedBy::Term("exchange_rate")
+        ]
+    );
+    assert_eq!(
+        terms_marked(&entry.said),
+        "Not drawn: these amounts are not all known to be in one [currency], so no one scale fits \
          them. The amounts themselves are still shown."
     );
     assert_eq!(
-        own_words(entry.account.as_ref().expect("the entry has an account")),
+        terms_marked(entry.account.as_ref().expect("the entry has an account")),
         "A drawing of a company's amounts over the years stands them side by side on one scale, \
          so that the length of each bar says how large its amount is. That works only where every \
-         amount that is not zero is in the same currency, such as US dollars. A zero is the same \
+         amount that is not zero is in the same [currency], such as US dollars. A zero is the same \
          amount in every currency, so it never stops a drawing. Here the amounts that are not \
          zero are not all known to be in one currency. A company can change the currency it \
          reports in, one amount can be made up of parts in different currencies, or the tool can \
          have an amount that is not zero and has no currency stated for it. Putting them all in \
-         one currency would need an exchange rate for each date, from a source the tool does not \
+         one currency would need an [exchange rate] for each date, from a source the tool does not \
          have. So nothing is drawn. The amounts themselves are still shown."
     );
 }

@@ -102,8 +102,10 @@ fn what_it_is(concept: Concept) -> Part {
             [InterestExpense "interest"]
             " it pays, with its other income; for an "
             [Insurer "insurer"]
-            ", the premiums it earned, less those it passed on to other insurers, with what its \
-             investments brought in; for a "
+            ", the "
+            [Premiums "premiums"]
+            " it earned, less those it passed on to other insurers, with what its investments \
+             brought in; for a "
             [Reit "REIT"]
             ", all that it reports as revenue; and for an "
             [InvestmentCompany "investment company"]
@@ -111,8 +113,9 @@ fn what_it_is(concept: Concept) -> Part {
         ],
         Concept::GrossProfit => words![
             [Revenue "Revenue"]
-            " less the cost of producing what was sold: the materials, the labor, and the \
-             overheads the company counts in that cost."
+            " less the cost of producing what was sold: the materials, the labor, and the "
+            [Overheads "overheads"]
+            " the company counts in that cost."
         ],
         Concept::OperatingIncome => words![
             [Profit "Profit"]
@@ -153,7 +156,9 @@ fn what_it_is(concept: Concept) -> Part {
             [NonControllingInterests "non-controlling interests"]
             " and, in older years, what the "
             [Accounts "accounts"]
-            " set apart as extraordinary."
+            " set apart as "
+            [ExtraordinaryItems "extraordinary"]
+            "."
         ],
         Concept::InterestExpense => words![
             "The cost of borrowed money charged to the period, with nothing taken off for \
@@ -162,8 +167,11 @@ fn what_it_is(concept: Concept) -> Part {
         ],
         // The meaning does not say what either charge is, so neither do these.
         Concept::DepreciationAndAmortization => words![
-            "What is charged to the period as depreciation, on things the company owns that can \
-             be touched, and as amortization, on things it owns that cannot, added together."
+            "What is charged to the period as "
+            [Depreciation "depreciation"]
+            ", on things the company owns that can be touched, and as "
+            [Amortization "amortization"]
+            ", on things it owns that cannot, added together."
         ],
         Concept::PreferredDividends => words![
             "What is taken off the period's "
@@ -207,8 +215,10 @@ fn what_it_is(concept: Concept) -> Part {
         Concept::SharesOutstanding => words![
             "How many "
             [Common "common shares"]
-            " were outstanding on one stated day, at or near the last day of the period. It is \
-             the count on that day, and not an average."
+            " were "
+            [Outstanding "outstanding"]
+            " on one stated day, at or near the last day of the period. It is the count on that \
+             day, and not an average."
         ],
         Concept::DividendsDeclaredPerShare => words![
             "The "
@@ -229,8 +239,10 @@ fn what_it_is(concept: Concept) -> Part {
             " adds it up."
         ],
         Concept::CurrentAssets => words![
-            "The part of what the company controls that is expected to become cash within a year, \
-             or within one operating cycle of the business, as its "
+            "The part of what the company controls that is expected to become cash within a \
+             year, or within one "
+            [OperatingCycle "operating cycle"]
+            " of the business, as its "
             [BalanceSheet "balance sheet"]
             " adds it up."
         ],
@@ -241,15 +253,17 @@ fn what_it_is(concept: Concept) -> Part {
             " carry them at on the last day of the period."
         ],
         Concept::CashAndEquivalents => words![
-            "Cash, deposits that can be drawn on demand, and investments so close to being paid \
-             back that a change in "
+            "Cash, "
+            [DepositsDrawnOnDemand "deposits that can be drawn on demand"]
+            ", and investments so close to being paid back that a change in "
             [InterestRate "interest rates"]
-            " hardly changes what they are worth. Marketable securities the company counts apart \
-             from these are left out."
+            " hardly changes what they are worth. "
+            [MarketableSecurities "Marketable securities"]
+            " the company counts apart from these are left out."
         ],
         Concept::ShortTermInvestments => words![
-            "Marketable securities the company holds on the last day of the period instead of \
-             cash. Its "
+            [MarketableSecurities "Marketable securities"]
+            " the company holds on the last day of the period instead of cash. Its "
             [BalanceSheet "balance sheet"]
             " shows them among its "
             [CurrentAssets "current assets"]
@@ -261,8 +275,9 @@ fn what_it_is(concept: Concept) -> Part {
             words!["Everything the company owes on the last day of the period."]
         }
         Concept::CurrentLiabilities => words![
-            "The part of what the company owes that is due within a year, or within one operating \
-             cycle of the business, as its "
+            "The part of what the company owes that is due within a year, or within one "
+            [OperatingCycle "operating cycle"]
+            " of the business, as its "
             [BalanceSheet "balance sheet"]
             " adds it up."
         ],
@@ -271,17 +286,27 @@ fn what_it_is(concept: Concept) -> Part {
             [InterestExpense "interest"]
             " and are due within a year: the part of "
             [LongTermDebt "long-term debt"]
-            " that falls due in that time, notes payable, commercial paper and finance leases. It \
-             leaves out what is not borrowing in this sense: bills owed to suppliers, costs run \
-             up and not yet paid, a "
+            " that falls due in that time, "
+            [NotesPayable "notes payable"]
+            ", "
+            [CommercialPaper "commercial paper"]
+            " and "
+            [FinanceLease "finance leases"]
+            ". It leaves out what is not borrowing in this sense: bills owed to suppliers, costs \
+             run up and not yet paid, a "
             [Bank "bank"]
-            "'s deposits and operating leases."
+            "'s deposits and "
+            [OperatingLease "operating leases"]
+            "."
         ],
         Concept::LongTermDebt => words![
             "Borrowings that bear "
             [InterestExpense "interest"]
-            " and are due after more than a year, finance leases among them. The part that falls \
-             due within a year is left out, and so are operating leases."
+            " and are due after more than a year, "
+            [FinanceLease "finance leases"]
+            " among them. The part that falls due within a year is left out, and so are "
+            [OperatingLease "operating leases"]
+            "."
         ],
         // "What it owns, less what it owes" is "In plain words" of
         // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`.
@@ -297,8 +322,9 @@ fn what_it_is(concept: Concept) -> Part {
         Concept::PreferredEquity => words![
             "The amount the company's "
             [Accounts "accounts"]
-            " carry for the claim of preferred stock on the last day of the period. It takes in \
-             preferred stock that can be redeemed, which a company may show outside its "
+            " carry for the claim of preferred stock on the last day of the period. It takes in "
+            [RedeemableStock "preferred stock that can be redeemed"]
+            ", which a company may show outside its "
             [Equity "equity"]
             ", since both come ahead of the "
             [Common "common"]
@@ -455,8 +481,9 @@ const SILENCE: Sentence = Sentence {
         [Filing "filings"]
         " for the period. For most lines that leaves a blank. For a few, a stated rule of the \
          tool's takes the amount as zero, and this is one of them. The zero is the tool's and not \
-         the company's. The rule goes by the amounts the company tagged in its filings, and not \
-         by the statements it laid out in them."
+         the company's. The rule goes by the "
+        [TaggedAmounts "amounts the company tagged"]
+        " in its filings, and not by the statements it laid out in them."
     ]),
 };
 

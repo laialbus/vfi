@@ -796,10 +796,12 @@ fn the_point_names_each_term_it_uses() {
             &[
                 ("as reported", Term("as_reported")),
                 ("one-time gain", Term("one_time_gain")),
+                ("peak year", Term("peak_year")),
                 ("cyclical", Term("cyclical")),
                 ("earnings", Term("earnings")),
                 ("yield", Term("bond_yield")),
                 ("filer", Term("filer")),
+                ("currency", Term("currency")),
                 ("loss", Term("loss")),
             ],
             &[
@@ -818,7 +820,9 @@ fn the_point_names_each_term_it_uses() {
             Term("filer"),
             Term("as_reported"),
             Term("one_time_gain"),
+            Term("peak_year"),
             Term("cyclical"),
+            Term("currency"),
             Term("loss"),
             Term("aaa"),
             Term("interest_rate"),

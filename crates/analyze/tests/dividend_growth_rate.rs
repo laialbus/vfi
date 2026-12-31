@@ -796,10 +796,13 @@ fn the_rate_names_each_term_it_uses() {
             ("filings", Term("filing")),
             ("split", Term("split")),
             ("shares", Term("share")),
+            ("currencies", Term("currency")),
             ("quarter", Term("quarter")),
         ],
         &[
             ("earnings", Term("earnings")),
+            ("geometric average", Term("geometric_average")),
+            (PASSAGE, Term("geometric_average")),
             (PASSAGE, Term("earnings")),
             (PASSAGE, ExplainedBy::Concept(Concept::Revenue)),
             ("dividends", Term("dividend")),
@@ -822,7 +825,9 @@ fn the_rate_names_each_term_it_uses() {
             ExplainedBy::Metric("dividend_streak"),
             Term("filing"),
             Term("split"),
+            Term("currency"),
             Term("quarter"),
+            Term("geometric_average"),
             Term("compounding"),
             Term("duration")
         ]

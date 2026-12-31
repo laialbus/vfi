@@ -25,7 +25,7 @@ mod awaiting;
 mod explained;
 
 use explained::{
-    accounts, dividends, forms_in_words, kinds_of_company, periods_and_filings,
+    accounts, added, dividends, forms_in_words, kinds_of_company, periods_and_filings,
     ranking_and_counting, shares_prices_and_bonds, turns_of_phrase, valuation_and_rates,
 };
 
@@ -343,7 +343,7 @@ terms! {
     TradingDay: here(forms_in_words::TRADING_DAY), ["trading day", "trading days"];
     MarketCapitalisation: here(forms_in_words::MARKET_CAPITALISATION), ["market capitalisation"];
     SharesOutstanding: concept(Concept::SharesOutstanding),
-        ["shares outstanding", "common shares outstanding"];
+        ["shares outstanding", "common shares outstanding", "common share outstanding"];
     EnterpriseValue: here(forms_in_words::ENTERPRISE_VALUE), ["enterprise value"];
     DepreciationAndAmortisation: concept(Concept::DepreciationAndAmortization),
         ["depreciation and amortization", "depreciation and amortisation"];
@@ -362,6 +362,51 @@ terms! {
     Distress: here(forms_in_words::DISTRESS), ["distress"];
     Instant: here(forms_in_words::INSTANT), ["instant", "instants"];
     Duration: here(forms_in_words::DURATION), ["duration", "stated over a year"];
+
+    // What the owner added once the list stood.
+    Currency: here(added::CURRENCY), ["currency", "currencies"];
+    ExchangeRate: here(added::EXCHANGE_RATE), ["exchange rate", "exchange rates"];
+    PriceSource: here(added::PRICE_SOURCE), ["price source"];
+    Key: here(added::KEY), ["key", "keys"];
+    Status: here(added::STATUS), ["status"];
+    OperatingCycle: here(added::OPERATING_CYCLE), ["operating cycle", "operating cycles"];
+    MarketableSecurities: here(added::MARKETABLE_SECURITIES), ["marketable securities"];
+    DepositsDrawnOnDemand: here(added::DEPOSITS_DRAWN_ON_DEMAND),
+        ["deposits drawn on demand", "deposits that can be drawn on demand"];
+    NotesPayable: here(added::NOTES_PAYABLE), ["notes payable"];
+    CommercialPaper: here(added::COMMERCIAL_PAPER), ["commercial paper"];
+    FinanceLease: here(added::FINANCE_LEASE), ["finance lease", "finance leases"];
+    OperatingLease: here(added::OPERATING_LEASE), ["operating lease", "operating leases"];
+    Depreciation: here(added::DEPRECIATION), ["depreciation"];
+    Amortization: here(added::AMORTIZATION), ["amortization", "amortisation"];
+    Overheads: here(added::OVERHEADS), ["overheads"];
+    Premiums: here(added::PREMIUMS), ["premiums"];
+    Outstanding: here(added::OUTSTANDING), ["outstanding"];
+    RedeemableStock: here(added::REDEEMABLE_STOCK),
+        ["stock that can be redeemed", "preferred stock that can be redeemed"];
+    ExtraordinaryItems: here(added::EXTRAORDINARY_ITEMS),
+        ["extraordinary items", "extraordinary"];
+    TaggedAmounts: here(added::TAGGED_AMOUNTS),
+        ["tagged amounts", "amounts the company tagged", "tagged"];
+    Ebitda: here(added::EBITDA), ["EBITDA"];
+    MarginOfSafety: here(added::MARGIN_OF_SAFETY),
+        ["margin of safety", "margins of safety"];
+    StatementOfCashFlows: here(added::STATEMENT_OF_CASH_FLOWS),
+        ["statement of cash flows"];
+    Gaap: here(added::GAAP), ["GAAP"];
+    Levered: here(added::LEVERED), ["levered"];
+    TotalReturn: here(added::TOTAL_RETURN), ["total return", "total returns"];
+    PriceAppreciation: here(added::PRICE_APPRECIATION), ["price appreciation"];
+    PriceVolatility: here(added::PRICE_VOLATILITY), ["price volatility"];
+    GeometricAverage: here(added::GEOMETRIC_AVERAGE), ["geometric average"];
+    Overvalue: here(added::OVERVALUE), ["Overvalue"];
+    Upside: here(added::UPSIDE), ["upside"];
+    BookValue: here(added::BOOK_VALUE), ["book value"];
+    PeakYear: here(added::PEAK_YEAR), ["peak year", "peak years"];
+    Overpriced: here(added::OVERPRICED), ["overpriced"];
+    AssumedGrowthRate: here(added::ASSUMED_GROWTH_RATE),
+        ["assumed growth rate", "growth rate", "growth rates"];
+    FederalReserve: here(added::FEDERAL_RESERVE), ["Federal Reserve"];
 }
 
 impl Term {

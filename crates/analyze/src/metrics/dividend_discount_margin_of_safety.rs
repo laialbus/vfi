@@ -56,6 +56,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
@@ -70,7 +71,13 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                   that rate.",
         meaning_terms: &[],
         // D, here and below, is as the value's file has it. D, "Two metrics".
-        plain_name: Part::Written(&[Piece::Said("Dividend discount margin of safety")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Dividend discount "),
+            Piece::Term {
+                words: "margin of safety",
+                of: Term::MarginOfSafety,
+            },
+        ]),
         measures: Part::Written(&[
             // D, "Two metrics" and "The margin of safety".
             Piece::Said(
@@ -92,7 +99,12 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                         traded: "2025-06-30",
                         close: "38.25",
                     }),
-                    Told::Said(" and the settings the tool starts with, its margin of safety is "),
+                    Told::Said(" and the settings the tool starts with, its "),
+                    Told::Term {
+                        words: "margin of safety",
+                        of: Term::MarginOfSafety,
+                    },
+                    Told::Said(" is "),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -133,9 +145,14 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
             // value."
             Piece::Said(
                 "It is only as good as the estimate. Everything said under where the dividend \
-                 discount value per share misleads holds here too, and where that estimate is too \
-                 high, this margin is too wide. ",
+                 discount value per share misleads holds here too, and where that estimate is \
+                 too high, this ",
             ),
+            Piece::Term {
+                words: "margin",
+                of: Term::MarginOfSafety,
+            },
+            Piece::Said(" is too wide. "),
             // D, "Where it is stated."
             AN_OLDER_FIGURE,
             // D, "What no check can see", "The value at Y beside a price at

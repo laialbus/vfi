@@ -384,10 +384,12 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
             ),
             // T, "What fixing it means here."; and the record on which
             // duration is a year, "A duration that is not a year".
-            Piece::Said(
-                "There is no figure either where the two dividends are in different currencies, or \
-                 for a ",
-            ),
+            Piece::Said("There is no figure either where the two dividends are in different "),
+            Piece::Term {
+                words: "currencies",
+                of: Term::Currency,
+            },
+            Piece::Said(", or for a "),
             Piece::Term {
                 words: "quarter",
                 of: Term::Quarter,
@@ -401,16 +403,18 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                 words: "earnings",
                 of: Term::Earnings,
             },
-            Piece::Said(
-                ". He calls it the geometric average, and sets it against a simple average of each \
-                 year's growth: ",
-            ),
+            Piece::Said(". He calls it the "),
+            Piece::Term {
+                words: "geometric average",
+                of: Term::GeometricAverage,
+            },
+            Piece::Said(", and sets it against a simple average of each year's growth: "),
             Piece::Quoted {
                 words: "The geometric average is a much more accurate measure of true growth in \
                         past earnings, especially when year-to-year growth has been erratic.",
                 cited: GEOMETRIC_AVERAGE_CITED,
             },
-            Piece::Beside(&[Term::Earnings]),
+            Piece::Beside(&[Term::GeometricAverage, Term::Earnings]),
             Piece::Said(" He says that the point "),
             Piece::Quoted {
                 words: "also applies to revenues",

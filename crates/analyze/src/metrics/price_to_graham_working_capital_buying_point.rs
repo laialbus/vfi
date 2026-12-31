@@ -129,10 +129,12 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
                 words: "filers",
                 of: Term::Filer,
             },
-            Piece::Said(
-                " are far above Graham's buying point, and a high figure does not mean overpriced: \
-                 a business whose value is in its ",
-            ),
+            Piece::Said(" are far above Graham's buying point, and a high figure does not mean "),
+            Piece::Term {
+                words: "overpriced",
+                of: Term::Overpriced,
+            },
+            Piece::Said(": a business whose value is in its "),
             Piece::Term {
                 words: "plant",
                 of: Term::Plant,

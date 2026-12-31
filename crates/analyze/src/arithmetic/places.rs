@@ -22,6 +22,7 @@ use super::{Number, rounded};
 use crate::constants::figure::RADIX;
 use crate::metrics::{self, Unit};
 use crate::settings::ShownDigits;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 /// What a series is of, which says whether it is of money, whether it is
@@ -136,10 +137,14 @@ const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
     // one currency is not placed". "Not all known", since an amount that is not
     // zero and is handed no code is in no known currency, by the ruling in
     // `sessions/2026-12-29-decider-1.md`: "Not known is not the same."
-    said: Part::Written(&[Piece::Said(
-        "Not drawn: these amounts are not all known to be in one currency, so no one scale fits \
-         them. The amounts themselves are still shown.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("Not drawn: these amounts are not all known to be in one "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(", so no one scale fits them. The amounts themselves are still shown."),
+    ]),
     account: Some(Part::Written(&[
         // The same record, under "What the shell does": "One column for each
         // year", from a range that always holds zero.
@@ -152,10 +157,14 @@ const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
         // any line of years": "placed where one code holds every figure in it
         // that is not zero"; and, under "Why a zero passes", "its place, on
         // the line, is right in any currency".
+        Piece::Said("That works only where every amount that is not zero is in the same "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
         Piece::Said(
-            "That works only where every amount that is not zero is in the same currency, such \
-             as US dollars. A zero is the same amount in every currency, so it never stops a \
-             drawing. Here the amounts that are not zero are not all known to be in one \
+            ", such as US dollars. A zero is the same amount in every currency, so it never \
+             stops a drawing. Here the amounts that are not zero are not all known to be in one \
              currency. ",
         ),
         // The same record: "A filer's amounts may change currency between
@@ -169,10 +178,12 @@ const IN_MORE_THAN_ONE_CURRENCY: Sentence = Sentence {
         ),
         // That record, "In plain words": "Converting would need an exchange
         // rate for each date, from a source the tool does not have."
-        Piece::Said(
-            "Putting them all in one currency would need an exchange rate for each date, from a \
-             source the tool does not have. ",
-        ),
+        Piece::Said("Putting them all in one currency would need an "),
+        Piece::Term {
+            words: "exchange rate",
+            of: Term::ExchangeRate,
+        },
+        Piece::Said(" for each date, from a source the tool does not have. "),
         // The views' record: "The years' amounts are still shown as numbers."
         Piece::Said("So nothing is drawn. The amounts themselves are still shown."),
     ])),

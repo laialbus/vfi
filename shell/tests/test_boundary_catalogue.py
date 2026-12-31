@@ -434,7 +434,7 @@ class TermsTest(unittest.TestCase):
     def test_each_term_has_one_entry_of_its_own(self):
         terms = _made["catalogue"]["terms"]
 
-        self.assertEqual(len(terms), 136)
+        self.assertEqual(len(terms), 172)
         self.assertEqual(len(set(_names(terms))), len(terms))
         self.assertEqual(len(set(_names(terms, "term"))), len(terms))
         self.assertEqual(
