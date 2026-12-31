@@ -6,6 +6,7 @@
 //!
 //! It works nothing out. Which periods are years and in what order is
 //! `vfi_analyze::years`'s, where a figure stands is `vfi_analyze::places`'s,
+//! which currency a figure per share is in is `vfi_analyze::currency_at`'s,
 //! and every form and sentence is analyze's. What is done here is a join: a
 //! name to a CIK, and to each year what is held at the very period analyze
 //! names, by its dates' characters.
@@ -15,6 +16,7 @@
 //! analyze. The words it types are its records' own field names, and the few
 //! states below, none of which is a case of analyze's or of a contract's.
 
+use std::error::Error;
 use std::path::Path;
 
 use pyo3::prelude::*;
@@ -24,7 +26,8 @@ use vfi_analyze::catalogue::{
 };
 use vfi_analyze::settings::ShownDigits;
 use vfi_analyze::{
-    Codes, End, Figure, HeldYear, Place, Places, Plot, SeriesOf, Written, catalogue, places, years,
+    Codes, End, Figure, HeldYear, NoSuchMetric, Place, Places, Plot, SeriesOf, Written, catalogue,
+    currency_at, places, years,
 };
 use vfi_contracts::analyze_store::{
     BasisUnproven, CurrencyUnproven, HandOver, Metric, Names as Named, NoPrice, Note, Noted,
@@ -44,10 +47,7 @@ use crate::plain::Plain;
 use crate::request;
 use crate::said::{self, finished, name_if_any, published, sentence};
 
-/// `places` was not asked for this series, since nothing held says which
-/// currency each of its figures is in.
-const CURRENCY_NOT_SHOWN: &str = "currency_not_shown";
-/// `places` refused the series, in the words beside this.
+/// Analyze refused the series, in the words beside this.
 const REFUSED: &str = "refused";
 /// A year's figure has a place.
 const STANDS: &str = "stands";
@@ -126,7 +126,7 @@ impl Showing {
             (
                 "metrics",
                 Plain::list(&catalogue().metrics, |entry| {
-                    self.metric_series(entry, handover.results(), &years)
+                    self.metric_series(entry, handover.results(), rows, &years)
                 }),
             ),
             (
@@ -183,30 +183,32 @@ impl Showing {
 
     /// A metric's figures over the years, each at the one of its year's two
     /// periods that has the shape the metric is stated at.
-    fn metric_series(&self, entry: &Entry, results: &[Results], years: &[HeldYear]) -> Plain {
-        let drawn = match entry.unit {
-            Unit::CurrencyPerShare => Plain::state(CURRENCY_NOT_SHOWN),
-            Unit::FractionOfOne
-            | Unit::Multiple
-            | Unit::Years
-            | Unit::Signals
-            | Unit::DiscriminantScore => {
-                let held: Vec<Option<&Outcome>> = years
-                    .iter()
-                    .map(|year| outcome_at(results, at_shape(year, entry.stated_at), entry.name))
-                    .collect();
-                let series: Vec<Option<Written<'_>>> = held
-                    .iter()
-                    .map(|outcome| match outcome {
-                        Some(Outcome::Value { figure, .. }) => Some(Written {
-                            figure,
-                            codes: Codes::One(None),
-                        }),
-                        Some(Outcome::Absent { .. }) | None => None,
-                    })
-                    .collect();
-                self.drawn(&series, SeriesOf::Figure(Figure::Metric(entry.name)), &held)
-            }
+    fn metric_series(
+        &self,
+        entry: &Entry,
+        results: &[Results],
+        rows: &[Row],
+        years: &[HeldYear],
+    ) -> Plain {
+        let stated: Vec<(&Period, Option<&Outcome>)> = years
+            .iter()
+            .map(|year| at_shape(year, entry.stated_at))
+            .map(|at| (at, outcome_at(results, at, entry.name)))
+            .collect();
+        let series: Result<Vec<Option<Written<'_>>>, NoSuchMetric> = stated
+            .iter()
+            .map(|(at, outcome)| match outcome {
+                Some(Outcome::Value { figure, .. }) => Ok(Some(Written {
+                    figure,
+                    codes: Codes::One(currency(entry, rows, at)?),
+                })),
+                Some(Outcome::Absent { .. }) | None => Ok(None),
+            })
+            .collect();
+        let held: Vec<Option<&Outcome>> = stated.iter().map(|(_, outcome)| *outcome).collect();
+        let drawn = match series {
+            Ok(series) => self.drawn(&series, SeriesOf::Figure(Figure::Metric(entry.name)), &held),
+            Err(why) => refused(&why),
         };
         Plain::Record(vec![
             ("metric", Plain::text(entry.name)),
@@ -224,11 +226,7 @@ impl Showing {
         };
         let held: Vec<Option<&Resolution>> = years
             .iter()
-            .map(|year| {
-                let at = at_shape(year, stated_at);
-                let row = rows.iter().find(|row| row.period() == at)?;
-                Some(row.of(concept))
-            })
+            .map(|year| Some(row_at(rows, at_shape(year, stated_at))?.of(concept)))
             .collect();
 
         let series: Vec<Option<Written<'_>>> =
@@ -263,12 +261,16 @@ impl Showing {
                 record.extend(undrawn_said(&series).map(|said| ("said", sentence(&said))));
                 Plain::Record(record)
             }
-            Err(why) => Plain::Record(vec![
-                ("state", Plain::text(REFUSED)),
-                ("cause", Plain::text(&why.to_string())),
-            ]),
+            Err(why) => refused(&why),
         }
     }
+}
+
+fn refused(why: &dyn Error) -> Plain {
+    Plain::Record(vec![
+        ("state", Plain::text(REFUSED)),
+        ("cause", Plain::text(&why.to_string())),
+    ])
 }
 
 fn year(year: &HeldYear) -> Plain {
@@ -282,6 +284,31 @@ fn at_shape(year: &HeldYear, shape: Shape) -> &Period {
     match shape {
         Shape::Duration => year.year(),
         Shape::Instant => year.closes_at(),
+    }
+}
+
+fn row_at<'a>(rows: &'a [Row], at: &Period) -> Option<&'a Row> {
+    rows.iter().find(|row| row.period() == at)
+}
+
+/// The one currency analyze says a figure of `entry`'s metric at `at` is in,
+/// or none: where analyze says none, where no row is held at `at`, and where
+/// the metric is stated in no currency.
+fn currency<'a>(
+    entry: &Entry,
+    rows: &'a [Row],
+    at: &Period,
+) -> Result<Option<&'a str>, NoSuchMetric> {
+    match entry.unit {
+        Unit::CurrencyPerShare => match row_at(rows, at) {
+            Some(row) => currency_at(entry.name, row),
+            None => Ok(None),
+        },
+        Unit::FractionOfOne
+        | Unit::Multiple
+        | Unit::Years
+        | Unit::Signals
+        | Unit::DiscriminantScore => Ok(None),
     }
 }
 

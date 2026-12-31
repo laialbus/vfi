@@ -41,6 +41,8 @@
 //! | 25 | Began to pay a dividend: two years of zero set by silence, then three read in one currency | Named |
 //! | 26 | Stopped paying one: three years read in one currency, then two of zero set by silence | Named |
 //! | 27 | A dividend of zero read in one currency, then three years read in another | Named |
+//! | 28 | Changed its currency: every amount read in one for two years, then in another for three, and every metric in a currency per share with a figure at each | Named |
+//! | 29 | The same, but for those metrics absent at the first two years | Named |
 //! | Any other | Every figure of the year | Named |
 
 use std::fs;
@@ -215,6 +217,8 @@ enum Role {
     BeganToPay,
     StoppedPaying,
     ZeroInTheOther,
+    ChangedCurrency,
+    ValuedSinceItChanged,
 }
 
 impl Role {
@@ -243,6 +247,8 @@ impl Role {
             25 => Role::BeganToPay,
             26 => Role::StoppedPaying,
             27 => Role::ZeroInTheOther,
+            28 => Role::ChangedCurrency,
+            29 => Role::ValuedSinceItChanged,
             _ => Role::Plain,
         }
     }
@@ -314,6 +320,8 @@ impl Invented {
                 ("2023", read("0.40", &[Some("USD")])),
                 ("2024", read("0.50", &[Some("USD")])),
             ]),
+            Role::ChangedCurrency => self.changing_currency(&["CAD", "USD"]),
+            Role::ValuedSinceItChanged => self.changing_currency(&["USD"]),
             _ => self.of_one_year(),
         }
     }
@@ -490,6 +498,56 @@ impl Invented {
             })
             .collect();
         self.handing(history, Prices::NotAsked {}, Vec::new())
+    }
+
+    /// A company whose every amount of money is read in one currency for two
+    /// years and in another for three. Each metric in a currency per share has
+    /// a figure at each year in a currency of `valued`, and is absent at any
+    /// other.
+    fn changing_currency(&self, valued: &[&str]) -> HandOver {
+        let stated = catalogue::catalogue().metrics;
+        let mut history = Vec::new();
+        let mut results = Vec::new();
+        for (year, code) in [
+            ("2020", "CAD"),
+            ("2021", "CAD"),
+            ("2022", "USD"),
+            ("2023", "USD"),
+            ("2024", "USD"),
+        ] {
+            for (period, measure, shape) in [
+                (year_of(year), Measure::Flow, Shape::Duration),
+                (close_of(year), Measure::Balance, Shape::Instant),
+            ] {
+                let states: Vec<(Concept, Resolution)> = Concept::ALL
+                    .iter()
+                    .filter(|concept| concept.definition().measure == measure)
+                    .map(|concept| {
+                        let code = match concept.definition().unit {
+                            Unit::Currency | Unit::CurrencyPerShare => Some(code),
+                            Unit::Shares => None,
+                        };
+                        (*concept, read(year, &[code]))
+                    })
+                    .collect();
+                let metrics = stated
+                    .iter()
+                    .filter(|metric| metric.unit == catalogue::Unit::CurrencyPerShare)
+                    .filter(|metric| metric.stated_at == shape)
+                    .map(|metric| {
+                        if valued.contains(&code) {
+                            value(metric.name, year)
+                        } else {
+                            let reason = Reason::declined("not_in_one_currency".into());
+                            without(metric.name, reason, Vec::new())
+                        }
+                    })
+                    .collect();
+                history.push(stating_each(period.clone(), &states));
+                results.push((period, metrics));
+            }
+        }
+        self.handing(history, Prices::NotAsked {}, results)
     }
 
     fn absent_unpriced(&self) -> HandOver {
