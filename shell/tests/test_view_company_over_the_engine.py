@@ -19,14 +19,16 @@ from vfi_shell import view_company, view_list, window
 
 _SETTLE_MS = 50
 _GIVE_UP_AFTER_S = 60
-_COMPANIES = 24
+_COMPANIES = 28
 _DIGITS = 3
 _STEPS = 24
 
 # The places of the stand-in's table that the page is opened over, and those
 # of them that hold a year.
-_PLACES = range(17, 25)
+_PLACES = range(17, 29)
 _OF_NO_YEAR = (17, 18, 23)
+
+_SHARES = ("diluted_shares_weighted_average", "shares_outstanding")
 
 
 def _ended(job):
@@ -218,9 +220,10 @@ class OverTheEngineTest(unittest.TestCase):
         for place in _PLACES:
             with self.subTest(place=place):
                 company = _ended(self.ask(_cik(place)))
-                stated_at = {
-                    series["concept"]: series["stated_at"]
-                    for series in company["series"]["concepts"]}
+                stated_at, drawn = (
+                    {series["concept"]: series[what]
+                     for series in company["series"]["concepts"]}
+                    for what in ("stated_at", "drawn"))
                 held = {
                     (tuple(row["period"].values()), line["concept"]): line
                     for row in company["history"] for line in row["concepts"]}
@@ -241,19 +244,110 @@ class OverTheEngineTest(unittest.TestCase):
                     self.assertEqual(_says(row, "measure"), [_whole(
                         concept["plain_name"],
                         view_list.NAME_NOT_WRITTEN.format(name=name))])
+                    code = self.assert_line_currency_shown(
+                        row, name, drawn[name])
                     for cell, year in zip(
                             _named(row, "year"), company["years"],
                             strict=True):
                         (period,) = [
                             period for period in year.values()
                             if period["shape"] == stated_at[name]]
-                        met.add(self.assert_line_shown(cell, held.get(
-                            (tuple(period.values()), name))))
+                        line = held.get((tuple(period.values()), name))
+                        met.add(self.assert_line_shown(cell, line))
+                        met.add(self.assert_currency_shown(
+                            cell, name, line, code))
         self.assertLessEqual(
             {None, "Unknown", "NotApplicable", "read", "read_beside",
-             "asserted", "silence"}, met)
+             "asserted", "silence", "a count of shares", "zeros alone",
+             "its line's", "its own", "its own, two", "its own, under a line's",
+             "none held", "none held, under a line's"}, met)
         self.assertEqual([text for category, text in self.messages
                           if not category.startswith("qt.")], [])
+
+    def assert_line_currency_shown(self, row, name, drawn):
+        """Holds that a line says its series' code, and gives the code, or
+        why the line says none."""
+        says = _says(row, "lineCurrency")
+        if name in _SHARES:
+            self.assertEqual(says, [])
+            return "a count of shares"
+        if drawn["state"] != "placed":
+            self.assertEqual(says, [])
+            return "no one code"
+        if drawn["currency"]["state"] == "none":
+            self.assertEqual(says, [])
+            return "zeros alone"
+        self.assertEqual(says, [f"in {drawn['currency']['name']}"])
+        return says[0]
+
+    def assert_currency_shown(self, cell, name, line, code):
+        """Holds that an amount says the codes its own tags carry wherever its
+        line does not say them for it, and says which of those cases it is."""
+        says = _says(cell, "currency")
+        if line is None or line["state"] != "Value":
+            self.assertEqual(says, [])
+            return None
+        tags = line["set_by"].get("source_tags", [])
+        if code in ("a count of shares", "zeros alone"):
+            self.assertEqual(says, [])
+            if code == "a count of shares":
+                self.assertLessEqual(
+                    {tag["currency"]["state"] for tag in tags}, {"none"})
+            else:
+                self.assertEqual(set(line["amount"]["written"]) - set("0."),
+                                 set())
+            return code
+        own = []
+        for tag in tags:
+            if tag["currency"].get("name") not in own:
+                own.append(tag["currency"].get("name"))
+        if own and f"in {' and '.join(map(str, own))}" == code:
+            self.assertEqual(says, [])
+            return "its line's"
+        under = "" if code == "no one code" else ", under a line's"
+        if own in ([], [None]):
+            self.assertEqual(says, [view_company.NO_CURRENCY])
+            return f"none held{under}"
+        self.assertEqual(says, [f"in {' and '.join(own)}"])
+        return "its own, two" if len(own) > 1 else f"its own{under}"
+
+    def test_the_lines_that_count_shares_are_those_in_no_currency(self):
+        # The invented company whose every line is read at every year, each
+        # tag with a code where the contract's unit for the line is money.
+        company = _ended(self.ask(_cik(28)))
+        self.assertEqual(
+            {line["concept"] for row in company["history"]
+             for line in row["concepts"] if line["state"] == "Value"
+             and all(tag["currency"]["state"] == "none"
+                     for tag in line["set_by"]["source_tags"])},
+            set(view_company.COUNTS_OF_SHARES))
+        self.assertEqual(set(_SHARES), set(view_company.COUNTS_OF_SHARES))
+
+    def test_the_currency_of_each_year_of_one_that_changed_it(self):
+        for place, name, line, years in (
+                (28, "revenue", [], ["CAD", "CAD", "USD", "USD", "USD"]),
+                (28, "total_assets", [], ["CAD", "CAD", "USD", "USD", "USD"]),
+                # A zero in the one, before three amounts in the other.
+                (27, "dividends_declared_per_share", ["USD"],
+                 ["CAD", None, None, None])):
+            with self.subTest(place=place, name=name):
+                self.model.pick({"company": _ended(self.ask(_cik(place)))})
+                self.wait()
+                order = [
+                    concept
+                    for names in view_company.STATEMENT_HEADINGS.values()
+                    for concept in (one["concept"]
+                                    for one in self.catalogue["concepts"])
+                    if concept in names]
+                (row,) = [
+                    row for row, concept in zip(
+                        _named(self.page, "row"), order, strict=True)
+                    if concept == name]
+                self.assertEqual(
+                    _says(row, "lineCurrency"), [f"in {one}" for one in line])
+                self.assertEqual(
+                    [_says(cell, "currency") for cell in _named(row, "year")],
+                    [[f"in {one}"] if one else [] for one in years])
 
     def assert_line_shown(self, cell, line):
         """Holds that a cell shows a line as handed, and says how the line

@@ -6,7 +6,8 @@ one is absent. This model lays that out as rows of text, a figure or a line of
 a statement to a row and a year to a column, and changes none of it. No number
 is read here: a figure and an amount are the characters handed, and nothing
 orders, counts or compares one. Each is found at a year by the equality of the
-periods handed.
+periods handed. A currency is the code handed, and is only ever found equal to
+another, character for character.
 
 What it shows is view 2 of
 docs/adr/what-each-view-shows-and-how-it-is-laid-out.md: the head, the
@@ -135,6 +136,10 @@ STATEMENT_HEADINGS = {
     ),
 }
 
+# The lines that count shares, which are in no currency, by their unit in
+# contracts/canonical-concepts/v4.toml. Every other line is of money.
+COUNTS_OF_SHARES = ("diluted_shares_weighted_average", "shares_outstanding")
+
 NOT_PICKED = "No company has been picked. Pick one in the list to see it here."
 READING = "This company is being read."
 NO_WAY = "This window was given no way to read a company."
@@ -153,6 +158,10 @@ STATE_NOT_WRITTEN = ("There is no amount here, and the words for why are not "
 WAY_NOT_WRITTEN = ("The words for how this amount was set are not written "
                    "yet.")
 BESIDE = "The same filing also gives this one, which is not used:"
+IN = "in {codes}"
+AND = " and "
+NO_CURRENCY = "No currency is held."
+PART_NO_CURRENCY = "{says}, and for a part no currency is held"
 
 CLOSES = "Year closing on"
 SLIDES = "Slide sideways for more years"
@@ -218,25 +227,85 @@ def _published(amount: dict) -> str:
     return amount["grouped"].get("characters", amount["written"])
 
 
-def _amount_cell(line: dict | None, states: dict, ways: dict) -> dict:
+def _codes(tags: list) -> list:
+    """The currency code of each tag an amount was read from, each once and in
+    the order handed. A None stands for a tag with no code, and for the want of
+    any tag."""
+    return list(dict.fromkeys(
+        tag["currency"].get("name") for tag in tags)) or [None]
+
+
+def _in(codes: list) -> str:
+    """The words for the currency of what has these codes."""
+    named = [code for code in codes if code is not None]
+    if not named:
+        return NO_CURRENCY
+    says = IN.format(codes=AND.join(named))
+    return says if named == codes else PART_NO_CURRENCY.format(says=says)
+
+
+def _line_codes(series: dict) -> list:
+    """The one code a line of money is in, a None where the engine placed it
+    with no code, being of zeros alone, and nothing where no one code holds
+    it."""
+    drawn = series["drawn"]
+    if drawn["state"] != "placed":
+        return []
+    return [drawn["currency"].get("name")]
+
+
+def _line_currency(series: dict) -> str:
+    """What a line says, once, of the currency of its amounts."""
+    if series["concept"] in COUNTS_OF_SHARES:
+        return ""
+    return "".join(_in([code]) for code in _line_codes(series) if code)
+
+
+def _currencies(set_by: dict, series: dict) -> tuple[str, list]:
+    """What is said of the currency of an amount, and of each kept beside it.
+
+    An amount says its own where that is not what its line says. One beside it
+    says its own where that is not what is shown for the amount used, by the
+    line or by itself."""
+    beside = [_codes(kept["source_tags"])
+              for kept in set_by.get("kept_beside", [])]
+    if series["concept"] in COUNTS_OF_SHARES:
+        return "", ["" for _ in beside]
+    line = _line_codes(series)
+    if line == [None]:
+        says, shown = "", []
+    else:
+        shown = _codes(set_by.get("source_tags", []))
+        says = "" if shown == line else _in(shown)
+    return says, ["" if codes == shown and None not in codes else _in(codes)
+                  for codes in beside]
+
+
+def _amount_cell(line: dict | None, series: dict, states: dict,
+                 ways: dict) -> dict:
     """What stands for one line of a statement at one year: the characters
     handed, or words. An amount not read from a filing says how it was set,
-    and one with others kept beside it has them under it."""
+    and one with others kept beside it has them under it. Each says its
+    currency where the line does not say it."""
     if line is None:
         return _absent([NOT_HELD])
     if line["state"] != "Value":
         return _absent([states.get(line["state"]) or STATE_NOT_WRITTEN])
     set_by = line["set_by"]
+    currency, currencies_beside = _currencies(set_by, series)
     return {
         "absent": False,
         "text": _published(line["amount"]),
         "rounded": False,
         "otherSign": False,
         "otherSize": False,
+        "currency": currency,
         "words": ([] if set_by["way"] == "read"
                   else [ways.get(set_by["way"]) or WAY_NOT_WRITTEN]),
-        "beside": [_published(kept["amount"])
-                   for kept in set_by.get("kept_beside", [])],
+        "beside": [
+            {"text": _published(kept["amount"]), "currency": says}
+            for kept, says in zip(
+                set_by.get("kept_beside", []), currencies_beside)],
         "notes": [],
     }
 
@@ -278,8 +347,7 @@ def _statement_rows(company: dict, catalogue: dict) -> list:
     states, ways = (
         {told["name"]: _whole(told["said"]) for told in catalogue[kind]}
         for kind in ("states", "ways"))
-    stated_at = {series["concept"]: series["stated_at"]
-                 for series in company["series"]["concepts"]}
+    series = {line["concept"]: line for line in company["series"]["concepts"]}
     years = [
         {period["shape"]: _lines_at(company, period)
          for period in (year["year"], year["closes_at"])}
@@ -293,9 +361,11 @@ def _statement_rows(company: dict, catalogue: dict) -> list:
             rows.append({
                 "heading": heading,
                 "name": _plain_name(name, concept["plain_name"]),
+                "currency": _line_currency(series[name]),
                 "cells": [
                     _amount_cell(
-                        year[stated_at[name]].get(name), states, ways)
+                        year[series[name]["stated_at"]].get(name),
+                        series[name], states, ways)
                     for year in years]})
             heading = ""
     return rows
@@ -529,7 +599,9 @@ class View(QObject):
         return [
             "\n".join(dict.fromkeys(
                 text for cell in column if not cell["absent"]
-                for text in (cell["text"], *cell["beside"])))
+                for text in (
+                    cell["text"],
+                    *(kept["text"] for kept in cell["beside"]))))
             for column in zip(*(row["cells"] for row in self.rows))]
 
     @Property(str, constant=True)
