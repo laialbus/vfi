@@ -16,6 +16,10 @@
 //! read gave a number, after the year test where it has one, and before any
 //! other `declined` condition. No code is named here and none is listed: the
 //! only comparison is equality of the characters two source tags carry.
+//!
+//! The same rule says which code holds a group, for a drawing of a figure per
+//! share over the years, as
+//! `docs/adr/which-currency-a-series-over-years-is-drawn-in.md` decides.
 
 use std::cmp::Ordering;
 
@@ -60,27 +64,54 @@ pub(in crate::metrics) fn in_one_currency(groups: &[&[(&Row, Concept)]]) -> Resu
     }
 }
 
-/// Whether one code holds every `Value` of `group` that is asked about: one
-/// whose concept is measured in currency or currency per share and whose
-/// amount is a number other than zero.
+/// The one code that holds every `Value` of `group` that is asked about; or
+/// none, where no one code does and where nothing is asked about.
+pub(in crate::metrics) fn code_of<'row>(group: &[(&'row Row, Concept)]) -> Option<&'row str> {
+    match held(group) {
+        Held::By(code) => Some(code),
+        Held::NothingAsked | Held::ByNone => None,
+    }
+}
+
+fn one_code_holds(group: &[(&Row, Concept)]) -> bool {
+    match held(group) {
+        Held::NothingAsked | Held::By(_) => true,
+        Held::ByNone => false,
+    }
+}
+
+/// What the rule finds of a group.
+enum Held<'row> {
+    /// No `Value` of it is asked about, so it is the same in any currency.
+    NothingAsked,
+    By(&'row str),
+    ByNone,
+}
+
+/// Which code holds every `Value` of `group` that is asked about: one whose
+/// concept is measured in currency or currency per share and whose amount is
+/// a number other than zero.
 ///
 /// A zero is the same amount in every currency, a figure in another state is
 /// no `Value`, and an amount outside the reader's grammar already gives
 /// `INPUT_NOT_A_DECIMAL` where it is read, so none of these is asked about. A
 /// `Value` set by assertion states no code, and one read from source tags of
 /// two codes is held by none, so either fails its group.
-fn one_code_holds(group: &[(&Row, Concept)]) -> bool {
-    group
+fn held<'row>(group: &[(&'row Row, Concept)]) -> Held<'row> {
+    let codes = group
         .iter()
         .filter_map(|(row, concept)| asked(row, *concept))
         .map(codes)
-        .collect::<Option<Vec<Vec<&str>>>>()
-        .is_some_and(|codes| {
-            let mut every = codes.iter().flatten();
-            every
-                .next()
-                .is_none_or(|first| every.all(|code| code == first))
-        })
+        .collect::<Option<Vec<Vec<&str>>>>();
+    let Some(codes) = codes else {
+        return Held::ByNone;
+    };
+    let mut every = codes.into_iter().flatten();
+    match every.next() {
+        None => Held::NothingAsked,
+        Some(first) if every.all(|code| code == first) => Held::By(first),
+        Some(_) => Held::ByNone,
+    }
 }
 
 /// The code each source tag of a `Value` set as `set_by` carries, in tag

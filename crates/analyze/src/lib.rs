@@ -39,7 +39,15 @@
 //! `docs/adr/what-each-view-shows-and-how-it-is-laid-out.md`. It keeps
 //! nothing, and nothing analyze computes reads a place.
 //!
-//! With it stands [`years`], for a statement and a trend, which each show a
+//! With it stands [`currency_at`], which says which currency a figure per
+//! share is in, so that the figure is handed to [`places`] with its one code
+//! or none. It is handed a metric's name and the row of the history at the
+//! period the figure is stated at, and asks of the amounts there the one rule
+//! that says when amounts share a currency. Why is
+//! `docs/adr/which-currency-a-series-over-years-is-drawn-in.md`. It derives no
+//! figure, reads no setting and keeps nothing.
+//!
+//! With them stands [`years`], for a statement and a trend, which each show a
 //! company by year. Handed the periods one filer holds, it hands back each
 //! duration that is a year, earliest first by the day it ends, and with each
 //! the instant it closes at, whether or not the filer holds a period there.
@@ -93,6 +101,7 @@ pub use arithmetic::places::{
 };
 pub use arithmetic::shorter::{Figure, Grouped, NoShorterForm, Shorter, grouped, shorter};
 pub use catalogue::catalogue;
+pub use metrics::{NoSuchMetric, currency_at};
 pub use rank::rank;
 pub use settings::Settings;
 pub use years::{HeldYear, years};

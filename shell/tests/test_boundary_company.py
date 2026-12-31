@@ -20,7 +20,7 @@ _BETWEEN_READS_S = 0.001
 _DIGITS = 3
 _STEPS = 100
 # Every place the stand-in's table names.
-_FILERS = 27
+_FILERS = 29
 
 # Places of the stand-in's table.
 _NOTED = 2
@@ -35,6 +35,8 @@ _LONG = 24
 _BEGAN_TO_PAY = 25
 _STOPPED_PAYING = 26
 _ZERO_IN_THE_OTHER = 27
+_CHANGED_CURRENCY = 28
+_VALUED_SINCE_IT_CHANGED = 29
 
 _PLAIN = {str, int, bool}
 _WHOLE = {
@@ -46,11 +48,11 @@ _PLOT_NAMES = {
     "state", "least", "greatest", "line", "height", "currency", "places"}
 _NO_CURRENCY = {"state": "none"}
 _USD = {"state": "named", "name": "USD"}
-# What analyze names a series that has nothing missing, and the two states the
+# What analyze names a series that has nothing missing, and the one state the
 # module has of its own.
 _DRAWN = "placed"
 _COUNTED = "counted"
-_NOT_PLACED_HERE = {"currency_not_shown", "refused"}
+_REFUSED = "refused"
 _PER_SHARE = [
     "discounted_cash_flow_value_per_share",
     "dividend_discount_value_per_share",
@@ -158,6 +160,12 @@ def _drawn(company, kind, name):
     [series] = [series for series in company["series"][kind]
                 if series[under] == name]
     return series["drawn"]
+
+
+def _undrawn():
+    """What a series not known to be in one currency is handed over as."""
+    [entry] = _made["catalogue"]["undrawn"]
+    return {"state": entry["name"], "said": entry["said"]}
 
 
 def _places(drawn):
@@ -306,7 +314,7 @@ class NamesTest(unittest.TestCase):
                 for record in _records(company, "drawn"):
                     self.assertIn(
                         record["drawn"]["state"],
-                        {_DRAWN, _COUNTED} | _NOT_PLACED_HERE
+                        {_DRAWN, _COUNTED, _REFUSED}
                         | {entry["name"] for entry in catalogue["undrawn"]})
 
         # The corpus reaches every reason, every note and every shape of one,
@@ -740,9 +748,10 @@ class SeriesTest(unittest.TestCase):
             for entry in _made["catalogue"]["metrics"]:
                 with self.subTest(place=place, metric=entry["name"]):
                     drawn = _drawn(company, "metrics", entry["name"])
-                    if entry["name"] in _PER_SHARE:
-                        self.assertEqual(
-                            drawn, {"state": "currency_not_shown"})
+                    if (place, entry["name"]) == (
+                            _EVERY_STATE, "graham_earnings_buying_point"):
+                        # Its history says of no year what was earned.
+                        self.assertEqual(drawn, _undrawn())
                     elif entry["shortened"]:
                         self.assertEqual(set(drawn), _PLOT_NAMES)
                         self.assertEqual(drawn["state"], _DRAWN)
@@ -751,11 +760,51 @@ class SeriesTest(unittest.TestCase):
                     else:
                         self.assertEqual(drawn, {"state": _COUNTED})
 
-    def test_the_figures_per_share_are_those_left_unplaced(self):
+    def test_the_figures_per_share_are_placed_with_their_currency(self):
         self.assertEqual(
             [entry["name"] for entry in _made["catalogue"]["metrics"]
              if entry["unit"] == "currency_per_share"],
             _PER_SHARE)
+        company = _company(_LONG)
+        for name in _PER_SHARE:
+            with self.subTest(metric=name):
+                drawn = _drawn(company, "metrics", name)
+
+                self.assertEqual(drawn["state"], _DRAWN)
+                self.assertEqual(drawn["currency"], _USD)
+                self.assertEqual(
+                    [place["state"] for place in drawn["places"]],
+                    ["stands"] * 18)
+
+    def test_the_figures_per_share_of_a_changed_currency_are_not_placed(self):
+        company = _company(_CHANGED_CURRENCY)
+
+        self.assertEqual(
+            [year["year"] for year in company["years"]],
+            [_duration(year) for year in range(2020, 2025)])
+        for name in _PER_SHARE:
+            with self.subTest(metric=name):
+                self.assertEqual(
+                    _drawn(company, "metrics", name), _undrawn())
+                # The figures themselves are still handed over.
+                self.assertEqual(
+                    [metric["state"] for at in company["results"]
+                     for metric in at["metrics"] if metric["metric"] == name],
+                    ["value"] * 5)
+
+    def test_each_figure_per_share_has_the_currency_of_its_own_year(self):
+        # The two years in the other currency have no figure, so a code taken
+        # from the year before its own would leave the line undrawn.
+        company = _company(_VALUED_SINCE_IT_CHANGED)
+
+        for name in _PER_SHARE:
+            with self.subTest(metric=name):
+                drawn = _drawn(company, "metrics", name)
+
+                self.assertEqual(drawn["state"], _DRAWN)
+                self.assertEqual(drawn["currency"], _USD)
+                self.assertEqual(
+                    _places(drawn), ["none", "none", 100, 100, 100])
 
     def test_characters_that_are_no_number_cost_their_series_alone(self):
         self.assertEqual(

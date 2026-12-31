@@ -17,6 +17,8 @@
 //! `docs/adr/where-the-plain-words-of-a-figure-are-kept.md`'s, and nothing a
 //! figure is worked out from reads one.
 
+use std::fmt;
+
 use vfi_contracts::analyze_store::{Metric, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{Concept, Period, Row};
 use vfi_contracts::fetch_analyze::Crossing;
@@ -559,6 +561,47 @@ pub(crate) fn unit(name: &str) -> Option<Unit> {
         .iter()
         .find(|derivation| derivation.entry.name == name)
         .map(|derivation| derivation.entry.unit)
+}
+
+/// The catalogue holds no metric of the name handed in. The name is never
+/// taken for some metric.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NoSuchMetric;
+
+impl fmt::Display for NoSuchMetric {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("the catalogue holds no metric of that name")
+    }
+}
+
+impl std::error::Error for NoSuchMetric {}
+
+/// The one currency code that holds every amount of money, not zero, that the
+/// entry of the metric named `metric` lists among its inputs at `row`; or
+/// none, where no one code does and where no such amount stands there. `row`
+/// is the history's at the period the metric's figure is stated at. A name the
+/// catalogue does not hold is refused.
+///
+/// For a metric stated in a currency per share, it is the currency of its
+/// figure at `row`, though the metric may read other rows: the figure stands
+/// only where an amount at its own row is not zero and every amount it joins
+/// is in that one's currency. Why is
+/// `docs/adr/which-currency-a-series-over-years-is-drawn-in.md`'s, under
+/// "Where a figure per share gets its currency".
+///
+/// It derives no figure, reads no setting and keeps nothing.
+pub fn currency_at<'row>(metric: &str, row: &'row Row) -> Result<Option<&'row str>, NoSuchMetric> {
+    let derivation = DERIVATIONS
+        .iter()
+        .find(|derivation| derivation.entry.name == metric)
+        .ok_or(NoSuchMetric)?;
+    let inputs: Vec<(&Row, Concept)> = derivation
+        .entry
+        .inputs
+        .iter()
+        .map(|concept| (row, *concept))
+        .collect();
+    Ok(reading::currency::code_of(&inputs))
 }
 
 /// The one reason a metric is absent where every input was read and its
