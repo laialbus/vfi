@@ -73,6 +73,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::select_blue_chip::INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
 
 /// Where a passage of the chapter stands, by its printed page.
@@ -116,15 +117,40 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
         name: "dividend_yield_per_share",
         meaning: "The dividends declared per common share for a year, regular and special \
                   together, over the unadjusted close at the valuation date.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Dividend,
+            Term::Declared,
+            Term::Common,
+            Term::Regular,
+            Term::SpecialDividend,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+        ],
         // The record, its title and "The name"; the chapter, page 3.
         plain_name: Part::Written(&[Piece::Said("Dividend yield")]),
         measures: Part::Written(&[
             // The record, "The derivation, in formula order".
-            Piece::Said(
-                "How much a company declared in dividends on one share in a year, compared with \
-                 the share's price on the day chosen for prices. Damodaran writes: ",
-            ),
+            Piece::Said("How much a company "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" in "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(" on one "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" in a year, compared with the "),
+            Piece::Term {
+                words: "share's price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" on the day chosen for prices. Damodaran writes: "),
             // The chapter, page 3.
             Piece::Quoted {
                 words: "The dividend yield is significant because it provides a measure of that \
@@ -132,6 +158,7 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                         balance coming from price appreciation.",
                 cited: DIVIDEND_YIELD_CITED,
             },
+            Piece::Beside(&[Term::Dividend]),
             // Follows from the definition: what the figure leaves out.
             Piece::Said(" So it leaves out any rise or fall in the share's price. "),
             // The record, "The `declined` conditions", a dividend of zero,
@@ -170,10 +197,17 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
         ]),
         // The publisher's page on its tables, what it says of the yield.
         high: Part::Written(&[
-            Piece::Said(
-                "Investment Quality Trends, a newsletter on dividend shares, gives a good \
-                 reading and a bad one. The good one: ",
-            ),
+            Piece::Said("Investment Quality Trends, a newsletter on "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", gives a good reading and a bad one. The good one: "),
             Piece::Quoted {
                 words: "High yields can translate into income and a safety cushion to comfort \
                         investors (even when the price may drop slightly).",
@@ -190,7 +224,17 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
         ]),
         // The same page, the sentence after its caution.
         low: Part::Written(&[
-            Piece::Said("Investment Quality Trends, a newsletter on dividend shares, writes that "),
+            Piece::Said("Investment Quality Trends, a newsletter on "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(", writes that "),
             Piece::Quoted {
                 words: "a very low yield will be a good indication that a company is being \
                         over-purchased and doesn't have a lot of remaining value or upside",
@@ -203,25 +247,47 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
         misleads: Part::Written(&[
             // The record, "What no check can see", "A high yield from a
             // fallen price."
-            Piece::Said(
-                "It cannot tell a generous dividend from a share price that has collapsed. Both \
-                 give a high figure. ",
-            ),
+            Piece::Said("It cannot tell a generous "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" from a "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" that has collapsed. Both give a high figure. "),
             // The same, "A special dividend.", and the chapter, page 3.
-            Piece::Said("A special dividend, which Damodaran says is "),
+            Piece::Said("A "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(", which Damodaran says is "),
             Piece::Quoted {
                 words: "paid in addition to the regular dividend",
                 cited: DIVIDEND_YIELD_CITED,
             },
+            Piece::Beside(&[Term::Regular, Term::Dividend]),
             Piece::Said(
                 ", lifts one year's figure and falls out of the next, and nothing here marks \
                  it. ",
             ),
             // The same, "The figure is a fiscal year's declared dividend".
+            Piece::Said("The dividend is the one "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
             Piece::Said(
-                "The dividend is the one declared for a year that has ended, and not what the \
-                 company will pay in the next. A cut announced after that year is not in it. ",
+                " for a year that has ended, and not what the company will pay in the next. A ",
             ),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
+            Piece::Said(" announced after that year is not in it. "),
             // The same, "The age of a past year's yield."
             Piece::Said(
                 "An older year's dividend is also set against the share price on the day chosen \
@@ -229,22 +295,43 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                  year. ",
             ),
             // Follows from the definition: for which company it is blank.
-            Piece::Said(
-                "There is no figure without a share price, or for a company that split its \
-                 shares between the end of the year and the day of the price.",
-            ),
+            Piece::Said("There is no figure without a share price, or for a company that "),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
+            Piece::Said(" its "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" between the end of the year and the day of the price."),
         ]),
         source: Part::Written(&[
             // The chapter, page 3.
             Piece::Said("Damodaran's own book, which has it as "),
             DIVIDEND_YIELD_FORM,
+            Piece::Beside(&[Term::DividendPerShare, Term::SharePrice]),
             // The record, "Source", "Where no source fixes a period or a
             // condition".
+            Piece::Said(". He speaks of the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" paid. Taking the dividend "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(", over the company's own "),
+            Piece::Term {
+                words: "financial year",
+                of: Term::FiscalYear,
+            },
             Piece::Said(
-                ". He speaks of the dividend paid. Taking the dividend declared, over the \
-                 company's own financial year, is the tool's choice. The form is one author's \
-                 account, and how a high or a low figure is read is one publisher's, Investment \
-                 Quality Trends.",
+                ", is the tool's choice. The form is one author's account, and how a high or a low \
+                 figure is read is one publisher's, Investment Quality Trends.",
             ),
         ]),
         unit: Unit::FractionOfOne,
@@ -311,6 +398,7 @@ mod tests {
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -384,5 +472,26 @@ mod tests {
             .filter(|derivation| derivation.entry.name == DIVIDEND_YIELD_PER_SHARE.entry.name)
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_YIELD_PER_SHARE.entry;
+        let used = [
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("common share", Term::Common),
+            ("regular", Term::Regular),
+            ("special", Term::SpecialDividend),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

@@ -28,6 +28,7 @@ use crate::constants::select_blue_chip::{
     SELECT_BLUE_CHIP_DIVIDEND_CRITERION_CITED, SELECT_BLUE_CHIP_YEARS,
 };
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Stated};
 
 /// The years of the window, as a sentence fills them in.
@@ -43,11 +44,28 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   of the 13 is read. It reads the criterion 'Dividend increases 5 times in the \
                   last 12 years' of Investment Quality Trends' Criteria for Select Blue Chips, \
                   and is not that criterion's count.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Dividend,
+            Term::Declared,
+            Term::Common,
+            Term::Regular,
+            Term::SpecialDividend,
+            Term::Duration,
+            Term::BlueChip,
+        ],
         // D, here and below, is "Plain words for each figure" of
         // `docs/adr/dividend-quality-heuristics.md`. D, the figure's heading.
         plain_name: Part::Written(&[
-            Piece::Said("Dividend raises in "),
+            Piece::Term {
+                words: "Dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "raises",
+                of: Term::Raise,
+            },
+            Piece::Said(" in "),
             YEARS,
             Piece::Said(" years"),
         ]),
@@ -55,32 +73,84 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
         measures: Part::Written(&[
             Piece::Said("In how many of the last "),
             YEARS,
-            Piece::Said(
-                " fiscal years the company declared more dividend per share than the year \
-                 before. It runs from 0 to ",
-            ),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "fiscal years",
+                of: Term::FiscalYear,
+            },
+            Piece::Said(" the company "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" more "),
+            Piece::Term {
+                words: "dividend per share",
+                of: Term::DividendPerShare,
+            },
+            Piece::Said(" than the year before. It runs from 0 to "),
             YEARS,
             Piece::Said("."),
         ]),
         // D, "A high figure", without its band.
-        high: Part::Written(&[Piece::Said(
-            "A high figure means the board raised the dividend in most years, through good \
-             years and bad. A habit of raising is a policy, and boards are slow to break it.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("A high figure means "),
+            Piece::Term {
+                words: "the board",
+                of: Term::Board,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "raised",
+                of: Term::Raise,
+            },
+            Piece::Said(" the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(
+                " in most years, through good years and bad. A habit of raising is a policy, and \
+                 boards are slow to break it.",
+            ),
+        ]),
         // D, "A low figure", without its band.
-        low: Part::Written(&[Piece::Said(
-            "A low figure means the dividend was flat, cut, irregular or new. A flat dividend \
-             is not a cut. A utility may hold its dividend flat for years and still pay it \
-             safely.",
-        )]),
+        low: Part::Written(&[
+            Piece::Said("A low figure means the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" was flat, "),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
+            Piece::Said(", irregular or new. A flat dividend is not a cut. A "),
+            Piece::Term {
+                words: "utility",
+                of: Term::Utility,
+            },
+            Piece::Said(" may hold its dividend flat for years and still pay it safely."),
+        ]),
         misleads: Part::Written(&[
             // D, "Where it misleads", its first item, each count of raises
             // said with no number but one.
+            Piece::Said("It reads each year's total "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(", not the "),
+            Piece::Term {
+                words: "raises",
+                of: Term::Raise,
+            },
             Piece::Said(
-                "It reads each year's total declared, not the raises announced. A raise in the \
-                 middle of a year shows in that year's total and again in the next, so one \
-                 raise can count more than once. More than one raise in one year counts once. \
-                 So it can run above the source's count of raises, and reaching the source's ",
+                " announced. A raise in the middle of a year shows in that year's total and again \
+                 in the next, so one raise can count more than once. More than one raise in one \
+                 year counts once. So it can run above the source's count of raises, and reaching \
+                 the source's ",
             ),
             // D, "Source", for the first item's number of the source's: the
             // source's own words.
@@ -90,20 +160,50 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
             },
             // D, "Where it misleads", the end of its first item, and its
             // second and third.
+            Piece::Said(" here is not the source's pass. A "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(" counts as a raise in its year, and the year after reads as a "),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
+            Piece::Said(". A "),
+            Piece::Term {
+                words: "forward split",
+                of: Term::Split,
+            },
             Piece::Said(
-                " here is not the source's pass. A special dividend counts as a raise in its \
-                 year, and the year after reads as a cut. A forward split can hide a raise, \
-                 and a reverse split can show one that never happened. ",
+                " can hide a raise, and a reverse split can show one that never happened. ",
             ),
             // D, its fourth item, each size said without its number.
-            Piece::Said(
-                "A small raise counts the same as a large one. The growth rate shows size. ",
-            ),
+            Piece::Said("A small raise counts the same as a large one. The "),
+            Piece::Term {
+                words: "growth rate",
+                of: Term::DividendGrowthRate,
+            },
+            Piece::Said(" shows size. "),
             // D, its fifth and sixth items.
+            Piece::Said("It says nothing of whether the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" is affordable. "),
+            Piece::Term {
+                words: "Payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "coverage",
+                of: Term::Coverage,
+            },
             Piece::Said(
-                "It says nothing of whether the dividend is affordable. Payout and coverage \
-                 do. A dividend that starts, or restarts after a year of nothing, is not \
-                 counted as a raise. ",
+                " do. A dividend that starts, or restarts after a year of nothing, is not counted \
+                 as a raise. ",
             ),
             // The record, "The names, and what each catalogue entry says",
             // for the years D's seventh item counts, and then that item.
@@ -115,10 +215,12 @@ pub(super) const DIVIDEND_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
         ]),
         source: Part::Written(&[
             // D, "Source".
-            Piece::Said(
-                "Criterion 1 of the Criteria for Select Blue Chips, Investment Quality Trends. \
-                 The source asks for increases ",
-            ),
+            Piece::Said("Criterion 1 of the Criteria for Select "),
+            Piece::Term {
+                words: "Blue Chips",
+                of: Term::BlueChip,
+            },
+            Piece::Said(", Investment Quality Trends. The source asks for increases "),
             Piece::Quoted {
                 words: "5 times in the last 12 years",
                 cited: SELECT_BLUE_CHIP_DIVIDEND_CRITERION_CITED,
@@ -171,6 +273,7 @@ mod tests {
     use super::DIVIDEND_PER_SHARE_INCREASE_YEARS;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -202,5 +305,26 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_PER_SHARE_INCREASE_YEARS.entry;
+        let used = [
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("common share", Term::Common),
+            ("regular", Term::Regular),
+            ("special", Term::SpecialDividend),
+            ("stated over a year", Term::Duration),
+            ("Blue Chips", Term::BlueChip),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

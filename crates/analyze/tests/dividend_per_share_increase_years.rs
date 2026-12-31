@@ -7,6 +7,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Metric, Run, Words};
 use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -591,4 +592,100 @@ fn the_count_runs_from_nothing_to_the_years_its_words_fill_in() {
             assert!(["0", "1", &*most].contains(&&*number), "{number}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// After the terms of its parts stand those its `meaning` alone uses.
+#[test]
+fn the_count_names_each_term_it_uses() {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    let parts = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    let expected: [&[(&str, ExplainedBy)]; 6] = [
+        &[("Dividend", Term("dividend")), ("raises", Term("raise"))],
+        &[
+            ("fiscal years", Term("fiscal_year")),
+            ("declared", Term("declared")),
+            ("dividend per share", Term("dividend_per_share")),
+        ],
+        &[
+            ("the board", Term("board")),
+            ("raised", Term("raise")),
+            ("dividend", Term("dividend")),
+        ],
+        &[
+            ("dividend", Term("dividend")),
+            ("cut", Term("cut")),
+            ("utility", Term("utility")),
+        ],
+        &[
+            ("declared", Term("declared")),
+            ("raises", Term("raise")),
+            ("special dividend", Term("special_dividend")),
+            ("cut", Term("cut")),
+            ("forward split", Term("split")),
+            ("growth rate", ExplainedBy::Metric("dividend_growth_rate")),
+            ("dividend", Term("dividend")),
+            ("Payout", Term("payout")),
+            ("coverage", Term("coverage")),
+        ],
+        &[("Blue Chips", Term("blue_chip"))],
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(expected) {
+        assert_eq!(named(words), expected, "{part}");
+    }
+    assert_eq!(
+        metric.terms_named,
+        [
+            Term("dividend"),
+            Term("raise"),
+            Term("fiscal_year"),
+            Term("declared"),
+            Term("dividend_per_share"),
+            Term("board"),
+            Term("cut"),
+            Term("utility"),
+            Term("special_dividend"),
+            Term("split"),
+            ExplainedBy::Metric("dividend_growth_rate"),
+            Term("payout"),
+            Term("coverage"),
+            Term("blue_chip"),
+            Term("common"),
+            Term("regular"),
+            Term("duration")
+        ]
+    );
 }
