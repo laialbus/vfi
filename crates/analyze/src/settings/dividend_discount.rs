@@ -18,6 +18,7 @@ use super::{
     read_above_zero,
 };
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Described, Part, Piece};
 
 /// `dividend_discount_required_return`. Its meaning, its unit, its preset's
@@ -70,14 +71,41 @@ impl Says for RequiredReturn {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "r, the required
         // return", after the method's name.
-        plain_name: Part::Written(&[Piece::Said("Dividend discount required return")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend discount",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said(" required return"),
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "The annual rate equity investors require of the share, which the perpetuity is \
-             divided by after the growth rate is taken from it.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("The annual rate "),
+            Piece::Term {
+                words: "equity",
+                of: Term::Equity,
+            },
+            Piece::Said(" investors require of the "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(", which the "),
+            Piece::Term {
+                words: "perpetuity",
+                of: Term::Perpetuity,
+            },
+            Piece::Said(" is divided by after the growth rate is taken from it."),
+        ]),
         // The record, "The settings", the table's unit.
-        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
+        unit: Part::Written(&[
+            Piece::Said("A rate per year, "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
+        ]),
         domain: ABOVE_ZERO,
         // The record, "The presets and their reasons", "What it is not",
         // "Why the column" and "Why this row", with the preset filled in as
@@ -85,15 +113,80 @@ impl Says for RequiredReturn {
         reason: Part::Written(&[
             Piece::Said("Its preset, "),
             Piece::Preset("dividend_discount_required_return"),
+            Piece::Said(", is the "),
+            Piece::Term {
+                words: "cost of equity",
+                of: Term::CostOfEquity,
+            },
+            Piece::Said(" of the United States "),
+            Piece::Term {
+                words: "market",
+                of: Term::Market,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "financial firms",
+                of: Term::FinancialFirm,
+            },
+            Piece::Said(" included. It is the market's rate, not the "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said("'s: no "),
+            Piece::Term {
+                words: "filing",
+                of: Term::Filing,
+            },
+            Piece::Said(" carries the "),
+            Piece::Term {
+                words: "beta",
+                of: Term::Beta,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "riskless rate",
+                of: Term::RisklessRate,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "risk premium",
+                of: Term::RiskPremium,
+            },
+            Piece::Said(" a filer's own would be built from. The "),
+            Piece::Term {
+                words: "dividend discount",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "valuation",
+                of: Term::Valuation,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "discounts",
+                of: Term::Discounted,
+            },
+            Piece::Said(" a "),
+            Piece::Term {
+                words: "flow to equity",
+                of: Term::Flow,
+            },
+            Piece::Said(", so its rate is the cost of equity, and not the "),
+            Piece::Term {
+                words: "cost of capital",
+                of: Term::CostOfCapital,
+            },
+            Piece::Said(" the "),
+            Piece::Term {
+                words: "discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
             Piece::Said(
-                ", is the cost of equity of the United States market, financial firms \
-                 included. It is the market's rate, not the filer's: no filing carries the \
-                 beta, riskless rate and risk premium a filer's own would be built from. The \
-                 dividend discount valuation discounts a flow to equity, so its rate is the \
-                 cost of equity, and not the cost of capital the discounted cash flow's preset \
-                 reads, which serves a flow to the firm. Financial firms are included because \
-                 the valuation is computed for every kind of filer, and its form is the one \
-                 Damodaran says is widely used for financial firms: ",
+                "'s preset reads, which serves a flow to the firm. Financial firms are included \
+                 because the valuation is computed for every kind of filer, and its form is the \
+                 one Damodaran says is widely used for financial firms: ",
             ),
             Piece::Quoted {
                 words: "There are two reasons why dividend discount model remain widely used \
@@ -102,23 +195,39 @@ impl Says for RequiredReturn {
                         bank or an insurance company is difficult to do.",
                 cited: SURVEY_FINANCIAL_FIRMS_CITED,
             },
+            Piece::Beside(&[
+                Term::DividendDiscount,
+                Term::FinancialFirm,
+                Term::CapitalExpenditure,
+                Term::WorkingCapital,
+                Term::Bank,
+                Term::InvestmentBank,
+                Term::Insurer,
+            ]),
         ]),
         // The record, "The presets and their reasons" and "Sources": the
         // table by its name, its row and its column, and the two lines the
         // page dates itself by.
         source: Some(Part::Written(&[
-            Piece::Said(COST_OF_CAPITAL_TABLE_SAID),
+            Piece::Shared(COST_OF_CAPITAL_TABLE_SAID),
             Piece::Said(". The preset is the "),
             Piece::Quoted {
                 words: "Cost of Equity",
                 cited: COST_OF_CAPITAL_TABLE_CITED,
             },
+            Piece::Beside(&[Term::CostOfEquity]),
             Piece::Said(" of the row "),
             Piece::Quoted {
                 words: "Total Market",
                 cited: COST_OF_CAPITAL_TABLE_CITED,
             },
-            Piece::Said(", written as a fraction of one. The page says: "),
+            Piece::Beside(&[Term::Market]),
+            Piece::Said(", written as "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said(". The page says: "),
             Piece::Quoted {
                 words: "Data used is as of January 2026",
                 cited: COST_OF_CAPITAL_TABLE_CITED,
@@ -137,13 +246,36 @@ impl Says for PerpetualGrowthRate {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "g, the growth
         // rate", after the method's name.
-        plain_name: Part::Written(&[Piece::Said("Dividend discount growth rate")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend discount",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said(" growth rate"),
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "The annual rate the dividend grows at for ever, from the base.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("The annual rate the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" grows at for ever, from "),
+            Piece::Term {
+                words: "the base",
+                of: Term::BaseDividend,
+            },
+            Piece::Said("."),
+        ]),
         // The record, "The settings", the table's unit.
-        unit: Part::Written(&[Piece::Said("A rate per year, a fraction of one.")]),
+        unit: Part::Written(&[
+            Piece::Said("A rate per year, "),
+            Piece::Term {
+                words: "a fraction of one",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
+        ]),
         domain: ABOVE_MINUS_ONE,
         // The record, "The presets and their reasons", with the preset filled
         // in as analyze writes it, the survey's page in its citation and the
@@ -151,24 +283,76 @@ impl Says for PerpetualGrowthRate {
         reason: Part::Written(&[
             Piece::Said("Its preset, "),
             Piece::Preset("dividend_discount_growth_rate"),
+            Piece::Said(", is the "),
+            Piece::Term {
+                words: "inflation",
+                of: Term::Inflation,
+            },
+            Piece::Said(" the Federal Reserve takes as its goal. A "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" growing at expected inflation holds its "),
+            Piece::Term {
+                words: "purchasing power",
+                of: Term::PurchasingPower,
+            },
+            Piece::Said(" for ever and grows at no "),
+            Piece::Term {
+                words: "real",
+                of: Term::Real,
+            },
+            Piece::Said(" rate, which is below the "),
+            Piece::Term {
+                words: "nominal",
+                of: Term::Nominal,
+            },
             Piece::Said(
-                ", is the inflation the Federal Reserve takes as its goal. A dividend growing \
-                 at expected inflation holds its purchasing power for ever and grows at no real \
-                 rate, which is below the nominal growth of any economy that grows in real \
-                 terms. That is the limit Damodaran states of this rate: ",
+                " growth of any economy that grows in real terms. That is the limit Damodaran \
+                 states of this rate: ",
             ),
             Piece::Quoted {
                 words: "it cannot exceed the growth rate of the economy in which the firm \
                         operates",
                 cited: SURVEY_GROWTH_LIMIT_CITED,
             },
+            Piece::Said(". The "),
+            Piece::Term {
+                words: "required return",
+                of: Term::RequiredReturn,
+            },
             Piece::Said(
-                ". The required return's preset is nominal, so the growth beside it is too, and \
-                 the preset credits no filer with growth it has not shown. The preset is this \
-                 setting's own value, and it is not read from the discounted cash flow's \
-                 terminal growth rate, which is the rate of a firm's flow after a forecast. \
-                 Moving one does not move the other.",
+                "'s preset is nominal, so the growth beside it is too, and the preset credits no ",
             ),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said(
+                " with growth it has not shown. The preset is this setting's own value, and it is \
+                 not read from the ",
+            ),
+            Piece::Term {
+                words: "discounted cash flow",
+                of: Term::DiscountedCashFlow,
+            },
+            Piece::Said("'s "),
+            Piece::Term {
+                words: "terminal growth rate",
+                of: Term::TerminalGrowthRate,
+            },
+            Piece::Said(", which is the rate of a firm's "),
+            Piece::Term {
+                words: "flow",
+                of: Term::Flow,
+            },
+            Piece::Said(" after a "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said(". Moving one does not move the other."),
         ]),
         // The record, "The presets and their reasons": the statement by its
         // name, and the sentence of it that states the goal.
@@ -183,6 +367,11 @@ impl Says for PerpetualGrowthRate {
                         stability mandates.",
                 cited: LONGER_RUN_GOALS_CITED,
             },
+            Piece::Beside(&[
+                Term::Inflation,
+                Term::ConsumptionPriceIndex,
+                Term::FederalReserveMandates,
+            ]),
         ])),
     };
 }
@@ -191,11 +380,37 @@ impl Says for BaseYears {
     const SAID: Described = Described {
         // The record, "The derivation, in formula order": "n, the base
         // years", after the method's name.
-        plain_name: Part::Written(&[Piece::Said("Dividend discount base years")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend discount",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "base",
+                of: Term::BaseDividend,
+            },
+            Piece::Said(" years"),
+        ]),
         // The record, "The settings", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "How many years the base dividend is the mean of, ending at the year computed at.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("How many years the "),
+            Piece::Term {
+                words: "base dividend",
+                of: Term::BaseDividend,
+            },
+            Piece::Said(" is "),
+            Piece::Term {
+                words: "the mean",
+                of: Term::Mean,
+            },
+            Piece::Said(" of, ending at "),
+            Piece::Term {
+                words: "the year computed at",
+                of: Term::YearComputedAt,
+            },
+            Piece::Said("."),
+        ]),
         // The record, "The settings", the table's unit.
         unit: Part::Written(&[Piece::Said("Years.")]),
         domain: FROM_TWO,
@@ -206,17 +421,66 @@ impl Says for BaseYears {
             Piece::Preset("dividend_discount_base_years"),
             Piece::Said(" annual steps hold "),
             Piece::Preset("dividend_discount_base_years"),
-            Piece::Said(" dividend decisions, and "),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "dividend decisions",
+                of: Term::DividendDecision,
+            },
+            Piece::Said(", and "),
             Piece::Preset("dividend_discount_base_years"),
-            Piece::Said(
-                " fiscal years are inside the structured history of any filer that has filed \
-                 XBRL since its phase-in. One year's special dividend then moves the base by 1/",
-            ),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "fiscal years",
+                of: Term::FiscalYear,
+            },
+            Piece::Said(" are inside the "),
+            Piece::Term {
+                words: "structured history",
+                of: Term::StructuredHistory,
+            },
+            Piece::Said(" of any "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said(" that has "),
+            Piece::Term {
+                words: "filed",
+                of: Term::Filing,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "XBRL",
+                of: Term::Xbrl,
+            },
+            Piece::Said(" since its "),
+            Piece::Term {
+                words: "phase-in",
+                of: Term::PhaseIn,
+            },
+            Piece::Said(". One year's "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(" then moves "),
+            Piece::Term {
+                words: "the base",
+                of: Term::BaseDividend,
+            },
+            Piece::Said(" by 1/"),
             Piece::Preset("dividend_discount_base_years"),
-            Piece::Said(
-                " of itself. It is a setting of its own, and not the years the dividend growth \
-                 rate compounds over.",
-            ),
+            Piece::Said(" of itself. It is a setting of its own, and not the years the "),
+            Piece::Term {
+                words: "dividend growth rate",
+                of: Term::DividendGrowthRate,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "compounds",
+                of: Term::Compounding,
+            },
+            Piece::Said(" over."),
         ]),
         // The record, "The presets and their reasons": "No source fixes it".
         source: Some(Part::Written(&[Piece::Said(

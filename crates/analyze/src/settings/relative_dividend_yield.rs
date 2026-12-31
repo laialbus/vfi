@@ -6,6 +6,7 @@ use std::num::NonZeroU16;
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
 use crate::constants::select_blue_chip::INVESTMENT_QUALITY_TRENDS_YIELDS_CITED;
+use crate::terms::Term;
 use crate::words::{Described, Part, Piece};
 
 /// `relative_dividend_yield_years`. Its meaning, its unit and its preset's
@@ -36,12 +37,37 @@ impl Says for RelativeYieldYears {
     const SAID: Described = Described {
         // The record, "One metric, one term, one setting": relative yield's
         // n, after the figure's name.
-        plain_name: Part::Written(&[Piece::Said("Relative dividend yield years")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Relative dividend yield",
+                of: Term::RelativeDividendYield,
+            },
+            Piece::Said(" years"),
+        ]),
         // The record, "The setting", the table's meaning.
-        meaning: Part::Written(&[Piece::Said(
-            "How many years before the year stated at have their yields, each at its own \
-             year's end, taken into the mean the current yield is set over.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("How many years before "),
+            Piece::Term {
+                words: "the year stated at",
+                of: Term::YearStatedAt,
+            },
+            Piece::Said(" have their "),
+            Piece::Term {
+                words: "yields",
+                of: Term::DividendYield,
+            },
+            Piece::Said(", each at its own "),
+            Piece::Term {
+                words: "year's end",
+                of: Term::YearEnd,
+            },
+            Piece::Said(", taken into "),
+            Piece::Term {
+                words: "the mean",
+                of: Term::Mean,
+            },
+            Piece::Said(" the current yield is set over."),
+        ]),
         // The record, "The setting", the table's unit.
         unit: Part::Written(&[Piece::Said("Years.")]),
         domain: DOMAIN,
@@ -51,33 +77,111 @@ impl Says for RelativeYieldYears {
         // read, the year of the phase-in left out and each other setting
         // said by what it is of.
         reason: Part::Written(&[
-            Piece::Said("The history holds it: the figure reads the year stated at and the "),
+            Piece::Said("The history holds it: the figure reads "),
+            Piece::Term {
+                words: "the year stated at",
+                of: Term::YearStatedAt,
+            },
+            Piece::Said(" and the "),
             Piece::Preset("relative_dividend_yield_years"),
-            Piece::Said(
-                " years before it, and those are inside the structured history of any filer \
-                 that has filed XBRL since its phase-in. A special dividend in one past year \
-                 moves the mean by 1/",
-            ),
+            Piece::Said(" years before it, and those are inside the "),
+            Piece::Term {
+                words: "structured history",
+                of: Term::StructuredHistory,
+            },
+            Piece::Said(" of any "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said(" that has "),
+            Piece::Term {
+                words: "filed",
+                of: Term::Filing,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "XBRL",
+                of: Term::Xbrl,
+            },
+            Piece::Said(" since its "),
+            Piece::Term {
+                words: "phase-in",
+                of: Term::PhaseIn,
+            },
+            Piece::Said(". A "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(" in one past year moves "),
+            Piece::Term {
+                words: "the mean",
+                of: Term::Mean,
+            },
+            Piece::Said(" by 1/"),
             Piece::Preset("relative_dividend_yield_years"),
+            Piece::Said(" of itself. Each further year widens the "),
+            Piece::Term {
+                words: "split exposure",
+                of: Term::SplitExposure,
+            },
+            Piece::Said(": a "),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
+            Piece::Said(" dated after the earliest past "),
+            Piece::Term {
+                words: "period end",
+                of: Term::PeriodEnd,
+            },
+            Piece::Said(" read "),
+            Piece::Term {
+                words: "makes the figure absent",
+                of: Term::AbsentFigure,
+            },
             Piece::Said(
-                " of itself. Each further year widens the split exposure: a split dated after \
-                 the earliest past period end read makes the figure absent, so a longer window \
-                 makes more filers absent, for longer. What the preset does not claim: \
-                 Investment Quality Trends says ",
+                ", so a longer window makes more filers absent, for longer. What the preset does \
+                 not claim: Investment Quality Trends says ",
             ),
             Piece::Quoted {
                 words: "The dividend yields indicating the Undervalue area have been \
                         established over multiple market cycles.",
                 cited: INVESTMENT_QUALITY_TRENDS_YIELDS_CITED,
             },
+            Piece::Beside(&[Term::DividendYield, Term::UndervalueArea, Term::MarketCycle]),
             Piece::Said(" "),
             Piece::Preset("relative_dividend_yield_years"),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "year-ends",
+                of: Term::YearEnd,
+            },
             Piece::Said(
-                " year-ends are not shown to span that. A user who wants a longer history sets \
-                 it, and the result records the value used. It is a setting of its own, and not \
-                 the years the dividend growth rate compounds over or the dividend discount's \
-                 base years. Moving one moves no other.",
+                " are not shown to span that. A user who wants a longer history sets it, and the \
+                 result records the value used. It is a setting of its own, and not the years the ",
             ),
+            Piece::Term {
+                words: "dividend growth rate",
+                of: Term::DividendGrowthRate,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "compounds",
+                of: Term::Compounding,
+            },
+            Piece::Said(" over or the "),
+            Piece::Term {
+                words: "dividend discount",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said("'s "),
+            Piece::Term {
+                words: "base",
+                of: Term::BaseDividend,
+            },
+            Piece::Said(" years. Moving one moves no other."),
         ]),
         // The record, "The setting": "No source fixes it".
         source: Some(Part::Written(&[Piece::Said(
