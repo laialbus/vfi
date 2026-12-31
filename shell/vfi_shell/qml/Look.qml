@@ -81,7 +81,7 @@ QtObject {
     readonly property int otherMode:
         dark ? Qt.ColorScheme.Light : Qt.ColorScheme.Dark
 
-    // Colour: nine in each mode, one to a job, and none without one. A view
+    // Colour: ten in each mode, one to a job, and none without one. A view
     // reads a colour by its name here and never by the mode. On each line
     // the dark mode's value stands first and the light mode's second.
     //
@@ -123,13 +123,27 @@ QtObject {
     // The mark of which view is open, beside its name. Light: Kakishibu-iro,
     // "Persimmon-juice color". Dark: Mizugaki, "Water persimmon".
     readonly property color chosenInk: dark ? "#b56c60" : "#934337"
-    // A rule: under the titles of columns, between two rows, under a field,
+    // A rule: under the titles of columns, between two rows, around a field,
     // the zero line of a trend, and a scroll track. Light: Rikyūcha, "Sen no
     // Rikyū's tea". Dark: Ginnezumi, "Silver-grey".
     readonly property color ruleInk: dark ? "#97867c" : "#826b58"
     // A column of a trend. Light: Koke-iro, "Moss color". Dark: Sabiseiji,
     // "Rusty celadon".
     readonly property color columnInk: dark ? "#898a74" : "#8b7d3a"
+    // What a pointer rests on: the background of that thing, and nothing else.
+    // It is laid thin, as clear glass is, so that the page shows through. Both
+    // values are this file's own choice: a light, cool blue on paper, and on
+    // ink a blue near to black, a glass that is smoked. None of the names above
+    // is of such a glass. It darkens the page a little in both modes. One that
+    // lightened it enough to be seen would, in the dark mode, leave the words of
+    // an absence too near it to be read, and in the light mode white itself is
+    // not light enough.
+    readonly property color restedTint: dark ? "#001018" : "#7ec3e0"
+    // How much of that tint is laid over the page. In the light mode the room is
+    // narrow: any less is missed, and any more takes the words of an absence
+    // below what can be read. In the dark mode every text gains by more of it,
+    // and this is little over the least that is seen.
+    readonly property real restedAlpha: dark ? 0.65 : 0.28
     // How far the bed of a scroll track and the rule between two rows are
     // faded, so that each is the rule's colour again and no further colour.
     readonly property real faded: 0.25
@@ -137,17 +151,17 @@ QtObject {
     // answered at once and by no second colour.
     readonly property real held: 0.5
 
-    // The sign of a thing that a pointer rests on: a wash behind it, and an
-    // edge on two sides of the wash, both in the colour of what is pressed.
-    //
-    // How strong the wash is. Every text that stands on it stays readable, and
-    // the text nearest the least the measure asks sets how far it can go: much
-    // less in the dark mode, where the words of an absence are near it on the
-    // bare ground.
-    readonly property real restedWash: dark ? 0.025 : 0.08
-    // How thick an edge is: twice a rule, so that it is seen at once where the
-    // wash alone would be missed, and is not taken for a rule that stands.
-    readonly property int restedEdge: 2 * rule
+    // How round the corners are of what is filled or outlined for a thing
+    // pressed or typed into: a quarter of a row's height, so that they are seen
+    // to be round at once and a row's sides are still straight for half its
+    // height. A shape narrower than twice this has ends that are half circles.
+    readonly property int roundness: 10
+    // The sign beside what is open and the mark of the row picked: the least
+    // width whose round ends can be seen.
+    readonly property int markWidth: 4
+    // How far past a scroll track the background under a pointer goes, so that
+    // it is seen on the page and not only through the track's bed.
+    readonly property int trackAround: 4
 
     // How far a list fades while another is made, so that it is seen to be the
     // last one and can still be read.

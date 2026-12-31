@@ -8,6 +8,7 @@ Item {
 
     required property Look look
     required property Flickable over
+    property bool rested: resting.hovered && visible
 
     width: look.trackWidth
     visible: over.visibleArea.heightRatio < 1
@@ -18,13 +19,15 @@ Item {
 
     Press.Answer {
         anchors.fill: parent
+        anchors.margins: -track.look.trackAround
         look: track.look
-        upright: true
-        shown: resting.hovered && track.visible
+        shown: track.rested
     }
 
     Rectangle {
+        objectName: "bed"
         anchors.fill: parent
+        radius: track.look.roundness
         color: track.look.ruleInk
         opacity: track.look.faded
     }
@@ -43,6 +46,7 @@ Item {
             ? travel * track.over.visibleArea.yPosition
               / (1 - track.over.visibleArea.heightRatio)
             : 0
+        radius: track.look.roundness
         color: track.look.ruleInk
 
         // The thumb's middle, found by an anchor, is where a press leads it.

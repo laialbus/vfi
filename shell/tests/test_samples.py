@@ -19,6 +19,7 @@ from PySide6.QtCore import (
     QCoreApplication,
     QEvent,
     QObject,
+    QPoint,
     QPointF,
     Qt,
     QTimer,
@@ -44,8 +45,19 @@ _GIVE_UP_AFTER_MS = 10_000
 # this far from the centre it was given.
 _HALF_A_PIXEL = 0.5
 
+# The words of the things shown at rest and under a pointer, in their order.
+_RESTING_KINDS = ("view", "press", "title", "company", "absence", "hint")
+
+# How many steps the page is scrolled by under a pointer that is still.
+_SCROLLS = 40
+
 # How many of one digit are measured in a row.
 _MANY = 20
+
+# How far a colour as drawn may be from the one worked out, in each part, and
+# how far past a round corner, in pixels, the drawing softens its edge.
+_A_STEP_OF_COLOUR = 2
+_PAST_A_CORNER = 2.5
 
 
 def _figure(text, rounded=True, noted_sign=False, noted_size=False):
@@ -84,6 +96,17 @@ SAMPLES = {
         "figure and sentence on it is invented. Nothing here is read from a "
         "filing, a store or the engine."),
     "lightOrDark": "Show this invented page in the other mode, light or dark",
+    "resting": {
+        "heading": "Where a pointer rests, over invented things",
+        "stand": ["At rest", "Under a pointer",
+                  "A proposal: the same with a lighter edge inside"],
+        "view": "An invented view that is open",
+        "press": "An invented thing to press",
+        "title": "An invented measure to rank by",
+        "company": "Invented Fir Mills, picked",
+        "absence": "None was read.",
+        "hint": "An invented field to type in",
+    },
     "type": {
         "heading": "Four kinds of text, over invented words",
         "aHeadingName": "A heading",
@@ -303,12 +326,30 @@ def _leave(view):
     _rest(view, QPointF(1, 1))
 
 
+def _shapes(item):
+    """Each filled or outlined shape in sight under an item."""
+    return [found for found in _under(item)
+            if found.inherits("QQuickRectangle") and found.isVisible()
+            and found.opacity() > 0]
+
+
+def _nearer(colour, one, other):
+    """Whether a colour is nearer to one colour than to another."""
+    def off(to):
+        return sum(abs(part - its) for part, its in zip(
+            colour.getRgb(), to.getRgb()))
+    return off(one) < off(other)
+
+
 def _signs(item):
-    """Where each sign of a resting pointer in sight under an item stands."""
+    """Where each sign of a resting pointer in sight under an item stands, but
+    for those of the sample that shows what one looks like."""
+    shown = [sign for kinds in _named(item, "kinds")
+             for sign in _named(kinds, "answer")]
     return [found.mapRectToScene(found.boundingRect())
             for found in _under(item)
             if found.objectName() == "answer" and found.isVisible()
-            and found.childItems()]
+            and found.childItems() and found not in shown]
 
 
 def _type(view, key, text=""):
@@ -427,7 +468,14 @@ class SamplesTest(unittest.TestCase):
         look's own sign wherever a cell, a note or the line on the digits
         shown is handed one."""
         texts = [SAMPLES["notice"], SAMPLES["lightOrDark"],
-                 *SAMPLES["type"].values()]
+                 SAMPLES["resting"]["heading"]]
+        for stands in SAMPLES["resting"]["stand"]:
+            texts += [stands, *(
+                SAMPLES["resting"][kind] for kind in _RESTING_KINDS
+                # The proposal leaves the field out.
+                if (stands, kind) != (SAMPLES["resting"]["stand"][-1],
+                                      "hint"))]
+        texts += SAMPLES["type"].values()
         titles = SAMPLES["rows"]["titles"]
         for group in SAMPLES["rows"]["groups"]:
             texts.append(group["heading"])
@@ -475,6 +523,8 @@ class SamplesTest(unittest.TestCase):
                 colour = item.property(bound)
                 if isinstance(colour, QColor):
                     shown.append(colour.name())
+            if item.objectName() == "outline":
+                shown.append(_asked(item, "border.color").name())
         return shown
 
     def test_the_page_loads_with_no_complaint(self):
@@ -528,9 +578,86 @@ class SamplesTest(unittest.TestCase):
         self.assertEqual(self.shown(), self.handed())
         self.assertEqual(self.said_by_the_qml(), [])
 
-    def assert_answers(self, thing, stands=None):
+    def assert_round(self, shape, colour):
+        """A shape has the look's round corners: each shows what is behind the
+        shape, and between them it is drawn in its colour."""
+        self.assertEqual(
+            shape.property("radius"), self.look.property("roundness"))
+        at = shape.mapRectToScene(shape.boundingRect()).toAlignedRect()
+        image = self.view.grabWindow()
+        ground = self.look.property("ground")
+        for x in (at.left(), at.right()):
+            for y in (at.top(), at.bottom()):
+                self.assertTrue(_nearer(
+                    image.pixelColor(x, y), ground, colour), (x, y))
+        # An edge that falls between two pixels is seen in one of them.
+        self.assertTrue(any(
+            _nearer(image.pixelColor(at.center().x(), y), colour, ground)
+            for y in (at.bottom(), at.bottom() - 1)))
+
+    def assert_background(self, sign, was, before, within):
+        """The one thing drawn for a pointer is a background in the look's
+        tint with round corners: no line stands on its edge, each corner shows
+        what is behind it, and no text is there to be cut."""
+        now = self.view.grabWindow()
+        (background,) = [shape for shape in _shapes(self.view.contentItem())
+                         if shape not in before]
+        tint = self.look.property("restedTint")
+        alpha = self.look.property("restedAlpha")
+        self.assertEqual(background.property("color"), tint)
+        self.assertEqual(background.opacity(), alpha)
+        radius = background.property("radius")
+        self.assertGreater(radius, 0)
+        shape = sign.toAlignedRect()
+        # Where the ground alone was, the outermost line of it is the tint laid
+        # over the ground, as all of it is, but for its corners.
+        ground = self.look.property("ground")
+        laid = 0
+        keeps = int(radius) + 1
+        # A side that falls between two pixels is read in from its soft edge.
+        whole = shape.adjusted(*(
+            step * (side != round(side)) for step, side in zip(
+                (1, 1, -1, -1), sign.getCoords())))
+        across = range(whole.left() + keeps, whole.right() - keeps)
+        down = range(whole.top() + keeps, whole.bottom() - keeps)
+        for x, y in (*((x, y) for x in across
+                       for y in (whole.top(), whole.bottom())),
+                     *((x, y) for y in down
+                       for x in (whole.left(), whole.right()))):
+            if (not within.contains(QPointF(x, y))
+                    or not now.rect().contains(QPoint(x, y))
+                    or was.pixelColor(x, y) != ground):
+                continue
+            laid += 1
+            for part, under, over in zip(
+                    now.pixelColor(x, y).getRgb(), ground.getRgb(),
+                    tint.getRgb()):
+                self.assertAlmostEqual(
+                    part, over * alpha + under * (1 - alpha),
+                    delta=_A_STEP_OF_COLOUR, msg=(x, y))
+        self.assertGreater(laid, 0)
+        cut = set()
+        for x_from, x_step in ((shape.left(), 1), (shape.right(), -1)):
+            for y_from, y_step in ((shape.top(), 1), (shape.bottom(), -1)):
+                for along in range(int(radius)):
+                    for up in range(int(radius)):
+                        off = ((radius - along - 0.5) ** 2
+                               + (radius - up - 0.5) ** 2) ** 0.5
+                        at = QPoint(
+                            x_from + along * x_step, y_from + up * y_step)
+                        if (off > radius + _PAST_A_CORNER
+                                and within.contains(QPointF(at))
+                                and now.rect().contains(at)):
+                            cut.add((x_from, y_from))
+                            self.assertEqual(
+                                now.pixelColor(at), ground, at)
+        # A thing half out of sight shows the corners of the other half.
+        self.assertGreaterEqual(len(cut), 2)
+
+    def assert_answers(self, thing, stands=None, within=None):
         """A thing shows the one sign in sight while a pointer rests on it, and
-        is drawn as it was once the pointer leaves. Its texts stay put."""
+        is drawn as it was once the pointer leaves. Its texts stay put. What
+        is out of sight of the item it stands within shows none."""
         def texts():
             return [(text.property("text"),
                      text.mapRectToScene(text.boundingRect()).getRect())
@@ -540,14 +667,18 @@ class SamplesTest(unittest.TestCase):
         _leave(self.view)
         self.assertEqual(_signs(self.view.contentItem()), [])
         was, stood = self.view.grabWindow(), texts()
+        before = _shapes(self.view.contentItem())
+        within = within or self.view.contentItem()
+        within = within.mapRectToScene(within.boundingRect())
 
         _rest(self.view, stands or thing)
 
         (sign,) = _signs(self.view.contentItem())
-        where = thing.mapRectToScene(thing.boundingRect())
+        where = thing.mapRectToScene(thing.boundingRect()).intersected(within)
         self.assertTrue(
             sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
         self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assert_background(sign, was, before, within)
         self.assertEqual(texts(), stood)
         _leave(self.view)
         self.assertEqual(_signs(self.view.contentItem()), [])
@@ -584,6 +715,105 @@ class SamplesTest(unittest.TestCase):
                     self.assert_answers(thing, thing.mapToScene(
                         QPointF(1, thing.height() / 2)))
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_each_kind_is_shown_at_rest_and_under_a_pointer_side_by_side(self):
+        kinds = _named(self.page, "kinds")
+        self.assertEqual(len(kinds), len(SAMPLES["resting"]["stand"]))
+        names = ("aView", "aPress", "aTitle", "aRow", "aField", "aBar",
+                 "aTrack")
+        for which, (stands, rests, panes) in enumerate(zip(
+                kinds, (0, len(names), 0), (0, 0, len(names) - 1),
+                strict=True)):
+            shown = [sign for sign in _named(stands, "answer")
+                     if sign.isVisible() and sign.childItems()]
+            self.assertEqual(len(shown), rests)
+            self.assertEqual(
+                len([pane for pane in _named(stands, "glass")
+                     if pane.isVisible()]), panes)
+            for name in names:
+                (thing,) = _named(stands, name)
+                self.assertIs(
+                    thing.isVisible(), (name, panes > 0) != ("aField", True))
+                # None of them answers a pointer or a press.
+                self.assertFalse(thing.isEnabled())
+                (same,) = _named(kinds[0], name)
+                self.assertAlmostEqual(
+                    thing.mapToItem(self.page, QPointF(0, 0)).y(),
+                    same.mapToItem(self.page, QPointF(0, 0)).y())
+                _rest(self.view, thing)
+                self.assertEqual(_signs(self.view.contentItem()), [])
+            if which == 0:
+                for name, colour in (("picked", "chosenInk"),
+                                     ("bed", None), ("thumb", None),
+                                     ("outline", "ruleInk")):
+                    shapes = _named(stands, name)
+                    self.assertGreater(len(shapes), 0)
+                    for shape in shapes:
+                        if colour:
+                            self.assert_round(
+                                shape, self.look.property(colour))
+                        else:
+                            self.assertEqual(
+                                shape.property("radius"),
+                                self.look.property("roundness"))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_row_is_left_as_the_page_scrolls_under_a_still_pointer(self):
+        (sheet,) = _named(self.page, "sheet")
+        rows = [row for row, _ in self.rows_shown()]
+        top = rows[0].mapToItem(
+            sheet.property("contentItem"), QPointF(0, 0)).y()
+        sheet.setProperty("contentY", top)
+        self.settle()
+        at = rows[0].mapToScene(QPointF(1, rows[0].height() / 2))
+        _rest(self.view, at)
+        met = set()
+        step = self.look.property("rowHeight") / 4
+        for _ in range(_SCROLLS):
+            under = [row for row in rows if row.mapRectToScene(
+                row.boundingRect()).contains(at)]
+            signs = _signs(self.view.contentItem())
+            self.assertEqual(len(signs), len(under))
+            for sign, row in zip(signs, under):
+                self.assertTrue(sign.adjusted(0, 0, 0, 1).contains(at))
+                met.add(rows.index(row))
+            sheet.setProperty("contentY", sheet.property("contentY") + step)
+            self.assertFalse(self.view.grabWindow().isNull())
+        # From the first row to another, and over what is no row.
+        self.assertGreater(len(met), 1)
+        # A pointer moved once the page has moved is answered where it is.
+        for row in rows[-1:]:
+            sheet.setProperty("contentY", row.mapToItem(
+                sheet.property("contentItem"), QPointF(0, 0)).y())
+            self.settle()
+            self.assert_answers(
+                row, row.mapToScene(QPointF(1, row.height() / 2)))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_column_of_a_trend_and_its_marks_keep_their_corners(self):
+        (sheet,) = _named(self.page, "sheet")
+        years = [year for year in _named(self.page, "year")]
+        sheet.setProperty("contentY", years[0].mapToItem(
+            sheet.property("contentItem"), QPointF(0, 0)).y())
+        self.settle()
+        image = self.view.grabWindow()
+        columns = [column for column in _named(self.page, "column")
+                   if column.isVisible()]
+        self.assertGreater(len(columns), 0)
+        for column in columns:
+            self.assertEqual(column.property("radius"), 0)
+            at = column.mapRectToScene(column.boundingRect()).toRect()
+            # The corners away from the zero line, which is drawn over one end.
+            y = at.bottom() - 1 if column.y() == _named(
+                column.parentItem(), "zero")[0].y() else at.top() + 1
+            for x in (at.left(), at.right()):
+                self.assertEqual(
+                    image.pixelColor(x, y), self.look.property("columnInk"))
+        for name in ("zero", "mark", "rule"):
+            shapes = _named(self.page, name)
+            self.assertGreater(len(shapes), 0)
+            for shape in shapes:
+                self.assertEqual(shape.property("radius"), 0, name)
 
     def test_a_track_with_nothing_to_lead_shows_no_sign(self):
         (sheet,) = _named(self.page, "sheet")
@@ -1003,7 +1233,7 @@ class SamplesTest(unittest.TestCase):
         samples = _named(self.page, "sample")
 
         others = [SAMPLES[name]["heading"] for name in (
-            "type", "trend", "change", "field")]
+            "resting", "type", "trend", "change", "field")]
         self.assertEqual(
             len(samples), len(SAMPLES["rows"]["groups"]) + len(others))
         self.assertEqual(scale, sorted(set(scale)))

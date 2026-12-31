@@ -44,10 +44,12 @@ Item {
         rowKeys.sought();
     }
 
+    // Where the places end, past the room for the mark of the row picked.
+    readonly property real placeRight: look.markWidth + look.listPlace
     // Where a name, a ticker and the first column of figures begin. A list
     // whose companies have no place keeps no room for one.
-    readonly property real nameLeft:
-        view.placed ? look.listPlace + look.spaceNear : 0
+    readonly property real nameLeft: view.placed
+        ? placeRight + look.spaceNear : look.markWidth + look.spaceClose
     readonly property real tickerLeft:
         nameLeft + look.listName + look.spaceNear
     readonly property real figuresLeft: tickerLeft + look.listTicker
@@ -72,9 +74,11 @@ Item {
 
         implicitHeight: words.height
 
-        // Down to the rule the titles stand on.
+        // Down to the rule the titles stand on, and past the words on either
+        // side, so that no corner is cut from under one.
         Press {
             anchors.fill: words
+            anchors.leftMargin: -title.look.spaceClose
             anchors.rightMargin: -title.look.spaceClose
             anchors.bottomMargin: -title.look.spaceClose
             enabled: false
@@ -396,7 +400,7 @@ Item {
                     anchors.bottom: rule.top
                     anchors.bottomMargin: ranked.look.spaceClose
                     visible: ranked.view.placed
-                    width: ranked.look.listPlace
+                    width: ranked.placeRight
                     signRoom: 0
                     says: ranked.view.titles.place
                 }
@@ -575,10 +579,10 @@ Item {
             // stands, so that it is the right one as the list moves under a
             // pointer that is still.
             readonly property Item rested: {
+                // Of the window's place: the handler's own moves with the rows.
+                const on = mapFromItem(null, over.point.scenePosition);
                 const at = over.hovered
-                    ? indexAt(over.point.position.x + contentX,
-                              over.point.position.y + contentY)
-                    : -1;
+                    ? indexAt(on.x + contentX, on.y + contentY) : -1;
                 const row = at < 0 ? null : itemAtIndex(at);
                 return row && !row.heads ? row : null;
             }
@@ -588,6 +592,8 @@ Item {
             anchors.bottom: foot.top
             anchors.left: parent.left
             anchors.right: track.left
+            // Clear of the background under a pointer on the track.
+            anchors.rightMargin: ranked.look.trackAround
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.AutoFlickIfNeeded
@@ -622,13 +628,17 @@ Item {
             }
 
             // Behind the rows, and moved with them: a list gives what is
-            // declared in it no place among its rows.
+            // declared in it no place among its rows. It is as wide as what is
+            // in sight of a row, so that its corners are, and ends above the
+            // rule under the row.
             Press {
                 parent: list.contentItem
                 z: -1
+                x: list.contentX
                 y: list.rested?.y ?? 0
-                width: ranked.rowWidth
-                height: list.rested?.height ?? 0
+                width: Math.min(ranked.rowWidth, list.width)
+                height: list.rested
+                    ? list.rested.height - ranked.look.rule : 0
                 enabled: false
                 look: ranked.look
                 rested: list.rested !== null
@@ -712,8 +722,9 @@ Item {
                             objectName: "mark"
                             anchors.verticalCenter: name.verticalCenter
                             visible: row.line.cik === ranked.view.pickedCik
-                            width: ranked.look.rule
+                            width: ranked.look.markWidth
                             height: name.height
+                            radius: ranked.look.roundness
                             color: ranked.look.chosenInk
                         }
 
@@ -721,7 +732,7 @@ Item {
                             objectName: "place"
                             look: ranked.look
                             anchors.right: parent.left
-                            anchors.rightMargin: -ranked.look.listPlace
+                            anchors.rightMargin: -ranked.placeRight
                             anchors.verticalCenter: parent.verticalCenter
                             visible: text.length > 0
                             text: row.line.place
@@ -921,6 +932,8 @@ Item {
             anchors.top: list.top
             anchors.bottom: list.bottom
             anchors.right: parent.right
+            anchors.rightMargin: ranked.look.spaceClose
+            anchors.bottomMargin: ranked.look.spaceClose
             width: ranked.look.trackWidth
 
             HoverHandler {
@@ -929,9 +942,9 @@ Item {
 
             Press {
                 anchors.fill: parent
+                anchors.margins: -ranked.look.trackAround
                 enabled: false
                 look: ranked.look
-                upright: true
                 rested: resting.hovered && track.leads
             }
 
@@ -939,6 +952,7 @@ Item {
                 objectName: "bed"
                 anchors.fill: parent
                 visible: track.leads
+                radius: ranked.look.roundness
                 color: ranked.look.ruleInk
                 opacity: ranked.look.faded
             }
@@ -957,6 +971,7 @@ Item {
                     ? (track.height - height)
                       * list.first / (list.count - track.inView)
                     : 0
+                radius: ranked.look.roundness
                 color: ranked.look.ruleInk
             }
 

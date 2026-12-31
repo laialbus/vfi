@@ -8,6 +8,7 @@ from PySide6.QtCore import (
     QCoreApplication,
     QEvent,
     QObject,
+    QPoint,
     QPointF,
     Qt,
     QTimer,
@@ -48,6 +49,11 @@ _VIEWS = (
 
 # Enough invented companies that the list is longer than the window.
 _COMPANIES = 60
+
+# How far a colour as drawn may be from the one worked out, in each part, and
+# how far past a round corner, in pixels, the drawing softens its edge.
+_A_STEP_OF_COLOUR = 2
+_PAST_A_CORNER = 2.5
 
 
 def _invented_list():
@@ -110,6 +116,21 @@ def _rest(view, at):
 def _leave(view):
     """Moves the pointer to a corner where nothing stands."""
     _rest(view, QPointF(1, 1))
+
+
+def _shapes(item):
+    """Each filled or outlined shape in sight under an item."""
+    return [found for found in _under(item)
+            if found.inherits("QQuickRectangle") and found.isVisible()
+            and found.opacity() > 0]
+
+
+def _nearer(colour, one, other):
+    """Whether a colour is nearer to one colour than to another."""
+    def off(to):
+        return sum(abs(part - its) for part, its in zip(
+            colour.getRgb(), to.getRgb()))
+    return off(one) < off(other)
 
 
 def _signs(item):
@@ -806,9 +827,86 @@ class FoldTest(_FrameCase):
             self.assertFalse(name.isVisible())
         self.assertEqual(self.places_shown(), ["listPlace"])
 
-    def assert_answers(self, thing, stands=None):
+    def assert_round(self, shape, colour):
+        """A shape has the look's round corners: each shows what is behind the
+        shape, and between them it is drawn in its colour."""
+        self.assertEqual(
+            shape.property("radius"), self.look.property("roundness"))
+        at = shape.mapRectToScene(shape.boundingRect()).toAlignedRect()
+        image = self.view.grabWindow()
+        ground = self.look.property("ground")
+        for x in (at.left(), at.right()):
+            for y in (at.top(), at.bottom()):
+                self.assertTrue(_nearer(
+                    image.pixelColor(x, y), ground, colour), (x, y))
+        # An edge that falls between two pixels is seen in one of them.
+        self.assertTrue(any(
+            _nearer(image.pixelColor(at.center().x(), y), colour, ground)
+            for y in (at.bottom(), at.bottom() - 1)))
+
+    def assert_background(self, sign, was, before, within):
+        """The one thing drawn for a pointer is a background in the look's
+        tint with round corners: no line stands on its edge, each corner shows
+        what is behind it, and no text is there to be cut."""
+        now = self.view.grabWindow()
+        (background,) = [shape for shape in _shapes(self.view.contentItem())
+                         if shape not in before]
+        tint = self.look.property("restedTint")
+        alpha = self.look.property("restedAlpha")
+        self.assertEqual(background.property("color"), tint)
+        self.assertEqual(background.opacity(), alpha)
+        radius = background.property("radius")
+        self.assertGreater(radius, 0)
+        shape = sign.toAlignedRect()
+        # Where the ground alone was, the outermost line of it is the tint laid
+        # over the ground, as all of it is, but for its corners.
+        ground = self.look.property("ground")
+        laid = 0
+        keeps = int(radius) + 1
+        # A side that falls between two pixels is read in from its soft edge.
+        whole = shape.adjusted(*(
+            step * (side != round(side)) for step, side in zip(
+                (1, 1, -1, -1), sign.getCoords())))
+        across = range(whole.left() + keeps, whole.right() - keeps)
+        down = range(whole.top() + keeps, whole.bottom() - keeps)
+        for x, y in (*((x, y) for x in across
+                       for y in (whole.top(), whole.bottom())),
+                     *((x, y) for y in down
+                       for x in (whole.left(), whole.right()))):
+            if (not within.contains(QPointF(x, y))
+                    or not now.rect().contains(QPoint(x, y))
+                    or was.pixelColor(x, y) != ground):
+                continue
+            laid += 1
+            for part, under, over in zip(
+                    now.pixelColor(x, y).getRgb(), ground.getRgb(),
+                    tint.getRgb()):
+                self.assertAlmostEqual(
+                    part, over * alpha + under * (1 - alpha),
+                    delta=_A_STEP_OF_COLOUR, msg=(x, y))
+        self.assertGreater(laid, 0)
+        cut = set()
+        for x_from, x_step in ((shape.left(), 1), (shape.right(), -1)):
+            for y_from, y_step in ((shape.top(), 1), (shape.bottom(), -1)):
+                for along in range(int(radius)):
+                    for up in range(int(radius)):
+                        off = ((radius - along - 0.5) ** 2
+                               + (radius - up - 0.5) ** 2) ** 0.5
+                        at = QPoint(
+                            x_from + along * x_step, y_from + up * y_step)
+                        if (off > radius + _PAST_A_CORNER
+                                and within.contains(QPointF(at))
+                                and now.rect().contains(at)):
+                            cut.add((x_from, y_from))
+                            self.assertEqual(
+                                now.pixelColor(at), ground, at)
+        # A thing half out of sight shows the corners of the other half.
+        self.assertGreaterEqual(len(cut), 2)
+
+    def assert_answers(self, thing, stands=None, within=None):
         """A thing shows the one sign in sight while a pointer rests on it, and
-        is drawn as it was once the pointer leaves. Its texts stay put."""
+        is drawn as it was once the pointer leaves. Its texts stay put. What
+        is out of sight of the item it stands within shows none."""
         def texts():
             return [(text.property("text"),
                      text.mapRectToScene(text.boundingRect()).getRect())
@@ -818,14 +916,18 @@ class FoldTest(_FrameCase):
         _leave(self.view)
         self.assertEqual(_signs(self.view.contentItem()), [])
         was, stood = self.view.grabWindow(), texts()
+        before = _shapes(self.view.contentItem())
+        within = within or self.view.contentItem()
+        within = within.mapRectToScene(within.boundingRect())
 
         _rest(self.view, stands or thing)
 
         (sign,) = _signs(self.view.contentItem())
-        where = thing.mapRectToScene(thing.boundingRect())
+        where = thing.mapRectToScene(thing.boundingRect()).intersected(within)
         self.assertTrue(
             sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
         self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assert_background(sign, was, before, within)
         self.assertEqual(texts(), stood)
         _leave(self.view)
         self.assertEqual(_signs(self.view.contentItem()), [])
@@ -885,6 +987,24 @@ class FoldTest(_FrameCase):
         self.assertEqual(
             self.view.grabWindow().pixelColor(ends.x(), ends.center().y()),
             self.look.property("chosenInk"))
+        # The name of the open view and the same name of one that is not, each
+        # with the background and without: no two are drawn alike.
+        for opened in (True, False):
+            self.assertTrue(chosen.setProperty("chosen", opened))
+            for rests in (True, False):
+                _rest(self.view, chosen) if rests else _leave(self.view)
+                states.append(drawn(chosen))
+        for one, state in enumerate(states):
+            for other in states[one + 1:]:
+                self.assertFalse(state == other, one)
+        self.assertTrue(chosen.setProperty("chosen", True))
+        _leave(self.view)
+        (sign,) = [shape for shape in _shapes(chosen)
+                   if shape.property("color")
+                   == self.look.property("chosenInk")]
+        self.assertEqual(sign.width(), self.look.property("markWidth"))
+        self.assert_round(sign, self.look.property("chosenInk"))
+        states.clear()
 
         # At rest, under a pointer, with the keyboard, with both, and pressed:
         # no two are drawn alike.
