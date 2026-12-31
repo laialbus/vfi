@@ -43,6 +43,7 @@ use crate::constants::select_blue_chip::{
     SELECT_BLUE_CHIP_YEARS,
 };
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Stated};
 
 /// The years of the window, as a sentence fills them in.
@@ -57,11 +58,24 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                   year and the 12 years before it, and is absent unless every one of the 13 is \
                   read. It reads the criterion 'Earnings improved in at least 7 of the last 12 \
                   years' of Investment Quality Trends' Criteria for Select Blue Chips.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Diluted,
+            Term::EarningsPerShare,
+            Term::Common,
+            Term::ContinuingOperations,
+            Term::Loss,
+            Term::Duration,
+            Term::Earnings,
+            Term::BlueChip,
+        ],
         // D, here and below, is "Plain words for each figure" of
         // `docs/adr/dividend-quality-heuristics.md`. D, the figure's heading.
         plain_name: Part::Written(&[
-            Piece::Said("Earnings improvement in "),
+            Piece::Term {
+                words: "Earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" improvement in "),
             YEARS,
             Piece::Said(" years"),
         ]),
@@ -69,20 +83,44 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
         measures: Part::Written(&[
             Piece::Said("In how many of the last "),
             YEARS,
-            Piece::Said(
-                " fiscal years diluted earnings per share, from continuing operations, were \
-                 higher than the year before. It runs from 0 to ",
-            ),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "fiscal years",
+                of: Term::FiscalYear,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "diluted",
+                of: Term::Diluted,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "earnings per share",
+                of: Term::EarningsPerShare,
+            },
+            Piece::Said(", from "),
+            Piece::Term {
+                words: "continuing operations",
+                of: Term::ContinuingOperations,
+            },
+            Piece::Said(", were higher than the year before. It runs from 0 to "),
             YEARS,
             Piece::Said("."),
         ]),
         high: Part::Written(&[
             // D, "A high figure", without its band, the page said as the
             // source.
-            Piece::Said(
-                "A high figure means earnings per share rose in most years, including through \
-                 downturns. That is rare, and the source reads it as ",
-            ),
+            Piece::Said("A high figure means "),
+            Piece::Term {
+                words: "earnings per share",
+                of: Term::EarningsPerShare,
+            },
+            Piece::Said(" rose in most years, including through "),
+            Piece::Term {
+                words: "downturns",
+                of: Term::Downturn,
+            },
+            Piece::Said(". That is rare, and the source reads it as "),
             Piece::Quoted {
                 words: "evidence of strong and capable management",
                 cited: SELECT_BLUE_CHIP_MANAGEMENT_CITED,
@@ -90,16 +128,40 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
             Piece::Said("."),
         ]),
         // D, "A low figure", without its band.
-        low: Part::Written(&[Piece::Said(
-            "A low figure means earnings were flat, cyclical or falling. A mature business \
-             with steady, flat earnings scores low and may still pay a safe dividend.",
-        )]),
+        low: Part::Written(&[
+            Piece::Said("A low figure means "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" were flat, "),
+            Piece::Term {
+                words: "cyclical",
+                of: Term::Cyclical,
+            },
+            Piece::Said(" or falling. A "),
+            Piece::Term {
+                words: "mature business",
+                of: Term::MatureBusiness,
+            },
+            Piece::Said(" with steady, flat earnings scores low and may still pay a safe "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said("."),
+        ]),
         misleads: Part::Written(&[
             // D, "Where it misleads", its first and second items.
             Piece::Said(
-                "A one-off bad year followed by a normal one adds a rise. The recovery is \
-                 counted as improvement. A loss that narrows counts as improvement. ",
+                "A one-off bad year followed by a normal one adds a rise. The recovery is counted \
+                 as improvement. A ",
             ),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" that narrows counts as improvement. "),
             // D, its third item, each size and each count of years said
             // without its number.
             Piece::Said(
@@ -107,11 +169,37 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
                  level: a company can rise in most years and fall far in the others. ",
             ),
             // D, its fourth and fifth items.
+            Piece::Term {
+                words: "Buying back shares",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" raises "),
+            Piece::Term {
+                words: "earnings per share",
+                of: Term::EarningsPerShare,
+            },
+            Piece::Said(" without the business earning more. "),
+            Piece::Term {
+                words: "Splits",
+                of: Term::Split,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "businesses discontinued",
+                of: Term::DiscontinuedBusiness,
+            },
+            Piece::Said(" are "),
+            Piece::Term {
+                words: "restated",
+                of: Term::Restated,
+            },
+            Piece::Said(" only for the years later "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
             Piece::Said(
-                "Buying back shares raises earnings per share without the business earning \
-                 more. Splits and businesses discontinued are restated only for the years \
-                 later filings quote, so the comparison at that boundary can be wrong in \
-                 either direction. ",
+                " quote, so the comparison at that boundary can be wrong in either direction. ",
             ),
             // The record, "The names, and what each catalogue entry says",
             // for the years D's sixth item counts, and then that item.
@@ -124,14 +212,23 @@ pub(super) const EARNINGS_PER_SHARE_INCREASE_YEARS: Derivation = Derivation {
         source: Part::Written(&[
             // D, "Source", the criterion's place said as the record's table
             // of the six lists it, and the criteria named whole.
-            Piece::Said(
-                "The last of the Criteria for Select Blue Chips, Investment Quality Trends: ",
-            ),
+            Piece::Said("The last of the Criteria for Select "),
+            Piece::Term {
+                words: "Blue Chips",
+                of: Term::BlueChip,
+            },
+            Piece::Said(", Investment Quality Trends: "),
             Piece::Quoted {
                 words: "Earnings improved in at least 7 of the last 12 years.",
                 cited: SELECT_BLUE_CHIP_EARNINGS_CRITERION_CITED,
             },
-            Piece::Said(" Whether \"earnings\" means per share is the tool's reading."),
+            Piece::Beside(&[Term::Earnings]),
+            Piece::Said(" Whether \"earnings\" means "),
+            Piece::Term {
+                words: "per share",
+                of: Term::Share,
+            },
+            Piece::Said(" is the tool's reading."),
         ]),
         unit: Unit::Years,
         read_as: None,
@@ -172,6 +269,7 @@ mod tests {
     use super::EARNINGS_PER_SHARE_INCREASE_YEARS;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -201,5 +299,27 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &EARNINGS_PER_SHARE_INCREASE_YEARS.entry;
+        let used = [
+            ("diluted", Term::Diluted),
+            ("earnings per common share", Term::EarningsPerShare),
+            ("common share", Term::Common),
+            ("continuing operations", Term::ContinuingOperations),
+            ("loss", Term::Loss),
+            ("stated over a year", Term::Duration),
+            ("Earnings", Term::Earnings),
+            ("Blue Chips", Term::BlueChip),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

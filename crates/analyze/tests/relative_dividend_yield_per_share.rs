@@ -8,6 +8,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -1022,5 +1023,163 @@ fn the_two_yields_cite_the_chapter_alike_but_for_the_page() {
             .iter()
             .chain(&of_relative_yield)
             .all(|chapter| *chapter == of_the_yield[0])
+    );
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// After the terms of its parts stand those its `meaning` alone uses.
+#[test]
+fn the_relative_yield_names_each_term_it_uses() {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    let parts = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    let expected: [&[(&str, ExplainedBy)]; 6] = [
+        &[],
+        &[
+            (
+                "dividend yield",
+                ExplainedBy::Metric("dividend_yield_per_share"),
+            ),
+            ("dividends", Term("dividend")),
+            ("share", Term("share")),
+            ("share's price", Term("share_price")),
+            ("declared", Term("declared")),
+        ],
+        &[
+            ("dividend", Term("dividend")),
+            ("shares", Term("share")),
+            ("yield", ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, Term("undervalue_area")),
+            ("share's price", Term("share_price")),
+        ],
+        &[
+            ("dividend", Term("dividend")),
+            ("shares", Term("share")),
+            ("yield", ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, ExplainedBy::Metric("dividend_yield_per_share")),
+            ("share's price", Term("share_price")),
+        ],
+        &[
+            ("share price", Term("share_price")),
+            ("yield", ExplainedBy::Metric("dividend_yield_per_share")),
+            ("dividend", Term("dividend")),
+            ("cut", Term("cut")),
+            (PASSAGE, ExplainedBy::Metric("dividend_yield_per_share")),
+            ("special dividend", Term("special_dividend")),
+            ("split", Term("split")),
+            ("shares", Term("share")),
+            ("declared", Term("declared")),
+        ],
+        &[
+            ("dividend", Term("dividend")),
+            ("shares", Term("share")),
+            ("yield", ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, Term("undervalue_area")),
+            (PASSAGE, Term("market_cycle")),
+            ("year's end", Term("year_end")),
+            (PASSAGE, ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, Term("dividend_per_share")),
+            (PASSAGE, Term("share_price")),
+            (PASSAGE, Term("stock")),
+        ],
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(expected) {
+        assert_eq!(named(words), expected, "{part}");
+    }
+    assert_eq!(
+        metric.terms_named,
+        [
+            ExplainedBy::Metric("dividend_yield_per_share"),
+            Term("dividend"),
+            Term("share"),
+            Term("share_price"),
+            Term("declared"),
+            Term("undervalue_area"),
+            Term("cut"),
+            Term("special_dividend"),
+            Term("split"),
+            Term("market_cycle"),
+            Term("year_end"),
+            Term("dividend_per_share"),
+            Term("stock"),
+            Term("common"),
+            Term("regular"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            Term("mean"),
+            Term("filer"),
+            Term("trading_day")
+        ]
+    );
+}
+
+#[test]
+fn the_condition_on_a_past_year_names_each_term_it_uses() {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == "zero_past_year_dividends_declared_per_share")
+        .expect("the catalogue holds the condition");
+    let account = condition.account.as_ref().expect("the account is written");
+    let [said, told]: [&[(&str, ExplainedBy)]; 2] = [
+        &[
+            ("declared", Term("declared")),
+            ("dividend", Term("dividend")),
+        ],
+        &[
+            (
+                "dividend yield",
+                ExplainedBy::Metric("dividend_yield_per_share"),
+            ),
+            ("dividend", Term("dividend")),
+            ("share's price", Term("share_price")),
+            ("filings", Term("filing")),
+        ],
+    ];
+    assert_eq!(named(&condition.said), said);
+    assert_eq!(named(account), told, "its account");
+    assert_eq!(
+        condition.terms_named,
+        [
+            Term("declared"),
+            Term("dividend"),
+            ExplainedBy::Metric("dividend_yield_per_share"),
+            Term("share_price"),
+            Term("filing")
+        ]
     );
 }

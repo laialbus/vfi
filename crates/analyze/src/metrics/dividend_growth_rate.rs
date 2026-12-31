@@ -50,6 +50,7 @@ use super::reading::{first_and_last, first_and_last_at};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 /// Where a passage of the chapter stands, by its page.
@@ -82,11 +83,17 @@ const YEARS_BETWEEN_CITED: &str = cited!("4");
 /// How many years the rate compounds over, as a sentence fills it in.
 const YEARS: Piece = Piece::Preset("dividend_growth_years");
 
-/// O, "What supports the two zeroes".
-const SILENCE_IS_NONE: Piece = Piece::Said(
-    "Where a company's filings for a year say nothing at all of dividends, the tool reads that \
-     as none. ",
-);
+/// O, "What supports the two zeroes": this, [`FILINGS`] and
+/// [`SILENCE_IS_NONE`] are one sentence, in that order.
+const IN_A_COMPANYS: Piece = Piece::Said("Where a company's ");
+
+const FILINGS: Piece = Piece::Term {
+    words: "filings",
+    of: Term::Filing,
+};
+
+const SILENCE_IS_NONE: Piece =
+    Piece::Said(" for a year say nothing at all of dividends, the tool reads that as none. ");
 
 /// The two years the example's rate reads.
 const INVENTED_EARLIER_YEAR: Dated = Dated::Over("2019-01-01", "2019-12-31");
@@ -112,9 +119,19 @@ pub(super) const ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Se
     name: ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
     carries: &[],
     // G, "A zero, and a negative", "A zero at the base year".
-    said: Part::Written(&[Piece::Said(
-        "The company declared no dividend in the year the growth is measured from.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company "),
+        Piece::Term {
+            words: "declared",
+            of: Term::Declared,
+        },
+        Piece::Said(" no "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" in the year the growth is measured from."),
+    ]),
     account: Some(Part::Written(&[
         // G, "Which years are read"; and "A zero, and a negative": "however
         // much it pays now".
@@ -123,14 +140,23 @@ pub(super) const ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE_SAID: Sentence = Se
              the one ",
         ),
         YEARS,
-        Piece::Said(
-            " years before. In that year there was no dividend, and there is no rate of growth \
-             from nothing, however much the company declares now. ",
-        ),
+        Piece::Said(" years before. In that year there was no "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(", and there is no rate of growth from nothing, however much the company "),
+        Piece::Term {
+            words: "declares",
+            of: Term::Declared,
+        },
+        Piece::Said(" now. "),
         // G, "Consequences": "has no rate until n years after it first paid".
         Piece::Said(
             "The figure can come back once the year it is measured from is one with a dividend. ",
         ),
+        IN_A_COMPANYS,
+        FILINGS,
         SILENCE_IS_NONE,
         // O, "What the zero costs when it is wrong".
         Piece::Said("So the blank can also be a dividend the tool did not find."),
@@ -146,15 +172,33 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                   it, to the root of dividend_growth_years, less one. It is stated over a \
                   year, and reads this year and that year, finding each year between and \
                   reading none of them.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Compounding,
+            Term::Dividend,
+            Term::Declared,
+            Term::Common,
+            Term::Duration,
+        ],
         // G, its title.
         plain_name: Part::Written(&[Piece::Said("Dividend growth rate")]),
         measures: Part::Written(&[
             // T, "What a growth rate is."
-            Piece::Said(
-                "How fast the dividend a company declares on each common share grew each year, on \
-                 average, over a number of years. ",
-            ),
+            Piece::Said("How fast the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" a company "),
+            Piece::Term {
+                words: "declares",
+                of: Term::Declared,
+            },
+            Piece::Said(" on each "),
+            Piece::Term {
+                words: "common share",
+                of: Term::Common,
+            },
+            Piece::Said(" grew each year, on average, over a number of years. "),
             // G, "Which years are read" and "The setting".
             Piece::Said(
                 "It compares two years: the year the figure is for, and an earlier one. How many \
@@ -173,7 +217,12 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
                 said: &[
                     Told::Said("In an invented case, the dividend was $"),
                     Told::Shown(invented_dividend(INVENTED_EARLIER_YEAR, "1.00")),
-                    Told::Said(" a share in the earlier year and is $"),
+                    Told::Said(" a "),
+                    Told::Term {
+                        words: "share",
+                        of: Term::Share,
+                    },
+                    Told::Said(" in the earlier year and is $"),
                     Told::Shown(invented_dividend(INVENTED_LATER_YEAR, "1.25")),
                     Told::Said(" now. The growth rate is "),
                     Told::Result,
@@ -195,9 +244,14 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
         ]),
         high: Part::Written(&[
             // T, "What a growth rate is."; then the chapter, page 2.
+            Piece::Said("A high figure means that the "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
             Piece::Said(
-                "A high figure means that the dividend grew fast from the earlier year to the \
-                 later one. It does not say that it will go on growing. Damodaran writes: ",
+                " grew fast from the earlier year to the later one. It does not say that it will \
+                 go on growing. Damodaran writes: ",
             ),
             Piece::Quoted {
                 words: "While past growth is not always a good indicator of future growth, it \
@@ -207,40 +261,88 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
             },
             // The plain-words record's review, its third condition; so too
             // the low figure.
+            Piece::Said(" He says that of a company's "),
+            Piece::Term {
+                words: "revenues",
+                of: Term::Revenue,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
             Piece::Said(
-                " He says that of a company's revenues and earnings, and not of its dividend. It \
-                 is one author's account, and not advice to buy or sell. Beyond that, the tool \
-                 does not know how to read a high figure. No source it has read for this figure \
-                 says.",
+                ", and not of its dividend. It is one author's account, and not advice to buy or \
+                 sell. Beyond that, the tool does not know how to read a high figure. No source it \
+                 has read for this figure says.",
             ),
         ]),
         low: Part::Written(&[
             // The form below 0; and G, "A zero at the computing year": "a
             // dividend that fell to nothing fell by all of itself".
+            Piece::Said("Below 0, the later "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
             Piece::Said(
-                "Below 0, the later dividend is smaller than the earlier one. The figure is minus \
-                 1, the lowest it can be, when the company declared a dividend in the earlier \
-                 year and none in the later one. Beyond that, the tool does not know how to read \
-                 a low figure. No source it has read for this figure says.",
+                " is smaller than the earlier one. The figure is minus 1, the lowest it can be, \
+                 when the company ",
+            ),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(
+                " a dividend in the earlier year and none in the later one. Beyond that, the tool \
+                 does not know how to read a low figure. No source it has read for this figure \
+                 says.",
             ),
         ]),
         misleads: Part::Written(&[
             // G, "The one-period excess"; and "What no check can see", "A
             // special dividend, or a declaration moved across a year end".
+            Piece::Said("It reads only the two years at the ends. A "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
+            Piece::Said(" counted in the later year reads as growth. So does a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
             Piece::Said(
-                "It reads only the two years at the ends. A special dividend counted in the later \
-                 year reads as growth. So does a dividend declared a few weeks early, so that it \
-                 falls in that year. In the earlier year either one reads as slower growth, or as \
-                 a decline. Nothing here marks it. ",
+                " a few weeks early, so that it falls in that year. In the earlier year either one \
+                 reads as slower growth, or as a decline. Nothing here marks it. ",
             ),
             // G, "What no check can see", "The path between the ends."
+            Piece::Said("The figure does not see the years between. A dividend "),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
             Piece::Said(
-                "The figure does not see the years between. A dividend cut to nothing in one of \
-                 them and then restored reads the same as one that was never cut. The dividend \
-                 streak does show such a year, if it is among the years it counts. ",
+                " to nothing in one of them and then restored reads the same as one that was never \
+                 cut. The ",
             ),
+            Piece::Term {
+                words: "dividend streak",
+                of: Term::DividendStreak,
+            },
+            Piece::Said(" does show such a year, if it is among the years it counts. "),
             // The chapter, page 4.
-            Piece::Said("Damodaran, writing of earnings, says this kind of average "),
+            Piece::Said("Damodaran, writing of "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(", says this kind of average "),
             Piece::Quoted {
                 words: "ignores the information in the intermediate observations",
                 cited: YEARS_BETWEEN_CITED,
@@ -248,14 +350,26 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
             // G, "A zero at the computing year"; and "What no check can see",
             // "A wrong silence zero."
             Piece::Said(". A dividend stopped in the later year reads as minus 1. "),
+            IN_A_COMPANYS,
+            FILINGS,
             SILENCE_IS_NONE,
             Piece::Said("So minus 1 can also be a dividend the tool did not find. "),
             // D, "Splits"; and what its Context quotes of this rate, "reads
             // two years across the same exposure".
+            Piece::Said("If the company "),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
+            Piece::Said(" its "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
             Piece::Said(
-                "If the company split its shares between the two years, the earlier dividend can \
-                 still be the one for a share before the split. The figure then reads lower than \
-                 it should. After a reverse split it can read higher. ",
+                " between the two years, the earlier dividend can still be the one for a share \
+                 before the split. The figure then reads lower than it should. After a reverse \
+                 split it can read higher. ",
             ),
             // Follows from the definition: what the figure leaves out.
             Piece::Said("It says nothing of whether the company can afford the dividend. "),
@@ -272,29 +386,43 @@ pub(super) const DIVIDEND_GROWTH_RATE: Derivation = Derivation {
             // duration is a year, "A duration that is not a year".
             Piece::Said(
                 "There is no figure either where the two dividends are in different currencies, or \
-                 for a quarter.",
+                 for a ",
             ),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
+            Piece::Said("."),
         ]),
         source: Part::Written(&[
             // The chapter, page 3; and G, "What the source does not fix."
+            Piece::Said("Damodaran's book, which gives the form for a company's "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
             Piece::Said(
-                "Damodaran's book, which gives the form for a company's earnings. He calls it the \
-                 geometric average, and sets it against a simple average of each year's growth: ",
+                ". He calls it the geometric average, and sets it against a simple average of each \
+                 year's growth: ",
             ),
             Piece::Quoted {
                 words: "The geometric average is a much more accurate measure of true growth in \
                         past earnings, especially when year-to-year growth has been erratic.",
                 cited: GEOMETRIC_AVERAGE_CITED,
             },
+            Piece::Beside(&[Term::Earnings]),
             Piece::Said(" He says that the point "),
             Piece::Quoted {
                 words: "also applies to revenues",
                 cited: GEOMETRIC_AVERAGE_CITED,
             },
-            Piece::Said(
-                ". That is one author's account, and he does not give the form for dividends. \
-                 Using it for a dividend is the tool's own decision.",
-            ),
+            Piece::Beside(&[Term::Revenue]),
+            Piece::Said(". That is one author's account, and he does not give the form for "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(". Using it for a dividend is the tool's own decision."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -359,6 +487,7 @@ mod tests {
     use super::{DIVIDEND_GROWTH_RATE, ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE};
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -401,5 +530,24 @@ mod tests {
             ZERO_BASE_YEAR_DIVIDENDS_DECLARED_PER_SHARE,
             "zero_dividends_declared_per_share"
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_GROWTH_RATE.entry;
+        let used = [
+            ("compound rate", Term::Compounding),
+            ("dividend", Term::Dividend),
+            ("declared", Term::Declared),
+            ("common share", Term::Common),
+            ("stated over a year", Term::Duration),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

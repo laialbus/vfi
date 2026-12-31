@@ -7,6 +7,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Metric, Run, Words};
 use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -554,4 +555,105 @@ fn the_count_runs_from_nothing_to_the_years_its_words_fill_in() {
             assert!(["0", "1", &*most].contains(&&*number), "{number}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// After the terms of its parts stand those its `meaning` alone uses.
+#[test]
+fn the_count_names_each_term_it_uses() {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == NAME)
+        .expect("the catalogue holds the metric");
+    let parts = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    let expected: [&[(&str, ExplainedBy)]; 6] = [
+        &[("Earnings", Term("earnings"))],
+        &[
+            ("fiscal years", Term("fiscal_year")),
+            ("diluted", Term("diluted")),
+            ("earnings per share", Term("earnings_per_share")),
+            ("continuing operations", Term("continuing_operations")),
+        ],
+        &[
+            ("earnings per share", Term("earnings_per_share")),
+            ("downturns", Term("downturn")),
+        ],
+        &[
+            ("earnings", Term("earnings")),
+            ("cyclical", Term("cyclical")),
+            ("mature business", Term("mature_business")),
+            ("dividend", Term("dividend")),
+        ],
+        &[
+            ("loss", Term("loss")),
+            ("Buying back shares", Term("buying_back_shares")),
+            ("earnings per share", Term("earnings_per_share")),
+            ("Splits", Term("split")),
+            ("businesses discontinued", Term("discontinued_business")),
+            ("restated", Term("restated")),
+            ("filings", Term("filing")),
+        ],
+        &[
+            ("Blue Chips", Term("blue_chip")),
+            (PASSAGE, Term("earnings")),
+            ("per share", Term("share")),
+        ],
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(expected) {
+        assert_eq!(named(words), expected, "{part}");
+    }
+    assert_eq!(
+        metric.terms_named,
+        [
+            Term("earnings"),
+            Term("fiscal_year"),
+            Term("diluted"),
+            Term("earnings_per_share"),
+            Term("continuing_operations"),
+            Term("downturn"),
+            Term("cyclical"),
+            Term("mature_business"),
+            Term("dividend"),
+            Term("loss"),
+            Term("buying_back_shares"),
+            Term("split"),
+            Term("discontinued_business"),
+            Term("restated"),
+            Term("filing"),
+            Term("blue_chip"),
+            Term("share"),
+            Term("common"),
+            Term("duration")
+        ]
+    );
 }
