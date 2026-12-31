@@ -10,6 +10,8 @@ Item {
     // Whether dots stand where each character typed would.
     property bool hidesTyped: false
     property alias typed: input.text
+    // What the keyboard is led to.
+    readonly property Item keys: input
 
     signal entered(string typed)
 
@@ -37,6 +39,7 @@ Item {
         color: field.look.quietInk
         font.family: field.look.family
         font.pixelSize: field.look.typeBody
+        font.underline: input.activeFocus
     }
 
     TextInput {
@@ -51,6 +54,7 @@ Item {
         selectedTextColor: field.look.ground
         font.family: field.look.family
         font.pixelSize: field.look.typeBody
+        font.underline: activeFocus
         echoMode: field.hidesTyped ? TextInput.Password : TextInput.Normal
         // A dot stands at once: Qt would else show a character typed for
         // as long as the platform's theme says, before its dot.

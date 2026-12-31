@@ -13,7 +13,12 @@ import time
 import unittest
 
 import vfi_boundary
-from PySide6.QtCore import QTemporaryDir, QTimer, qInstallMessageHandler
+from PySide6.QtCore import (
+    QEventLoop,
+    QTemporaryDir,
+    QTimer,
+    qInstallMessageHandler,
+)
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
@@ -103,23 +108,30 @@ class OverTheEngineTest(unittest.TestCase):
         self.view.show()
 
     def settle(self):
+        # A loop of its own. Qt closes every window where an application is
+        # told to quit, and a closed window tells its page of no new size.
+        loop = QEventLoop()
         ends = QTimer()
         ends.setSingleShot(True)
         ends.setInterval(_SETTLE_MS)
-        ends.timeout.connect(self.app.quit)
+        ends.timeout.connect(loop.quit)
         ends.start()
-        self.app.exec()
+        loop.exec()
         self.assertFalse(self.view.grabWindow().isNull())
 
     def show(self, listed):
         """Shows a list in a window tall enough to hold every row of it."""
         self.model.show(listed)
         rows = self.view.rootObject().findChild(QQuickItem, "rows")
-        # The first growth alone reaches the page, and the height the list
-        # states is a guess from the rows it has laid out.
-        self.view.resize(self.view.width(), int(
-            self.view.height() + 4 * rows.property("contentHeight")))
-        self.settle()
+        # The height the list states is a guess until it has laid out every
+        # row, so the window grows until the rows have room.
+        until = time.monotonic() + _GIVE_UP_AFTER_S
+        while (rows.height() < rows.property("contentHeight")
+               and time.monotonic() < until):
+            self.view.resize(self.view.width(), 1 + int(
+                self.view.height() - rows.height()
+                + rows.property("contentHeight")))
+            self.settle()
         self.assertEqual(
             len(self.named(rows, "row")), rows.property("count"))
         self.assertEqual([text for category, text in self.messages

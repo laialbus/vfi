@@ -10,12 +10,39 @@ Item {
     required property Look look
     required property var view
     required property string backWords
-    // What leads back to an earlier list, for the frame to lead the keyboard
-    // to.
-    readonly property Item wayBack: back
+    // What the keyboard is led through, in the order it is read, for the frame
+    // to pass over what is not in sight or answers nothing. The rows are one
+    // stop, and none where no company is among them.
+    readonly property list<Item> stops: {
+        const all = [back, again, field.keys];
+        for (const head of heads.children) {
+            if (head.keys)
+                all.push(head.keys);
+        }
+        if (list.currentIndex >= 0)
+            all.push(rowKeys);
+        return all;
+    }
+
+    // Whether a key was held down still as the keyboard went astray. Such a
+    // key does not press what the keyboard comes to.
+    property bool keyHeld: false
 
     // A row was picked, and the model has handed it on.
     signal picked()
+    // The keyboard was led to the rows and no company is among them, so that
+    // the frame has to lead it elsewhere.
+    signal strayed()
+    // No more rows are on their way.
+    signal settled()
+
+    onSettled: {
+        if (rowKeys.activeFocus && list.currentIndex < 0) {
+            keyHeld = rowKeys.keyHeld;
+            strayed();
+        }
+        rowKeys.sought();
+    }
 
     // Where a name, a ticker and the first column of figures begin. A list
     // whose companies have no place keeps no room for one.
@@ -29,7 +56,8 @@ Item {
 
     // The title of a column of figures, or of the places. It ends where the
     // column's figures end, and wraps upward from its rule. Where it can be
-    // picked it is a thing to press, and answers a pointer as one does.
+    // picked it is a thing to press, and answers a pointer and the keyboard as
+    // one does.
     component Title: Item {
         id: title
 
@@ -37,6 +65,8 @@ Item {
         required property string says
         property real signRoom: look.signRoom
         property bool picks: false
+        // What the keyboard is led to.
+        readonly property Item keys: byKeys
 
         signal picked()
 
@@ -50,6 +80,17 @@ Item {
             enabled: false
             look: title.look
             rested: over.hovered && title.picks
+        }
+
+        // It takes the keys alone: the pointer has an area of its own.
+        Press {
+            id: byKeys
+
+            width: 0
+            height: 0
+            enabled: title.picks
+            look: title.look
+            onPressed: title.picked()
         }
 
         Text {
@@ -66,10 +107,11 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignRight
             color: title.picks ? title.look.pressInk : title.look.quietInk
-            opacity: area.pressed ? title.look.held : 1
+            opacity: area.pressed || byKeys.keyHeld ? title.look.held : 1
             font.family: title.look.labelFamily
             font.pixelSize: title.look.labelSize
             font.weight: title.look.labelWeight
+            font.underline: byKeys.activeFocus
 
             HoverHandler {
                 id: over
@@ -260,11 +302,21 @@ Item {
         }
 
         Press {
+            id: again
+
             objectName: "again"
             look: ranked.look
             visible: ranked.view.failed
             words: ranked.view.againWords
             onPressed: ranked.view.askAgain()
+            onVisibleChanged: {
+                if (!visible && activeFocus) {
+                    const held = keyHeld;
+                    rowKeys.forceActiveFocus(Qt.OtherFocusReason);
+                    rowKeys.keyHeld = held;
+                    ranked.settled();
+                }
+            }
         }
 
         Row {
@@ -386,6 +438,7 @@ Item {
 
                         Title {
                             required property var modelData
+                            readonly property bool keyed: keys.activeFocus
 
                             look: ranked.look
                             anchors.bottom: parent.bottom
@@ -397,6 +450,13 @@ Item {
                             picks: ranked.view.picksTitles
                                 && modelData.metric.length > 0
                             onPicked: ranked.view.rankBy(modelData.metric)
+                            onKeyedChanged: {
+                                const left = heads.x + x;
+                                if (keyed)
+                                    list.contentX = Math.min(left, Math.max(
+                                        list.contentX,
+                                        left + width - list.width));
+                            }
 
                             // Every form of the column, one to a line and out
                             // of sight: it is as wide as the widest of them.
@@ -420,6 +480,75 @@ Item {
                     height: ranked.look.rule
                     color: ranked.look.ruleInk
                 }
+            }
+        }
+
+        // The rows' one stop: it takes the keys for the row the keyboard is
+        // on, which is the list's current one.
+        Press {
+            id: rowKeys
+
+            // On to the next company's row, or back to the one before.
+            property int step: 1
+            signal moved()
+            // The row is brought into sight, its company's name with it.
+            signal sought()
+
+            objectName: "rowKeys"
+            width: 0
+            height: 0
+            look: ranked.look
+            onPressed: {
+                sought();
+                list.currentItem?.opened();
+            }
+            onActiveFocusChanged: {
+                // Rows led away by a pointer leave their own behind.
+                if (activeFocus
+                        && (list.currentIndex + 1 <= list.first
+                            || list.currentIndex >= list.last)) {
+                    list.currentIndex = Math.min(
+                        list.count, Math.ceil(list.first)) - 1;
+                    step = 1;
+                    moved();
+                    if (list.currentIndex < 0 || list.currentItem.heads) {
+                        step = -1;
+                        moved();
+                    }
+                }
+                sought();
+            }
+            Keys.onUpPressed: {
+                const from = list.currentIndex;
+                step = -1;
+                moved();
+                // A heading may stand above the first company of all.
+                if (list.currentIndex === from)
+                    list.positionViewAtBeginning();
+                sought();
+            }
+            Keys.onDownPressed: {
+                step = 1;
+                moved();
+                sought();
+            }
+            onMoved: {
+                const from = list.currentIndex;
+                for (let at = from + step; at >= 0 && at < list.count;
+                        at += step) {
+                    list.currentIndex = at;
+                    if (!list.currentItem.heads)
+                        return;
+                }
+                list.currentIndex = from;
+            }
+            onSought: {
+                if (!activeFocus || list.currentIndex < 0)
+                    return;
+                list.positionViewAtIndex(list.currentIndex, ListView.Contain);
+                list.contentX = Math.min(ranked.nameLeft, Math.max(
+                    list.contentX,
+                    ranked.nameLeft + ranked.look.listName - list.width));
             }
         }
 
@@ -464,6 +593,29 @@ Item {
             flickableDirection: Flickable.AutoFlickIfNeeded
             contentWidth: ranked.rowWidth
             model: ranked.view.rows
+            // The list moves where the keys lead it, and by no motion of Qt's.
+            highlightFollowsCurrentItem: false
+            keyNavigationEnabled: false
+
+            onHeightChanged: rowKeys.sought()
+            // Told of whenever the rows are others, be they as many or not. A
+            // list lands with its rows taken away, then its titles made anew,
+            // then its own rows, so what the keyboard is on hands it over at
+            // the first.
+            onCountChanged: {
+                for (const stop of ranked.stops) {
+                    if (stop.activeFocus && stop !== field.keys
+                            && stop !== rowKeys) {
+                        const held = stop.keyHeld;
+                        rowKeys.forceActiveFocus(Qt.OtherFocusReason);
+                        rowKeys.keyHeld = held;
+                    }
+                }
+                currentIndex = -1;
+                rowKeys.step = 1;
+                rowKeys.moved();
+                Qt.callLater(ranked.settled);
+            }
 
             HoverHandler {
                 id: over
@@ -490,6 +642,14 @@ Item {
                 readonly property bool heads: line.heading.length > 0
                 readonly property bool explained: line.because.length > 0
 
+                signal opened()
+
+                onOpened: {
+                    ranked.view.pick(
+                        line.cik, line.nameHeld ? line.name : "");
+                    ranked.picked();
+                }
+
                 objectName: "row"
                 width: ranked.rowWidth
                 height: all.height
@@ -500,12 +660,7 @@ Item {
                     enabled: !row.heads
                     cursorShape: row.heads
                         ? Qt.ArrowCursor : Qt.PointingHandCursor
-                    onClicked: {
-                        ranked.view.pick(
-                            row.line.cik,
-                            row.line.nameHeld ? row.line.name : "");
-                        ranked.picked();
-                    }
+                    onClicked: row.opened()
                 }
 
                 Column {
@@ -592,6 +747,8 @@ Item {
                             font.family: ranked.look.family
                             font.pixelSize: ranked.look.typeBody
                             font.italic: !row.line.nameHeld
+                            font.underline: rowKeys.activeFocus
+                                && row.ListView.isCurrentItem
                         }
 
                         Text {
