@@ -6,6 +6,7 @@ use std::num::NonZeroUsize;
 
 use super::{Refused, Says, Settings, Written};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Described, Part, Piece};
 
 /// `dividend_streak_years`. Its meaning, its unit and its preset's reason are
@@ -23,13 +24,33 @@ impl Says for DividendStreakYears {
     const SAID: Described = Described {
         // The record, "A series of years": "The dividend streak", whose N "is
         // a setting".
-        plain_name: Part::Written(&[Piece::Said("Dividend streak years")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend streak",
+                of: Term::DividendStreak,
+            },
+            Piece::Said(" years"),
+        ]),
         // The record, "A series of years", the streak's count and "A run
         // longer than N".
-        meaning: Part::Written(&[Piece::Said(
-            "How many consecutive paying years, ending at the year the streak is computed at, \
-             the dividend streak counts to at most. A run longer than this reads as this.",
-        )]),
+        meaning: Part::Written(&[
+            Piece::Said("How many "),
+            Piece::Term {
+                words: "consecutive paying years",
+                of: Term::ConsecutivePayingYears,
+            },
+            Piece::Said(", ending at "),
+            Piece::Term {
+                words: "the year the streak is computed at",
+                of: Term::YearComputedAt,
+            },
+            Piece::Said(", the "),
+            Piece::Term {
+                words: "dividend streak",
+                of: Term::DividendStreak,
+            },
+            Piece::Said(" counts to at most. A run longer than this reads as this."),
+        ]),
         // The record, "A series of years": the count is of years.
         unit: Part::Written(&[Piece::Said("Years.")]),
         domain: DOMAIN,
@@ -37,15 +58,64 @@ impl Says for DividendStreakYears {
         // preset filled in and the year of the phase-in left out.
         reason: Part::Written(&[
             Piece::Preset("dividend_streak_years"),
-            Piece::Said(
-                " years spans a business cycle with its downturn, which is when a dividend is \
-                 cut. And ",
-            ),
+            Piece::Said(" years spans a "),
+            Piece::Term {
+                words: "business cycle",
+                of: Term::BusinessCycle,
+            },
+            Piece::Said(" with its "),
+            Piece::Term {
+                words: "downturn",
+                of: Term::Downturn,
+            },
+            Piece::Said(", which is when a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" is "),
+            Piece::Term {
+                words: "cut",
+                of: Term::Cut,
+            },
+            Piece::Said(". And "),
             Piece::Preset("dividend_streak_years"),
-            Piece::Said(
-                " fiscal years are inside the structured history of any filer that has filed \
-                 XBRL since its phase-in, so most filers are measured rather than absent.",
-            ),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "fiscal years",
+                of: Term::FiscalYear,
+            },
+            Piece::Said(" are inside the "),
+            Piece::Term {
+                words: "structured history",
+                of: Term::StructuredHistory,
+            },
+            Piece::Said(" of any "),
+            Piece::Term {
+                words: "filer",
+                of: Term::Filer,
+            },
+            Piece::Said(" that has "),
+            Piece::Term {
+                words: "filed",
+                of: Term::Filing,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "XBRL",
+                of: Term::Xbrl,
+            },
+            Piece::Said(" since its "),
+            Piece::Term {
+                words: "phase-in",
+                of: Term::PhaseIn,
+            },
+            Piece::Said(", so most filers are "),
+            Piece::Term {
+                words: "measured rather than absent",
+                of: Term::MeasuredRatherThanAbsent,
+            },
+            Piece::Said("."),
         ]),
         // The record gives the reason as its own and cites no source for it.
         source: Some(Part::Written(&[Piece::Said(

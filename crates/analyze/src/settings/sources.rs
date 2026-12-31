@@ -6,6 +6,9 @@
 //! `docs/adr/discounted-cash-flow-and-margin-of-safety.md` and
 //! `docs/adr/dividend-discount-valuation-and-margin-of-safety.md`.
 
+use crate::terms::Term;
+use crate::words::Piece;
+
 macro_rules! cost_of_capital_table {
     () => {
         concat!(
@@ -16,8 +19,26 @@ macro_rules! cost_of_capital_table {
 }
 
 /// Damodaran's table of costs of equity and capital, as a sentence a reader
-/// is shown names it.
-pub(super) const COST_OF_CAPITAL_TABLE_SAID: &str = cost_of_capital_table!();
+/// is shown names it, cut where its title uses a term.
+pub(super) const COST_OF_CAPITAL_TABLE_SAID: &[Piece] = &{
+    let (author, title) = cost_of_capital_table!().split_at("Damodaran, A., ".len());
+    let (equity, rest) = title.split_at("Cost of Equity".len());
+    let (and, rest) = rest.split_at(" and ".len());
+    let (capital, rest) = rest.split_at("Capital".len());
+    [
+        Piece::Said(author),
+        Piece::Term {
+            words: equity,
+            of: Term::CostOfEquity,
+        },
+        Piece::Said(and),
+        Piece::Term {
+            words: capital,
+            of: Term::CostOfCapital,
+        },
+        Piece::Said(rest),
+    ]
+};
 
 /// Where that table stands.
 pub(super) const COST_OF_CAPITAL_TABLE_CITED: &str = concat!(
