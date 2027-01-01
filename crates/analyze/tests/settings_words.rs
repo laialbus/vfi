@@ -684,7 +684,7 @@ fn the_discount_rate_names_each_term_it_uses() {
                 ("flow", Term("flow")),
                 ("terminal value", Term("terminal_value")),
                 ("discounted", Term("discounted")),
-                ("return required", REQUIRED_RETURN),
+                ("return required", Term("cost_of_capital")),
                 ("capital", Term("capital")),
             ],
             &[("a fraction of one", Term("fraction_of_one"))],
