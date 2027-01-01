@@ -1,23 +1,32 @@
 //! Debt to equity, liabilities to assets, the three ratios of liquidity, and
 //! the two conditions that stand beside them.
 
-use super::Family;
+use super::{Excused, Family};
+use crate::terms::Term;
 
 pub(super) const FAMILY: Family = Family {
-    not_yet_passed: &[
-        (
-            "metric debt_to_equity",
-            "measures low misleads source meaning",
-        ),
-        (
-            "metric liabilities_to_assets",
-            "plain_name measures misleads source meaning",
-        ),
-        ("metric current_ratio", "misleads source meaning"),
-        ("condition zero_shareholders_equity", "account"),
-        ("condition zero_total_assets", "said account"),
-        ("metric quick_ratio", "meaning"),
-        ("metric cash_ratio", "meaning"),
+    not_yet_passed: &[],
+    excused: &[
+        Excused {
+            term: Term::IncomeTaxExpense,
+            form: "tax",
+            of: "metric liabilities_to_assets",
+            part: "measures",
+            reason: "of the authorities a company owes, and no charge against its profit",
+        },
+        Excused {
+            term: Term::Split,
+            form: "split",
+            of: "metric current_ratio",
+            part: "misleads",
+            reason: "to set apart what is due within a year, and no split of shares",
+        },
+        Excused {
+            term: Term::Stock,
+            form: "stock",
+            of: "metric quick_ratio",
+            part: "meaning",
+            reason: "the goods a business holds to sell, and no share in it",
+        },
     ],
-    excused: &[],
 };

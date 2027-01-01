@@ -4,6 +4,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Metric, Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
@@ -652,4 +653,199 @@ fn a_bank_an_insurer_and_an_investment_company_have_a_net_margin_and_neither_of_
             );
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn the_operating_margin_names_each_term_it_uses() {
+    names_its_terms(
+        "operating_margin",
+        [
+            &[("margin", Term("margin"))],
+            &[
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("taxes", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("margins", Term("margin")),
+                (PASSAGE, Term("debt")),
+                (PASSAGE, ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                (
+                    "operating income",
+                    ExplainedBy::Concept(Concept::OperatingIncome),
+                ),
+            ],
+            &[("margin", Term("margin"))],
+            &[("margin", Term("margin"))],
+            &[
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("taxes", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("margin", Term("margin")),
+                ("loss", Term("loss")),
+                (PASSAGE, ExplainedBy::Concept(Concept::CapitalExpenditure)),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                (
+                    "operating income",
+                    ExplainedBy::Concept(Concept::OperatingIncome),
+                ),
+            ],
+            &[(PASSAGE, ExplainedBy::Concept(Concept::OperatingIncome))],
+        ],
+        &[
+            Term("margin"),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            Term("debt"),
+            ExplainedBy::Concept(Concept::OperatingIncome),
+            Term("loss"),
+            ExplainedBy::Concept(Concept::CapitalExpenditure),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            ExplainedBy::Concept(Concept::Revenue),
+        ],
+    );
+}
+
+#[test]
+fn interest_coverage_names_each_term_it_uses() {
+    names_its_terms(
+        "interest_coverage",
+        [
+            &[("Interest", ExplainedBy::Concept(Concept::InterestExpense))],
+            &[
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("taxes", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("loss", Term("loss")),
+                (
+                    "operating income",
+                    ExplainedBy::Concept(Concept::OperatingIncome),
+                ),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
+                (PASSAGE, Term("earnings")),
+                (PASSAGE, Term("lender")),
+            ],
+            &[
+                (PASSAGE, Term("margin")),
+                (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
+                (PASSAGE, Term("debt")),
+                (
+                    "interest expense",
+                    ExplainedBy::Concept(Concept::InterestExpense),
+                ),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                (
+                    "operating income",
+                    ExplainedBy::Concept(Concept::OperatingIncome),
+                ),
+            ],
+            &[
+                (PASSAGE, Term("earnings_before_interest_and_tax")),
+                (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
+                ("EBIT", Term("earnings_before_interest_and_tax")),
+                (PASSAGE, ExplainedBy::Concept(Concept::OperatingIncome)),
+            ],
+        ],
+        &[
+            ExplainedBy::Concept(Concept::InterestExpense),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            Term("loss"),
+            ExplainedBy::Concept(Concept::OperatingIncome),
+            Term("earnings"),
+            Term("lender"),
+            Term("margin"),
+            Term("debt"),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("earnings_before_interest_and_tax"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_no_interest_expense_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_interest_expense",
+        [
+            &[(
+                "Interest expense",
+                ExplainedBy::Concept(Concept::InterestExpense),
+            )],
+            &[(
+                "interest expense",
+                ExplainedBy::Concept(Concept::InterestExpense),
+            )],
+        ],
+        &[ExplainedBy::Concept(Concept::InterestExpense)],
+    );
 }

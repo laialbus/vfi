@@ -20,6 +20,7 @@ use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_CURRENT_LIABILITIES, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::CURRENT_RATIO_CITED;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const CURRENT_RATIO: Derivation = Derivation {
@@ -28,7 +29,11 @@ pub(super) const CURRENT_RATIO: Derivation = Derivation {
         meaning: "Current assets over current liabilities at the period's end: what the \
                   business expects to turn into cash within a year for each unit it owes \
                   within one.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::CurrentAssets,
+            Term::CurrentLiabilities,
+            Term::PeriodEnd,
+        ],
         // C, here and below, is "In plain words" of
         // `docs/adr/which-criteria-the-default-composite-weighs.md`. C, the
         // measure's heading.
@@ -83,14 +88,47 @@ pub(super) const CURRENT_RATIO: Derivation = Derivation {
             ),
             // `docs/adr/how-a-ranking-scores-and-orders-companies.md`, "In
             // plain words", "Industries differ", of liquidity alone.
-            Piece::Said(
-                "Industries differ. A shop and a utility have different normal liquidity. ",
-            ),
+            Piece::Term {
+                words: "Industries",
+                of: Term::Industry,
+            },
+            Piece::Said(" differ. A shop and a "),
+            Piece::Term {
+                words: "utility",
+                of: Term::Utility,
+            },
+            Piece::Said(" have different normal "),
+            Piece::Term {
+                words: "liquidity",
+                of: Term::Liquidity,
+            },
+            Piece::Said(". "),
             // C, "Who is not on the list", its first item.
-            Piece::Said(
-                "Banks, insurers, property trusts (REITs) and investment funds have no current \
-                 ratio, because their balance sheets do not split what is due within a year. ",
-            ),
+            Piece::Term {
+                words: "Banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", property trusts ("),
+            Piece::Term {
+                words: "REITs",
+                of: Term::Reit,
+            },
+            Piece::Said(") and "),
+            Piece::Term {
+                words: "investment funds",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" have no current ratio, because their "),
+            Piece::Term {
+                words: "balance sheets",
+                of: Term::BalanceSheet,
+            },
+            Piece::Said(" do not split what is due within a year. "),
             // Follows from the definition: for which company it is blank.
             Piece::Said("Nor has a company with no bills due within a year. "),
             ONE_DAY,
@@ -101,6 +139,7 @@ pub(super) const CURRENT_RATIO: Derivation = Derivation {
                 words: "Current ratio = Current assets ÷ Current liabilities",
                 cited: CURRENT_RATIO_CITED,
             },
+            Piece::Beside(&[Term::CurrentAssets, Term::CurrentLiabilities]),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -127,6 +166,7 @@ mod tests {
     use super::CURRENT_RATIO;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -146,5 +186,22 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &CURRENT_RATIO.entry;
+        let used = [
+            ("Current assets", Term::CurrentAssets),
+            ("current liabilities", Term::CurrentLiabilities),
+            ("period's end", Term::PeriodEnd),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

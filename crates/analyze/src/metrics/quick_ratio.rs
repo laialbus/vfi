@@ -19,6 +19,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_CURRENT_LIABILITIES, declined, read};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::Part;
 
 pub(super) const QUICK_RATIO: Derivation = Derivation {
@@ -27,7 +28,12 @@ pub(super) const QUICK_RATIO: Derivation = Derivation {
         meaning: "Current assets less inventory over current liabilities at the period's \
                   end: what the business could turn into cash within a year without \
                   selling its stock, for each unit it owes within one.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::CurrentAssets,
+            Term::Inventory,
+            Term::CurrentLiabilities,
+            Term::PeriodEnd,
+        ],
         plain_name: Part::NotYetWritten,
         measures: Part::NotYetWritten,
         high: Part::NotYetWritten,
@@ -64,6 +70,7 @@ mod tests {
     use super::QUICK_RATIO;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -87,5 +94,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &QUICK_RATIO.entry;
+        let used = [
+            ("Current assets", Term::CurrentAssets),
+            ("inventory", Term::Inventory),
+            ("current liabilities", Term::CurrentLiabilities),
+            ("period's end", Term::PeriodEnd),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

@@ -20,6 +20,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined, read};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
 
 /// The year the example is worked over.
@@ -31,26 +32,53 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
         meaning: "Operating income over revenue for the period: the fraction of each unit of \
                   revenue left once the costs of running the business are met, before \
                   interest and tax.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::OperatingIncome,
+            Term::Revenue,
+            Term::InterestExpense,
+            Term::IncomeTaxExpense,
+        ],
         // The page `gross_margin` names, here and below, row "Operating
         // Margin (Pre-tax)".
-        plain_name: Part::Written(&[Piece::Said("Operating margin")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Operating "),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+        ]),
         measures: Part::Written(&[
             // The same row: what it measures, and "prior to financial
             // expenses and taxes".
             Piece::Said(
                 "What part of its sales a company has left after the costs of running the \
-                 business, before interest and taxes. ",
+                 business, before ",
             ),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "taxes",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(". "),
             // The form, operating income over sales, at an operating loss.
             Piece::Said("It is below 0 when those costs are more than the sales. "),
             // The same row, its note.
-            Piece::Said("Damodaran says operating margins "),
+            Piece::Said("Damodaran says operating "),
+            Piece::Term {
+                words: "margins",
+                of: Term::Margin,
+            },
+            Piece::Said(" "),
             Piece::Quoted {
                 words: "can be compared across companies with different debt ratios and tax \
                         rates, since it is prior to financial expenses and taxes",
                 cited: OPERATING_MARGIN_CITED,
             },
+            Piece::Beside(&[Term::Debt, Term::IncomeTaxExpense]),
             Piece::Said(". "),
             Piece::Example(Example {
                 said: &[
@@ -60,7 +88,12 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
                         at: INVENTED_YEAR,
                         amount: "1000",
                     }),
-                    Told::Said(" and an operating income of $"),
+                    Told::Said(" and an "),
+                    Told::Term {
+                        words: "operating income",
+                        of: Term::OperatingIncome,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::OperatingIncome,
                         at: INVENTED_YEAR,
@@ -75,20 +108,51 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
             }),
         ]),
         // Neither copy says how either is read.
-        high: Part::Written(&[Piece::Said(
-            "Damodaran's account, where this figure comes from, does not say how to read a high \
-             operating margin, so the tool does not know.",
-        )]),
-        low: Part::Written(&[Piece::Said(
-            "Damodaran's account, where this figure comes from, does not say how to read a low \
-             operating margin, so the tool does not know.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said(
+                "Damodaran's account, where this figure comes from, does not say how to read a \
+                 high operating ",
+            ),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+            Piece::Said(", so the tool does not know."),
+        ]),
+        low: Part::Written(&[
+            Piece::Said(
+                "Damodaran's account, where this figure comes from, does not say how to read a \
+                 low operating ",
+            ),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+            Piece::Said(", so the tool does not know."),
+        ]),
         misleads: Part::Written(&[
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                "It leaves out interest and taxes, so a company with an operating margin above \
-                 0 can still make a loss. ",
-            ),
+            Piece::Said("It leaves out "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "taxes",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(", so a company with an operating "),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+            Piece::Said(" above 0 can still make a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(". "),
             // The page, row "Operating Income", its note, and what follows
             // for a figure those costs are taken off.
             Piece::Said("Damodaran warns that accountants "),
@@ -96,6 +160,7 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
                 words: "treat capital expenditures in some businesses as operating expenses",
                 cited: OPERATING_INCOME_CITED,
             },
+            Piece::Beside(&[Term::CapitalExpenditure]),
             Piece::Said(
                 ", such as research and development at technology firms, and that lowers this \
                  figure. ",
@@ -103,10 +168,29 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
             // Follows from the definition: which period it reads, and for
             // which kinds of company it is blank.
             Piece::Said(
-                "It reads one period alone. There is no figure for a company with no sales, \
-                 or for banks, insurers and investment companies, for which the tool reads no \
-                 operating income.",
+                "It reads one period alone. There is no figure for a company with no sales, or \
+                 for ",
             ),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(", for which the tool reads no "),
+            Piece::Term {
+                words: "operating income",
+                of: Term::OperatingIncome,
+            },
+            Piece::Said("."),
         ]),
         // The same row, and the paragraph above the page's table.
         source: Part::Written(&[
@@ -115,6 +199,7 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
                 words: "Operating Income/ Sales",
                 cited: OPERATING_MARGIN_CITED,
             },
+            Piece::Beside(&[Term::OperatingIncome]),
             Piece::Said(". It is one author's account. He calls the table "),
             HIS_ATTEMPT,
             Piece::Said(" and says such ratios are "),
@@ -146,6 +231,7 @@ mod tests {
     use super::OPERATING_MARGIN;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -158,5 +244,23 @@ mod tests {
             entry.declined().collect::<Vec<_>>(),
             ["not_in_one_currency", "zero_revenue", INPUT_NOT_A_DECIMAL]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &OPERATING_MARGIN.entry;
+        let used = [
+            ("Operating income", Term::OperatingIncome),
+            ("revenue", Term::Revenue),
+            ("interest", Term::InterestExpense),
+            ("tax", Term::IncomeTaxExpense),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
