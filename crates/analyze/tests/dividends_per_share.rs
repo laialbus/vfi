@@ -4,6 +4,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
@@ -586,4 +587,317 @@ fn the_zero_dividend_condition_is_said_so_as_to_hold_for_the_coverage_and_the_va
             assert!(!words.contains(of_one_alone), "{words}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn the_payout_per_share_names_each_term_it_uses() {
+    names_its_terms(
+        "dividend_payout_per_share",
+        [
+            &[
+                ("declared", Term("declared")),
+                ("common shares", Term("common")),
+            ],
+            &[
+                ("Payout", Term("payout")),
+                ("profit", Term("profit")),
+                ("dividends", Term("dividend")),
+                ("common share", Term("common")),
+                ("share", Term("share")),
+                ("declared", Term("declared")),
+                ("dividend", Term("dividend")),
+            ],
+            &[
+                ("declared", Term("declared")),
+                ("share", Term("share")),
+                ("payouts", Term("payout")),
+                ("profit", Term("profit")),
+                (
+                    "dividend payout on earnings",
+                    ExplainedBy::Metric("dividend_payout_on_earnings"),
+                ),
+            ],
+            &[
+                ("declared", Term("declared")),
+                ("dividend", Term("dividend")),
+                ("filings", Term("filing")),
+                ("share", Term("share")),
+                ("payouts", Term("payout")),
+                ("profit", Term("profit")),
+                (
+                    "dividend payout on earnings",
+                    ExplainedBy::Metric("dividend_payout_on_earnings"),
+                ),
+            ],
+            &[
+                ("loss", Term("loss")),
+                ("earnings", Term("earnings")),
+                ("dividend", Term("dividend")),
+                ("dividends", Term("dividend")),
+                ("declared", Term("declared")),
+                ("special dividend", Term("special_dividend")),
+                ("filing", Term("filing")),
+                ("regular", Term("regular")),
+                ("common shares", Term("common")),
+                ("Dividends", Term("dividend")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("earnings", Term("earnings")),
+                ("buying back shares", Term("buying_back_shares")),
+                ("diluted", Term("diluted")),
+                ("options", Term("options")),
+                ("shares", Term("share")),
+                ("earnings", Term("earnings")),
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("investment fund", Term("investment_company")),
+                ("profit", Term("profit")),
+                ("market", Term("market")),
+            ],
+            &[
+                (PASSAGE, Term("dividend")),
+                (PASSAGE, Term("payout")),
+                (PASSAGE, Term("common")),
+                (PASSAGE, ExplainedBy::Concept(Concept::NetIncome)),
+                ("share", Term("share")),
+                ("filings", Term("filing")),
+            ],
+        ],
+        &[
+            Term("declared"),
+            Term("common"),
+            Term("payout"),
+            Term("profit"),
+            Term("dividend"),
+            Term("share"),
+            ExplainedBy::Metric("dividend_payout_on_earnings"),
+            Term("filing"),
+            Term("loss"),
+            Term("earnings"),
+            Term("special_dividend"),
+            Term("regular"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("buying_back_shares"),
+            Term("diluted"),
+            Term("options"),
+            Term("discontinued_business"),
+            Term("investment_company"),
+            Term("market"),
+            ExplainedBy::Concept(Concept::NetIncome),
+            Term("earnings_per_share"),
+        ],
+    );
+}
+
+#[test]
+fn the_coverage_per_share_names_each_term_it_uses() {
+    names_its_terms(
+        "dividend_coverage_per_share",
+        [
+            &[
+                ("declared", Term("declared")),
+                ("common shares", Term("common")),
+            ],
+            &[
+                ("Coverage", Term("coverage")),
+                ("profit", Term("profit")),
+                ("dividends", Term("dividend")),
+                ("common share", Term("common")),
+                ("share", Term("share")),
+                ("declared", Term("declared")),
+                ("dividend", Term("dividend")),
+                (
+                    "payout per share",
+                    ExplainedBy::Metric("dividend_payout_per_share"),
+                ),
+                ("earnings", Term("earnings")),
+            ],
+            &[
+                ("share", Term("share")),
+                ("dividend", Term("dividend")),
+                ("declared", Term("declared")),
+            ],
+            &[
+                ("declared", Term("declared")),
+                ("share", Term("share")),
+                ("loss", Term("loss")),
+            ],
+            &[
+                ("dividend", Term("dividend")),
+                ("earnings", Term("earnings")),
+                ("loss", Term("loss")),
+                ("declared", Term("declared")),
+                (
+                    "payout per share",
+                    ExplainedBy::Metric("dividend_payout_per_share"),
+                ),
+                ("dividends", Term("dividend")),
+                ("declared", Term("declared")),
+                ("special dividend", Term("special_dividend")),
+                ("filing", Term("filing")),
+                ("regular", Term("regular")),
+                ("common shares", Term("common")),
+                ("Dividends", Term("dividend")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("earnings", Term("earnings")),
+                ("buying back shares", Term("buying_back_shares")),
+                ("diluted", Term("diluted")),
+                ("options", Term("options")),
+                ("shares", Term("share")),
+                ("profit", Term("profit")),
+                ("earnings", Term("earnings")),
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("investment fund", Term("investment_company")),
+                ("market", Term("market")),
+            ],
+            &[
+                (
+                    "payout on earnings",
+                    ExplainedBy::Metric("dividend_payout_on_earnings"),
+                ),
+                (
+                    "payout per share",
+                    ExplainedBy::Metric("dividend_payout_per_share"),
+                ),
+            ],
+        ],
+        &[
+            Term("declared"),
+            Term("common"),
+            Term("coverage"),
+            Term("profit"),
+            Term("dividend"),
+            Term("share"),
+            ExplainedBy::Metric("dividend_payout_per_share"),
+            Term("earnings"),
+            Term("loss"),
+            Term("special_dividend"),
+            Term("filing"),
+            Term("regular"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("buying_back_shares"),
+            Term("diluted"),
+            Term("options"),
+            Term("discontinued_business"),
+            Term("investment_company"),
+            Term("market"),
+            ExplainedBy::Metric("dividend_payout_on_earnings"),
+            Term("earnings_per_share"),
+        ],
+    );
+}
+
+#[test]
+fn the_zero_earnings_condition_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_earnings_per_share_diluted",
+        [
+            &[("Earnings", Term("earnings")), ("share", Term("share"))],
+            &[
+                ("common share", Term("common")),
+                ("earnings", Term("earnings")),
+                ("share", Term("share")),
+            ],
+        ],
+        &[Term("earnings"), Term("share"), Term("common")],
+    );
+}
+
+#[test]
+fn the_zero_dividend_condition_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_dividends_declared_per_share",
+        [
+            &[
+                ("dividend", Term("dividend")),
+                ("declared", Term("declared")),
+                ("share", Term("share")),
+            ],
+            &[
+                ("dividend", Term("dividend")),
+                ("declared", Term("declared")),
+                ("common share", Term("common")),
+                ("filings", Term("filing")),
+            ],
+        ],
+        &[
+            Term("dividend"),
+            Term("declared"),
+            Term("share"),
+            Term("common"),
+            Term("filing"),
+        ],
+    );
 }
