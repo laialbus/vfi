@@ -1,6 +1,6 @@
 """The windows the shell opens, and the QML file each shows."""
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtQuick import QQuickView
 
 from vfi_shell import (
@@ -15,10 +15,17 @@ from vfi_shell import (
 # The one folder that holds every QML file of the shell.
 QML = QUrl.fromLocalFile(__file__).resolved(QUrl("qml/"))
 
-# What the frame's one press of its own says it will do, by whether the names
-# of the views are in sight.
+# What the press that folds the names of the views away says it will do, by
+# whether they are in sight.
 FOLD_WORDS = "Hide the list of views"
 UNFOLD_WORDS = "Show the list of views"
+
+# What the press that turns the window to its other mode says it will do, by
+# the mode it turns to.
+MODE_WORDS = {
+    Qt.ColorScheme.Light: "Change to light mode",
+    Qt.ColorScheme.Dark: "Change to dark mode",
+}
 
 # What the press says that leads from a list ranked by one title back to the
 # list the title was picked in.
@@ -37,8 +44,8 @@ def load(ranked: view_list.View | None = None,
     """Loads the frame that holds the six views into a view not yet shown.
 
     A QGuiApplication must exist before this is called. The names of the
-    views are in sight, however an earlier window was left. Each view is handed
-    its own model, made here before the view is.
+    views are in sight and the mode is the system's, however an earlier window
+    was left. Each view is handed its own model, made here before the view is.
 
     Args:
         ranked: The list's model, where the caller has one that can be handed
@@ -60,6 +67,9 @@ def load(ranked: view_list.View | None = None,
     view.setInitialProperties({
         "foldWords": FOLD_WORDS,
         "unfoldWords": UNFOLD_WORDS,
+        # Qt hands QML a mapping whose keys are text, and no other.
+        "modeWords": {
+            str(mode.value): words for mode, words in MODE_WORDS.items()},
         "backWords": BACK_WORDS,
         "viewList": ranked,
         "viewCompany": company,
