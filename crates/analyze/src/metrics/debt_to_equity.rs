@@ -26,6 +26,7 @@ use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::DEBT_TO_EQUITY_CITED;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 // R, here and below, is "In plain words" of
@@ -45,11 +46,17 @@ pub(super) const ZERO_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
     )]),
     // R, "What a return on equity is", and its record, under Alternatives: at
     // zero, "an undefined division".
-    account: Some(Part::Written(&[Piece::Said(
-        "The owners' stake in a company is what it owns, less what it owes. Debt to equity is \
-         what the company has borrowed for each dollar of that stake, and nothing can be divided \
-         by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The owners' stake in a company is what it owns, less what it owes. "),
+        Piece::Term {
+            words: "Debt to equity",
+            of: Term::DebtToEquity,
+        },
+        Piece::Said(
+            " is what the company has borrowed for each dollar of that stake, and nothing can be \
+             divided by zero.",
+        ),
+    ])),
 };
 
 pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
@@ -58,14 +65,21 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
         meaning: "Short-term and long-term debt together over shareholders' equity at the \
                   period's end: the borrowing the business carries for each unit of its \
                   owners' claim.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::ShortTermDebt,
+            Term::LongTermDebt,
+            Term::ShareholdersEquity,
+            Term::PeriodEnd,
+        ],
         // K, "Some figures read the wrong way".
         plain_name: Part::Written(&[Piece::Said("Debt to equity")]),
         measures: Part::Written(&[
             // R, "What a return on equity is".
-            Piece::Said(
-                "Equity is the owners' stake in a company: what it owns, less what it owes. ",
-            ),
+            Piece::Term {
+                words: "Equity",
+                of: Term::Equity,
+            },
+            Piece::Said(" is the owners' stake in a company: what it owns, less what it owes. "),
             // The `meaning` above, said for each dollar as R says a return on
             // equity.
             Piece::Said(
@@ -104,36 +118,70 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
         high: Part::Written(&[Piece::Said(
             "The tool does not know how to read a high figure. No source it has read says.",
         )]),
-        low: Part::Written(&[Piece::Said(
+        low: Part::Written(&[
             // R's record, "Debt to equity keeps its signed figure": "a figure
             // below zero says that the equity is below zero". And R, "Why one
             // over a negative equity misleads".
-            "A figure below zero does not mean little debt. It means the owners' stake is below \
-             zero: the company owes more than it owns. Beyond that, the tool does not know how to \
-             read a low figure. No source it has read says.",
-        )]),
+            Piece::Said("A figure below zero does not mean little "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(
+                ". It means the owners' stake is below zero: the company owes more than it owns. \
+                 Beyond that, the tool does not know how to read a low figure. No source it has \
+                 read says.",
+            ),
+        ]),
         misleads: Part::Written(&[
             // K, "Some figures read the wrong way".
+            Piece::Said("A company with "),
+            Piece::Term {
+                words: "debts",
+                of: Term::Debt,
+            },
             Piece::Said(
-                "A company with debts larger than everything it owns shows a negative \
-                 debt-to-equity figure. That looks like no debt at all. ",
+                " larger than everything it owns shows a negative debt-to-equity figure. That \
+                 looks like no debt at all. ",
             ),
             // Follows from the definition of the two debts in
             // `canonical-concepts`: what the figure leaves out.
             Piece::Said(
                 "It counts what the company has borrowed, and not all that it owes. What it owes \
-                 its suppliers, what it owes on operating leases and, for a bank, its customers' \
-                 deposits are not counted as debt. ",
+                 its suppliers, what it owes on ",
             ),
+            Piece::Term {
+                words: "operating leases",
+                of: Term::OperatingLease,
+            },
+            Piece::Said(" and, for a "),
+            Piece::Term {
+                words: "bank",
+                of: Term::Bank,
+            },
+            Piece::Said(", its customers' deposits are not counted as debt. "),
             // K, "Industries differ", of debt alone.
-            Piece::Said("Industries differ. A shop and a utility have different normal debt. "),
+            Piece::Term {
+                words: "Industries",
+                of: Term::Industry,
+            },
+            Piece::Said(" differ. A shop and a "),
+            Piece::Term {
+                words: "utility",
+                of: Term::Utility,
+            },
+            Piece::Said(" have different normal debt. "),
             // Follows from the definition: for which company it is blank. And
             // `docs/adr/which-criteria-the-default-composite-weighs.md`, "What
             // is fixed", its flag: "the tool does not read silence as zero".
+            Piece::Said("Where a company's "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
             Piece::Said(
-                "Where a company's filings say nothing of its borrowings, the tool does not read \
-                 that as none, and there is no figure. So a company with no debt can have a blank \
-                 here. ",
+                " say nothing of its borrowings, the tool does not read that as none, and there \
+                 is no figure. So a company with no debt can have a blank here. ",
             ),
             ONE_DAY,
         ]),
@@ -143,6 +191,12 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
                 words: "Debt-to-equity ratio = Total debt ÷ Total shareholders’ equity",
                 cited: DEBT_TO_EQUITY_CITED,
             },
+            Piece::Beside(&[
+                Term::Debt,
+                Term::ShareholdersEquity,
+                Term::Shareholder,
+                Term::Equity,
+            ]),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -174,6 +228,7 @@ mod tests {
     use super::DEBT_TO_EQUITY;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -197,5 +252,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DEBT_TO_EQUITY.entry;
+        let used = [
+            ("Short-term", Term::ShortTermDebt),
+            ("long-term debt", Term::LongTermDebt),
+            ("shareholders' equity", Term::ShareholdersEquity),
+            ("period's end", Term::PeriodEnd),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

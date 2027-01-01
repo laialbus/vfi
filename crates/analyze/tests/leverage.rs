@@ -4,6 +4,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::rank::Better;
 use vfi_analyze::settings::default_composite;
@@ -645,5 +646,175 @@ fn the_zero_assets_condition_is_said_so_as_to_hold_for_every_metric_that_asks_it
     assert!(
         account.contains("This figure, or a part of it,"),
         "{account}"
+    );
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn debt_to_equity_names_each_term_it_uses() {
+    names_its_terms(
+        "debt_to_equity",
+        [
+            &[],
+            &[("Equity", Term("equity"))],
+            &[],
+            &[("debt", Term("debt"))],
+            &[
+                ("debts", Term("debt")),
+                ("operating leases", Term("operating_lease")),
+                ("bank", Term("bank")),
+                ("Industries", Term("industry")),
+                ("utility", Term("utility")),
+                ("filings", Term("filing")),
+                ("quarter", Term("quarter")),
+            ],
+            &[
+                (PASSAGE, Term("debt")),
+                (PASSAGE, ExplainedBy::Concept(Concept::ShareholdersEquity)),
+                (PASSAGE, Term("shareholder")),
+                (PASSAGE, Term("equity")),
+            ],
+        ],
+        &[
+            Term("equity"),
+            Term("debt"),
+            Term("operating_lease"),
+            Term("bank"),
+            Term("industry"),
+            Term("utility"),
+            Term("filing"),
+            Term("quarter"),
+            ExplainedBy::Concept(Concept::ShareholdersEquity),
+            Term("shareholder"),
+            ExplainedBy::Concept(Concept::ShortTermDebt),
+            ExplainedBy::Concept(Concept::LongTermDebt),
+            Term("period_end"),
+        ],
+    );
+}
+
+#[test]
+fn liabilities_to_assets_names_each_term_it_uses() {
+    names_its_terms(
+        "liabilities_to_assets",
+        [
+            &[
+                (
+                    "Liabilities",
+                    ExplainedBy::Concept(Concept::TotalLiabilities),
+                ),
+                ("assets", ExplainedBy::Concept(Concept::TotalAssets)),
+            ],
+            &[("lenders", Term("lender"))],
+            &[],
+            &[],
+            &[
+                ("bank", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("REITs", Term("reit")),
+                ("investment funds", Term("investment_company")),
+                ("filings", Term("filing")),
+                ("quarter", Term("quarter")),
+            ],
+            &[("debt to equity", ExplainedBy::Metric("debt_to_equity"))],
+        ],
+        &[
+            ExplainedBy::Concept(Concept::TotalLiabilities),
+            ExplainedBy::Concept(Concept::TotalAssets),
+            Term("lender"),
+            Term("bank"),
+            Term("insurer"),
+            Term("reit"),
+            Term("investment_company"),
+            Term("filing"),
+            Term("quarter"),
+            ExplainedBy::Metric("debt_to_equity"),
+            Term("period_end"),
+        ],
+    );
+}
+
+#[test]
+fn the_zero_equity_condition_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_shareholders_equity",
+        [
+            &[],
+            &[("Debt to equity", ExplainedBy::Metric("debt_to_equity"))],
+        ],
+        &[ExplainedBy::Metric("debt_to_equity")],
+    );
+}
+
+#[test]
+fn the_zero_assets_condition_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_total_assets",
+        [
+            &[("Total assets", ExplainedBy::Concept(Concept::TotalAssets))],
+            &[("Total assets", ExplainedBy::Concept(Concept::TotalAssets))],
+        ],
+        &[ExplainedBy::Concept(Concept::TotalAssets)],
     );
 }

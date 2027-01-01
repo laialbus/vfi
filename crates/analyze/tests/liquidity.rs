@@ -3,6 +3,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::rank::Better;
 use vfi_analyze::settings::default_composite;
@@ -566,4 +567,116 @@ fn each_day_is_a_current_ratio_of_its_own_balances() {
             "{period:?}"
         );
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+#[test]
+fn the_current_ratio_names_each_term_it_uses() {
+    names_its_terms(
+        "current_ratio",
+        [
+            &[],
+            &[],
+            &[],
+            &[],
+            &[
+                ("Industries", Term("industry")),
+                ("utility", Term("utility")),
+                ("liquidity", Term("liquidity")),
+                ("Banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("REITs", Term("reit")),
+                ("investment funds", Term("investment_company")),
+                ("balance sheets", Term("balance_sheet")),
+                ("quarter", Term("quarter")),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::CurrentAssets)),
+                (PASSAGE, ExplainedBy::Concept(Concept::CurrentLiabilities)),
+            ],
+        ],
+        &[
+            Term("industry"),
+            Term("utility"),
+            Term("liquidity"),
+            Term("bank"),
+            Term("insurer"),
+            Term("reit"),
+            Term("investment_company"),
+            Term("balance_sheet"),
+            Term("quarter"),
+            ExplainedBy::Concept(Concept::CurrentAssets),
+            ExplainedBy::Concept(Concept::CurrentLiabilities),
+            Term("period_end"),
+        ],
+    );
+}
+
+/// Neither has a part written but its `meaning`.
+#[test]
+fn the_quick_and_the_cash_ratio_name_each_term_their_meanings_use() {
+    names_its_terms(
+        "quick_ratio",
+        [&[], &[], &[], &[], &[], &[]],
+        &[
+            ExplainedBy::Concept(Concept::CurrentAssets),
+            ExplainedBy::Concept(Concept::Inventory),
+            ExplainedBy::Concept(Concept::CurrentLiabilities),
+            Term("period_end"),
+        ],
+    );
+    names_its_terms(
+        "cash_ratio",
+        [&[], &[], &[], &[], &[], &[]],
+        &[
+            ExplainedBy::Concept(Concept::CashAndEquivalents),
+            ExplainedBy::Concept(Concept::CurrentLiabilities),
+            Term("period_end"),
+        ],
+    );
 }

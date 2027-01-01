@@ -24,6 +24,7 @@ use super::reading::currency::{NOT_IN_ONE_CURRENCY, in_one_currency};
 use super::reading::read_at;
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined, read};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
 
 /// Where a passage of the page stands.
@@ -67,17 +68,32 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
         name: "gross_margin",
         meaning: "Gross profit over revenue for the period: the fraction of each unit of \
                   revenue left once the cost of producing what was sold is met.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::GrossProfit, Term::Revenue],
         // The page, row "Gross Margin".
-        plain_name: Part::Written(&[Piece::Said("Gross margin")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Gross "),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+        ]),
         measures: Part::Written(&[
             // The page, row "Gross Profit": what it measures, and the costs
             // its note names on each side of the line.
             Piece::Said(
                 "What part of its sales a company has left after the direct costs of what it \
-                 sold. Costs such as selling and administration, interest and taxes are not \
-                 taken off yet. ",
+                 sold. Costs such as selling and administration, ",
             ),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "taxes",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(" are not taken off yet. "),
             // The form, gross profit over sales, at a gross loss.
             Piece::Said("It is below 0 when those direct costs are more than the sales. "),
             Piece::Example(Example {
@@ -88,13 +104,23 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
                         at: INVENTED_YEAR,
                         amount: "1000",
                     }),
-                    Told::Said(" and a gross profit of $"),
+                    Told::Said(" and a "),
+                    Told::Term {
+                        words: "gross profit",
+                        of: Term::GrossProfit,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::GrossProfit,
                         at: INVENTED_YEAR,
                         amount: "400",
                     }),
-                    Told::Said(" has a gross margin of "),
+                    Told::Said(" has a gross "),
+                    Told::Term {
+                        words: "margin",
+                        of: Term::Margin,
+                    },
+                    Told::Said(" of "),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -103,14 +129,28 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
             }),
         ]),
         // Neither copy says how either is read.
-        high: Part::Written(&[Piece::Said(
-            "Damodaran's account, where this figure comes from, does not say how to read a high \
-             gross margin, so the tool does not know.",
-        )]),
-        low: Part::Written(&[Piece::Said(
-            "Damodaran's account, where this figure comes from, does not say how to read a low \
-             gross margin, so the tool does not know.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said(
+                "Damodaran's account, where this figure comes from, does not say how to read a \
+                 high gross ",
+            ),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+            Piece::Said(", so the tool does not know."),
+        ]),
+        low: Part::Written(&[
+            Piece::Said(
+                "Damodaran's account, where this figure comes from, does not say how to read a \
+                 low gross ",
+            ),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+            Piece::Said(", so the tool does not know."),
+        ]),
         misleads: Part::Written(&[
             // The page, row "Gross Profit", its note.
             Piece::Said("Which costs count as direct is not clear-cut. Damodaran writes: "),
@@ -118,18 +158,50 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
                 words: "The line between gross and operating profit is an artifical one.",
                 cited: GROSS_PROFIT_CITED,
             },
+            Piece::Beside(&[Term::GrossProfit, Term::OperatingIncome, Term::Profit]),
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                " This figure leaves out every other cost, so a company with a gross margin above \
-                 0 can still make a loss. ",
-            ),
+            Piece::Said(" This figure leaves out every other cost, so a company with a gross "),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+            Piece::Said(" above 0 can still make a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(". "),
             // Follows from the definition: which period it reads, and for
             // which kinds of company it is blank.
             Piece::Said(
-                "It reads one period alone. There is no figure for a company with no sales, \
-                 or for banks, insurers, investment companies and real estate investment \
-                 trusts, for which the tool reads no gross profit.",
+                "It reads one period alone. There is no figure for a company with no sales, or \
+                 for ",
             ),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "real estate investment trusts",
+                of: Term::Reit,
+            },
+            Piece::Said(", for which the tool reads no "),
+            Piece::Term {
+                words: "gross profit",
+                of: Term::GrossProfit,
+            },
+            Piece::Said("."),
         ]),
         // The page, row "Gross Margin", and the paragraph above the table.
         source: Part::Written(&[
@@ -138,6 +210,7 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
                 words: "Gross Profit/ Sales",
                 cited: GROSS_MARGIN_CITED,
             },
+            Piece::Beside(&[Term::GrossProfit]),
             Piece::Said(". It is one author's account. He calls the table "),
             HIS_ATTEMPT,
             Piece::Said(" and says such ratios are "),
@@ -169,6 +242,7 @@ mod tests {
     use super::GROSS_MARGIN;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -181,5 +255,21 @@ mod tests {
             entry.declined().collect::<Vec<_>>(),
             ["not_in_one_currency", "zero_revenue", INPUT_NOT_A_DECIMAL]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &GROSS_MARGIN.entry;
+        let used = [
+            ("Gross profit", Term::GrossProfit),
+            ("revenue", Term::Revenue),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
