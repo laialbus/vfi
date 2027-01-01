@@ -48,8 +48,9 @@ _COLOUR_MAKERS = ("rgba", "hsla", "hsva", "color", "darker", "lighter",
 
 
 # The files that lay the ground's own colour down again: inside a field's
-# outline, and in the proposal on the page of samples.
-_LAYS_A_GROUND = ("Field.qml", "Samples.qml")
+# outline, under the words a signed press says beside itself, and in the
+# proposal on the page of samples.
+_LAYS_A_GROUND = ("Field.qml", "Press.qml", "Samples.qml")
 
 # The one property of the look that may be set, whole: which mode, bound to
 # what the system states.
@@ -465,14 +466,16 @@ class LookTest(unittest.TestCase):
                 for of_the_mode in ("dark", "colorScheme", "ColorScheme",
                                     "styleHints"):
                     self.assertNotIn(of_the_mode, names, name)
-                if "mode" in names or "otherMode" in names:
+                if {"mode", "otherMode", "otherIsLight"} & set(names):
                     sets.setdefault(name, []).append(line.strip())
 
         self.assertEqual(
             sets,
-            # The frame reads which mode a press turns to for its words alone.
+            # The frame reads which mode a press turns to for its words and its
+            # sign alone.
             {"Main.qml": ["words: frame.modeWords[theLook.otherMode]",
-                          "onPressed: theLook.mode = theLook.otherMode"],
+                          "onPressed: theLook.mode = theLook.otherMode",
+                          "sun: theLook.otherIsLight"],
              "Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
 
     def test_the_look_has_ten_colours_in_each_mode_and_two_families(self):
@@ -639,7 +642,8 @@ class LookTest(unittest.TestCase):
         # A selection in a field: its text, on the selection's own ground.
         self.assertEqual((selected, selections), ({"ground"}, {"quietInk"}))
         self.assertEqual(
-            things, {"chosenInk", "ruleInk", "columnInk", "absentInk"})
+            things, {"chosenInk", "ruleInk", "columnInk", "absentInk",
+                     "pressInk"})
         # What stands on it is measured over what Qt draws, further down.
         self.assertEqual(rested, {"restedTint"})
         # No colour of the look is left unread, and so none unmeasured.
@@ -756,6 +760,8 @@ class LookTest(unittest.TestCase):
         self.assertEqual(rounded, {
             # The background, and the sign beside what is open.
             "Press.qml": 2,
+            # The sun's disc and its rays.
+            "ModeSign.qml": 2,
             "Field.qml": 1,
             # The bed and the handle, here and of the years' bar.
             "Track.qml": 2, "CompanyFigures.qml": 2,
@@ -763,6 +769,22 @@ class LookTest(unittest.TestCase):
             "ViewList.qml": 3,
             # The mark, the bar's bed and handle, and the proposal's three.
             "Samples.qml": 6})
+
+    def test_the_sizes_of_the_sign_keep_its_parts_round_and_apart(self):
+        size = self.look.property
+        # A corner can be no rounder than the look's, so a wider disc would
+        # have straight sides.
+        self.assertLessEqual(size("sunDisc"), 2 * size("roundness"))
+        self.assertLessEqual(size("moonDisc"), size("signSize"))
+        self.assertGreater(
+            size("signSize") - 2 * size("sunRayLength"), size("sunDisc"))
+        self.assertEqual(size("sunTurn") * size("sunRays"), 360)
+        # The hollow opens the moon's disc on one side, and does not reach
+        # its middle from there, so that the horns are seen.
+        aside = 2 ** 0.5 * size("moonAside")
+        self.assertGreater(
+            aside + size("moonHollow") / 2, size("moonDisc") / 2)
+        self.assertLess(aside, size("moonHollow") / 2)
 
     def test_a_modern_look_brings_no_blur_shadow_or_gradient(self):
         for file, text in self.files.items():
