@@ -9,6 +9,36 @@ Item {
 
     required property Look look
     required property var view
+    // What the keyboard is led through, in the order it is read, for the frame
+    // to pass over what is not in sight.
+    readonly property list<Item> stops: {
+        const all = [];
+        for (const part of parts.children) {
+            if (part.words)
+                all.push(part);
+        }
+        all.push(again, figures.keys);
+        return all;
+    }
+
+    // What the keyboard was on may have gone from sight. The name of the part
+    // shown is always in it. A key held down still does not press it.
+    signal strayed()
+
+    onStrayed: {
+        for (const stop of stops) {
+            if (!stop.activeFocus || stop.visible)
+                continue;
+            const held = stop.keyHeld;
+            for (const part of stops) {
+                if (part.chosen) {
+                    part.forceActiveFocus(Qt.OtherFocusReason);
+                    part.keyHeld = held;
+                }
+            }
+            return;
+        }
+    }
 
     // The engine makes a drawing as fine as the look says.
     Binding {
@@ -118,6 +148,8 @@ Item {
         }
 
         Row {
+            id: parts
+
             objectName: "parts"
             visible: page.view.picked
             spacing: page.look.spaceApart
@@ -163,15 +195,20 @@ Item {
         }
 
         Press {
+            id: again
+
             objectName: "again"
             look: page.look
             visible: page.view.failed
             words: page.view.againWords
             onPressed: page.view.askAgain()
+            onVisibleChanged: page.strayed()
         }
     }
 
     CompanyFigures {
+        id: figures
+
         objectName: "figures"
         anchors.top: above.bottom
         anchors.bottom: foot.top
@@ -181,6 +218,7 @@ Item {
         look: page.look
         view: page.view
         visible: page.view.rows.length > 0
+        onVisibleChanged: page.strayed()
     }
 
     // What the mark of a rounded form means, said once for the whole page.

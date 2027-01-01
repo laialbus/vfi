@@ -33,7 +33,8 @@ Rectangle {
     readonly property list<Item> stops: {
         const open = [];
         for (const stop of [fold, toOtherMode, ...names,
-                            ...(shown === listPlace ? ranked.stops : [])]) {
+                            ...(shown === listPlace ? ranked.stops : []),
+                            ...(shown === companyPlace ? opened.stops : [])]) {
             if (stop.visible && stop.enabled)
                 open.push(stop);
         }
@@ -60,7 +61,7 @@ Rectangle {
     // An item out of sight would keep the keyboard, and answer it. A key that
     // is held down still does not press what the keyboard comes to.
     onShownChanged: {
-        for (const stop of ranked.stops) {
+        for (const stop of [...ranked.stops, ...opened.stops]) {
             if (stop.activeFocus) {
                 const keyHeld = stop.keyHeld ?? false;
                 const to = folded ? fold : names[places.indexOf(shown)];
@@ -240,6 +241,8 @@ Rectangle {
             shown: frame.shown === companyPlace
 
             ViewCompany {
+                id: opened
+
                 objectName: "viewCompany"
                 anchors.fill: parent
                 look: theLook
