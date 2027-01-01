@@ -161,9 +161,14 @@ fn the_sentences_the_payouts_and_the_coverages_share_name_their_terms() {
             "No source opened for this figure",
             "The form is the tool's own.",
             &[
-                ("payout", Term("payout")),
-                ("earnings", Term("earnings")),
-                ("per share", Term("share")),
+                (
+                    "payout on earnings",
+                    ExplainedBy::Metric("dividend_payout_on_earnings"),
+                ),
+                (
+                    "payout per share",
+                    ExplainedBy::Metric("dividend_payout_per_share"),
+                ),
             ],
         )],
     );
@@ -223,7 +228,10 @@ fn the_free_cash_flow_passage_has_its_terms_beside_it() {
                 "typically calculated as",
                 "less capital expenditures",
                 &[
+                    (PASSAGE, Term("cash_flow")),
                     (PASSAGE, OPERATING_CASH_FLOW),
+                    (PASSAGE, Term("statement_of_cash_flows")),
+                    (PASSAGE, Term("gaap")),
                     (PASSAGE, CAPITAL_EXPENDITURE),
                 ],
             )],

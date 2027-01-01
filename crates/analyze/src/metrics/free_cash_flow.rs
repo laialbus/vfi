@@ -23,7 +23,13 @@ pub(super) const FREE_CASH_FLOW_FORM: Piece = Piece::Shared(&[
                 https://www.sec.gov/corpfin/non-gaap-financial-measures, as the tool's own record \
                 of its cash flow method quotes it",
     },
-    Piece::Beside(&[Term::OperatingCashFlow, Term::CapitalExpenditure]),
+    Piece::Beside(&[
+        Term::CashFlow,
+        Term::OperatingCashFlow,
+        Term::StatementOfCashFlows,
+        Term::Gaap,
+        Term::CapitalExpenditure,
+    ]),
 ]);
 
 /// The free cash flow a metric divides by is zero, and no fraction of zero is
@@ -37,16 +43,26 @@ pub(super) const ZERO_FREE_CASH_FLOW_SAID: Sentence = Sentence {
     // Follows from the definition: for which company the figure is blank. It
     // is said so as to hold for a payout and for a price set against free cash
     // flow, since both ask this condition.
-    said: Part::Written(&[Piece::Said(
-        "Free cash flow was zero, so there is nothing to measure against.",
-    )]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(" was zero, so there is nothing to measure against."),
+    ]),
     // `docs/adr/discounted-cash-flow-and-margin-of-safety.md`, "Free cash
     // flow, formed once", in the words of `canonical-concepts` for its terms.
-    account: Some(Part::Written(&[Piece::Said(
-        "Free cash flow is the cash a company's business brought in, less what it spent on \
-         property, equipment and software. Here nothing was left. This figure is measured against \
-         what is left, and nothing can be divided by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Term {
+            words: "Free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(
+            " is the cash a company's business brought in, less what it spent on property, \
+             equipment and software. Here nothing was left. This figure is measured against what \
+             is left, and nothing can be divided by zero.",
+        ),
+    ])),
 };
 
 /// Free cash flow: operating cash flow less capital expenditure, over one

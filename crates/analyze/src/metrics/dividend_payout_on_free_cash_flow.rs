@@ -23,6 +23,7 @@ use super::reading::read_at;
 use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 // F, here and below, is
@@ -35,22 +36,65 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
         meaning: "Dividends paid over operating cash flow less capital expenditure for \
                   the period: the fraction of the cash the business generated after \
                   investing in itself that was paid out to shareholders of every class.",
-        meaning_terms: &[],
-        plain_name: Part::Written(&[Piece::Said(
-            "Dividend payout on free cash flow (paid, all shareholders)",
-        )]),
+        meaning_terms: &[
+            Term::DividendsPaid,
+            Term::OperatingCashFlow,
+            Term::CapitalExpenditure,
+            Term::Shareholder,
+        ],
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" on "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(" (paid, all "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said(")"),
+        ]),
         measures: Part::Written(&[
             // F, "Free cash flow, formed once", in V's words for its terms.
+            Piece::Term {
+                words: "Free cash flow",
+                of: Term::FreeCashFlow,
+            },
             Piece::Said(
-                "Free cash flow is the cash a company's business brings in, less what it spends \
-                 on property, equipment and software. ",
+                " is the cash a company's business brings in, less what it spends on property, \
+                 equipment and software. ",
             ),
             DIVIDENDS_ARE,
             // The `meaning` above.
+            Piece::Said("This "),
+            Piece::Term {
+                words: "payout",
+                of: Term::Payout,
+            },
             Piece::Said(
-                "This payout is the part of the free cash flow paid out as dividends, to \
-                 shareholders of every class, common and preferred. ",
+                " is the part of the free cash flow paid out as dividends, to shareholders of \
+                 every class, ",
             ),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "preferred",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(". "),
             AFFORDABLE,
             Piece::Example(Example {
                 said: &[
@@ -82,19 +126,34 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
         ]),
         // The form above 1; then the plain-words record's review, its third
         // condition. So too the low figure.
-        high: Part::Written(&[Piece::Said(
-            "Above 1, the company paid out more than its free cash flow for the period. Beyond \
-             that, the tool does not know how to read a high figure. No source it has read for \
-             this figure says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("Above 1, the company paid out more than its "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(
+                " for the period. Beyond that, the tool does not know how to read a high figure. \
+                 No source it has read for this figure says.",
+            ),
+        ]),
         low: Part::Written(&[
             // `docs/adr/how-a-ranking-scores-and-orders-companies.md`, "Which
             // metrics a ranking or a screen can use", its row for the payouts.
+            Piece::Said("A figure below 0 is not a low "),
+            Piece::Term {
+                words: "payout",
+                of: Term::Payout,
+            },
             Piece::Said(
-                "A figure below 0 is not a low payout. It means the company spent more on \
-                 property, equipment and software than its business brought in, and still paid a \
-                 dividend. ",
+                ". It means the company spent more on property, equipment and software than its \
+                 business brought in, and still paid a ",
             ),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(". "),
             Piece::Said(
                 "Beyond that, the tool does not know how to read a low figure. No source it has \
                  read for this figure says.",
@@ -104,25 +163,49 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
             // F, "What no check can see", "One year's flow as the base."
             Piece::Said(
                 "It moves with how much a company invests, and not only with how its business \
-                 does. A year of heavy spending on equipment leaves little free cash flow, and \
-                 the year after can leave much more. ",
+                 does. A year of heavy spending on equipment leaves little ",
             ),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(", and the year after can leave much more. "),
             ZERO_PAID,
             // O, answer 3: the total forms count every class.
-            Piece::Said(
-                "Dividends on preferred stock, which ranks ahead of common stock, are counted in. ",
-            ),
+            Piece::Said("Dividends on "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(", which ranks ahead of "),
+            Piece::Term {
+                words: "common stock",
+                of: Term::Common,
+            },
+            Piece::Said(", are counted in. "),
             CASH_PAID,
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                "Cash spent on buying back shares is not counted as a dividend. Free cash flow \
-                 is not lowered by debt paid back, or by the cost of buying other companies. ",
-            ),
+            Piece::Said("Cash spent on "),
+            Piece::Term {
+                words: "buying back shares",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" is not counted as a dividend. Free cash flow is not lowered by "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(" paid back, or by the cost of buying other companies. "),
             // F, "By kind".
+            Piece::Said("For a "),
+            Piece::Term {
+                words: "bank",
+                of: Term::Bank,
+            },
             Piece::Said(
-                "For a bank, the cash that moves through its operations is partly its business \
-                 itself. The tool still works the figure out, and does not know which way that \
-                 makes it wrong. ",
+                ", the cash that moves through its operations is partly its business itself. The \
+                 tool still works the figure out, and does not know which way that makes it \
+                 wrong. ",
             ),
             // Follows from the definition: which period it reads, and for
             // which company it is blank. And F, "No term contributes nothing."
@@ -138,13 +221,22 @@ pub(super) const DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW: Derivation = Derivation {
             // says so".
             Piece::Said(
                 "No source opened for this figure defines it. Damodaran's table and the CFA \
-                 Institute's list, where the other payouts come from, do not have it. The form is \
-                 the tool's own. ",
+                 Institute's list, where the other ",
             ),
+            Piece::Term {
+                words: "payouts",
+                of: Term::Payout,
+            },
+            Piece::Said(" come from, do not have it. The form is the tool's own. "),
             // F, "Free cash flow, formed once", "The source."
+            Piece::Said("What "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
             Piece::Said(
-                "What free cash flow is comes from the United States Securities and Exchange \
-                 Commission, which says it is ",
+                " is comes from the United States Securities and Exchange Commission, which says \
+                 it is ",
             ),
             FREE_CASH_FLOW_FORM,
             Piece::Said("."),
@@ -179,6 +271,7 @@ mod tests {
     use super::DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -202,5 +295,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_PAYOUT_ON_FREE_CASH_FLOW.entry;
+        let used = [
+            ("Dividends paid", Term::DividendsPaid),
+            ("operating cash flow", Term::OperatingCashFlow),
+            ("capital expenditure", Term::CapitalExpenditure),
+            ("shareholders", Term::Shareholder),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

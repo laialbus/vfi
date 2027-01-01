@@ -127,14 +127,37 @@ pub(super) const ZERO_NET_INCOME_SAID: Sentence = Sentence {
     name: ZERO_NET_INCOME,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "Profit was zero, so there is nothing for a dividend to be a part of.",
-    )]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" was zero, so there is nothing for a "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" to be a part of."),
+    ]),
     // The same.
-    account: Some(Part::Written(&[Piece::Said(
-        "This figure is the part of a company's profit paid out as dividends. The company made \
-         neither a profit nor a loss in the period, and nothing can be divided by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("This figure is the part of a company's "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" paid out as "),
+        Piece::Term {
+            words: "dividends",
+            of: Term::Dividend,
+        },
+        Piece::Said(". The company made neither a profit nor a "),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" in the period, and nothing can be divided by zero."),
+    ])),
 };
 
 pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
@@ -142,22 +165,55 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
         name: "dividend_payout_on_earnings",
         meaning: "Dividends paid over net income for the period: the fraction of the \
                   period's profit paid out in cash to shareholders of every class.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::DividendsPaid,
+            Term::NetIncome,
+            Term::Profit,
+            Term::Shareholder,
+        ],
         // `docs/adr/common-shareholder-forms.md`, "Which metrics take a common
         // form", here and in the other four names: which forms count every
         // class, and which the common share alone.
-        plain_name: Part::Written(&[Piece::Said(
-            "Dividend payout on earnings (paid, all shareholders)",
-        )]),
+        plain_name: Part::Written(&[
+            Piece::Said("Dividend payout on earnings (paid, all "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said(")"),
+        ]),
         measures: Part::Written(&[
             // The page, what the figure measures.
-            Piece::Said("Payout is the part of its profit that a company pays out as dividends. "),
+            Piece::Term {
+                words: "Payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" is the part of its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" that a company pays out as "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(". "),
             DIVIDENDS_ARE,
             // V, `dividends_paid`.
             Piece::Said(
-                "This figure counts the cash paid in the period to shareholders of every class, \
-                 common and preferred. ",
+                "This figure counts the cash paid in the period to shareholders of every class, ",
             ),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "preferred",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(". "),
             AFFORDABLE,
             Piece::Example(Example {
                 said: &[
@@ -185,10 +241,17 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
         // form above 1. The last is the plain-words record's review, its third
         // condition.
         high: Part::Written(&[
-            Piece::Said(
-                "Above 1, the company paid out more than its profit for the period. Damodaran \
-                 writes that a payout ",
-            ),
+            Piece::Said("Above 1, the company paid out more than its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" for the period. Damodaran writes that a "),
+            Piece::Term {
+                words: "payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" "),
             Piece::Quoted {
                 words: "can be greater than 100%",
                 cited: DIVIDEND_PAYOUT_CITED,
@@ -216,56 +279,100 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
                         zero payout ratios.",
                 cited: DIVIDEND_PAYOUT_CITED,
             },
+            Piece::Beside(&[Term::Payout]),
             Piece::Said(
                 " So by his account a low payout is usual for a young company that is growing \
                  fast. That is his account, and not advice. ",
             ),
             // `docs/adr/how-a-ranking-scores-and-orders-companies.md`, "Which
             // metrics a ranking or a screen can use", its row for the payouts.
-            Piece::Said(
-                "A figure below 0 is not a low payout. It means the company made a loss and still \
-                 paid a dividend.",
-            ),
+            Piece::Said("A figure below 0 is not a low payout. It means the company made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" and still paid a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said("."),
         ]),
         misleads: Part::Written(&[
             // The page, row "Dividends", and V, `dividends_paid`: what the
             // figure leaves out. Then the page, its comment.
-            Piece::Said(
-                "Buying back its own shares is another way for a company to hand cash to its \
-                 shareholders, and this figure does not count it. Damodaran writes: ",
-            ),
+            Piece::Term {
+                words: "Buying back its own shares",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" is another way for a company to hand cash to its "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said(", and this figure does not count it. Damodaran writes: "),
             Piece::Quoted {
                 words: "In many markets, as companies have chosen to switch to stock buybacks as \
                         an alternative to dividends, this ratio has become less meaningful.",
                 cited: DIVIDEND_PAYOUT_CITED,
             },
+            Piece::Beside(&[Term::Stock, Term::Dividend]),
             // The page, its definition; and
             // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
             // "Left open" and "Decision", of the two payouts at a loss.
-            Piece::Said(" He also writes that a payout "),
+            Piece::Said(" He also writes that a "),
+            Piece::Term {
+                words: "payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" "),
             Piece::Quoted {
                 words: "Usually cannot be compute for money losing companies",
                 cited: DIVIDEND_PAYOUT_CITED,
             },
+            Piece::Beside(&[Term::Loss]),
             Piece::Said(
                 ". The tool still shows this one at a loss, and it is below 0 if a dividend was \
-                 paid. The payout per share is left blank at a loss instead. ",
+                 paid. The ",
             ),
+            Piece::Term {
+                words: "payout per share",
+                of: Term::PayoutPerShare,
+            },
+            Piece::Said(" is left blank at a loss instead. "),
             ZERO_PAID,
             // O, answer 3: the total forms count every class.
+            Piece::Said("Dividends on "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(", which ranks ahead of "),
+            Piece::Term {
+                words: "common stock",
+                of: Term::Common,
+            },
             Piece::Said(
-                "Dividends on preferred stock, which ranks ahead of common stock, are counted in. \
-                 The payout per share is the one for common shares alone. ",
+                ", are counted in. The payout per share is the one for common shares alone. ",
             ),
             CASH_PAID,
             WHAT_PROFIT_LEAVES_OUT,
             // O, "What this does not decide", of an investment company's
             // payout and coverage.
+            Piece::Said("An "),
+            Piece::Term {
+                words: "investment fund",
+                of: Term::InvestmentCompany,
+            },
             Piece::Said(
-                "An investment fund's profit counts the rise and fall in value of what it holds. \
-                 So the same dividend gives a lower figure in a rising market and a higher one in \
-                 a falling market, until a loss takes it below 0. ",
+                "'s profit counts the rise and fall in value of what it holds. So the same \
+                 dividend gives a lower figure in a rising ",
             ),
+            Piece::Term {
+                words: "market",
+                of: Term::Market,
+            },
+            Piece::Said(" and a higher one in a falling market, until a loss takes it below 0. "),
             // Follows from the definition: which period it reads, and for
             // which company it is blank.
             Piece::Said(
@@ -279,6 +386,7 @@ pub(super) const DIVIDEND_PAYOUT_ON_EARNINGS: Derivation = Derivation {
                 words: "Dividends/ Net Income",
                 cited: DIVIDEND_PAYOUT_CITED,
             },
+            Piece::Beside(&[Term::Dividend, Term::NetIncome]),
             Piece::Said(". It is one author's account. He calls the table "),
             HIS_ATTEMPT,
             Piece::Said(" and says such ratios are often "),
@@ -310,6 +418,7 @@ mod tests {
     use super::DIVIDEND_PAYOUT_ON_EARNINGS;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -326,5 +435,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_PAYOUT_ON_EARNINGS.entry;
+        let used = [
+            ("Dividends paid", Term::DividendsPaid),
+            ("net income", Term::NetIncome),
+            ("profit", Term::Profit),
+            ("shareholders", Term::Shareholder),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

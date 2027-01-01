@@ -25,6 +25,11 @@ const EARNINGS_POINT: Figure = (
     "Graham's earnings buying point",
     "graham_earnings_buying_point",
 );
+const PAYOUT_ON_EARNINGS: Figure = ("payout on earnings", "dividend_payout_on_earnings");
+const WHOLE_PAYOUT_ON_EARNINGS: Figure =
+    ("dividend payout on earnings", "dividend_payout_on_earnings");
+const PAYOUT_PER_SHARE: Figure = ("payout per share", "dividend_payout_per_share");
+const COVERAGE_PER_SHARE: Figure = ("coverage per share", "dividend_coverage_per_share");
 const WORKING_CAPITAL_POINT: Figure = (
     "Graham's working capital buying point",
     "graham_working_capital_buying_point",
@@ -41,6 +46,36 @@ const FIGURES: &[(&str, &[Figure])] = &[
         &[("Altman's score", "altman_z_score")],
     ),
     ("metric price_to_sales high", &[(PASSAGE, "net_margin")]),
+    (
+        "metric dividend_payout_on_earnings misleads",
+        &[PAYOUT_PER_SHARE],
+    ),
+    ("metric dividend_coverage measures", &[PAYOUT_ON_EARNINGS]),
+    ("metric dividend_coverage misleads", &[COVERAGE_PER_SHARE]),
+    (
+        "metric dividend_coverage source",
+        &[PAYOUT_ON_EARNINGS, PAYOUT_PER_SHARE],
+    ),
+    (
+        "metric dividend_payout_per_share high",
+        &[WHOLE_PAYOUT_ON_EARNINGS],
+    ),
+    (
+        "metric dividend_payout_per_share low",
+        &[WHOLE_PAYOUT_ON_EARNINGS],
+    ),
+    (
+        "metric dividend_coverage_per_share measures",
+        &[PAYOUT_PER_SHARE],
+    ),
+    (
+        "metric dividend_coverage_per_share misleads",
+        &[PAYOUT_PER_SHARE],
+    ),
+    (
+        "metric dividend_coverage_per_share source",
+        &[PAYOUT_ON_EARNINGS, PAYOUT_PER_SHARE],
+    ),
     (
         "metric piotroski_f_delta_roa plain_name",
         &[RETURN_ON_ASSETS],
