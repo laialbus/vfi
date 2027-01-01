@@ -636,8 +636,8 @@ Item {
             const ends = entry.y + entry.height - table.height;
             // A row higher than what is in sight is read on before it is left,
             // with a line of what was read still in sight.
-            const on = step * Math.max(
-                table.height - look.rowHeight, table.height / 2);
+            const on = step * (table.height > look.rowHeight
+                ? table.height - look.rowHeight : table.height);
             if (ends > begins && from > begins - table.height
                     && from < begins + entry.height
                     && (step > 0 ? from < ends : from > begins)) {
