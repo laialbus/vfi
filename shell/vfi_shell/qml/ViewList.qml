@@ -517,6 +517,11 @@ Item {
             // On to the next company's row, or back to the one before.
             property int step: 1
             signal moved()
+            // A row was led to by its place alone: a heading gives way to the
+            // next company by the step, or to the one before where none is.
+            signal landed()
+            // On by what is in sight, or back by it.
+            signal paged()
             // The row is brought into sight, its company's name with it.
             signal sought()
 
@@ -568,6 +573,49 @@ Item {
                 }
                 list.currentIndex = from;
             }
+            onLanded: {
+                if (list.currentItem.heads)
+                    moved();
+                if (list.currentItem.heads) {
+                    step = -step;
+                    moved();
+                }
+            }
+            // The last row wholly in sight comes to the top, or the first to
+            // the foot, and the keyboard goes to the first wholly in sight
+            // then. Where that is the row it is on, as with one higher than
+            // what is in sight, it goes one on. The rows are asked for afresh:
+            // where the list stands is not told anew as other rows come.
+            onPaged: {
+                const from = list.currentIndex;
+                const by = step;
+                const edge = list.contentY;
+                const foot = edge + list.height;
+                const top = list.indexAt(0, edge);
+                if (by > 0) {
+                    // None is at the foot where the rows end above it.
+                    const at = list.indexAt(0, foot);
+                    const whole = (at < 0 ? list.count : at) - 1;
+                    list.currentIndex = Math.max(top, whole);
+                    list.positionViewAtIndex(
+                        list.currentIndex, ListView.Beginning);
+                } else {
+                    const row = list.itemAtIndex(top);
+                    const whole = row.y < edge && row.y + row.height < foot
+                        ? top + 1 : top;
+                    list.positionViewAtIndex(whole, ListView.End);
+                    const at = list.indexAt(0, list.contentY);
+                    list.currentIndex = Math.min(
+                        whole, list.itemAtIndex(at).y < list.contentY
+                            ? at + 1 : at);
+                }
+                landed();
+                if (list.currentIndex === from) {
+                    step = by;
+                    moved();
+                }
+                sought();
+            }
             onSought: {
                 if (!activeFocus || list.currentIndex < 0)
                     return;
@@ -575,6 +623,56 @@ Item {
                 list.contentX = Math.min(ranked.nameLeft, Math.max(
                     list.contentX,
                     ranked.nameLeft + ranked.look.listName - list.width));
+            }
+        }
+
+        // The system's own keys for the ends of a document and for a page. Qt
+        // tells of a key that is both the system's and named here as ambiguous.
+        Shortcut {
+            objectName: "toFirst"
+            enabled: rowKeys.activeFocus
+            sequences: [StandardKey.MoveToStartOfDocument, "Home"]
+            onActivated: {
+                list.positionViewAtBeginning();
+                list.currentIndex = 0;
+                rowKeys.step = 1;
+                rowKeys.landed();
+                rowKeys.sought();
+            }
+            onActivatedAmbiguously: activated()
+        }
+
+        Shortcut {
+            objectName: "toLast"
+            enabled: rowKeys.activeFocus
+            sequences: [StandardKey.MoveToEndOfDocument, "End"]
+            onActivated: {
+                list.positionViewAtEnd();
+                list.currentIndex = list.count - 1;
+                rowKeys.step = -1;
+                rowKeys.landed();
+                rowKeys.sought();
+            }
+            onActivatedAmbiguously: activated()
+        }
+
+        Shortcut {
+            objectName: "pageDown"
+            enabled: rowKeys.activeFocus
+            sequences: [StandardKey.MoveToNextPage]
+            onActivated: {
+                rowKeys.step = 1;
+                rowKeys.paged();
+            }
+        }
+
+        Shortcut {
+            objectName: "pageUp"
+            enabled: rowKeys.activeFocus
+            sequences: [StandardKey.MoveToPreviousPage]
+            onActivated: {
+                rowKeys.step = -1;
+                rowKeys.paged();
             }
         }
 
@@ -621,6 +719,9 @@ Item {
             flickableDirection: Flickable.AutoFlickIfNeeded
             contentWidth: ranked.rowWidth
             model: ranked.view.rows
+            // No row is made ahead of sight: where a shorter list comes while
+            // one is, Qt lets go of a row past the list's end, and warns.
+            cacheBuffer: 0
             // The list moves where the keys lead it, and by no motion of Qt's.
             highlightFollowsCurrentItem: false
             keyNavigationEnabled: false
