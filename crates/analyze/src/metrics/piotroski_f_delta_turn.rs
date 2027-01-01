@@ -41,7 +41,11 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
                 words: "signal",
                 of: Term::Signal,
             },
-            Piece::Said(" for a higher asset turnover"),
+            Piece::Said(" for a higher "),
+            Piece::Term {
+                words: "asset turnover",
+                of: Term::AssetTurnover,
+            },
         ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 6.
@@ -120,7 +124,12 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
                         ratio",
                 cited: PIOTROSKI_EFFICIENCY_CITED,
             },
-            Piece::Beside(&[Term::Revenue, Term::ScaledBy, Term::TotalAssets]),
+            Piece::Beside(&[
+                Term::AssetTurnover,
+                Term::Revenue,
+                Term::ScaledBy,
+                Term::TotalAssets,
+            ]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,

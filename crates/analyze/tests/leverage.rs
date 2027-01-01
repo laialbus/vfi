@@ -777,7 +777,10 @@ fn liabilities_to_assets_names_each_term_it_uses() {
                 ("filings", Term("filing")),
                 ("quarter", Term("quarter")),
             ],
-            &[("debt to equity", ExplainedBy::Metric("debt_to_equity"))],
+            &[
+                ("debt to equity", ExplainedBy::Metric("debt_to_equity")),
+                ("current ratio", ExplainedBy::Metric("current_ratio")),
+            ],
         ],
         &[
             ExplainedBy::Concept(Concept::TotalLiabilities),
@@ -790,6 +793,7 @@ fn liabilities_to_assets_names_each_term_it_uses() {
             Term("filing"),
             Term("quarter"),
             ExplainedBy::Metric("debt_to_equity"),
+            ExplainedBy::Metric("current_ratio"),
             Term("period_end"),
         ],
     );

@@ -141,7 +141,7 @@ terms! {
     Lender: here(accounts::LENDER), ["lender", "lenders"];
     PreferredStock: concept(Concept::PreferredEquity), ["preferred stock", "preferred equity"];
     Plant: here(accounts::PLANT), ["plant"];
-    Revenue: concept(Concept::Revenue), ["revenue", "revenues"];
+    Revenue: concept(Concept::Revenue), ["revenue", "revenues", "sales"];
     Margin: here(accounts::MARGIN), ["margin", "margins"];
     Profit: here(accounts::PROFIT), ["profit", "profits"];
     Loss: here(accounts::LOSS), ["loss", "losses", "losing money"];
@@ -195,7 +195,7 @@ terms! {
         ["split", "splits", "forward split", "forward splits", "reverse split", "reverse splits"];
     SplitExposure: here(shares_prices_and_bonds::SPLIT_EXPOSURE), ["split exposure"];
     PriceToEarnings: metric("price_to_earnings_per_share"),
-        ["price/earnings ratio", "price/earnings multiple"];
+        ["price/earnings ratio", "price/earnings multiple", "price to earnings"];
     Multiple: here(shares_prices_and_bonds::MULTIPLE), ["multiple", "multiples", "multiplier"];
     BondYield: here(shares_prices_and_bonds::BOND_YIELD), ["bond yield", "bond yields", "yield", "yields"];
     Bond: here(shares_prices_and_bonds::BOND), ["bond", "bonds", "corporate bond", "corporate bonds"];
@@ -358,7 +358,7 @@ terms! {
     Issue: here(forms_in_words::ISSUE), ["issue", "issued", "issues"];
     CurrentPortion: here(forms_in_words::CURRENT_PORTION), ["current portion"];
     DiscriminantFunction: here(forms_in_words::DISCRIMINANT_FUNCTION), ["discriminant function"];
-    AltmanZScore: metric("altman_z_score"), ["Altman's Z-score", "Z-score"];
+    AltmanZScore: metric("altman_z_score"), ["Altman's Z-score", "Z-score", "Altman's score"];
     Distress: here(forms_in_words::DISTRESS), ["distress"];
     Instant: here(forms_in_words::INSTANT), ["instant", "instants"];
     Duration: here(forms_in_words::DURATION), ["duration", "stated over a year"];
@@ -407,6 +407,49 @@ terms! {
     AssumedGrowthRate: here(added::ASSUMED_GROWTH_RATE),
         ["assumed growth rate", "growth rate", "growth rates"];
     FederalReserve: here(added::FEDERAL_RESERVE), ["Federal Reserve"];
+
+    // The other figures of the tool that a part of another entry names.
+    GrossMargin: metric("gross_margin"), ["gross margin"];
+    NetMargin: metric("net_margin"), ["net margin", "net margins"];
+    LiabilitiesToAssets: metric("liabilities_to_assets"), ["liabilities to assets"];
+    CurrentRatio: metric("current_ratio"), ["current ratio"];
+    PayoutOnEarnings: metric("dividend_payout_on_earnings"),
+        ["dividend payout on earnings", "payout on earnings"];
+    PayoutPerShare: metric("dividend_payout_per_share"),
+        ["dividend payout per share", "payout per share", "per-share payout"];
+    CoveragePerShare: metric("dividend_coverage_per_share"),
+        ["dividend coverage per share", "coverage per share"];
+    ReturnOnAssets: metric("return_on_assets"), ["return on assets"];
+    AssetTurnover: metric("asset_turnover"), ["asset turnover"];
+    ReturnOnEquity: metric("return_on_equity"), ["return on equity", "returns on equity"];
+    ReturnOnCommonEquity: metric("return_on_common_equity"), ["return on common equity"];
+    ReturnOnInvestedCapital: metric("return_on_invested_capital"),
+        ["return on invested capital"];
+    DiscountedCashFlowValue: metric("discounted_cash_flow_value_per_share"),
+        ["discounted cash flow value per share"];
+    DiscountedCashFlowMarginOfSafety: metric("discounted_cash_flow_margin_of_safety"),
+        ["discounted cash flow margin of safety"];
+    DividendDiscountValue: metric("dividend_discount_value_per_share"),
+        ["dividend discount value per share"];
+    DividendDiscountMarginOfSafety: metric("dividend_discount_margin_of_safety"),
+        ["dividend discount margin of safety"];
+    PriceToSales: metric("price_to_sales"), ["price to sales"];
+    PriceToFreeCashFlow: metric("price_to_free_cash_flow"), ["price to free cash flow"];
+    EnterpriseValueToOperatingIncome: metric("enterprise_value_to_ebit"),
+        ["enterprise value to operating income"];
+    EnterpriseValueToEbitda: metric("enterprise_value_to_ebitda"),
+        ["enterprise value to EBITDA"];
+    SignalForGrossMargin: metric("piotroski_f_delta_margin"),
+        ["Piotroski's signal for a higher gross margin", "signal for a higher gross margin"];
+    SignalForLongTermDebt: metric("piotroski_f_delta_lever"),
+        ["Piotroski's signal for less long-term debt", "signal for less long-term debt"];
+    SignalForCurrentRatio: metric("piotroski_f_delta_liquid"),
+        ["Piotroski's signal for a higher current ratio", "signal for a higher current ratio"];
+    PiotroskiScore: metric("piotroski_f_score"), ["Piotroski's score"];
+    GrahamEarningsBuyingPoint: metric("graham_earnings_buying_point"),
+        ["Graham's earnings buying point"];
+    GrahamWorkingCapitalBuyingPoint: metric("graham_working_capital_buying_point"),
+        ["Graham's working capital buying point"];
 }
 
 impl Term {
@@ -774,6 +817,89 @@ mod tests {
                 }
             };
             assert!(held, "{term:?} is led to {entry:?}, which there is not");
+        }
+    }
+
+    /// The text of a part, or none where it is not yet written. What fills a
+    /// place is no word of the part's own.
+    fn joined(words: &Words) -> Option<String> {
+        let Words::Written(runs) = words else {
+            return None;
+        };
+        let text = runs.iter().map(|run| match run {
+            Run::Said(text) | Run::Quoted { words: text, .. } | Run::Term { words: text, .. } => {
+                &**text
+            }
+            Run::Place(_) => "",
+        });
+        Some(text.collect())
+    }
+
+    /// A figure's name as a sentence says it: what stands in brackets in the
+    /// name tells it from another of the tool's, and no sentence repeats it.
+    fn said_of(plain_name: &Words) -> Option<String> {
+        let whole = joined(plain_name)?;
+        whole.split(" (").next().map(read_as)
+    }
+
+    #[test]
+    fn a_figure_is_led_to_by_its_own_name() {
+        let catalogue = catalogue();
+        for term in Term::ALL {
+            let ExplainedBy::Metric(name) = term.explained_by() else {
+                continue;
+            };
+            let mut metrics = catalogue.metrics.iter();
+            let metric = metrics
+                .find(|metric| metric.name == name)
+                .expect("the catalogue holds the metric");
+            let own = said_of(&metric.plain_name).expect("the name is written");
+            let mut forms = term.defined().forms.iter();
+            assert!(
+                forms.any(|form| read_as(form) == own),
+                "{term:?} is led to {name}, which is called {own:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_figure_another_entry_names_is_on_the_list() {
+        let catalogue = catalogue();
+        let meanings = catalogue.metrics.iter().map(|metric| {
+            let of = format!("metric {}", metric.name);
+            (of, "meaning", metric.meaning.to_string())
+        });
+        let texts = every_part(&catalogue)
+            .into_iter()
+            .filter_map(|(of, part, words)| Some((of, part, joined(words)?)))
+            .chain(meanings);
+
+        // Three figures whose names a sentence says without "dividend".
+        let shorter = [
+            ("payout on earnings", "dividend_payout_on_earnings"),
+            ("payout per share", "dividend_payout_per_share"),
+            ("coverage per share", "dividend_coverage_per_share"),
+        ];
+        let called: BTreeMap<String, &str> = catalogue
+            .metrics
+            .iter()
+            .filter_map(|metric| Some((said_of(&metric.plain_name)?, metric.name)))
+            .chain(shorter.map(|(said, figure)| (said.to_string(), figure)))
+            .collect();
+        let mut names: Vec<String> = called.keys().cloned().collect();
+        names.sort_by_key(|name| std::cmp::Reverse(name.len()));
+        let listed = |figure: &str| {
+            let mut led = Term::ALL.iter().map(|term| term.explained_by());
+            led.any(|entry| matches!(entry, ExplainedBy::Metric(name) if name == figure))
+        };
+        for (of, part, text) in texts {
+            for name in standing(&text, &names) {
+                let figure = called[name];
+                assert!(
+                    of == format!("metric {figure}") || listed(figure),
+                    "{of}, {part} names {figure}, and no term leads there"
+                );
+            }
         }
     }
 

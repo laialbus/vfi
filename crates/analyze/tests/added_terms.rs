@@ -390,7 +390,10 @@ const PASSED: &[Part] = &[
     ("term at_book source", &[(PASSAGE, Term("book_value"))]),
     (
         "term margin explanation",
-        &[("margin of safety", Term("margin_of_safety"))],
+        &[
+            ("sales", REVENUE),
+            ("margin of safety", Term("margin_of_safety")),
+        ],
     ),
 ];
 

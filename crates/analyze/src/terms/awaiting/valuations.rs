@@ -8,11 +8,11 @@ pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[
         (
             "metric discounted_cash_flow_value_per_share",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         (
             "metric dividend_discount_value_per_share",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         (
             "condition discount_rate_not_above_terminal_growth",

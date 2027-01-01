@@ -8,11 +8,11 @@ pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[
         (
             "metric enterprise_value_to_ebit",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         (
             "metric enterprise_value_to_ebitda",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         ("condition negative_ebitda", "said account"),
         ("condition negative_operating_income", "said account"),

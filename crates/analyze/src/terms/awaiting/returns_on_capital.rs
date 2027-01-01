@@ -10,7 +10,7 @@ pub(super) const FAMILY: Family = Family {
         ),
         (
             "metric return_on_invested_capital",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         ("condition negative_capital_employed", "account"),
         ("condition negative_invested_capital", "said account"),

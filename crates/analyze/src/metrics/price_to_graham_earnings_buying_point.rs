@@ -44,16 +44,19 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
         name: "price_to_graham_earnings_buying_point",
         meaning: "The unadjusted close at the valuation date over Graham's earnings buying point \
                   for a year. At 1 or below, the price is at or under the point.",
-        meaning_terms: &[Term::UnadjustedClose, Term::ValuationDate, Term::Earnings],
+        meaning_terms: &[
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::GrahamEarningsBuyingPoint,
+        ],
         // The record, "The catalogue entries' meanings", the close said as G
         // says it.
         plain_name: Part::Written(&[
-            Piece::Said("Price over Graham's "),
+            Piece::Said("Price over "),
             Piece::Term {
-                words: "earnings",
-                of: Term::Earnings,
+                words: "Graham's earnings buying point",
+                of: Term::GrahamEarningsBuyingPoint,
             },
-            Piece::Said(" buying point"),
         ]),
         measures: Part::Written(&[
             // G, "Measures".
@@ -62,12 +65,12 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
                 words: "multiple",
                 of: Term::Multiple,
             },
-            Piece::Said(" of Graham's "),
+            Piece::Said(" of "),
             Piece::Term {
-                words: "earnings",
-                of: Term::Earnings,
+                words: "Graham's earnings buying point",
+                of: Term::GrahamEarningsBuyingPoint,
             },
-            Piece::Said(" buying point, which is the "),
+            Piece::Said(", which is the "),
             Piece::Term {
                 words: "price/earnings ratio",
                 of: Term::PriceToEarnings,
@@ -82,7 +85,12 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
                         traded: "2025-06-30",
                         close: "12",
                     }),
-                    Told::Said(" price against the point that a year's earnings of $"),
+                    Told::Said(" price against the point that a year's "),
+                    Told::Term {
+                        words: "earnings",
+                        of: Term::Earnings,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::EarningsPerShareDiluted,
                         at: INVENTED_YEAR,
@@ -135,12 +143,12 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
         )]),
         misleads: Part::Written(&[
             // G, "Misleads".
-            Piece::Said("As Graham's "),
+            Piece::Said("As "),
             Piece::Term {
-                words: "earnings",
-                of: Term::Earnings,
+                words: "Graham's earnings buying point",
+                of: Term::GrahamEarningsBuyingPoint,
             },
-            Piece::Said(" buying point does. Graham meant the rule for groups, "),
+            Piece::Said(" does. Graham meant the rule for groups, "),
             Piece::Quoted {
                 words: "with very little attention to the individual company",
                 cited: GRAHAM_METHOD_CITED,
@@ -151,9 +159,13 @@ pub(super) const PRICE_TO_GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation 
                 of: Term::Filer,
             },
             Piece::Said(
-                " under 1 is a member of the group he would buy, and no more. A business whose \
-                 earnings are about to fall passes on the year before.",
+                " under 1 is a member of the group he would buy, and no more. A business whose ",
             ),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" are about to fall passes on the year before."),
         ]),
         // The point's: the ratio is the same rule's.
         source: GRAHAM_EARNINGS_BUYING_POINT.entry.source,

@@ -8,7 +8,7 @@ pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[
         (
             "metric price_to_earnings_per_share",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         (
             "metric price_to_common_book",
@@ -20,7 +20,7 @@ pub(super) const FAMILY: Family = Family {
         ),
         (
             "metric price_to_free_cash_flow",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         ("condition negative_common_equity", "said account"),
         (

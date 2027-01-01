@@ -38,7 +38,11 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
                 words: "signal",
                 of: Term::Signal,
             },
-            Piece::Said(" for a higher current ratio"),
+            Piece::Said(" for a higher "),
+            Piece::Term {
+                words: "current ratio",
+                of: Term::CurrentRatio,
+            },
         ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 8. The copy,
@@ -128,6 +132,7 @@ pub(super) const PIOTROSKI_F_DELTA_LIQUID: Derivation = Derivation {
                         prior year",
                 cited: PIOTROSKI_FUNDS_CITED,
             },
+            Piece::Beside(&[Term::CurrentRatio]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,

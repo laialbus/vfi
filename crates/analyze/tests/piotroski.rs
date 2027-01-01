@@ -649,7 +649,17 @@ fn the_condition_of_no_assets_as_the_year_opened_names_each_term_it_uses() {
             ("signals", Term("signal")),
             ("profit", Term("profit")),
             ("sales", REVENUE),
+            (
+                "Piotroski's score",
+                ExplainedBy::Metric("piotroski_f_score"),
+            ),
         ],
-        &[TOTAL_ASSETS, Term("signal"), Term("profit"), REVENUE],
+        &[
+            TOTAL_ASSETS,
+            Term("signal"),
+            Term("profit"),
+            REVENUE,
+            ExplainedBy::Metric("piotroski_f_score"),
+        ],
     );
 }

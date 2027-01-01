@@ -42,10 +42,9 @@ pub(super) const PIOTROSKI_F_DELTA_ROA: Derivation = Derivation {
             },
             Piece::Said(" for a higher "),
             Piece::Term {
-                words: "return",
-                of: Term::Return,
+                words: "return on assets",
+                of: Term::ReturnOnAssets,
             },
-            Piece::Said(" on assets"),
         ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 2.
@@ -115,10 +114,10 @@ pub(super) const PIOTROSKI_F_DELTA_ROA: Derivation = Derivation {
             // The copy, §2.3.1, p. 7, where the copy defines ROA.
             Piece::Said(". ROA, "),
             Piece::Term {
-                words: "return",
-                of: Term::Return,
+                words: "return on assets",
+                of: Term::ReturnOnAssets,
             },
-            Piece::Said(" on assets, is "),
+            Piece::Said(", is "),
             Piece::Term {
                 words: "profit",
                 of: Term::Profit,

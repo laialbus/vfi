@@ -42,18 +42,17 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
         meaning_terms: &[
             Term::UnadjustedClose,
             Term::ValuationDate,
-            Term::WorkingCapital,
+            Term::GrahamWorkingCapitalBuyingPoint,
             Term::Instant,
         ],
         // The record, "The catalogue entries' meanings", the close said as G
         // says it.
         plain_name: Part::Written(&[
-            Piece::Said("Price over Graham's "),
+            Piece::Said("Price over "),
             Piece::Term {
-                words: "working capital",
-                of: Term::WorkingCapital,
+                words: "Graham's working capital buying point",
+                of: Term::GrahamWorkingCapitalBuyingPoint,
             },
-            Piece::Said(" buying point"),
         ]),
         measures: Part::Written(&[
             // G, "Measures".
@@ -62,12 +61,12 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
                 words: "multiple",
                 of: Term::Multiple,
             },
-            Piece::Said(" of Graham's "),
+            Piece::Said(" of "),
             Piece::Term {
-                words: "working capital",
-                of: Term::WorkingCapital,
+                words: "Graham's working capital buying point",
+                of: Term::GrahamWorkingCapitalBuyingPoint,
             },
-            Piece::Said(" buying point. Graham's own case was "),
+            Piece::Said(". Graham's own case was "),
             // G, "Measures": page 38's case in the source's own words, then
             // worked over invented amounts that make the same case.
             Piece::Quoted {
@@ -152,12 +151,12 @@ pub(super) const PRICE_TO_GRAHAM_WORKING_CAPITAL_BUYING_POINT: Derivation = Deri
         )]),
         misleads: Part::Written(&[
             // G, "Misleads".
-            Piece::Said("As Graham's "),
+            Piece::Said("As "),
             Piece::Term {
-                words: "working capital",
-                of: Term::WorkingCapital,
+                words: "Graham's working capital buying point",
+                of: Term::GrahamWorkingCapitalBuyingPoint,
             },
-            Piece::Said(" buying point does. Graham's claim was for "),
+            Piece::Said(" does. Graham's claim was for "),
             Piece::Quoted {
                 words: "30 companies of that sort",
                 cited: GRAHAM_WORKING_CAPITAL_RULE_CITED,
