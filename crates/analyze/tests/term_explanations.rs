@@ -15,15 +15,32 @@ const TABLE: Copy = (
     "Damodaran, A., ",
     "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/definitions.html",
 );
+const TABLE_READ_LATER: Copy = (
+    "Damodaran, A., ",
+    "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/definitions.html, read on 2027-01-01 \
+     and quoted as it stood that day",
+);
 const APPENDIX: Copy = (
     "Damodaran, A., ",
     "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/app2.pdf",
+);
+const APPENDIX_THREE: Copy = (
+    "Damodaran, A., ",
+    "appendix 3, \"Time Value of Money\", the author's own copy, \
+     https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/app3.pdf, 8 sheets, \
+     sha256 300daec458fac75a7dc92003e9aa1df2ca47c4913492e95d9798b682d51a08ac",
 );
 const CHAPTER_TWO: Copy = (
     "Damodaran, A., ",
     "chapter 2, \"The Objective in Decision Making\", the author's own copy, \
      https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch2.pdf, 35 sheets, \
      sha256 446c8aeb35c4049747772b29cd6ede50a34fde16e103ab9402c5df27e7444af4",
+);
+const CHAPTER_FOUR: Copy = (
+    "Damodaran, A., ",
+    "chapter 4, \"Risk Measurement and Hurdle Rates in Practice\", the author's own copy, \
+     https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch4.pdf, 54 sheets, \
+     sha256 fd1f89e2445328bcb593eee9c75712fac115e6d3a807cc77a60be3e2b1f2f6a7",
 );
 const CHAPTER_SEVEN: Copy = (
     "Damodaran, A., ",
@@ -42,6 +59,12 @@ const CHAPTER_ELEVEN: Copy = (
     "chapter 11, \"Analyzing Cash Returned to Stockholders\", the author's own copy, \
      https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch11.pdf, 35 sheets, \
      sha256 f88a8666d5234ed45dc8854264a8382808b54dc967c3be39e30bed548fa9c7b9",
+);
+const CHAPTER_TWELVE: Copy = (
+    "Damodaran, A., ",
+    "chapter 12, \"Valuation: Principles and Practice\", the author's own copy, \
+     https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch12.pdf, 52 sheets, \
+     sha256 e74b1e24a2033b8f96bd4321fbb65ba2d169860f751a8207d23ff610cce55fa5",
 );
 const COMMISSION: Copy = (
     "Securities and Exchange Commission, ",
@@ -369,6 +392,206 @@ const EXPECTED: &[Expected] = &[
             ExplainedBy::Term("stock"),
             ExplainedBy::Concept(Concept::SharesOutstanding),
         ],
+    },
+    Expected {
+        name: "discounted",
+        explanation: "An amount due later is discounted when it is worked back to what it is worth \
+          today, which is less. People would rather have money now than later, prices may have \
+          risen by the time it comes, and it may not come at all. The longer the wait, and the \
+          higher the rate used, the less it is worth today.",
+        source: "Damodaran's appendix on the time value of money, which calls this <discounting> \
+          and gives three reasons for it: people <prefer present consumption to future \
+          consumption>, prices rise, and what is promised <might not be delivered>. It says that \
+          what an amount is worth today falls as the rate rises, and continues <to decrease the \
+          further into the future> the amount is.",
+        places: &[
+            (APPENDIX_THREE, "printed page A3-3"),
+            (APPENDIX_THREE, "printed page A3-2"),
+            (APPENDIX_THREE, "printed page A3-3"),
+            (APPENDIX_THREE, "printed page A3-4"),
+        ],
+        named: &[],
+    },
+    Expected {
+        name: "perpetuity",
+        explanation: "A perpetuity is an amount of money that comes at even intervals, such as \
+          once a year, for ever. It can stay the same each time, or it can grow at one steady \
+          rate. As long as it does not grow too fast, all of it together is worth a limited amount \
+          today, because what comes very late counts for almost nothing once it is discounted.",
+        source: "Damodaran's appendix on the time value of money, which has one that is constant, \
+          at even <intervals forever>, and one that is <expected to grow at a constant rate \
+          forever>. Of that one's growth it says that it <has to be less than> the rate it is \
+          discounted at. Why the whole is then worth a limited amount is the tool's own reading.",
+        places: &[
+            (APPENDIX_THREE, "printed page A3-14"),
+            (APPENDIX_THREE, "printed page A3-15"),
+            (APPENDIX_THREE, "printed page A3-15"),
+        ],
+        named: &[ExplainedBy::Term("discounted")],
+    },
+    Expected {
+        name: "terminal_value",
+        explanation: "Terminal value stands for all the cash a business is expected to bring in \
+          after the years that are worked out one by one. It is what that cash is reckoned to be \
+          worth at the end of those years, taken as a perpetuity that grows at one steady rate. \
+          That day is still to come, so the terminal value is then discounted to what it is worth \
+          today.",
+        source: "Damodaran's book on corporate finance, which puts one figure <at a point in time> \
+          in the place of every year beyond it, takes those years as <a growing perpetuity> and \
+          has the reader <Discount the cashflows and terminal value to the present>.",
+        places: &[
+            (CHAPTER_TWELVE, "printed page 5"),
+            (CHAPTER_TWELVE, "printed page 5"),
+            (CHAPTER_TWELVE, "printed page 6"),
+        ],
+        named: &[
+            ExplainedBy::Term("perpetuity"),
+            ExplainedBy::Term("discounted"),
+        ],
+    },
+    Expected {
+        name: "cost_of_equity",
+        explanation: "The cost of equity is what investors ask to earn in a year, as a rate on \
+          their money, before they put it into a company's shares. No one sends the company a bill \
+          for it: it is what they could expect to earn on something else with about the same risk. \
+          It is the cost of the shareholders' money alone, and not of what the company has \
+          borrowed.",
+        source: "Damodaran's chapter on measuring risk, which has it as what <investors require to \
+          invest in the equity of a firm> and as <the cost of just equity funding>. His table of \
+          financial ratios has it as what one would expect to make <on other investments with \
+          similar risk>. That it is for a year, and that no bill is sent, are the tool's own \
+          reading.",
+        places: &[
+            (CHAPTER_FOUR, "printed page 1"),
+            (CHAPTER_FOUR, "printed page 90"),
+            (TABLE_READ_LATER, "row \"Cost of Equity\""),
+        ],
+        named: &[
+            ExplainedBy::Term("share"),
+            ExplainedBy::Term("shareholder"),
+            ExplainedBy::Term("equity"),
+        ],
+    },
+    Expected {
+        name: "cost_of_capital",
+        explanation: "The cost of capital is what it costs a company, as a rate for each year, to \
+          have the money it runs on: its debt and its owners' own money, taken together. It is an \
+          average of what each kind of money costs, in which the kind the company uses more of \
+          counts for more. What the owners' money costs by itself is the cost of equity.",
+        source: "Damodaran's chapter on measuring risk, which has it as an average of <the costs \
+          of the different components of financing>, each counted <in proportion to their use>, \
+          and sets it against the cost of equity, <the cost of just equity funding>. That it is a \
+          rate for each year is the tool's own reading.",
+        places: &[
+            (CHAPTER_FOUR, "printed page 71"),
+            (CHAPTER_FOUR, "printed page 71"),
+            (CHAPTER_FOUR, "printed page 90"),
+        ],
+        named: &[
+            ExplainedBy::Term("debt"),
+            ExplainedBy::Term("cost_of_equity"),
+            ExplainedBy::Term("equity"),
+        ],
+    },
+    Expected {
+        name: "book_value",
+        explanation: "Book value is the value a company's accounts give to something: what the \
+          company owns, what it owes, or its owners' stake. Said of a whole company, it usually \
+          means that stake, its equity. It comes from the rules that accounts follow, so it need \
+          not be what a buyer would pay.",
+        source: "Damodaran's appendix on financial statements, which says it of a thing a company \
+          owns and has what that would sell for as able to be <different from the book value>. It \
+          also has <the book value of debt> and <the book value of equity>. That it is said of \
+          everything a company owes, and what it usually means of a whole company, are the tool's \
+          own reading.",
+        places: &[
+            (APPENDIX, "printed page A2-5"),
+            (APPENDIX, "printed page A2-9"),
+            (APPENDIX, "printed page A2-10"),
+        ],
+        named: &[
+            ExplainedBy::Term("accounts"),
+            ExplainedBy::Term("equity"),
+            ExplainedBy::Term("debt"),
+        ],
+    },
+    Expected {
+        name: "depreciation",
+        explanation: "Depreciation is a cost that a company's accounts charge as the things it \
+          owns that can be touched, such as buildings and machines, get older. It spreads what was \
+          paid for a thing over the years it is used, and does not take it all off at once. No \
+          cash goes out when it is charged, since the thing was bought before.",
+        source: "Damodaran's appendix on financial statements, which has what was paid for a thing \
+          changed as it ages, and says that <these adjustments are called depreciation>. His table \
+          of financial ratios has it <for tangible> things, as a cost <from previous years> that \
+          is <not a cash expense>. That what was paid is spread over the years of use is the \
+          tool's own reading.",
+        places: &[
+            (APPENDIX, "printed page A2-5"),
+            (TABLE_READ_LATER, "row \"Depreciation and Amortization\""),
+            (TABLE_READ_LATER, "row \"Depreciation and Amortization\""),
+            (TABLE_READ_LATER, "row \"Depreciation and Amortization\""),
+        ],
+        named: &[ExplainedBy::Term("accounts")],
+    },
+    Expected {
+        name: "ebitda",
+        explanation: "EBITDA is short for earnings before interest, taxes, depreciation and \
+          amortization: what a business made before any of these was taken off. The tool works it \
+          out as operating income with depreciation and amortization added back. It is not the \
+          cash that is left over, since interest and taxes still have to be paid, and worn-out \
+          things replaced.",
+        source: "Damodaran's table of financial ratios, which has it as earnings before interest, \
+          <taxes, depreciation and amortization>. It says that firms where these charges are large \
+          often need to spend a lot on new things and <still have to pay taxes>, and can have <no \
+          cash available> for what they have borrowed. How the tool works it out is its own.",
+        places: &[
+            (TABLE_READ_LATER, "row \"EBITDA\""),
+            (TABLE_READ_LATER, "row \"EBITDA\""),
+            (TABLE_READ_LATER, "row \"EBITDA\""),
+        ],
+        named: &[
+            ExplainedBy::Term("earnings"),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            ExplainedBy::Concept(Concept::DepreciationAndAmortization),
+            ExplainedBy::Concept(Concept::OperatingIncome),
+        ],
+    },
+    Expected {
+        name: "operating_lease",
+        explanation: "Under an operating lease, a company pays to use something that belongs to \
+          someone else, such as a shop or a machine, and gives it back at the end. It does not \
+          take on the risk of owning the thing. What it pays is taken off as a cost of running the \
+          business, and the tool does not count what is still owed on the lease as debt.",
+        source: "Damodaran's appendix on financial statements, which says that the owner \
+          <transfers only the right to use the property>, that the one who uses it <does not \
+          assume the risk of ownership> and that what is paid is <treated as an operating \
+          expense>. Leaving what is still owed out of debt is how the tool counts it.",
+        places: &[
+            (APPENDIX, "printed page A2-9"),
+            (APPENDIX, "printed page A2-9"),
+            (APPENDIX, "printed page A2-9"),
+        ],
+        named: &[ExplainedBy::Term("debt")],
+    },
+    Expected {
+        name: "geometric_average",
+        explanation: "The geometric average of growth is the one steady rate that, kept up every \
+          year, takes the first amount to the last. A simple average of each year's growth can say \
+          something else: in it, a rise and then a fall at the same rate cancel out, though the \
+          amount ends up smaller than it began.",
+        source: "Damodaran's book on corporate finance, which calls it <compounded> growth and \
+          sets it against <simple averages>. It works out the like for an investment from <the \
+          value of the investment at the start of the period> and <the value at the end>. The rise \
+          and the fall that cancel out are the tool's own reading.",
+        places: &[
+            (CHAPTER_TWELVE, "printed page 13"),
+            (CHAPTER_TWELVE, "printed page 13"),
+            (CHAPTER_FOUR, "printed page 12"),
+            (CHAPTER_FOUR, "printed page 12"),
+        ],
+        named: &[],
     },
 ];
 
