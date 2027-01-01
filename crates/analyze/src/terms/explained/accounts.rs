@@ -3,14 +3,19 @@
 use crate::terms::{Explanation, Term, unexplained};
 use crate::words::{Part, Piece};
 
-/// Where a passage of the author's table of ratios stands, by its row.
+/// Where a passage of the author's table of ratios stands, by its row and the
+/// day it was read, which is the last of 2026 where none is given.
 macro_rules! table {
     ($row:literal) => {
+        table!($row, "2026-12-31")
+    };
+    ($row:literal, $read_on:literal) => {
         concat!(
             "Damodaran, A., Financial Ratios and Measures, Stern School of Business, New York ",
             "University, undated, ",
             "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/definitions.html, read on ",
-            "2026-12-31 and quoted as it stood that day, row \"",
+            $read_on,
+            " and quoted as it stood that day, row \"",
             $row,
             "\"",
         )
@@ -18,15 +23,34 @@ macro_rules! table {
 }
 pub(super) use table;
 
-/// Where a passage of the appendix stands, by its printed page.
+/// Where a passage of an appendix of his book on corporate finance stands, by its
+/// printed page: the one on financial statements where none is said.
 macro_rules! appendix {
     ($page:literal) => {
+        appendix!(
+            "2, \"Financial Statements\"",
+            "app2.pdf, 8 sheets, \
+             sha256 87ba97d273ab98c7003f2c00712f1095f01ce694870466735fec3b09fefa7bb1",
+            $page
+        )
+    };
+    (three, $page:literal) => {
+        appendix!(
+            "3, \"Time Value of Money\"",
+            "app3.pdf, 8 sheets, \
+             sha256 300daec458fac75a7dc92003e9aa1df2ca47c4913492e95d9798b682d51a08ac",
+            $page
+        )
+    };
+    ($appendix:literal, $copy:literal, $page:literal) => {
         concat!(
             "Damodaran, A., Applied Corporate Finance: A User's Manual, 3rd ed., John Wiley and ",
-            "Sons, appendix 2, \"Financial Statements\", the author's own copy, ",
-            "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/app2.pdf, 8 sheets, ",
-            "sha256 87ba97d273ab98c7003f2c00712f1095f01ce694870466735fec3b09fefa7bb1, printed ",
-            "page ",
+            "Sons, appendix ",
+            $appendix,
+            ", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/",
+            $copy,
+            ", printed page ",
             $page,
         )
     };
@@ -40,6 +64,14 @@ macro_rules! chapter {
             "2, \"The Objective in Decision Making\"",
             "ch2.pdf, 35 sheets, \
              sha256 446c8aeb35c4049747772b29cd6ede50a34fde16e103ab9402c5df27e7444af4",
+            $page
+        )
+    };
+    (four, $page:literal) => {
+        chapter!(
+            "4, \"Risk Measurement and Hurdle Rates in Practice\"",
+            "ch4.pdf, 54 sheets, \
+             sha256 fd1f89e2445328bcb593eee9c75712fac115e6d3a807cc77a60be3e2b1f2f6a7",
             $page
         )
     };
@@ -64,6 +96,14 @@ macro_rules! chapter {
             "11, \"Analyzing Cash Returned to Stockholders\"",
             "ch11.pdf, 35 sheets, \
              sha256 f88a8666d5234ed45dc8854264a8382808b54dc967c3be39e30bed548fa9c7b9",
+            $page
+        )
+    };
+    (twelve, $page:literal) => {
+        chapter!(
+            "12, \"Valuation: Principles and Practice\"",
+            "ch12.pdf, 52 sheets, \
+             sha256 e74b1e24a2033b8f96bd4321fbb65ba2d169860f751a8207d23ff610cce55fa5",
             $page
         )
     };

@@ -44,7 +44,8 @@ _HALF_A_PIXEL = 0.5
 _SCORED = 3158
 _APART = 1870
 
-# The names of the six views, as Tab leads through them.
+# The names of the six views, as Tab leads through them after the two presses
+# of the frame's own.
 _NAMES = ("toList", "toCompany", "toAccount", "toMadeUnder", "toUpdate",
           "toShortlist")
 # More than there are things for Tab to lead to over any list here.
@@ -1357,9 +1358,10 @@ class ListTest(unittest.TestCase):
                 self.assertTrue(fold.hasActiveFocus())
                 _press(self.view, self.title("First invented measure"))
                 self.end(self.one_measure())
-                # After the six names, and before the field.
-                for way, at in ((Qt.Key.Key_Tab, len(_NAMES) + 1),
-                                (Qt.Key.Key_Backtab, -len(_NAMES) - 2)):
+                # After the frame's other press and the six names, and before
+                # the field.
+                for way, at in ((Qt.Key.Key_Tab, len(_NAMES) + 2),
+                                (Qt.Key.Key_Backtab, -len(_NAMES) - 3)):
                     led = self.led_through(way)
                     self.assertIs(led[at], back)
                     self.assertTrue(fold.hasActiveFocus())
@@ -1444,7 +1446,8 @@ class ListTest(unittest.TestCase):
         """Both ways round, each stop underlines its own words alone."""
         fold = self.found("fold")
         path = [window.FOLD_WORDS,
-                *(self.found(name).property("words") for name in _NAMES),
+                *(self.found(name).property("words")
+                  for name in ("toOtherMode", *_NAMES)),
                 *of_the_list]
         for way, wanted in (
                 (Qt.Key.Key_Tab, path),
@@ -1461,7 +1464,7 @@ class ListTest(unittest.TestCase):
         self.view = window.load(model)
         self.view.show()
         self.found("fold").forceActiveFocus()
-        names = ["fold", *_NAMES]
+        names = ["fold", "toOtherMode", *_NAMES]
         self.assertEqual(
             [item.objectName() for item in self.led_through(Qt.Key.Key_Tab)],
             [*names, "fold"])
@@ -1470,6 +1473,61 @@ class ListTest(unittest.TestCase):
         self.assertEqual(
             [item.objectName() for item in self.led_through(Qt.Key.Key_Tab)],
             [*names, "typed", "rowKeys", "fold"])
+
+    def test_the_other_mode_leaves_what_was_typed_scrolled_and_ranked(self):
+        def stands():
+            """Each item of the window but the press that turns the mode: what
+            it is, where, and what it says. A row is the same item still."""
+            _leave(self.view)
+            self.settle()
+            turns = list(_under(self.found("toOtherMode")))
+            return [
+                (item, item.mapRectToScene(item.boundingRect()).getRect(),
+                 item.isVisible(), item.opacity(), item.property("text"),
+                 item.property("font"))
+                for item in _under(self.view.contentItem())
+                if item not in turns]
+
+        def kept():
+            return (self.found("narrow").property("typed"),
+                    self.rows.property("contentX"),
+                    self.rows.property("contentY"),
+                    self.rows.property("count"),
+                    _says(self.ranked, "picked"), _says(self.rows, "figure"),
+                    len(self.engine.asked), self.found("back").isVisible())
+
+        self.open(_at_the_corpus_s_size(), tall=False)
+        _press(self.view, self.companies_shown()[1])
+        _press(self.view, self.found("toList"))
+        self.turn_until(
+            lambda: (self.found("listPlace").opacity() == 1
+                     and not self.found("companyPlace").isVisible()),
+            "the list never came back")
+        _press(self.view, self.title("First invented measure"))
+        self.end({**_at_the_corpus_s_size(),
+                  "made": self.one_measure()["made"]})
+        self.assertTrue(self.found("narrow").setProperty("typed", "1"))
+        self.settle()
+        self.assertTrue(self.rows.setProperty(
+            "contentY", self.rows.height()))
+        # A list learns the heights of its rows as it draws them.
+        for _ in range(_TURNS_TO_THE_END):
+            self.settle()
+        self.found("typed").forceActiveFocus()
+        was, had = stands(), kept()
+        typed, _, down, _, picked, _, asked, back = had
+        self.assertEqual((typed, asked, back), ("1", 1, True))
+        self.assertGreater(down, 0)
+        self.assertEqual(len(picked), 1)
+
+        for _ in range(2):
+            mode = self.look.property("mode")
+            _press(self.view, self.found("toOtherMode"))
+            self.assertNotEqual(self.look.property("mode"), mode)
+            self.assertEqual(stands(), was)
+            self.assertEqual(kept(), had)
+            self.assertTrue(self.found("typed").hasActiveFocus())
+        self.assertEqual(self.said_by_the_qml(), [])
 
     def test_up_and_down_lead_from_row_to_row_and_pass_over_headings(self):
         names = [_says(row, "company")[0] for row in self.companies_shown()]
@@ -1555,7 +1613,8 @@ class ListTest(unittest.TestCase):
         self.turn_until(
             lambda: self.found("listPlace").opacity() == 1,
             "the list never came back")
-        for _ in range(2):
+        # By way of the frame's two presses.
+        for _ in range(3):
             _strike(self.view, Qt.Key.Key_Backtab)
         self.assert_row_keyed(keyed)
 

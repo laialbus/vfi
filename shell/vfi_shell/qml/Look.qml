@@ -70,14 +70,15 @@ QtObject {
     readonly property int noteWeight: weightPlain
 
     // Mode: the light or the dark. It is what the system states, as Qt
-    // hands it to QML, and it follows the system's while a window is open.
+    // hands it to QML, and it follows the system's until a press sets it.
     // Nothing is kept, so a window opens on the system's each time. Where
     // the system states neither, the look is the light one, the mode the
-    // owner has seen on a screen. The page of samples alone sets it, to show
-    // both.
+    // owner has seen on a screen. Two files set it: the frame, for as long as
+    // its window is open, and the page of samples, to show both. No view sets
+    // it or reads it.
     property int mode: Application.styleHints.colorScheme
     readonly property bool dark: mode === Qt.ColorScheme.Dark
-    // The mode the look is not in, which the page of samples changes to.
+    // The mode the look is not in, which a press changes to.
     readonly property int otherMode:
         dark ? Qt.ColorScheme.Light : Qt.ColorScheme.Dark
 
