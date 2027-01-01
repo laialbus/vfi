@@ -5,6 +5,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::rank::Better;
 use vfi_analyze::settings::default_composite;
@@ -630,4 +631,141 @@ fn each_example_shows_the_figure_analyze_gives() {
             "{name}: {measures}"
         );
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+#[test]
+fn the_return_on_assets_names_each_term_it_uses() {
+    names_its_terms(
+        "return_on_assets",
+        [
+            &[],
+            &[("profit", Term("profit"))],
+            &[("profit", Term("profit"))],
+            &[("loss", Term("loss"))],
+            &[
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("REITs", Term("reit")),
+                ("investment funds", Term("investment_company")),
+                ("one-off loss", Term("one_time_gain")),
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("profit", Term("profit")),
+                ("profit", Term("profit")),
+                ("discontinued business", Term("discontinued_business")),
+                ("quarter", Term("quarter")),
+                ("profit", Term("profit")),
+                ("share", Term("share")),
+                ("share price", Term("share_price")),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::NetIncome)),
+                (PASSAGE, ExplainedBy::Concept(Concept::TotalAssets)),
+            ],
+        ],
+        &[
+            Term("profit"),
+            Term("loss"),
+            Term("bank"),
+            Term("insurer"),
+            Term("reit"),
+            Term("investment_company"),
+            Term("one_time_gain"),
+            Term("discontinued_business"),
+            Term("quarter"),
+            Term("share"),
+            Term("share_price"),
+            ExplainedBy::Concept(Concept::NetIncome),
+            ExplainedBy::Concept(Concept::TotalAssets),
+            Term("duration"),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_asset_turnover_names_each_term_it_uses() {
+    names_its_terms(
+        "asset_turnover",
+        [
+            &[],
+            &[("sales", ExplainedBy::Concept(Concept::Revenue))],
+            &[("signal", Term("signal"))],
+            &[],
+            &[
+                ("industry", Term("industry")),
+                ("Altman's score", ExplainedBy::Metric("altman_z_score")),
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
+                ("loss", Term("loss")),
+                ("bank", Term("bank")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("quarter", Term("quarter")),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::Revenue)),
+                (PASSAGE, ExplainedBy::Concept(Concept::TotalAssets)),
+            ],
+        ],
+        &[
+            ExplainedBy::Concept(Concept::Revenue),
+            Term("signal"),
+            Term("industry"),
+            ExplainedBy::Metric("altman_z_score"),
+            Term("loss"),
+            Term("bank"),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            Term("quarter"),
+            ExplainedBy::Concept(Concept::TotalAssets),
+            Term("duration"),
+            Term("instant"),
+        ],
+    );
 }

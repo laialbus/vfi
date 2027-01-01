@@ -94,10 +94,19 @@ pub(super) const ZERO_AVERAGE_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence {
     )]),
     // R, "What a return on equity is", and its record, under Alternatives: at
     // zero, "an undefined division".
-    account: Some(Part::Written(&[Piece::Said(
-        "The owners' stake in a company is what it owns, less what it owes. A return on equity is \
-         the profit for each dollar of that stake, and nothing can be divided by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The owners' stake in a company is what it owns, less what it owes. A "),
+        Piece::Term {
+            words: "return on equity",
+            of: Term::ReturnOnEquity,
+        },
+        Piece::Said(" is the "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" for each dollar of that stake, and nothing can be divided by zero."),
+    ])),
 };
 
 /// The average of shareholders' equity at the instants a duration opens and
@@ -117,13 +126,35 @@ pub(super) const NEGATIVE_AVERAGE_SHAREHOLDERS_EQUITY_SAID: Sentence = Sentence 
         // R, "Why one over a negative equity misleads".
         Piece::Said(
             "A company that owes more than it owns has a stake below zero. Dividing by a number \
-             below zero flips the sign, so a loss comes out as a gain. ",
+             below zero flips the sign, so a ",
         ),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" comes out as a gain. "),
         // R, "What you see instead".
-        Piece::Said(
-            "The profit or loss itself, the dividend, and debt measures such as liabilities to \
-             assets are still shown.",
-        ),
+        Piece::Said("The "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" or loss itself, the "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(", and "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(" measures such as "),
+        Piece::Term {
+            words: "liabilities to assets",
+            of: Term::LiabilitiesToAssets,
+        },
+        Piece::Said(" are still shown."),
     ])),
 };
 
@@ -134,15 +165,31 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                   equity, preferred claim included, at the instants it opens and closes at: \
                   the profit the business earned for each unit of its owners' claim while \
                   earning it.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::NetIncome,
+            Term::Duration,
+            Term::ShareholdersEquity,
+            Term::PreferredClaim,
+            Term::Instant,
+            Term::Profit,
+        ],
         // R, "What a return on equity is".
         plain_name: Part::Written(&[Piece::Said("Return on equity")]),
         measures: Part::Written(&[
             // R, "What a return on equity is".
+            Piece::Term {
+                words: "Equity",
+                of: Term::Equity,
+            },
             Piece::Said(
-                "Equity is the owners' stake in a company: what it owns, less what it owes. A \
-                 return on equity is the year's profit for each dollar of that stake. ",
+                " is the owners' stake in a company: what it owns, less what it owes. A return on \
+                 equity is the year's ",
             ),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" for each dollar of that stake. "),
             // R, the second company under "Why one over a negative equity
             // misleads", which gives the stake at both ends.
             Piece::Example(Example {
@@ -165,7 +212,12 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                         at: INVENTED_YEAR,
                         amount: "50",
                     }),
-                    Told::Said(", and its return is "),
+                    Told::Said(", and its "),
+                    Told::Term {
+                        words: "return",
+                        of: Term::Return,
+                    },
+                    Told::Said(" is "),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -176,34 +228,72 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
         // R's record, "The average, not each balance": "Over a positive
         // divisor the figure's sign is the profit's". And the plain-words
         // record's review, its third condition. So too the low figure.
-        high: Part::Written(&[Piece::Said(
-            "A figure above zero means the company made a profit. Beyond that, the tool does not \
-             know how to read a high figure. No source it has read says.",
-        )]),
-        low: Part::Written(&[Piece::Said(
-            "A figure below zero means the company made a loss. Beyond that, the tool does not \
-             know how to read a low figure. No source it has read says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("A figure above zero means the company made a "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a high figure. No source it has \
+                 read says.",
+            ),
+        ]),
+        low: Part::Written(&[
+            Piece::Said("A figure below zero means the company made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a low figure. No source it has \
+                 read says.",
+            ),
+        ]),
         misleads: Part::Written(&[
             // R, "Why one over a negative equity misleads" and "What you see
             // instead".
             Piece::Said(
-                "There is no figure where the owners' stake was zero or below zero on average \
-                 over the period. A company that owes more than it owns has a stake below zero, \
-                 and dividing by it would make a loss come out as a gain. ",
+                "There is no figure where the owners' stake was zero or below zero on average over \
+                 the period. A company that owes more than it owns has a stake below zero, and \
+                 dividing by it would make a ",
             ),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" come out as a gain. "),
             // R, "What still shows a sign".
-            Piece::Said(
-                "If equity was below zero at the start of the year but above zero on average, the \
-                 return is shown, and a loss reads as a loss. ",
-            ),
+            Piece::Said("If "),
+            Piece::Term {
+                words: "equity",
+                of: Term::Equity,
+            },
+            Piece::Said(" was below zero at the start of the year but above zero on average, the "),
+            Piece::Term {
+                words: "return",
+                of: Term::Return,
+            },
+            Piece::Said(" is shown, and a loss reads as a loss. "),
             A_STAKE_JUST_ABOVE_ZERO,
             // `docs/adr/common-shareholder-forms.md`, "Which metrics take a
             // common form" and "The three terms, each formed once".
-            Piece::Said(
-                "It counts preferred stock, which ranks ahead of common stock, together with the \
-                 common. The return on common equity leaves the preferred out. ",
-            ),
+            Piece::Said("It counts "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(", which ranks ahead of "),
+            Piece::Term {
+                words: "common stock",
+                of: Term::Common,
+            },
+            Piece::Said(", together with the common. The "),
+            Piece::Term {
+                words: "return on common equity",
+                of: Term::ReturnOnCommonEquity,
+            },
+            Piece::Said(" leaves the preferred out. "),
             WHAT_THE_PROFIT_LEAVES_OUT,
             A_DISCONTINUED_BUSINESS_COUNTED,
             A_QUARTER_BESIDE_A_YEAR,
@@ -215,6 +305,12 @@ pub(super) const RETURN_ON_EQUITY: Derivation = Derivation {
                 words: "Return on equity = Net income ÷ Average shareholders’ equity",
                 cited: RETURN_ON_EQUITY_CITED,
             },
+            Piece::Beside(&[
+                Term::NetIncome,
+                Term::ShareholdersEquity,
+                Term::Shareholder,
+                Term::Equity,
+            ]),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -250,6 +346,7 @@ mod tests {
     use super::RETURN_ON_EQUITY;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -271,5 +368,25 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &RETURN_ON_EQUITY.entry;
+        let used = [
+            ("Net income", Term::NetIncome),
+            ("duration", Term::Duration),
+            ("shareholders' equity", Term::ShareholdersEquity),
+            ("preferred claim", Term::PreferredClaim),
+            ("instants", Term::Instant),
+            ("profit", Term::Profit),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
