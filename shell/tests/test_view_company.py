@@ -501,12 +501,18 @@ _CHANGED_DRAWN = {
 }
 # In its statements, all in dollars: an amount whose tag carries no code, one
 # of two tags where one carries none, one a rule states, and amounts beside
-# one used that are in another code or in none. Beside a count of shares
-# nothing is said, nor where the engine could place no line of them.
+# one used that are in another code or in none. Of three zeros, a rule states
+# one, a tag with no code carries one, and no filing states the last. Beside a
+# count of shares nothing is said, nor where the engine could place no line of
+# them.
 _UNHELD_LINES = {
     ("short_term_debt", 4): _read("6,100,000", codes=(None,)),
     ("cash_and_equivalents", 4): _read("9,400,000", codes=("USD", None)),
     ("long_term_debt", 4): _set_by("asserted", "7,300,000"),
+    ("retained_earnings", 4): _set_by("asserted", "0"),
+    ("capital_expenditure", 4): _read("0", codes=(None,)),
+    ("short_term_investments", 2): _set_by("silence", "0"),
+    ("short_term_investments", 4): _read("5,200,000", codes=(None,)),
     ("revenue", 4): _read("512,000,000", [("498,000,000", ("CAD",))]),
     ("net_income", 4): _read("41,250,000", [("40,000,000", (None,)), "0"]),
     ("income_tax_expense", 4): _read(
@@ -519,6 +525,7 @@ _UNHELD_LINES = {
 _UNHELD_DRAWN = {
     "short_term_debt": _NOT_IN_ONE, "cash_and_equivalents": _NOT_IN_ONE,
     "long_term_debt": _NOT_IN_ONE, "income_tax_expense": _NOT_IN_ONE,
+    "short_term_investments": _NOT_IN_ONE,
     "preferred_equity": _placed(None), "shares_outstanding": _NO_NUMBER,
 }
 
@@ -642,8 +649,7 @@ _SAID = {
         **dict.fromkeys(_SHARES, _NOTHING_SAID),
         "preferred_dividends": (
             "in USD", ["in CAD", "in CAD", "", "", ""], {}),
-        "dividends_declared_per_share": (
-            "in USD", [_NONE_HELD, _NONE_HELD, "", "", ""], {}),
+        "dividends_declared_per_share": _IN_DOLLARS,
         "preferred_equity": _NOTHING_SAID,
         "inventory": ("", ["in CAD", "in CAD and USD", *_BY_YEAR[2:]], {}),
         "net_income": ("", _BY_YEAR, {4: ["in CAD", ""]}),
@@ -654,6 +660,10 @@ _SAID = {
         "cash_and_equivalents": ("", ["in USD"] * 4 + [
             "in USD, and for a part no currency is held"], {}),
         "long_term_debt": ("", ["in USD"] * 4 + [_NONE_HELD], {}),
+        "retained_earnings": ("in USD", [""] * 4 + [_NONE_HELD], {}),
+        "capital_expenditure": ("in USD", [""] * 4 + [_NONE_HELD], {}),
+        "short_term_investments": (
+            "", ["in USD", "in USD", "", "in USD", _NONE_HELD], {}),
         "revenue": ("in USD", [""] * 5, {4: ["in CAD"]}),
         "net_income": ("in USD", [""] * 5, {4: [_NONE_HELD, ""]}),
         "income_tax_expense": (
@@ -999,6 +1009,27 @@ class ModelTest(unittest.TestCase):
                 self.assertEqual(self.line(view, "revenue", 0)["currency"], "")
                 self.assertEqual(
                     self.line(view, "inventory", 0)["currency"], f"in {code}")
+
+    def test_the_way_alone_says_whether_a_currency_is_missing(self):
+        for amount in ("0", "0.00", "7,300,000", "invented and no number"):
+            for drawn, of_zeros in ((_placed("USD"), False),
+                                    (_NOT_IN_ONE, False),
+                                    (_placed(None), True)):
+                for line, says, words in (
+                        (_set_by("silence", amount), "", [_SILENCE_SAYS]),
+                        (_set_by("asserted", amount), _NONE_HELD,
+                         [_ASSERTED_SAYS]),
+                        (_read(amount, codes=(None,)), _NONE_HELD, []),
+                        (_read(amount, codes=("CAD",)), "in CAD", [])):
+                    with self.subTest(amount=amount, drawn=drawn["state"],
+                                      way=line["set_by"]["way"], says=says):
+                        view = self.open(part=_STATEMENTS, company=_company(
+                            _ONE, ["2001"], lines={("revenue", 0): line},
+                            drawn={"revenue": drawn}))
+                        cell = self.line(view, "revenue", 0)
+                        self.assertEqual(
+                            cell["currency"], "" if of_zeros else says)
+                        self.assertEqual(cell["words"], words)
 
     def test_a_zero_read_and_a_zero_from_silence_are_told_apart(self):
         view = self.open(part=_STATEMENTS)
