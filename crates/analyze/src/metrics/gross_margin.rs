@@ -80,9 +80,14 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
         measures: Part::Written(&[
             // The page, row "Gross Profit": what it measures, and the costs
             // its note names on each side of the line.
+            Piece::Said("What part of its "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
             Piece::Said(
-                "What part of its sales a company has left after the direct costs of what it \
-                 sold. Costs such as selling and administration, ",
+                " a company has left after the direct costs of what it sold. Costs such as selling \
+                 and administration, ",
             ),
             Piece::Term {
                 words: "interest",
@@ -173,10 +178,12 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
             Piece::Said(". "),
             // Follows from the definition: which period it reads, and for
             // which kinds of company it is blank.
-            Piece::Said(
-                "It reads one period alone. There is no figure for a company with no sales, or \
-                 for ",
-            ),
+            Piece::Said("It reads one period alone. There is no figure for a company with no "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(", or for "),
             Piece::Term {
                 words: "banks",
                 of: Term::Bank,
@@ -210,7 +217,7 @@ pub(super) const GROSS_MARGIN: Derivation = Derivation {
                 words: "Gross Profit/ Sales",
                 cited: GROSS_MARGIN_CITED,
             },
-            Piece::Beside(&[Term::GrossProfit]),
+            Piece::Beside(&[Term::GrossProfit, Term::Revenue]),
             Piece::Said(". It is one author's account. He calls the table "),
             HIS_ATTEMPT,
             Piece::Said(" and says such ratios are "),

@@ -80,6 +80,7 @@ use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 /// Where a passage of the chapter stands, by its page.
@@ -138,13 +139,21 @@ pub(super) const NEGATIVE_REVENUE_SAID: Sentence = Sentence {
     name: NEGATIVE_REVENUE,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said("Sales for the year were below zero.")]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Sales",
+            of: Term::Revenue,
+        },
+        Piece::Said(" for the year were below zero."),
+    ]),
     // M, "The `declined` conditions", "The one reason."
     account: Some(Part::Written(&[
-        Piece::Said(
-            "This figure is the price paid for each $1 of sales, and here there were none to pay \
-             for. ",
-        ),
+        Piece::Said("This figure is the price paid for each $1 of "),
+        Piece::Term {
+            words: "sales",
+            of: Term::Revenue,
+        },
+        Piece::Said(", and here there were none to pay for. "),
         BELOW_EVERY_REAL_FIGURE,
     ])),
 };
@@ -159,14 +168,27 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         // M, here and below, is as `market_capitalisation.rs` has it, and V is
         // the vocabulary's own `meaning` of a concept. M, "The derivations, in
         // formula order", and the chapter, page 2.
-        plain_name: Part::Written(&[Piece::Said("Price to sales")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Price to "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+        ]),
         measures: Part::Written(&[
             // M, "Four metrics and one term"; V, `revenue`, as it is read for
             // an operating company; and the form, at 1.
             Piece::Said(
                 "What all of a company's common shares are worth at the share price, compared \
-                 with its sales in a year. For most companies sales are what it sold in the \
-                 year, before any cost is taken off. At 1 the two are the same. ",
+                 with its ",
+            ),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(
+                " in a year. For most companies sales are what it sold in the year, before any \
+                 cost is taken off. At 1 the two are the same. ",
             ),
             // M, "The proof the implementing tasks bring", its worked case.
             Piece::Example(Example {
@@ -209,14 +231,18 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         ]),
         high: Part::Written(&[
             // The form; then the chapter, page 6.
-            Piece::Said(
-                "A high figure means a high price for each $1 of sales. Damodaran writes: ",
-            ),
+            Piece::Said("A high figure means a high price for each $1 of "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(". Damodaran writes: "),
             Piece::Quoted {
                 words: "Firms with higher net margins, other things remaining equal, should \
                         trade at higher price to sales ratios.",
                 cited: NET_MARGIN_AND_THE_RATIO_CITED,
             },
+            Piece::Beside(&[Term::NetMargin]),
             // As `net_margin` says what it measures; then the chapter, page 2.
             Piece::Said(
                 " Net margin is the part of its sales a company keeps as profit after every \
@@ -228,7 +254,12 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         ]),
         low: Part::Written(&[
             // The form; then the chapter, page 1.
-            Piece::Said("A low figure means a low price for each $1 of sales. Damodaran writes: "),
+            Piece::Said("A low figure means a low price for each $1 of "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(". Damodaran writes: "),
             Piece::Quoted {
                 words: "other things remaining equal, firms that trade at low multiples of \
                         revenues are viewed as cheap relative to firms that trade at high \
@@ -256,8 +287,13 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
             // M, "What no check can see", "Leverage."; the chapter, page 2.
             Piece::Said(
                 " A company with more debt reads lower, because the price is of the shares alone \
-                 and the sales are of the whole company. He writes that the figure ",
+                 and the ",
             ),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(" are of the whole company. He writes that the figure "),
             LOWER_FOR_MORE_LEVERED,
             Piece::Said(". "),
             THE_COUNT_IS_AN_AVERAGE,
@@ -291,9 +327,14 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
             THE_PRODUCT_IS_THE_TOOLS_READING,
             // M, "Which periods", and "Which instant the count and the common
             // equity are read at".
+            Piece::Said("So is taking a whole year's "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
             Piece::Said(
-                "So is taking a whole year's sales. Averaging the number of shares over the year \
-                 is the tool's own rule. The form is one author's account.",
+                ". Averaging the number of shares over the year is the tool's own rule. The form \
+                 is one author's account.",
             ),
         ]),
         unit: Unit::Multiple,

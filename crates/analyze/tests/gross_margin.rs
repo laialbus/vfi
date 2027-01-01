@@ -446,6 +446,7 @@ fn the_gross_margin_names_each_term_it_uses() {
         [
             &[("margin", Term("margin"))],
             &[
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
                 ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
                 ("taxes", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
                 ("gross profit", ExplainedBy::Concept(Concept::GrossProfit)),
@@ -459,16 +460,21 @@ fn the_gross_margin_names_each_term_it_uses() {
                 (PASSAGE, Term("profit")),
                 ("margin", Term("margin")),
                 ("loss", Term("loss")),
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
                 ("banks", Term("bank")),
                 ("insurers", Term("insurer")),
                 ("investment companies", Term("investment_company")),
                 ("real estate investment trusts", Term("reit")),
                 ("gross profit", ExplainedBy::Concept(Concept::GrossProfit)),
             ],
-            &[(PASSAGE, ExplainedBy::Concept(Concept::GrossProfit))],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::GrossProfit)),
+                (PASSAGE, ExplainedBy::Concept(Concept::Revenue)),
+            ],
         ],
         &[
             Term("margin"),
+            ExplainedBy::Concept(Concept::Revenue),
             ExplainedBy::Concept(Concept::InterestExpense),
             ExplainedBy::Concept(Concept::IncomeTaxExpense),
             ExplainedBy::Concept(Concept::GrossProfit),
@@ -479,7 +485,6 @@ fn the_gross_margin_names_each_term_it_uses() {
             Term("insurer"),
             Term("investment_company"),
             Term("reit"),
-            ExplainedBy::Concept(Concept::Revenue),
         ],
     );
 }

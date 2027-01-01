@@ -37,10 +37,10 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
                 words: "signal",
                 of: Term::Signal,
             },
-            Piece::Said(" for a higher gross "),
+            Piece::Said(" for a higher "),
             Piece::Term {
-                words: "margin",
-                of: Term::Margin,
+                words: "gross margin",
+                of: Term::GrossMargin,
             },
         ]),
         measures: Part::Written(&[
@@ -130,7 +130,7 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
                         sales) less the prior year's gross margin ratio",
                 cited: PIOTROSKI_EFFICIENCY_CITED,
             },
-            Piece::Beside(&[Term::Margin, Term::ScaledBy, Term::Revenue]),
+            Piece::Beside(&[Term::GrossMargin, Term::ScaledBy, Term::Revenue]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,

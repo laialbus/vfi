@@ -724,6 +724,7 @@ fn the_operating_margin_names_each_term_it_uses() {
         [
             &[("margin", Term("margin"))],
             &[
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
                 ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
                 ("taxes", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
                 ("margins", Term("margin")),
@@ -742,6 +743,7 @@ fn the_operating_margin_names_each_term_it_uses() {
                 ("margin", Term("margin")),
                 ("loss", Term("loss")),
                 (PASSAGE, ExplainedBy::Concept(Concept::CapitalExpenditure)),
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
                 ("banks", Term("bank")),
                 ("insurers", Term("insurer")),
                 ("investment companies", Term("investment_company")),
@@ -750,10 +752,14 @@ fn the_operating_margin_names_each_term_it_uses() {
                     ExplainedBy::Concept(Concept::OperatingIncome),
                 ),
             ],
-            &[(PASSAGE, ExplainedBy::Concept(Concept::OperatingIncome))],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::OperatingIncome)),
+                (PASSAGE, ExplainedBy::Concept(Concept::Revenue)),
+            ],
         ],
         &[
             Term("margin"),
+            ExplainedBy::Concept(Concept::Revenue),
             ExplainedBy::Concept(Concept::InterestExpense),
             ExplainedBy::Concept(Concept::IncomeTaxExpense),
             Term("debt"),
@@ -763,7 +769,6 @@ fn the_operating_margin_names_each_term_it_uses() {
             Term("bank"),
             Term("insurer"),
             Term("investment_company"),
-            ExplainedBy::Concept(Concept::Revenue),
         ],
     );
 }

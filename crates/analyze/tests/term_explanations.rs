@@ -121,6 +121,7 @@ const EXPECTED: &[Expected] = &[
           other meaning, are the tool's own reading.",
         places: &[(TABLE, "row \"Net Margin\"")],
         named: &[
+            ExplainedBy::Concept(Concept::Revenue),
             ExplainedBy::Term("margin_of_safety"),
             ExplainedBy::Concept(Concept::NetIncome),
         ],
@@ -254,7 +255,7 @@ const EXPECTED: &[Expected] = &[
             (APPENDIX, "printed page A2-1"),
             (APPENDIX, "printed page A2-3"),
         ],
-        named: &[],
+        named: &[ExplainedBy::Concept(Concept::Revenue)],
     },
     Expected {
         name: "free_cash_flow",

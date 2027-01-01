@@ -7,11 +7,11 @@ pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[
         (
             "metric return_on_equity",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         (
             "metric return_on_common_equity",
-            "plain_name measures high low misleads source meaning",
+            "measures high low misleads source meaning",
         ),
         (
             "metric retention_per_share",

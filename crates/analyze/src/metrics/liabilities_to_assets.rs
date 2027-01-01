@@ -179,9 +179,12 @@ pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
                 words: "debt to equity",
                 of: Term::DebtToEquity,
             },
-            Piece::Said(
-                " and the current ratio come from, does not have it. The form is the tool's own.",
-            ),
+            Piece::Said(" and the "),
+            Piece::Term {
+                words: "current ratio",
+                of: Term::CurrentRatio,
+            },
+            Piece::Said(" come from, does not have it. The form is the tool's own."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),

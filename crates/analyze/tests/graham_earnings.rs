@@ -838,11 +838,12 @@ fn the_ratio_names_each_term_it_uses() {
     named_by_metric(
         RATIO,
         [
-            &[("earnings", Term("earnings"))],
+            &[("Graham's earnings buying point", ExplainedBy::Metric(POINT))],
             &[
                 ("multiple", Term("multiple")),
-                ("earnings", Term("earnings")),
+                ("Graham's earnings buying point", ExplainedBy::Metric(POINT)),
                 ("price/earnings ratio", PRICE_EARNINGS_RATIO),
+                ("earnings", Term("earnings")),
                 ("share", Term("share")),
                 ("yield", Term("bond_yield")),
             ],
@@ -852,7 +853,11 @@ fn the_ratio_names_each_term_it_uses() {
                 ("price/earnings ratio", PRICE_EARNINGS_RATIO),
             ],
             &[],
-            &[("earnings", Term("earnings")), ("filer", Term("filer"))],
+            &[
+                ("Graham's earnings buying point", ExplainedBy::Metric(POINT)),
+                ("filer", Term("filer")),
+                ("earnings", Term("earnings")),
+            ],
             &[
                 (PASSAGE, Term("aaa")),
                 (PASSAGE, Term("interest_rate")),
@@ -860,9 +865,10 @@ fn the_ratio_names_each_term_it_uses() {
             ],
         ],
         &[
-            Term("earnings"),
+            ExplainedBy::Metric(POINT),
             Term("multiple"),
             PRICE_EARNINGS_RATIO,
+            Term("earnings"),
             Term("share"),
             Term("bond_yield"),
             Term("filer"),

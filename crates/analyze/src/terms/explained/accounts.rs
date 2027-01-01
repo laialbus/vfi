@@ -95,11 +95,17 @@ pub(in crate::terms) const ANNUAL_REPORT: Explanation = unexplained("annual_repo
 // The tool's own reading: that a company's accounts are these statements.
 pub(in crate::terms) const ACCOUNTS: Explanation = Explanation {
     name: "accounts",
-    explanation: Part::Written(&[Piece::Said(
-        "A company's accounts are the statements that sum up its money. One sets out what it owns \
-         and what it owes on one day. Others set out its sales and its costs over a period, and \
-         where its cash came from and went.",
-    )]),
+    explanation: Part::Written(&[
+        Piece::Said(
+            "A company's accounts are the statements that sum up its money. One sets out what it \
+             owns and what it owes on one day. Others set out its ",
+        ),
+        Piece::Term {
+            words: "sales",
+            of: Term::Revenue,
+        },
+        Piece::Said(" and its costs over a period, and where its cash came from and went."),
+    ]),
     source: Part::Written(&[
         Piece::Said(
             "Damodaran's appendix on financial statements, which names the basic ones and says \
@@ -254,9 +260,14 @@ pub(in crate::terms) const PLANT: Explanation = unexplained("plant");
 pub(in crate::terms) const MARGIN: Explanation = Explanation {
     name: "margin",
     explanation: Part::Written(&[
+        Piece::Said("A margin is the part of a company's "),
+        Piece::Term {
+            words: "sales",
+            of: Term::Revenue,
+        },
         Piece::Said(
-            "A margin is the part of a company's sales that is left once costs are taken off. \
-             Which costs are taken off depends on which margin it is. In a ",
+            " that is left once costs are taken off. Which costs are taken off depends on which \
+             margin it is. In a ",
         ),
         Piece::Term {
             words: "margin of safety",
@@ -273,7 +284,7 @@ pub(in crate::terms) const MARGIN: Explanation = Explanation {
             words: "Net Income/ Sales",
             cited: table!("Net Margin"),
         },
-        Piece::Beside(&[Term::NetIncome]),
+        Piece::Beside(&[Term::NetIncome, Term::Revenue]),
         Piece::Said(
             ". What is said here of every kind at once, and the other meaning, are the tool's own \
              reading.",

@@ -26,6 +26,7 @@ use super::{
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::ASSET_TURNOVER_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const ASSET_TURNOVER: Derivation = Derivation {
@@ -40,7 +41,12 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         measures: Part::Written(&[
             // The `meaning` above, said for each dollar as C says a return on
             // assets.
-            Piece::Said("The year's sales for each dollar the company owns. "),
+            Piece::Said("The year's "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(" for each dollar the company owns. "),
             Piece::Example(Example {
                 said: &[
                     Told::Said("An invented company owns $"),
@@ -80,14 +86,21 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         misleads: Part::Written(&[
             // `docs/adr/altman-z-score.md`, on X5 as no metric of its own,
             // which quotes page 12 of the copy that record read.
-            Piece::Said(
-                "It varies widely from one industry to another. The paper the tool takes \
-                 Altman's score from says so. ",
-            ),
+            Piece::Said("It varies widely from one industry to another. The paper the tool takes "),
+            Piece::Term {
+                words: "Altman's score",
+                of: Term::AltmanZScore,
+            },
+            Piece::Said(" from says so. "),
             // Follows from the definition: what the figure leaves out.
+            Piece::Said("It counts "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
             Piece::Said(
-                "It counts sales and not what they cost, so a company that makes a loss can still \
-                 show a high figure. ",
+                " and not what they cost, so a company that makes a loss can still show a high \
+                 figure. ",
             ),
             // `docs/adr/canonical-concepts-open-questions.md`, "What
             // `revenue` names for a `bank` and an `insurer`".

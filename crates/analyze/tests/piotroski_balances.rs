@@ -743,7 +743,10 @@ fn the_signal_for_a_higher_current_ratio_names_each_term_it_uses() {
     metric_names(
         "piotroski_f_delta_liquid",
         [
-            &[("signal", Term("signal"))],
+            &[
+                ("signal", Term("signal")),
+                ("current ratio", ExplainedBy::Metric("current_ratio")),
+            ],
             &[],
             &[(PASSAGE, Term("debt"))],
             &[],
@@ -758,10 +761,11 @@ fn the_signal_for_a_higher_current_ratio_names_each_term_it_uses() {
                 ("market value", Term("market_capitalisation")),
                 ("book value", Term("book_value")),
             ],
-            &[],
+            &[(PASSAGE, ExplainedBy::Metric("current_ratio"))],
         ],
         &[
             Term("signal"),
+            ExplainedBy::Metric("current_ratio"),
             Term("debt"),
             Term("bank"),
             Term("insurer"),
@@ -783,10 +787,21 @@ fn the_condition_of_no_average_assets_in_the_year_before_names_each_term_it_uses
         &[("total assets", TOTAL_ASSETS)],
         &[
             ("debt", Term("debt")),
-            ("signal", Term("signal")),
-            ("long-term debt", LONG_TERM_DEBT),
+            (
+                "signal for less long-term debt",
+                ExplainedBy::Metric("piotroski_f_delta_lever"),
+            ),
+            (
+                "Piotroski's score",
+                ExplainedBy::Metric("piotroski_f_score"),
+            ),
         ],
-        &[TOTAL_ASSETS, Term("debt"), Term("signal"), LONG_TERM_DEBT],
+        &[
+            TOTAL_ASSETS,
+            Term("debt"),
+            ExplainedBy::Metric("piotroski_f_delta_lever"),
+            ExplainedBy::Metric("piotroski_f_score"),
+        ],
     );
 }
 
@@ -795,7 +810,22 @@ fn the_condition_of_no_current_liabilities_the_year_before_names_each_term_it_us
     condition_names(
         "zero_preceding_current_liabilities",
         &[("current liabilities", CURRENT_LIABILITIES)],
-        &[("signal", Term("signal"))],
-        &[CURRENT_LIABILITIES, Term("signal")],
+        &[
+            ("current ratio", ExplainedBy::Metric("current_ratio")),
+            (
+                "signal for a higher current ratio",
+                ExplainedBy::Metric("piotroski_f_delta_liquid"),
+            ),
+            (
+                "Piotroski's score",
+                ExplainedBy::Metric("piotroski_f_score"),
+            ),
+        ],
+        &[
+            CURRENT_LIABILITIES,
+            ExplainedBy::Metric("current_ratio"),
+            ExplainedBy::Metric("piotroski_f_delta_liquid"),
+            ExplainedBy::Metric("piotroski_f_score"),
+        ],
     );
 }

@@ -696,7 +696,10 @@ fn the_signal_for_a_higher_return_names_each_term_it_uses() {
     metric_names(
         "piotroski_f_delta_roa",
         [
-            &[("signal", Term("signal")), ("return", Term("return"))],
+            &[
+                ("signal", Term("signal")),
+                ("return on assets", ExplainedBy::Metric("return_on_assets")),
+            ],
             &[("profit", Term("profit")), ("total assets", TOTAL_ASSETS)],
             &[(PASSAGE, Term("earnings"))],
             &[],
@@ -712,14 +715,14 @@ fn the_signal_for_a_higher_return_names_each_term_it_uses() {
                 ("book value", Term("book_value")),
             ],
             &[
-                ("return", Term("return")),
+                ("return on assets", ExplainedBy::Metric("return_on_assets")),
                 ("profit", Term("profit")),
                 ("total assets", TOTAL_ASSETS),
             ],
         ],
         &[
             Term("signal"),
-            Term("return"),
+            ExplainedBy::Metric("return_on_assets"),
             Term("profit"),
             TOTAL_ASSETS,
             Term("earnings"),
@@ -738,7 +741,10 @@ fn the_signal_for_a_higher_margin_names_each_term_it_uses() {
     metric_names(
         "piotroski_f_delta_margin",
         [
-            &[("signal", Term("signal")), ("margin", Term("margin"))],
+            &[
+                ("signal", Term("signal")),
+                ("gross margin", ExplainedBy::Metric("gross_margin")),
+            ],
             &[("sales", REVENUE), ("gross profit", GROSS_PROFIT)],
             &[(PASSAGE, Term("margin")), (PASSAGE, INVENTORY)],
             &[],
@@ -754,16 +760,17 @@ fn the_signal_for_a_higher_margin_names_each_term_it_uses() {
                 ("book value", Term("book_value")),
             ],
             &[
-                (PASSAGE, Term("margin")),
+                (PASSAGE, ExplainedBy::Metric("gross_margin")),
                 (PASSAGE, Term("scaled_by")),
                 (PASSAGE, REVENUE),
             ],
         ],
         &[
             Term("signal"),
-            Term("margin"),
+            ExplainedBy::Metric("gross_margin"),
             REVENUE,
             GROSS_PROFIT,
+            Term("margin"),
             INVENTORY,
             Term("bank"),
             Term("insurer"),
@@ -781,7 +788,10 @@ fn the_signal_for_a_higher_turnover_names_each_term_it_uses() {
     metric_names(
         "piotroski_f_delta_turn",
         [
-            &[("signal", Term("signal"))],
+            &[
+                ("signal", Term("signal")),
+                ("asset turnover", ExplainedBy::Metric("asset_turnover")),
+            ],
             &[("total assets", TOTAL_ASSETS)],
             &[(PASSAGE, REVENUE)],
             &[],
@@ -794,6 +804,7 @@ fn the_signal_for_a_higher_turnover_names_each_term_it_uses() {
                 ("book value", Term("book_value")),
             ],
             &[
+                (PASSAGE, ExplainedBy::Metric("asset_turnover")),
                 (PASSAGE, REVENUE),
                 (PASSAGE, Term("scaled_by")),
                 (PASSAGE, TOTAL_ASSETS),
@@ -801,6 +812,7 @@ fn the_signal_for_a_higher_turnover_names_each_term_it_uses() {
         ],
         &[
             Term("signal"),
+            ExplainedBy::Metric("asset_turnover"),
             TOTAL_ASSETS,
             REVENUE,
             Term("profit"),
@@ -872,8 +884,18 @@ fn the_condition_of_no_assets_as_the_year_before_opened_names_each_term_it_uses(
             ("profit", Term("profit")),
             ("sales", REVENUE),
             ("signals", Term("signal")),
+            (
+                "Piotroski's score",
+                ExplainedBy::Metric("piotroski_f_score"),
+            ),
         ],
-        &[TOTAL_ASSETS, Term("profit"), REVENUE, Term("signal")],
+        &[
+            TOTAL_ASSETS,
+            Term("profit"),
+            REVENUE,
+            Term("signal"),
+            ExplainedBy::Metric("piotroski_f_score"),
+        ],
     );
 }
 
@@ -882,7 +904,22 @@ fn the_condition_of_no_revenue_in_the_year_before_names_each_term_it_uses() {
     condition_names(
         "zero_preceding_revenue",
         &[("revenue", REVENUE)],
-        &[("margin", Term("margin")), ("signal", Term("signal"))],
-        &[REVENUE, Term("margin"), Term("signal")],
+        &[
+            ("gross margin", ExplainedBy::Metric("gross_margin")),
+            (
+                "signal for a higher gross margin",
+                ExplainedBy::Metric("piotroski_f_delta_margin"),
+            ),
+            (
+                "Piotroski's score",
+                ExplainedBy::Metric("piotroski_f_score"),
+            ),
+        ],
+        &[
+            REVENUE,
+            ExplainedBy::Metric("gross_margin"),
+            ExplainedBy::Metric("piotroski_f_delta_margin"),
+            ExplainedBy::Metric("piotroski_f_score"),
+        ],
     );
 }

@@ -783,10 +783,16 @@ fn the_ratio_names_each_term_it_uses() {
     named_by_metric(
         RATIO,
         [
-            &[("working capital", Term("working_capital"))],
+            &[(
+                "Graham's working capital buying point",
+                ExplainedBy::Metric(POINT),
+            )],
             &[
                 ("multiple", Term("multiple")),
-                ("working capital", Term("working_capital")),
+                (
+                    "Graham's working capital buying point",
+                    ExplainedBy::Metric(POINT),
+                ),
                 (PASSAGE, Term("stock")),
                 (PASSAGE, Term("working_capital")),
                 ("filer", Term("filer")),
@@ -802,16 +808,20 @@ fn the_ratio_names_each_term_it_uses() {
             ],
             &[],
             &[
-                ("working capital", Term("working_capital")),
+                (
+                    "Graham's working capital buying point",
+                    ExplainedBy::Metric(POINT),
+                ),
                 (PASSAGE, Term("undervaluation")),
                 ("stock", Term("stock")),
             ],
             &[(PASSAGE, Term("stock")), (PASSAGE, Term("working_capital"))],
         ],
         &[
-            Term("working_capital"),
+            ExplainedBy::Metric(POINT),
             Term("multiple"),
             Term("stock"),
+            Term("working_capital"),
             Term("filer"),
             CURRENT_ASSETS,
             CURRENT_LIABILITIES,

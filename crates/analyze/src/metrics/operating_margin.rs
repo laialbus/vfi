@@ -50,10 +50,12 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
         measures: Part::Written(&[
             // The same row: what it measures, and "prior to financial
             // expenses and taxes".
-            Piece::Said(
-                "What part of its sales a company has left after the costs of running the \
-                 business, before ",
-            ),
+            Piece::Said("What part of its "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(" a company has left after the costs of running the business, before "),
             Piece::Term {
                 words: "interest",
                 of: Term::InterestExpense,
@@ -167,10 +169,12 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
             ),
             // Follows from the definition: which period it reads, and for
             // which kinds of company it is blank.
-            Piece::Said(
-                "It reads one period alone. There is no figure for a company with no sales, or \
-                 for ",
-            ),
+            Piece::Said("It reads one period alone. There is no figure for a company with no "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(", or for "),
             Piece::Term {
                 words: "banks",
                 of: Term::Bank,
@@ -199,7 +203,7 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
                 words: "Operating Income/ Sales",
                 cited: OPERATING_MARGIN_CITED,
             },
-            Piece::Beside(&[Term::OperatingIncome]),
+            Piece::Beside(&[Term::OperatingIncome, Term::Revenue]),
             Piece::Said(". It is one author's account. He calls the table "),
             HIS_ATTEMPT,
             Piece::Said(" and says such ratios are "),

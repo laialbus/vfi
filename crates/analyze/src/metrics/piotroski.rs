@@ -171,7 +171,12 @@ pub(super) const ZERO_OPENING_TOTAL_ASSETS_SAID: Sentence = Sentence {
             words: "sales",
             of: Term::Revenue,
         },
-        Piece::Said(" against those assets are blank, and so is Piotroski's score."),
+        Piece::Said(" against those assets are blank, and so is "),
+        Piece::Term {
+            words: "Piotroski's score",
+            of: Term::PiotroskiScore,
+        },
+        Piece::Said("."),
     ])),
 };
 
@@ -208,7 +213,12 @@ pub(super) const ZERO_PRECEDING_OPENING_TOTAL_ASSETS_SAID: Sentence = Sentence {
             words: "signals",
             of: Term::Signal,
         },
-        Piece::Said(" that compare this year with it are blank, and so is Piotroski's score."),
+        Piece::Said(" that compare this year with it are blank, and so is "),
+        Piece::Term {
+            words: "Piotroski's score",
+            of: Term::PiotroskiScore,
+        },
+        Piece::Said("."),
     ])),
 };
 
@@ -229,17 +239,22 @@ pub(super) const ZERO_PRECEDING_REVENUE_SAID: Sentence = Sentence {
     ]),
     // The record, "The `declined` conditions".
     account: Some(Part::Written(&[
-        Piece::Said("Nothing can be divided by zero, so the year before has no gross "),
+        Piece::Said("Nothing can be divided by zero, so the year before has no "),
         Piece::Term {
-            words: "margin",
-            of: Term::Margin,
+            words: "gross margin",
+            of: Term::GrossMargin,
         },
         Piece::Said(" to compare this year's with. The "),
         Piece::Term {
-            words: "signal",
-            of: Term::Signal,
+            words: "signal for a higher gross margin",
+            of: Term::SignalForGrossMargin,
         },
-        Piece::Said(" for a higher gross margin is blank, and so is Piotroski's score."),
+        Piece::Said(" is blank, and so is "),
+        Piece::Term {
+            words: "Piotroski's score",
+            of: Term::PiotroskiScore,
+        },
+        Piece::Said("."),
     ])),
 };
 
@@ -268,15 +283,15 @@ pub(super) const ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS_SAID: Sentence = Sentence {
         },
         Piece::Said(" against assets to compare this year's with. The "),
         Piece::Term {
-            words: "signal",
-            of: Term::Signal,
+            words: "signal for less long-term debt",
+            of: Term::SignalForLongTermDebt,
         },
-        Piece::Said(" for less "),
+        Piece::Said(" is blank, and so is "),
         Piece::Term {
-            words: "long-term debt",
-            of: Term::LongTermDebt,
+            words: "Piotroski's score",
+            of: Term::PiotroskiScore,
         },
-        Piece::Said(" is blank, and so is Piotroski's score."),
+        Piece::Said("."),
     ])),
 };
 
@@ -298,15 +313,22 @@ pub(super) const ZERO_PRECEDING_CURRENT_LIABILITIES_SAID: Sentence = Sentence {
     ]),
     // The record, "The `declined` conditions".
     account: Some(Part::Written(&[
-        Piece::Said(
-            "Nothing can be divided by zero, so the year before has no current ratio to compare \
-             this year's with. The ",
-        ),
+        Piece::Said("Nothing can be divided by zero, so the year before has no "),
         Piece::Term {
-            words: "signal",
-            of: Term::Signal,
+            words: "current ratio",
+            of: Term::CurrentRatio,
         },
-        Piece::Said(" for a higher current ratio is blank, and so is Piotroski's score."),
+        Piece::Said(" to compare this year's with. The "),
+        Piece::Term {
+            words: "signal for a higher current ratio",
+            of: Term::SignalForCurrentRatio,
+        },
+        Piece::Said(" is blank, and so is "),
+        Piece::Term {
+            words: "Piotroski's score",
+            of: Term::PiotroskiScore,
+        },
+        Piece::Said("."),
     ])),
 };
 
