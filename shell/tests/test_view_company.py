@@ -19,8 +19,10 @@ import time
 import unittest
 
 from PySide6.QtCore import (
+    SIGNAL,
     QCoreApplication,
     QEvent,
+    QEventLoop,
     QObject,
     QPoint,
     QPointF,
@@ -28,7 +30,13 @@ from PySide6.QtCore import (
     QTimer,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QGuiApplication, QMouseEvent, QWheelEvent
+from PySide6.QtGui import (
+    QGuiApplication,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QWheelEvent,
+)
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
@@ -817,6 +825,24 @@ def _press(view, item):
     at = item.mapToScene(item.boundingRect().center())
     _pointer(view, QEvent.Type.MouseButtonPress, at, _HELD)
     _pointer(view, QEvent.Type.MouseButtonRelease, at, _FREE)
+
+
+def _key(view, kind, key, repeats=False,
+         held=Qt.KeyboardModifier.NoModifier):
+    QCoreApplication.sendEvent(view, QKeyEvent(kind, key, held, "", repeats))
+
+
+def _strike(view, key, held=Qt.KeyboardModifier.NoModifier):
+    """Presses a key and lets it go."""
+    _key(view, QEvent.Type.KeyPress, key, held=held)
+    _key(view, QEvent.Type.KeyRelease, key, held=held)
+
+
+def _underlined(item):
+    """The words of each text in sight under an item that is underlined, and so
+    of what the keyboard is on."""
+    return [text.property("text") for text in _texts(item)
+            if text.property("text") and text.property("font").underline()]
 
 
 def _handed(company, name, year):
@@ -2359,6 +2385,706 @@ class ShortWindowTest(_PageTest):
 
 
 class ShortWindowInTheDarkTest(ShortWindowTest):
+
+    MODE = Qt.ColorScheme.Dark
+
+
+# The rows of each part by their names, and the presses and the names of views
+# that the frame leads through before the page.
+_ROWS = {_STATEMENTS: [_plain(name) for name in _CONCEPTS],
+         **{part: [_plain(name) for name in names]
+            for part, names in view_company.HEADINGS.items()}}
+_FRAME = ["fold", "toOtherMode", "toList", "toCompany", "toAccount",
+          "toMadeUnder", "toUpdate", "toShortlist"]
+_FOLDED = _FRAME[:2]
+_PRESSES = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter)
+_CONTROL = Qt.KeyboardModifier.ControlModifier
+# As a system with no screen gives them, and by the names of the keys.
+_TO_THE_START = ((Qt.Key.Key_Home, _CONTROL),
+                 (Qt.Key.Key_Home, Qt.KeyboardModifier.NoModifier))
+_TO_THE_END = ((Qt.Key.Key_End, _CONTROL),
+               (Qt.Key.Key_End, Qt.KeyboardModifier.NoModifier))
+# A company of many years and one of few.
+_OF_MANY_AND_FEW = ((_LONG, _EIGHTEEN), (_PRICE, _FIVE))
+# How much less than it opens at a window is, so that it holds no row whole.
+_LESS_TALL = 300
+# More presses than any way through a part takes.
+_NEVER_ENDS = 400
+
+
+class KeyboardTest(_PageTest):
+    """The page worked from the keyboard, in the light mode and in a window as
+    high as it opens."""
+
+    # Each wait has a loop of its own: one that tells the application to quit
+    # closes the window, and Qt finds no key of the system's in a closed one.
+    def settle(self):
+        loop = QEventLoop()
+        QTimer.singleShot(_SETTLE_MS, loop.quit)
+        loop.exec()
+        self.draw()
+
+    def turn_until(self, holds, what):
+        until = time.monotonic() + _GIVE_UP_AFTER_MS / 1000
+        while not holds() and time.monotonic() < until:
+            loop = QEventLoop()
+            QTimer.singleShot(_LOOK_EVERY_MS, loop.quit)
+            loop.exec()
+        self.assertTrue(holds(), what)
+        self.draw()
+
+    def draw(self):
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def strike(self, key, held=Qt.KeyboardModifier.NoModifier):
+        _strike(self.view, key, held)
+        self.draw()
+
+    def keyed(self):
+        """The one thing in sight that is underlined, by its words, after
+        holding that it stands whole in the window and has the keyboard."""
+        whole = self.view.contentItem()
+        (text,) = [text for text in _texts(whole)
+                   if text.property("text")
+                   and text.property("font").underline()]
+        at = text.mapRectToScene(text.boundingRect())
+        self.assertTrue(
+            whole.boundingRect().contains(at), text.property("text"))
+        self.assertTrue(self.view.activeFocusItem().isVisible())
+        if text.objectName() == "measure":
+            self.assertIs(
+                self.view.activeFocusItem(), self.found("tableKeys"))
+            begins, ends = self.down(self.table)
+            self.assertGreaterEqual(at.top(), begins - _HALF_A_PIXEL)
+            self.assertLessEqual(at.bottom(), ends + _HALF_A_PIXEL)
+        return text.property("text")
+
+    def lead_to(self, words, way):
+        """Strikes Tab, or Shift with it, until the keyboard is on one of
+        these, and gives up once round."""
+        for _ in range(len(_FRAME) + len(view_company.PARTS) + 2):
+            if self.keyed() in words:
+                return
+            self.strike(way)
+        self.fail(f"the keyboard never came to {words}")
+
+    def down(self, item):
+        """Where an item begins and ends, down the window."""
+        at = item.mapRectToScene(item.boundingRect())
+        return at.top(), at.bottom()
+
+    def part(self, name):
+        (press,) = [press for press in _named(self.page, "part")
+                    if press.property("words") == name]
+        return press
+
+    def entry(self, name):
+        """A row, with the heading over it where one stands there."""
+        return self.named_row(name).parentItem()
+
+    def named_row(self, name):
+        (row,) = [row for row in self.rows()
+                  if _says(row, "measure") == [name]]
+        return row
+
+    def to_table(self):
+        self.found("tableKeys").forceActiveFocus()
+        self.draw()
+
+    def assert_whole(self, name):
+        """A row, with its heading, stands whole in sight."""
+        begins, ends = self.down(self.table)
+        above, under = self.down(self.entry(name))
+        self.assertGreaterEqual(above, begins - _HALF_A_PIXEL, name)
+        self.assertLessEqual(under, ends + _HALF_A_PIXEL, name)
+
+    def assert_led_round(self, names, of_the_page):
+        """Tab leads through these and no more, and round to the first again,
+        and back the other way, however Tab is set to stop."""
+        hints = self.app.styleHints()
+        self.addCleanup(hints.setTabFocusBehavior, hints.tabFocusBehavior())
+        path = [self.found(name).property("words") for name in names]
+        path += of_the_page
+        for behaviour in (Qt.TabFocusBehavior.TabFocusTextControls,
+                          Qt.TabFocusBehavior.TabFocusAllControls):
+            hints.setTabFocusBehavior(behaviour)
+            for way, expected in (
+                    (Qt.Key.Key_Tab, path),
+                    (Qt.Key.Key_Backtab, path[:1] + path[:0:-1])):
+                with self.subTest(behaviour=behaviour, way=way):
+                    self.found("fold").forceActiveFocus()
+                    led = []
+                    for _ in range(len(path) + 1):
+                        led.append(self.keyed())
+                        _strike(self.view, way)
+                    self.assertEqual(led, expected + path[:1])
+
+    def test_tab_leads_through_the_page_as_it_is_read_and_round_again(self):
+        parts = list(view_company.PARTS)
+        _press(self.view, self.found("toCompany"))
+        self.turn_to("companyPlace", "listPlace")
+        self.assert_led_round(_FRAME, [])
+
+        for cik, _ in _OF_MANY_AND_FEW:
+            self.pick(cik)
+            # Being read, it has no row yet.
+            self.assert_led_round(_FRAME, parts)
+            self.end(_COMPANIES[cik][-1])
+            for part in parts:
+                self.go_to(part)
+                with self.subTest(cik=cik, part=part):
+                    self.assert_led_round(
+                        _FRAME, [*parts, _ROWS[part][0]])
+        _press(self.view, self.found("fold"))
+        self.assert_led_round(_FOLDED, [*parts, _ROWS[parts[-1]][0]])
+        self.turn_until(
+            lambda: not self.found("side").isVisible(), "side")
+        self.assert_led_round(_FOLDED, [*parts, _ROWS[parts[-1]][0]])
+        _press(self.view, self.found("fold"))
+        self.turn_until(
+            lambda: self.found("side").width()
+            == self.look.property("namesRoom"), "side")
+        _press(self.view, self.found("toList"))
+        self.assert_led_round_leaves_out(parts)
+        self.turn_to("listPlace", "companyPlace")
+        self.pick(_FAILING)
+        for cik, more in ((_FAILING, [view_company.ASK_AGAIN]),
+                          (_GONE, []), (_NO_YEARS, [])):
+            self.model.pick({"company": _filer(cik)})
+            self.end(_COMPANIES[cik][-1])
+            with self.subTest(cik=cik):
+                self.assert_led_round(_FRAME, [*parts, *more])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_led_round_leaves_out(self, words):
+        """No stop of a page that is going from sight is led to."""
+        self.assertTrue(self.page.isVisible())
+        self.found("fold").forceActiveFocus()
+        for _ in range(2 * len(_FRAME)):
+            _strike(self.view, Qt.Key.Key_Tab)
+            self.assertNotIn(
+                self.view.activeFocusItem().property("words"), words)
+            self.assertIsNot(
+                self.view.activeFocusItem(), self.found("tableKeys"))
+
+    def test_each_part_is_opened_by_its_name_and_keeps_the_keyboard(self):
+        for cik, _ in _OF_MANY_AND_FEW:
+            self.open(cik, _STATEMENTS)
+            self.part(_STATEMENTS).forceActiveFocus()
+            parts = view_company.PARTS[1:] + view_company.PARTS[:1]
+            for part, key in zip(parts, _PRESSES * 2):
+                with self.subTest(cik=cik, part=part, key=key):
+                    self.lead_to([part], Qt.Key.Key_Backtab)
+                    self.assertFalse(self.part(part).property("chosen"))
+                    _key(self.view, QEvent.Type.KeyPress, key)
+                    self.assertEqual(self.part(part).opacity(),
+                                     self.look.property("held"))
+                    _key(self.view, QEvent.Type.KeyRelease, key)
+                    self.settle()
+                    self.assertTrue(self.part(part).property("chosen"))
+                    self.assertEqual(self.keyed(), part)
+                    self.assertEqual(
+                        _says(self.table, "measure"), _ROWS[part])
+                    self.lead_to(_ROWS[part], Qt.Key.Key_Tab)
+                    self.assertEqual(self.keyed(), _ROWS[part][0])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_up_and_down_lead_from_row_to_row_and_pass_over_headings(self):
+        for cik, _ in _OF_MANY_AND_FEW:
+            self.open(cik)
+            for part in view_company.PARTS:
+                self.go_to(part)
+                names = _ROWS[part]
+                years = self.table.property("contentX")
+                with self.subTest(cik=cik, part=part):
+                    self.to_table()
+                    self.assertEqual(self.keyed(), names[0])
+                    self.strike(Qt.Key.Key_Up)
+                    for name in names + names[-1:]:
+                        self.assertEqual(self.keyed(), name)
+                        self.assert_whole(name)
+                        self.strike(Qt.Key.Key_Down)
+                    self.assertEqual(self.keyed(), names[-1])
+                    for name in names[-2::-1] + names[:1]:
+                        # A key held down goes on from row to row.
+                        _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Up,
+                             repeats=True)
+                        self.draw()
+                        self.assertEqual(self.keyed(), name)
+                        self.assert_whole(name)
+                    self.assertEqual(self.table.property("contentY"), 0)
+                    self.assertEqual(self.table.property("contentX"), years)
+                    self.assertEqual(self.engine.asked[-1], cik)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_no_year_in_part(self):
+        """Gives the years in sight, each of which stands whole in the room,
+        and holds that no other is drawn."""
+        begins, ends = self.across(self.found("yearsBed"))
+        shown = []
+        for title in self.titles():
+            head = title.parentItem()
+            left, right = self.across(head)
+            whole = (left >= begins - _HALF_A_PIXEL
+                     and right <= ends + _HALF_A_PIXEL)
+            self.assertEqual(head.opacity(), 1 if whole else 0)
+            if whole:
+                shown.append(title.property("text")[:4])
+        return shown
+
+    def test_left_and_right_move_the_years_by_one(self):
+        for cik, closes in _OF_MANY_AND_FEW:
+            self.open(cik)
+            for part in view_company.PARTS:
+                self.go_to(part)
+                with self.subTest(cik=cik, part=part):
+                    self.to_table()
+                    self.strike(Qt.Key.Key_Down)
+                    shown = self.assert_no_year_in_part()
+                    count = len(shown)
+                    self.assertGreater(count, 1)
+                    self.assertLess(count, len(closes))
+                    last = len(closes) - count
+                    self.assertEqual(shown, closes[last:])
+                    for key, firsts in (
+                            (Qt.Key.Key_Left,
+                             [*range(last - 1, -1, -1), 0]),
+                            (Qt.Key.Key_Right,
+                             [*range(1, last + 1), last])):
+                        for first in firsts:
+                            self.strike(key)
+                            self.assertEqual(
+                                self.assert_no_year_in_part(),
+                                closes[first:first + count])
+                            # The row stays as the years move.
+                            self.assertEqual(self.keyed(), _ROWS[part][1])
+                    self.assertIs(self.table.property("atXEnd"), True)
+                    self.assertIs(
+                        self.found("figures").property("atLast"), True)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_years_of_other_widths_each_come_into_sight(self):
+        self.open(_WIDE)
+        for part in view_company.PARTS:
+            self.go_to(part)
+            with self.subTest(part=part):
+                self.to_table()
+                for key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+                    seen = set(self.assert_no_year_in_part())
+                    for _ in _FIVE:
+                        self.strike(key)
+                        shown = self.assert_no_year_in_part()
+                        self.assertGreater(len(shown), 0)
+                        # Never more than one that was not yet seen.
+                        self.assertLessEqual(len(set(shown) - seen), 1)
+                        seen |= set(shown)
+                    self.assertEqual(seen, set(_FIVE))
+
+    def test_one_year_is_moved_nowhere_and_the_years_stay_where_led(self):
+        self.open(_ONE)
+        self.to_table()
+        for key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self.strike(key)
+            self.assertEqual(self.assert_no_year_in_part(), _FIVE[-1:])
+            self.assertEqual(self.table.property("contentX"), 0)
+        # Another part is shown at the years led to, and another company at
+        # its last.
+        self.open(_LONG)
+        self.to_table()
+        for _ in range(3):
+            self.strike(Qt.Key.Key_Left)
+        shown = self.assert_no_year_in_part()
+        self.assertNotIn(_EIGHTEEN[-1], shown)
+        self.go_to(_SCORES)
+        self.assertEqual(self.assert_no_year_in_part(), shown)
+        self.open(_PRICE)
+        self.assertIn(_FIVE[-1], self.assert_no_year_in_part())
+        self.assertIs(self.table.property("atXEnd"), True)
+
+    def test_keys_lead_to_the_first_row_and_to_the_last(self):
+        for cik, _ in _OF_MANY_AND_FEW:
+            self.open(cik)
+            for part in view_company.PARTS:
+                self.go_to(part)
+                self.to_table()
+                for to_end, to_start in zip(_TO_THE_END, _TO_THE_START):
+                    with self.subTest(cik=cik, part=part, keys=to_end):
+                        self.strike(*to_end)
+                        self.assertEqual(self.keyed(), _ROWS[part][-1])
+                        self.assert_whole(_ROWS[part][-1])
+                        self.assertIs(self.table.property("atYEnd"), True)
+                        self.strike(*to_start)
+                        self.assertEqual(self.keyed(), _ROWS[part][0])
+                        self.assertEqual(self.table.property("contentY"), 0)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_page_down_or_up_passes_no_row_that_was_not_in_sight(self):
+        for cik, _ in _OF_MANY_AND_FEW:
+            self.open(cik)
+            for part in view_company.PARTS:
+                self.go_to(part)
+                self.to_table()
+                names = _ROWS[part]
+                for key, end in ((Qt.Key.Key_PageDown, names[-1]),
+                                 (Qt.Key.Key_PageUp, names[0])):
+                    with self.subTest(cik=cik, part=part, key=key):
+                        self.assert_pages(key, end, names)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_pages(self, key, end, names):
+        down = key == Qt.Key.Key_PageDown
+        for pages in range(_NEVER_ENDS):
+            if self.keyed() == end:
+                break
+            was = names.index(self.keyed())
+            in_sight = self.rows_whole(names)
+            stood = self.table.property("contentY")
+            # A key held down goes on.
+            _key(self.view, QEvent.Type.KeyPress, key, repeats=pages > 0)
+            self.draw()
+            now = names.index(self.keyed())
+            self.assertGreater((now - was) * (1 if down else -1), 0)
+            farthest = (max if down else min)(
+                map(names.index, in_sight), default=was)
+            self.assertEqual(
+                abs(now - was), max(1, abs(farthest - was)))
+            self.assert_whole(names[now])
+            if not self.table.property("atYEnd" if down else "atYBeginning"):
+                edge = 0 if down else 1
+                self.assertAlmostEqual(
+                    self.down(self.entry(names[now]))[edge],
+                    self.down(self.table)[edge], delta=_HALF_A_PIXEL)
+                self.assertGreater(
+                    (self.table.property("contentY") - stood)
+                    * (1 if down else -1), 0)
+        _key(self.view, QEvent.Type.KeyRelease, key)
+        self.assertEqual(self.keyed(), end)
+        self.assertGreater(pages, 1)
+        self.assertLess(pages, len(names))
+        self.strike(key)
+        self.assertEqual(self.keyed(), end)
+
+    def rows_whole(self, names):
+        begins, ends = self.down(self.table)
+        stand = [self.down(row.parentItem()) for row in self.rows()]
+        return [name for name, (above, under) in zip(
+                    names, stand, strict=True)
+                if above >= begins and under <= ends]
+
+    def test_a_row_higher_than_what_is_in_sight_is_read_to_its_foot(self):
+        self.view.resize(
+            self.view.width(), self.view.height() - _LESS_TALL)
+        self.settle()
+        for cik, part, tall in (
+                (_LONG, _TRENDS, "net_margin"),
+                (_DRAWN, _TRENDS, "gross_margin"),
+                (_LONG, _STATEMENTS, "revenue"),
+                (_LONG, _SCORES, None), (_LONG, _DIVIDENDS, None),
+                (_LONG, _VALUATION, None)):
+            self.open(cik, part)
+            self.to_table()
+            names = _ROWS[part]
+            if tall:
+                self.assertGreater(
+                    self.entry(_plain(tall)).height(), self.table.height())
+            for key, back in (
+                    (Qt.Key.Key_Down, Qt.Key.Key_Up),
+                    (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp)):
+                with self.subTest(cik=cik, part=part, key=key):
+                    on = self.seen_by(key, lambda: _underlined(self.table)
+                                      == names[-1:])
+                    back = self.seen_by(
+                        back, lambda: self.table.property("contentY") == 0)
+                    self.assertIs(self.table.property("atYBeginning"), True)
+                    # A row come to shows its name, which stands under its
+                    # drawing. What of a drawing is over that is read by the
+                    # key that leads back.
+                    self.assert_no_gap(
+                        on + back if part == _TRENDS else on)
+                    self.strike(*_TO_THE_START[0])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def seen_by(self, key, there):
+        """What of the rows comes in sight, from where to where, as a key leads
+        on until it moves nothing more."""
+        seen = []
+        for _ in range(_NEVER_ENDS):
+            head = self.table.property("contentY")
+            seen.append((head, head + self.table.height()))
+            _strike(self.view, key)
+            self.draw()
+            if self.table.property("contentY") == head and there():
+                return seen
+        self.fail("it led on without an end")
+
+    def assert_no_gap(self, seen):
+        reached = 0
+        for begins, ends in sorted(seen):
+            self.assertLessEqual(begins, reached + _HALF_A_PIXEL)
+            reached = max(reached, ends)
+        self.assertAlmostEqual(
+            reached, self.table.property("contentHeight"))
+
+    def test_a_row_higher_than_what_is_in_sight_shows_its_name_as_led_to(
+            self):
+        self.view.resize(
+            self.view.width(), self.view.height() - _LESS_TALL)
+        self.settle()
+        self.open()
+        names = _ROWS[_TRENDS]
+        self.to_table()
+        self.assertEqual(self.keyed(), names[0])
+        met = [names[0]]
+        for key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            met = met[-1:]
+            for _ in range(_NEVER_ENDS):
+                was = self.found("tableKeys").property("row")
+                self.strike(key)
+                if self.found("tableKeys").property("row") != was:
+                    met.append(self.keyed())
+                if met[-1] == (names[-1] if key == Qt.Key.Key_Down
+                               else names[0]):
+                    break
+            self.assertEqual(
+                met, names if key == Qt.Key.Key_Down else names[::-1])
+
+    def test_tab_leads_to_a_row_in_sight_where_a_pointer_scrolled_away(self):
+        for part in view_company.PARTS:
+            self.open(_LONG, part)
+            with self.subTest(part=part):
+                most = (self.table.property("contentHeight")
+                        - self.table.height())
+                self.table.setProperty("contentY", most / 2)
+                self.draw()
+                self.to_table()
+                keyed = self.keyed()
+                self.assertNotEqual(keyed, _ROWS[part][0])
+                self.assertEqual(self.table.property("contentY"), most / 2)
+                self.assertEqual(keyed, self.rows_whole(_ROWS[part])[0])
+                # And a page goes on from what is in sight.
+                self.table.setProperty("contentY", 0)
+                self.strike(Qt.Key.Key_PageDown)
+                self.assertIn(self.keyed(), _ROWS[part][1:9])
+
+    def test_the_row_stays_in_sight_as_the_names_fold_and_it_grows(self):
+        self.open(part=_STATEMENTS)
+        self.to_table()
+        self.strike(*_TO_THE_END[0])
+        for _ in range(6):
+            self.strike(Qt.Key.Key_Left)
+        years = self.table.property("contentX")
+        for folded in (True, False):
+            _press(self.view, self.found("fold"))
+            self.turn_until(
+                lambda: (self.found("side").width() == 0) is folded
+                and (folded or self.found("side").width()
+                     == self.look.property("namesRoom")), "side")
+            self.assertEqual(self.keyed(), _ROWS[_STATEMENTS][-1])
+            self.assert_whole(_ROWS[_STATEMENTS][-1])
+            # The years stay where the keys led them, as where a pointer did.
+            self.assertEqual(self.table.property("contentX"), years)
+        self.view.resize(self.view.width(), self.view.height() - 100)
+        self.settle()
+        self.assertEqual(self.keyed(), _ROWS[_STATEMENTS][-1])
+        self.assert_whole(_ROWS[_STATEMENTS][-1])
+
+    def presses_of(self, item):
+        """Keeps each press of a thing from here on."""
+        presses = []
+        QObject.connect(item, SIGNAL("pressed()"),
+                        lambda: presses.append(item))
+        return presses
+
+    def assert_presses_nothing(self, key):
+        """A key held down still presses nothing of the page or the frame, and
+        the next one does."""
+        presses = [self.presses_of(press)
+                   for press in (*_named(self.page, "part"),
+                                 *map(self.found, _FRAME))]
+        asked = len(self.engine.asked)
+        on = self.view.activeFocusItem()
+        for _ in range(3):
+            _key(self.view, QEvent.Type.KeyPress, key, True)
+        self.assertEqual(sum(presses, []), [])
+        _key(self.view, QEvent.Type.KeyRelease, key)
+        self.assertEqual(len(self.engine.asked), asked)
+        _strike(self.view, key)
+        self.assertEqual(sum(presses, []), [on])
+
+    def test_a_company_that_failed_is_asked_for_again_by_the_keyboard(self):
+        for key, part in zip(_PRESSES, view_company.PARTS[1:]):
+            with self.subTest(key=key):
+                self.open(_FAILING, part)
+                asked = len(self.engine.asked)
+                self.part(view_company.PARTS[-1]).forceActiveFocus()
+                self.strike(Qt.Key.Key_Tab)
+                self.assertEqual(self.keyed(), view_company.ASK_AGAIN)
+                _key(self.view, QEvent.Type.KeyPress, key)
+                self.assertEqual(self.engine.asked[asked:], [_FAILING])
+                self.assertEqual(self.keyed(), part)
+                self.assert_presses_nothing(key)
+                # It fails again, and then lands.
+                self.end(_COMPANIES[_FAILING][-1])
+                self.assertEqual(self.keyed(), part)
+                _press(self.view, _named(self.page, "again")[0])
+                self.end(_company(_FAILING, _FIVE))
+                self.assertEqual(self.keyed(), part)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_company_in_the_place_of_one_leaves_the_keyboard_in_sight(self):
+        for part, key in zip(view_company.PARTS, _PRESSES * 2):
+            with self.subTest(part=part, key=key):
+                self.open(_LONG, part)
+                self.to_table()
+                self.strike(Qt.Key.Key_Down)
+                _key(self.view, QEvent.Type.KeyPress, key)
+                self.model.pick({"company": _filer(_PRICE)})
+                self.assertEqual(self.keyed(), part)
+                self.assert_presses_nothing(key)
+                self.end(_COMPANIES[_PRICE][-1])
+                self.assertEqual(self.keyed(), part)
+                self.to_table()
+                self.assertEqual(self.keyed(), _ROWS[part][0])
+        # From a name of a part the keyboard is led nowhere.
+        self.part(_SCORES).forceActiveFocus()
+        for cik in (_FAILING, _LONG, _GONE, _NO_YEARS):
+            self.model.pick({"company": _filer(cik)})
+            self.assertEqual(self.keyed(), _SCORES)
+            self.end(_COMPANIES[cik][-1])
+            self.assertEqual(self.keyed(), _SCORES)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_part_turned_to_by_a_pointer_leaves_the_keyboard_on_a_row(self):
+        self.open(_LONG, view_company.PARTS[-1])
+        for part in view_company.PARTS:
+            with self.subTest(part=part):
+                self.to_table()
+                self.strike(*_TO_THE_END[0])
+                self.go_to(part)
+                self.assertEqual(self.keyed(), _ROWS[part][0])
+                self.assertEqual(self.table.property("contentY"), 0)
+
+    def test_the_keyboard_alone_opens_a_company_and_goes_back(self):
+        self.found("rowKeys").forceActiveFocus()
+        row = self.keyed()
+        _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Return)
+        self.assertEqual(self.keyed(), view_company.NAME)
+        self.assert_presses_nothing(Qt.Key.Key_Return)
+        self.turn_to("companyPlace", "listPlace")
+        self.end(_COMPANIES[_LONG][-1])
+        self.assertEqual(self.keyed(), view_company.NAME)
+        self.strike(Qt.Key.Key_Tab)
+        self.assertEqual(
+            self.keyed(), self.found("toAccount").property("words"))
+        for _ in range(4):
+            self.strike(Qt.Key.Key_Tab)
+        self.assertEqual(self.keyed(), _STATEMENTS)
+        self.lead_to([self.found("toList").property("words")],
+                     Qt.Key.Key_Backtab)
+        self.strike(Qt.Key.Key_Return)
+        self.turn_to("listPlace", "companyPlace")
+        for _ in range(3):
+            self.strike(Qt.Key.Key_Backtab)
+        self.assertEqual(self.keyed(), row)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_page_left_by_a_pointer_keeps_no_keyboard(self):
+        for cik, name in ((_LONG, "tableKeys"), (_LONG, "part"),
+                          (_FAILING, "again")):
+            with self.subTest(stop=name):
+                self.open(cik)
+                _named(self.page, name)[0].forceActiveFocus()
+                _press(self.view, self.found("toUpdate"))
+                self.assertTrue(self.found("toUpdate").hasActiveFocus())
+
+    def test_the_keys_of_the_table_do_nothing_elsewhere(self):
+        self.open()
+        for name in (*_FRAME, "part"):
+            stop = (self.part(_SCORES) if name == "part"
+                    else self.found(name))
+            stop.forceActiveFocus()
+            self.draw()
+            was = self.view.grabWindow()
+            for key in (*_TO_THE_END, (Qt.Key.Key_PageDown,),
+                        (Qt.Key.Key_Down,), (Qt.Key.Key_Left,)):
+                self.strike(*key)
+                self.assertTrue(self.view.grabWindow() == was, (name, key))
+                self.assertEqual(self.found("tableKeys").property("row"), 0)
+        # Nor do the keys that press a thing, on a row.
+        self.to_table()
+        was = self.view.grabWindow()
+        for key in _PRESSES:
+            self.strike(key)
+            self.assertTrue(self.view.grabWindow() == was, key)
+
+    def test_where_the_keyboard_is_is_told_from_every_other_state(self):
+        def drawn(item):
+            return self.view.grabWindow().copy(item.mapRectToScene(
+                item.boundingRect()).toAlignedRect())
+
+        for part in view_company.PARTS:
+            for cik, _ in _OF_MANY_AND_FEW:
+                with self.subTest(part=part, cik=cik):
+                    self.open(cik, part)
+                    _leave(self.view)
+                    self.view.rootObject().forceActiveFocus()
+                    at_rest = self.view.grabWindow()
+                    self.assertEqual(_underlined(self.page), [])
+                    other = next(one for one in view_company.PARTS
+                                 if one != part)
+                    for press in (self.part(part), self.part(other)):
+                        states = []
+                        for keyed in (False, True):
+                            (press if keyed else self.view.rootObject()
+                             ).forceActiveFocus()
+                            for rests in (False, True):
+                                (_rest(self.view, press) if rests
+                                 else _leave(self.view))
+                                states.append(drawn(press))
+                        states.append(drawn(
+                            self.part(other if press is self.part(part)
+                                      else part)))
+                        for at, state in enumerate(states):
+                            for another in states[at + 1:]:
+                                self.assertFalse(state == another, at)
+                        _leave(self.view)
+                    # The name of the row alone is drawn otherwise, and in the
+                    # colour it has.
+                    self.to_table()
+                    keyed = self.view.grabWindow()
+                    (name,) = _named(self.rows()[0], "measure")
+                    at = name.mapRectToScene(
+                        name.boundingRect()).toAlignedRect()
+                    changed = {
+                        keyed.pixelColor(x, y).name()
+                        for x in range(at.left(), at.right() + 1)
+                        for y in range(at.top(), at.bottom() + 1)
+                        if keyed.pixelColor(x, y) != at_rest.pixelColor(x, y)}
+                    self.assertIn(
+                        self.look.property("ink").name(), changed)
+                    for image in (keyed, at_rest):
+                        painter = QPainter(image)
+                        painter.fillRect(at, Qt.GlobalColor.black)
+                        painter.end()
+                    self.assertTrue(keyed == at_rest, "more was drawn")
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_row_and_the_year_are_told_to_nobody_as_numbers(self):
+        self.open()
+        for part in view_company.PARTS:
+            self.go_to(part)
+            was = [text.property("text") for text in _texts(self.page)]
+            self.to_table()
+            for key in (Qt.Key.Key_Down, Qt.Key.Key_Left,
+                        Qt.Key.Key_PageDown):
+                self.strike(key)
+                self.assertEqual(
+                    [text.property("text") for text in _texts(self.page)],
+                    was)
+
+
+class KeyboardInTheDarkTest(KeyboardTest):
+    """Every test above, in the dark mode."""
 
     MODE = Qt.ColorScheme.Dark
 
