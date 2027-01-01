@@ -135,23 +135,61 @@ pub(super) const ZERO_EARNINGS_PER_SHARE_DILUTED_SAID: Sentence = Sentence {
     name: ZERO_EARNINGS_PER_SHARE_DILUTED,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said("Earnings for each share were zero.")]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Earnings",
+            of: Term::Earnings,
+        },
+        Piece::Said(" for each "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(" were zero."),
+    ]),
     // The same, with V's `earnings_per_share_diluted`. It is said so as to hold
     // for a figure divided by the earnings, for one worked out from such a
     // figure and for a price Graham's rule sets on them, since all ask this
     // condition.
-    account: Some(Part::Written(&[Piece::Said(
-        "This figure, or a part of it, rests on what the company earned for each common share. \
-         The company reported earnings of zero for each share, so there is nothing for the figure \
-         to rest on.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("This figure, or a part of it, rests on what the company earned for each "),
+        Piece::Term {
+            words: "common share",
+            of: Term::Common,
+        },
+        Piece::Said(". The company reported "),
+        Piece::Term {
+            words: "earnings",
+            of: Term::Earnings,
+        },
+        Piece::Said(" of zero for each "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(", so there is nothing for the figure to rest on."),
+    ])),
 };
 
 /// The one account of a payout opened, and what it is of.
-const DAMODARANS_ACCOUNT: Piece = Piece::Said(
-    "The one account opened for the payouts is Damodaran's. He speaks of a company's whole \
-     profit, so his account is given under the dividend payout on earnings.",
-);
+const DAMODARANS_ACCOUNT: Piece = Piece::Shared(&[
+    Piece::Said("The one account opened for the "),
+    Piece::Term {
+        words: "payouts",
+        of: Term::Payout,
+    },
+    Piece::Said(" is Damodaran's. He speaks of a company's whole "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(", so his account is given under the "),
+    Piece::Term {
+        words: "dividend payout on earnings",
+        of: Term::PayoutOnEarnings,
+    },
+    Piece::Said("."),
+]);
 
 pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
     entry: Entry {
@@ -159,18 +197,61 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
         meaning: "Dividends declared per share over diluted earnings per share for the \
                   period: the fraction of each common share's earnings declared to it as \
                   dividends.",
-        meaning_terms: &[],
-        plain_name: Part::Written(&[Piece::Said(
-            "Dividend payout per share (declared, common shares)",
-        )]),
+        meaning_terms: &[
+            Term::Dividend,
+            Term::Declared,
+            Term::Share,
+            Term::Diluted,
+            Term::EarningsPerShare,
+            Term::Common,
+            Term::Earnings,
+        ],
+        plain_name: Part::Written(&[
+            Piece::Said("Dividend payout per share ("),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "common shares",
+                of: Term::Common,
+            },
+            Piece::Said(")"),
+        ]),
         measures: Part::Written(&[
             // The page `gross_margin` names, row "Dividend Payout", what the
             // figure measures; and the `meaning` above.
-            Piece::Said(
-                "Payout is the part of its profit that a company pays out as dividends. This \
-                 figure works it out for each common share: how much of what the share earned was \
-                 declared as a dividend on it. ",
-            ),
+            Piece::Term {
+                words: "Payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" is the part of its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" that a company pays out as "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(". This figure works it out for each "),
+            Piece::Term {
+                words: "common share",
+                of: Term::Common,
+            },
+            Piece::Said(": how much of what the "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" earned was "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" as a dividend on it. "),
             AFFORDABLE,
             // R's worked case, made a profit, as the retention rate has it.
             Piece::Example(Example {
@@ -199,44 +280,108 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
         // condition, with where the one account opened stands. So too the low
         // figure.
         high: Part::Written(&[
+            Piece::Said("Above 1, the company "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" more for each "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
             Piece::Said(
-                "Above 1, the company declared more for each share than the share earned. Beyond \
-                 that, the tool does not know how to read a high figure for each share. ",
+                " than the share earned. Beyond that, the tool does not know how to read a high \
+                 figure for each share. ",
             ),
             DAMODARANS_ACCOUNT,
         ]),
         low: Part::Written(&[
             // O, "What supports the two zeroes" and "What the zero costs when
             // it is wrong".
-            Piece::Said(
-                "A figure of 0 can mean that the company declared no dividend, or that it \
-                 declared one the tool did not find in its filings. Beyond that, the tool does \
-                 not know how to read a low figure for each share. ",
-            ),
+            Piece::Said("A figure of 0 can mean that the company "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" no "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(", or that it declared one the tool did not find in its "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(". Beyond that, the tool does not know how to read a low figure for each "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(". "),
             DAMODARANS_ACCOUNT,
         ]),
         misleads: Part::Written(&[
             // R, "What you see instead", and "What retention rests on".
-            Piece::Said(
-                "There is no figure where the company made a loss or earned nothing, because \
-                 there are then no earnings for a dividend to be a share of. ",
-            ),
+            Piece::Said("There is no figure where the company made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" or earned nothing, because there are then no "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" for a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" to be a share of. "),
             DECLARED,
             COMMON_ALONE,
             // F, "Retention", "Dilution", and what F says diluted shares
             // count, under "The three terms, each formed once".
-            Piece::Said(
-                "It is worked out over diluted earnings, which count options and convertibles as \
-                 well as shares. That can make the figure higher, and never lower. ",
-            ),
+            Piece::Said("It is worked out over "),
+            Piece::Term {
+                words: "diluted",
+                of: Term::Diluted,
+            },
+            Piece::Said(" earnings, which count "),
+            Piece::Term {
+                words: "options",
+                of: Term::Options,
+            },
+            Piece::Said(" and convertibles as well as "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(". That can make the figure higher, and never lower. "),
             WHAT_EARNINGS_LEAVE_OUT,
             // O, "What this does not decide", of an investment company's
             // payout and coverage, at this figure's own blank.
+            Piece::Said("An "),
+            Piece::Term {
+                words: "investment fund",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said("'s "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
             Piece::Said(
-                "An investment fund's profit counts the rise and fall in value of what it holds. \
-                 So the same dividend gives a lower figure in a rising market and a higher one in \
-                 a falling market, until a loss leaves none. ",
+                " counts the rise and fall in value of what it holds. So the same dividend gives \
+                 a lower figure in a rising ",
             ),
+            Piece::Term {
+                words: "market",
+                of: Term::Market,
+            },
+            Piece::Said(" and a higher one in a falling market, until a loss leaves none. "),
             // Follows from the definition: which period it reads.
             Piece::Said("It reads one period alone."),
         ]),
@@ -247,11 +392,21 @@ pub(super) const DIVIDEND_PAYOUT_PER_SHARE: Derivation = Derivation {
                         to common shares",
                 cited: DIVIDEND_PAYOUT_RATIO_CITED,
             },
+            Piece::Beside(&[Term::Dividend, Term::Payout, Term::Common, Term::NetIncome]),
             // F, "Retention", "Why per share".
             Piece::Said(
-                ". The list states it over the company's totals. The tool works it out for each \
-                 share, because what it reads from filings holds no total of the common dividend.",
+                ". The list states it over the company's totals. The tool works it out for each ",
             ),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(", because what it reads from "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(" holds no total of the common dividend."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -290,6 +445,7 @@ mod tests {
     use super::DIVIDEND_PAYOUT_PER_SHARE;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -313,5 +469,26 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_PAYOUT_PER_SHARE.entry;
+        let used = [
+            ("Dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("per share", Term::Share),
+            ("diluted", Term::Diluted),
+            ("earnings per share", Term::EarningsPerShare),
+            ("common share", Term::Common),
+            ("earnings", Term::Earnings),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

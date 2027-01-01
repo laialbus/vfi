@@ -38,18 +38,13 @@ pub(super) const NO_SOURCE_DEFINES_A_COVERAGE: Piece = Piece::Shared(&[
          list of financial ratios, where the ",
     ),
     Piece::Term {
-        words: "payout",
-        of: Term::Payout,
+        words: "payout on earnings",
+        of: Term::PayoutOnEarnings,
     },
-    Piece::Said(" on "),
+    Piece::Said(" and the "),
     Piece::Term {
-        words: "earnings",
-        of: Term::Earnings,
-    },
-    Piece::Said(" and the payout "),
-    Piece::Term {
-        words: "per share",
-        of: Term::Share,
+        words: "payout per share",
+        of: Term::PayoutPerShare,
     },
     Piece::Said(" come from, do not have it. The form is the tool's own."),
 ]);
@@ -61,16 +56,31 @@ pub(super) const ZERO_DIVIDENDS_PAID_SAID: Sentence = Sentence {
     name: ZERO_DIVIDENDS_PAID,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "Dividends paid are zero, so there is nothing to cover.",
-    )]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Dividends paid",
+            of: Term::DividendsPaid,
+        },
+        Piece::Said(" are zero, so there is nothing to cover."),
+    ]),
     // The same; and O, "What supports the two zeroes" and "What the zero
     // costs when it is wrong".
-    account: Some(Part::Written(&[Piece::Said(
-        "A company that paid no dividend has a blank here, and the blank is not a bad figure. \
-         Where a company's filings say nothing at all of dividends, the tool reads that as none. \
-         So the blank can also be a dividend the tool did not find.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("A company that paid no "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" has a blank here, and the blank is not a bad figure. Where a company's "),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(
+            " say nothing at all of dividends, the tool reads that as none. So the blank can also \
+             be a dividend the tool did not find.",
+        ),
+    ])),
 };
 
 pub(super) const DIVIDEND_COVERAGE: Derivation = Derivation {
@@ -78,25 +88,69 @@ pub(super) const DIVIDEND_COVERAGE: Derivation = Derivation {
         name: "dividend_coverage",
         meaning: "Net income over dividends paid for the period: the times the period's \
                   profit covers the cash paid to shareholders of every class.",
-        meaning_terms: &[],
-        plain_name: Part::Written(&[Piece::Said("Dividend coverage (paid, all shareholders)")]),
+        meaning_terms: &[
+            Term::NetIncome,
+            Term::DividendsPaid,
+            Term::Profit,
+            Term::Shareholder,
+        ],
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "coverage",
+                of: Term::Coverage,
+            },
+            Piece::Said(" (paid, all "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said(")"),
+        ]),
         measures: Part::Written(&[
             // The `meaning` above.
-            Piece::Said(
-                "Coverage is how many times over a company's profit would pay its dividends. ",
-            ),
+            Piece::Term {
+                words: "Coverage",
+                of: Term::Coverage,
+            },
+            Piece::Said(" is how many times over a company's "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" would pay its "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(". "),
             DIVIDENDS_ARE,
             Piece::Said(
-                "This figure counts the cash paid in the period to shareholders of every class, \
-                 common and preferred. ",
+                "This figure counts the cash paid in the period to shareholders of every class, ",
             ),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "preferred",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(". "),
             AFFORDABLE,
             // The form, net income over dividends paid, beside the payout's,
             // and at 1.
-            Piece::Said(
-                "It is the payout on earnings turned the other way up. At 1 the profit just \
-                 matches the dividends. ",
-            ),
+            Piece::Said("It is the "),
+            Piece::Term {
+                words: "payout on earnings",
+                of: Term::PayoutOnEarnings,
+            },
+            Piece::Said(" turned the other way up. At 1 the profit just matches the dividends. "),
             Piece::Example(Example {
                 said: &[
                     Told::Said("An invented company makes a profit of $"),
@@ -121,35 +175,98 @@ pub(super) const DIVIDEND_COVERAGE: Derivation = Derivation {
         ]),
         // The form above 1; then the plain-words record's review, its third
         // condition. So too the low figure, at a figure below 1 and at a loss.
-        high: Part::Written(&[Piece::Said(
-            "Above 1, the profit was more than the dividends paid. Beyond that, the tool does not \
-             know how to read a high figure. No source it has read for this figure says.",
-        )]),
-        low: Part::Written(&[Piece::Said(
-            "Below 1, the company paid out more than its profit for the period. Below 0, it made \
-             a loss and still paid a dividend. Beyond that, the tool does not know how to read a \
-             low figure. No source it has read for this figure says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("Above 1, the "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" was more than the "),
+            Piece::Term {
+                words: "dividends paid",
+                of: Term::DividendsPaid,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a high figure. No source it \
+                 has read for this figure says.",
+            ),
+        ]),
+        low: Part::Written(&[
+            Piece::Said("Below 1, the company paid out more than its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" for the period. Below 0, it made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" and still paid a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a low figure. No source it has \
+                 read for this figure says.",
+            ),
+        ]),
         misleads: Part::Written(&[
             // Follows from the definition: what the figure leaves out.
+            Piece::Said("It sets "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(" against "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
             Piece::Said(
-                "It sets dividends against profit, and says nothing of the cash the company had \
-                 to pay them with. Cash spent on buying back shares is not counted as a dividend. ",
+                ", and says nothing of the cash the company had to pay them with. Cash spent on ",
             ),
+            Piece::Term {
+                words: "buying back shares",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" is not counted as a dividend. "),
             // O, answer 3: the total forms count every class.
-            Piece::Said(
-                "Dividends on preferred stock, which ranks ahead of common stock, are counted in. \
-                 The coverage per share is the one for common shares alone. ",
-            ),
+            Piece::Said("Dividends on "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(", which ranks ahead of "),
+            Piece::Term {
+                words: "common stock",
+                of: Term::Common,
+            },
+            Piece::Said(", are counted in. The "),
+            Piece::Term {
+                words: "coverage per share",
+                of: Term::CoveragePerShare,
+            },
+            Piece::Said(" is the one for common shares alone. "),
             CASH_PAID,
             WHAT_PROFIT_LEAVES_OUT,
             // O, "What this does not decide", of an investment company's
             // payout and coverage.
+            Piece::Said("An "),
+            Piece::Term {
+                words: "investment fund",
+                of: Term::InvestmentCompany,
+            },
             Piece::Said(
-                "An investment fund's profit counts the rise and fall in value of what it holds. \
-                 So the same dividend gives a higher figure in a rising market and a lower one in \
-                 a falling market. ",
+                "'s profit counts the rise and fall in value of what it holds. So the same \
+                 dividend gives a higher figure in a rising ",
             ),
+            Piece::Term {
+                words: "market",
+                of: Term::Market,
+            },
+            Piece::Said(" and a lower one in a falling market. "),
             // Follows from the definition: which period it reads, and for
             // which company it is blank. And O, as the condition above has it.
             Piece::Said(
@@ -183,6 +300,7 @@ mod tests {
     use super::DIVIDEND_COVERAGE;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -199,5 +317,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_COVERAGE.entry;
+        let used = [
+            ("Net income", Term::NetIncome),
+            ("dividends paid", Term::DividendsPaid),
+            ("profit", Term::Profit),
+            ("shareholders", Term::Shareholder),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
