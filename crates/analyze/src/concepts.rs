@@ -295,7 +295,9 @@ fn what_it_is(concept: Concept) -> Part {
             ". It leaves out what is not borrowing in this sense: bills owed to suppliers, costs \
              run up and not yet paid, a "
             [Bank "bank"]
-            "'s deposits and "
+            "'s "
+            [Deposits "deposits"]
+            " and "
             [OperatingLease "operating leases"]
             "."
         ],

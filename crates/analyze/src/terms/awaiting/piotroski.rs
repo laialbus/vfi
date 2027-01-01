@@ -10,27 +10,6 @@ pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[],
     excused: &[
         Excused {
-            term: Term::Flow,
-            form: "flow",
-            of: "metric piotroski_f_roa",
-            part: "high",
-            reason: "the cash flow of a company's accounts, and no flow of a valuation",
-        },
-        Excused {
-            term: Term::Flow,
-            form: "flow",
-            of: "metric piotroski_f_cfo",
-            part: "high",
-            reason: "the cash flow of a company's accounts, and no flow of a valuation",
-        },
-        Excused {
-            term: Term::Flow,
-            form: "flows",
-            of: "metric piotroski_f_delta_roa",
-            part: "high",
-            reason: "the cash a firm may bring in later, and no flow of a valuation",
-        },
-        Excused {
             term: Term::Signal,
             form: "signal",
             of: "metric piotroski_f_accrual",

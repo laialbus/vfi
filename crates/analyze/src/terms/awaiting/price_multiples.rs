@@ -46,13 +46,6 @@ pub(super) const FAMILY: Family = Family {
             reason: "to give a value, and not what a dividend or a bond pays",
         },
         Excused {
-            term: Term::Flow,
-            form: "flows",
-            of: "metric price_to_free_cash_flow",
-            part: "source",
-            reason: "the cash flows of a company's accounts, and no flow of a valuation",
-        },
-        Excused {
             term: Term::Real,
             form: "real",
             of: "condition negative_free_cash_flow",

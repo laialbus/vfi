@@ -189,6 +189,7 @@ pub(super) const INTEREST_COVERAGE: Derivation = Derivation {
                 words: "can drop significantly if the economy enters a recession",
                 cited: COVERAGE_CITED,
             },
+            Piece::Beside(&[Term::Recession]),
             Piece::Said(", and that "),
             Piece::Quoted {
                 words: "two firms can have the same interest coverage ratio but be viewed very \
@@ -202,7 +203,7 @@ pub(super) const INTEREST_COVERAGE: Derivation = Derivation {
                 words: "do not examine whether it can pay back the principal on outstanding debt",
                 cited: PRINCIPAL_CITED,
             },
-            Piece::Beside(&[Term::Debt]),
+            Piece::Beside(&[Term::Principal, Term::Debt]),
             Piece::Said(", which is the money borrowed. "),
             // Follows from the definitions of operating income and interest
             // expense in `canonical-concepts`: what the figure leaves out.
@@ -255,7 +256,7 @@ pub(super) const INTEREST_COVERAGE: Derivation = Derivation {
                 words: "the accounting measure of operating income from the income statement",
                 cited: OPERATING_INCOME_CITED,
             },
-            Piece::Beside(&[Term::OperatingIncome]),
+            Piece::Beside(&[Term::OperatingIncome, Term::IncomeStatement]),
             // The paragraph above the page's table.
             Piece::Said(". It is one author's account. He calls the table "),
             HIS_ATTEMPT,

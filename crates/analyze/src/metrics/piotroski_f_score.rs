@@ -189,10 +189,12 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
                 words: "book value",
                 of: Term::BookValue,
             },
-            Piece::Said(
-                ". What a high score means for a growth company is not something the tool can \
-                 measure. ",
-            ),
+            Piece::Said(". What a high score means for a "),
+            Piece::Term {
+                words: "growth company",
+                of: Term::GrowthCompany,
+            },
+            Piece::Said(" is not something the tool can measure. "),
             // The record, "By kind" and "Consequences".
             Piece::Said(
                 "Where any signal is blank the score is blank, and never a count of the rest. So \

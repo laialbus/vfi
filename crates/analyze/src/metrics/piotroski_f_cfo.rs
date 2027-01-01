@@ -56,7 +56,7 @@ pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
                         demonstrating a capacity to generate funds through operating activities",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
-            Piece::Beside(&[Term::OperatingCashFlow, Term::Profit]),
+            Piece::Beside(&[Term::CashFlow, Term::OperatingCashFlow, Term::Profit]),
             Piece::Said("."),
         ]),
         low: Part::Written(&[

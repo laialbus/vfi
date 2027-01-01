@@ -500,6 +500,7 @@ fn it_names_each_term_it_uses() {
                 ("filings", Term("filing")),
                 ("declared", Term("declared")),
                 ("diluted", Term("diluted")),
+                ("options", Term("options")),
                 ("shares", Term("share")),
             ],
             &[
@@ -519,6 +520,7 @@ fn it_names_each_term_it_uses() {
             Term("loss"),
             Term("filing"),
             Term("diluted"),
+            Term("options"),
             ExplainedBy::Concept(Concept::NetIncome),
             Term("common"),
             Term("payout"),
