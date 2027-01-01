@@ -191,6 +191,294 @@ Rectangle {
         }
     }
 
+    // A proposal, and no part of the look: the same background with a soft
+    // lighter edge inside it, as the rim of a pane of glass. The edge is the
+    // ground's own colour, which is lighter than the background in both modes.
+    component Glass: Item {
+        id: glass
+
+        required property Look look
+
+        objectName: "glass"
+
+        Rectangle {
+            anchors.fill: parent
+            radius: glass.look.roundness
+            color: glass.look.restedTint
+            opacity: glass.look.restedAlpha
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: glass.look.rule
+            radius: glass.look.roundness - anchors.margins
+            color: glass.look.ground
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: glass.look.rule + glass.look.rule
+            radius: glass.look.roundness - anchors.margins
+            color: glass.look.restedTint
+            opacity: glass.look.restedAlpha
+        }
+    }
+
+    // One of each kind of thing that answers a pointer, held as it is at rest
+    // or as it is under one. None of them can be pressed or typed into.
+    component Kinds: Column {
+        id: kinds
+
+        required property Look look
+        required property var handed
+        property bool rests: false
+        // Whether the background is the one proposed.
+        property bool proposed: false
+        readonly property bool built: rests && !proposed
+
+        enabled: false
+        width: look.fieldWidth
+        spacing: look.spaceClose
+
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.rowHeight
+
+            Glass {
+                anchors.fill: view
+                anchors.rightMargin: -kinds.look.spaceClose
+                look: kinds.look
+                visible: kinds.proposed
+            }
+
+            Press {
+                id: view
+
+                objectName: "aView"
+                look: kinds.look
+                words: kinds.handed.view
+                chosen: true
+                rested: kinds.built
+            }
+        }
+
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.rowHeight
+
+            Glass {
+                anchors.fill: button
+                anchors.rightMargin: -kinds.look.spaceClose
+                look: kinds.look
+                visible: kinds.proposed
+            }
+
+            Press {
+                id: button
+
+                objectName: "aPress"
+                look: kinds.look
+                words: kinds.handed.press
+                rested: kinds.built
+            }
+        }
+
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.rowHeight
+
+            Glass {
+                anchors.fill: picks
+                look: kinds.look
+                visible: kinds.proposed
+            }
+
+            Press {
+                id: picks
+
+                objectName: "aTitle"
+                anchors.verticalCenter: parent.verticalCenter
+                width: label.width + kinds.look.spaceNear
+                height: label.height + kinds.look.spaceClose
+                look: kinds.look
+                rested: kinds.built
+
+                Text {
+                    id: label
+
+                    x: kinds.look.spaceClose
+                    text: kinds.handed.title
+                    textFormat: Text.PlainText
+                    color: kinds.look.pressInk
+                    font.family: kinds.look.labelFamily
+                    font.pixelSize: kinds.look.labelSize
+                    font.weight: kinds.look.labelWeight
+                }
+            }
+        }
+
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.rowHeight
+
+            Glass {
+                anchors.fill: row
+                look: kinds.look
+                visible: kinds.proposed
+            }
+
+            Press {
+                id: row
+
+                objectName: "aRow"
+                width: parent.width
+                height: parent.height - kinds.look.rule
+                look: kinds.look
+                rested: kinds.built
+            }
+
+            Rectangle {
+                objectName: "picked"
+                anchors.verticalCenter: company.verticalCenter
+                width: kinds.look.markWidth
+                height: company.height
+                radius: kinds.look.roundness
+                color: kinds.look.chosenInk
+            }
+
+            Text {
+                id: company
+
+                anchors.verticalCenter: parent.verticalCenter
+                x: kinds.look.markWidth + kinds.look.spaceClose
+                text: kinds.handed.company
+                textFormat: Text.PlainText
+                color: kinds.look.ink
+                font.family: kinds.look.family
+                font.pixelSize: kinds.look.typeBody
+            }
+
+            Text {
+                objectName: "none"
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: kinds.look.spaceClose
+                text: kinds.handed.absence
+                textFormat: Text.PlainText
+                color: kinds.look.absentInk
+                font.family: kinds.look.family
+                font.pixelSize: kinds.look.typeBody
+                font.italic: true
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: kinds.look.rule
+                color: kinds.look.ruleInk
+                opacity: kinds.look.faded
+            }
+        }
+
+        // The proposal leaves a field out: its outline is filled, and would
+        // cover what stands behind it.
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.rowHeight
+
+            Field {
+                objectName: "aField"
+                visible: !kinds.proposed
+                look: kinds.look
+                hint: visible ? kinds.handed.hint : ""
+                rested: kinds.built
+            }
+        }
+
+        // The bar the years of a company slide by.
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.rowHeight
+
+            Glass {
+                anchors.fill: along
+                anchors.margins: -kinds.look.trackAround
+                look: kinds.look
+                visible: kinds.proposed
+            }
+
+            Item {
+                id: along
+
+                objectName: "aBar"
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: kinds.look.trackWidth
+
+                Press {
+                    anchors.fill: parent
+                    anchors.margins: -kinds.look.trackAround
+                    look: kinds.look
+                    rested: kinds.built
+                }
+
+                Rectangle {
+                    objectName: "bed"
+                    anchors.fill: parent
+                    radius: kinds.look.roundness
+                    color: kinds.look.ruleInk
+                    opacity: kinds.look.faded
+                }
+
+                Rectangle {
+                    objectName: "thumb"
+                    anchors.right: parent.right
+                    width: kinds.look.trendPlotHeight
+                    height: parent.height
+                    radius: kinds.look.roundness
+                    color: kinds.look.ruleInk
+                }
+            }
+        }
+
+        Item {
+            objectName: "cell"
+            width: parent.width
+            height: kinds.look.trendPlotHeight
+
+            Glass {
+                anchors.fill: track
+                anchors.margins: -kinds.look.trackAround
+                look: kinds.look
+                visible: kinds.proposed
+            }
+
+            Flickable {
+                id: led
+
+                height: parent.height
+                contentHeight: height + kinds.look.trendPlotHeight
+            }
+
+            Track {
+                id: track
+
+                objectName: "aTrack"
+                x: kinds.look.trackAround
+                height: parent.height
+                look: kinds.look
+                over: led
+                rested: kinds.built
+            }
+        }
+    }
+
     Look {
         id: theLook
 
@@ -200,8 +488,22 @@ Rectangle {
     Flickable {
         id: sheet
 
-        // The row a pointer rests on, held once as the list holds it.
-        property Item rested: null
+        // The row a pointer rests on. It is found as the list finds its own,
+        // from where the page stands, so that it is the right one as the page
+        // moves under a pointer that is still.
+        readonly property Item rested: {
+            const on = mapFromItem(null, over.point.scenePosition);
+            for (let of = 0; over.hovered && of < groups.count; ++of) {
+                const lines = groups.itemAt(of)?.rowsMade;
+                for (let at = 0; at < (lines?.count ?? 0); ++at) {
+                    const row = lines.itemAt(at);
+                    if (row?.contains(row.mapFromItem(
+                            contentItem, on.x + contentX, on.y + contentY)))
+                        return row;
+                }
+            }
+            return null;
+        }
 
         objectName: "sheet"
         anchors.top: parent.top
@@ -211,11 +513,20 @@ Rectangle {
         contentHeight: all.height
         boundsBehavior: Flickable.StopAtBounds
 
+        HoverHandler {
+            id: over
+
+            cursorShape: sheet.rested
+                ? Qt.PointingHandCursor : Qt.ArrowCursor
+        }
+
         Press {
+            objectName: "ofTheRow"
             x: all.x
             y: sheet.rested?.mapToItem(sheet.contentItem, 0, 0).y ?? 0
             width: sheet.rested?.width ?? 0
-            height: sheet.rested?.height ?? 0
+            height: sheet.rested
+                ? sheet.rested.height - theLook.rule : 0
             enabled: false
             look: theLook
             rested: sheet.rested !== null
@@ -248,6 +559,61 @@ Rectangle {
                 look: theLook
                 words: page.samples.lightOrDark
                 onPressed: theLook.mode = theLook.otherMode
+            }
+
+            Column {
+                id: resting
+
+                readonly property var handed: page.samples.resting
+
+                objectName: "sample"
+                spacing: theLook.spaceClose
+
+                Text {
+                    objectName: "heading"
+                    text: resting.handed.heading
+                    textFormat: Text.PlainText
+                    color: theLook.quietInk
+                    font.family: theLook.headingFamily
+                    font.pixelSize: theLook.headingSize
+                    font.weight: theLook.headingWeight
+                }
+
+                Row {
+                    spacing: theLook.spaceApart
+
+                    Repeater {
+                        model: resting.handed.stand
+
+                        Column {
+                            id: stands
+
+                            required property var modelData
+                            required property int index
+
+                            objectName: "stands"
+                            spacing: theLook.spaceNear
+
+                            Text {
+                                objectName: "closes"
+                                text: stands.modelData
+                                textFormat: Text.PlainText
+                                color: theLook.quietInk
+                                font.family: theLook.labelFamily
+                                font.pixelSize: theLook.labelSize
+                                font.weight: theLook.labelWeight
+                            }
+
+                            Kinds {
+                                objectName: "kinds"
+                                look: theLook
+                                handed: resting.handed
+                                rests: stands.index > 0
+                                proposed: stands.index > 1
+                            }
+                        }
+                    }
+                }
             }
 
             Column {
@@ -347,12 +713,15 @@ Rectangle {
             }
 
             Repeater {
+                id: groups
+
                 model: page.samples.rows.groups
 
                 Column {
                     id: group
 
                     required property var modelData
+                    readonly property Repeater rowsMade: lines
 
                     objectName: "sample"
                     spacing: theLook.spaceClose
@@ -428,7 +797,12 @@ Rectangle {
 
                         // A row, the notes of its figures close under it,
                         // and the rule that tells it from the row below.
+                        //
+                        // A row answers a pointer as the list's do, and a
+                        // press on it here does nothing.
                         Repeater {
+                            id: lines
+
                             model: group.modelData.rows
 
                             Column {
@@ -437,18 +811,6 @@ Rectangle {
                                 required property var modelData
 
                                 objectName: "row"
-
-                                // A row answers a pointer as the list's do,
-                                // and a press on it here does nothing.
-                                HoverHandler {
-                                    cursorShape: Qt.PointingHandCursor
-                                    onHoveredChanged: {
-                                        if (hovered)
-                                            sheet.rested = line;
-                                        else if (sheet.rested === line)
-                                            sheet.rested = null;
-                                    }
-                                }
 
                                 Row {
                                     id: cells
@@ -813,6 +1175,9 @@ Rectangle {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
+        anchors.topMargin: theLook.spaceClose
+        anchors.rightMargin: theLook.spaceClose
+        anchors.bottomMargin: theLook.spaceClose
         look: theLook
         over: sheet
     }

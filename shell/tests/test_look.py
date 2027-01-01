@@ -26,16 +26,30 @@ _LOOK = "Look.qml"
 # What the sign of a resting pointer is kept in, and a size to draw it at.
 _PRESS = "Press.qml"
 _SIDE = 40
+# The first sign of a resting pointer the owner saw was a wash of the light
+# mode's ground, with a line above it and one below. This is that wash as Qt
+# drew it, and the ground it was drawn on. The background that took its place
+# stands no nearer to its own ground than the wash did, in either mode.
+_WASH, _UNDER_THE_WASH = "#e2e1dc", "#f2f0eb"
 
 _FOLDER = window.QML.toLocalFile()
 
 _HEX = "0123456789abcdefABCDEF"
 _SHORTEST_HEX_COLOUR = 3
 
+# What would make more of the window than colours, shapes and words: a blur, a
+# shadow, a gradient, or what draws one.
+_NOT_BUILT = ("Gradient", "gradient", "layer", "MultiEffect", "ShaderEffect",
+              "ShaderEffectSource", "BorderImage", "Canvas", "shadow", "blur")
+
 # What makes a colour from numbers or from another colour.
 _COLOUR_MAKERS = ("rgba", "hsla", "hsva", "color", "darker", "lighter",
                   "tint", "alpha")
 
+
+# The files that lay the ground's own colour down again: inside a field's
+# outline, and in the proposal on the page of samples.
+_LAYS_A_GROUND = ("Field.qml", "Samples.qml")
 
 # The one property of the look that may be set, whole: which mode, bound to
 # what the system states.
@@ -207,8 +221,8 @@ def _made_of(names, text, files):
 
 def _colours_read(text, colours, files):
     """Each colour a QML file binds: the kind of thing that binds it, whether
-    that thing is the file's outermost, the property bound, and each colour
-    of the look the binding names. A kind made of another, inline, in the
+    that thing is the file's outermost, the property bound, a dotted one whole,
+    and each colour of the look the binding names. A kind made of another, inline, in the
     file or in another it names, is read as the one it is made of."""
     read = []
     kinds = []
@@ -216,7 +230,9 @@ def _colours_read(text, colours, files):
     for at, line in enumerate(lines):
         value = _bound_to(lines, at, "olor")
         if value is not None:
-            bound = _names(line.partition(":")[0])[-1]
+            bound = ".".join(_names(line.partition(":")[0])[-2:]
+                             if "." in line.partition(":")[0]
+                             else _names(line.partition(":")[0])[-1:])
             read.append((kinds[-1], len(kinds) == 1, bound,
                          [name for name in _names(value) if name in colours]))
         if line.strip().endswith("{"):
@@ -455,7 +471,7 @@ class LookTest(unittest.TestCase):
             sets,
             {"Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
 
-    def test_the_look_has_nine_colours_in_each_mode_and_two_families(self):
+    def test_the_look_has_ten_colours_in_each_mode_and_two_families(self):
         properties = [line.split() for line in self.files[_LOOK].splitlines()
                       if line.strip().startswith("readonly property ")]
 
@@ -463,7 +479,8 @@ class LookTest(unittest.TestCase):
         self.assertEqual(
             colours,
             ["ground:", "ink:", "quietInk:", "absentInk:", "notedInk:",
-             "pressInk:", "chosenInk:", "ruleInk:", "columnInk:"])
+             "pressInk:", "chosenInk:", "ruleInk:", "columnInk:",
+             "restedTint:"])
         self.assertEqual(
             [words[3] for words in properties if "amily" in words[3]],
             ["family:", "wordsFamilyAsked:", "wordsFamily:",
@@ -575,9 +592,10 @@ class LookTest(unittest.TestCase):
     def read_by_kind(self, files, colours):
         """The colours of the look that files read, by the kind of thing
         that reads each: a text, a selection's text, a selection, a ground,
-        and a thing that is no text."""
-        texts, selected, selections, grounds, things = (
-            set(), set(), set(), set(), set())
+        a thing that is no text, and the background of a thing a pointer
+        rests on."""
+        texts, selected, selections, grounds, things, rested = (
+            set(), set(), set(), set(), set(), set())
         for name, text in files.items():
             for kind, outermost, bound, names in _colours_read(
                     text, colours, self.files):
@@ -592,17 +610,24 @@ class LookTest(unittest.TestCase):
                     selections.update(names)
                 elif kind == "Rectangle" and bound == "color" and outermost:
                     grounds.update(names)
-                elif kind == "Rectangle" and bound == "color":
+                elif (name in _LAYS_A_GROUND and kind == "Rectangle"
+                      and bound == "color" and names == ["ground"]):
+                    grounds.update(names)
+                elif (kind == "Rectangle" and bound == "color"
+                      and names == ["restedTint"]):
+                    rested.update(names)
+                elif kind == "Rectangle" and bound in (
+                        "color", "border.color"):
                     things.update(names)
                 else:
                     self.fail(
                         "a colour bound where none is read: %s" % (reads,))
-        return texts, selected, selections, grounds, things
+        return texts, selected, selections, grounds, things, rested
 
     def test_each_text_can_be_read_on_its_ground_in_each_mode(self):
         colours = list(self.colour_lines())
-        texts, selected, selections, grounds, things = self.read_by_kind(
-            self.views, colours)
+        (texts, selected, selections, grounds, things,
+         rested) = self.read_by_kind(self.views, colours)
 
         self.assertEqual(grounds, {"ground"})
         self.assertEqual(
@@ -610,11 +635,13 @@ class LookTest(unittest.TestCase):
         # A selection in a field: its text, on the selection's own ground.
         self.assertEqual((selected, selections), ({"ground"}, {"quietInk"}))
         self.assertEqual(
-            things, {"chosenInk", "ruleInk", "columnInk", "absentInk",
-                     "pressInk"})
+            things, {"chosenInk", "ruleInk", "columnInk", "absentInk"})
+        # What stands on it is measured over what Qt draws, further down.
+        self.assertEqual(rested, {"restedTint"})
         # No colour of the look is left unread, and so none unmeasured.
         self.assertEqual(
-            texts | selected | selections | grounds | things, set(colours))
+            texts | selected | selections | grounds | things | rested,
+            set(colours))
         pairs = (
             [(text, ground, _LEAST_FOR_A_TEXT)
              for text in texts for ground in grounds]
@@ -630,8 +657,8 @@ class LookTest(unittest.TestCase):
                         _ratio(handed[stands], handed[ground]), least)
 
     def drawn_under_a_pointer(self):
-        """The ground as it is drawn under the sign of a resting pointer, and
-        the sign's edge."""
+        """The ground as it is drawn under a resting pointer, once it is seen
+        to be drawn in one colour from side to side, with no line."""
         drawn_in = QQuickWindow()
         drawn_in.resize(_SIDE, _SIDE)
         drawn_in.setColor(self.look.property("ground"))
@@ -645,26 +672,99 @@ class LookTest(unittest.TestCase):
         self.made.append(sign)
         drawn_in.show()
         image = drawn_in.grabWindow()
-        middle = image.width() // 2
-        return image.pixelColor(middle, middle), image.pixelColor(middle, 0)
+        middle, last = image.width() // 2, image.width() - 1
+        (colour,) = {image.pixelColor(*at).name() for at in (
+            *((middle, along) for along in range(last + 1)),
+            *((along, middle) for along in range(last + 1)))}
+        # And each corner shows the ground.
+        for at in ((0, 0), (0, last), (last, 0), (last, last)):
+            self.assertEqual(
+                image.pixelColor(*at), self.look.property("ground"))
+        return QColor(colour)
 
     def test_each_text_can_be_read_where_a_pointer_rests(self):
-        texts, _, _, _, things = self.read_by_kind(
+        texts, _, _, _, things, _ = self.read_by_kind(
             self.views, list(self.colour_lines()))
         for mode in _MODES:
             handed = self.in_mode(mode)
-            washed, edge = self.drawn_under_a_pointer()
-            self.assertNotEqual(washed.name(), handed["ground"].name())
-            self.assertEqual(edge.name(), handed["pressInk"].name())
+            rested = self.drawn_under_a_pointer()
             for stands, least in (
                     *((text, _LEAST_FOR_A_TEXT) for text in texts),
                     *((thing, _LEAST_FOR_A_THING) for thing in things)):
                 with self.subTest(mode=mode, stands=stands):
                     self.assertGreaterEqual(
-                        _ratio(handed[stands], washed), least)
-            # The edge is what is seen of the sign without looking for it.
-            self.assertGreaterEqual(
-                _ratio(edge, handed["ground"]), _LEAST_FOR_A_THING)
+                        _ratio(handed[stands], rested), least)
+
+    def test_the_background_under_a_pointer_is_seen_on_its_ground(self):
+        least = _ratio(QColor(_WASH), QColor(_UNDER_THE_WASH))
+        self.assertGreater(least, 1)
+        for mode in _MODES:
+            with self.subTest(mode=mode):
+                ground = self.in_mode(mode)["ground"]
+                self.assertGreaterEqual(
+                    _ratio(self.drawn_under_a_pointer(), ground), least)
+                # The page shows through it: it is laid thin and is no paint.
+                alpha = self.look.property("restedAlpha")
+                self.assertGreater(alpha, 0)
+                self.assertLess(alpha, 1)
+
+    def test_the_tint_is_for_a_resting_pointer_and_for_nothing_else(self):
+        for name in ("restedTint", "restedAlpha"):
+            read = {}
+            for file, text in self.views.items():
+                kind = None
+                for words in map(_names, _code(text)):
+                    if words[:1] == ["component"]:
+                        kind = words[1]
+                    if name in words:
+                        read.setdefault((file, kind), []).append(words)
+            # The one shared part, and the proposal on the page of samples.
+            self.assertEqual(
+                {where: len(lines) for where, lines in read.items()},
+                {(_PRESS, "Answer"): 1, ("Samples.qml", "Glass"): 2}, name)
+        # No other screen shows the proposal.
+        self.assertEqual(
+            [file for file, text in self.files.items()
+             if any("Glass" in _names(line) for line in _code(text))],
+            ["Samples.qml"])
+
+    def test_one_file_says_how_round_a_corner_is(self):
+        self.assertGreater(self.look.property("roundness"), 0)
+        rounded = {}
+        for file, text in self.views.items():
+            lines = _code(text)
+            for at, line in enumerate(lines):
+                self.assertNotIn("topLeftRadius", line)
+                self.assertNotIn("bottomLeftRadius", line)
+                self.assertNotIn("topRightRadius", line)
+                self.assertNotIn("bottomRightRadius", line)
+                value = _bound_to(lines, at, "radius")
+                if value is None:
+                    continue
+                # The look's, or the look's less the margin it is set in by.
+                (_, *read) = _names(value)
+                self.assertIn(
+                    read[-1:] if read[-1:] == ["roundness"] else read[-3:],
+                    (["roundness"], ["roundness", "anchors", "margins"],
+                     ["answer", "anchors", "margins"]), (file, value))
+                self.assertIn("roundness", read)
+                rounded[file] = rounded.get(file, 0) + 1
+        self.assertEqual(rounded, {
+            # The background, and the sign beside what is open.
+            "Press.qml": 2,
+            "Field.qml": 1,
+            # The bed and the handle, here and of the years' bar.
+            "Track.qml": 2, "CompanyFigures.qml": 2,
+            # The bed, the handle and the mark of the row picked.
+            "ViewList.qml": 3,
+            # The mark, the bar's bed and handle, and the proposal's three.
+            "Samples.qml": 6})
+
+    def test_a_modern_look_brings_no_blur_shadow_or_gradient(self):
+        for file, text in self.files.items():
+            for line in _code(text):
+                for name in _NOT_BUILT:
+                    self.assertNotIn(name, _names(line), file)
 
     def test_the_measure_is_worked_out_as_its_page_gives_it(self):
         white = QColor(_EIGHT_BIT, _EIGHT_BIT, _EIGHT_BIT)

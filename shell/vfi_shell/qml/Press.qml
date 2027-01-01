@@ -1,6 +1,6 @@
 import QtQuick
 
-// A thing to press: words, and a rule beside them where it is the one chosen
+// A thing to press: words, and a mark beside them where it is the one chosen
 // among several. The module the shell may use holds no button.
 //
 // It answers a pointer resting on it with the sign kept here, which each other
@@ -19,8 +19,6 @@ Item {
     property string words
     property bool chosen: false
     property bool rested: over.hovered && enabled
-    // Whether the sign's edges stand on either side and not above and below.
-    property bool upright: false
     // A key held down repeats, and only its first press counts.
     property bool keyHeld: false
 
@@ -39,42 +37,23 @@ Item {
     Keys.onEnterPressed: byKey()
     Keys.onReleased: keyHeld = false
 
-    // The sign that a pointer rests on a thing: a wash with an edge above and
-    // below it, or on either side where the thing stands upright. It is made
-    // while it is shown alone, takes no room, and stands behind what it is of.
+    // The sign that a pointer rests on a thing: a background with round corners.
+    // It is made while it is shown alone, takes no room, and stands behind what
+    // it is of. One set in by a margin keeps its corners even with those around
+    // it.
     component Answer: Loader {
         id: answer
 
         required property Look look
         property bool shown: false
-        property bool upright: false
 
         objectName: "answer"
         active: shown
 
-        sourceComponent: Item {
-            Rectangle {
-                objectName: "wash"
-                anchors.fill: parent
-                color: answer.look.pressInk
-                opacity: answer.look.restedWash
-            }
-
-            Rectangle {
-                objectName: "edge"
-                width: answer.upright ? answer.look.restedEdge : parent.width
-                height: answer.upright ? parent.height : answer.look.restedEdge
-                color: answer.look.pressInk
-            }
-
-            Rectangle {
-                objectName: "edge"
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                width: answer.upright ? answer.look.restedEdge : parent.width
-                height: answer.upright ? parent.height : answer.look.restedEdge
-                color: answer.look.pressInk
-            }
+        sourceComponent: Rectangle {
+            radius: answer.look.roundness - answer.anchors.margins
+            color: answer.look.restedTint
+            opacity: answer.look.restedAlpha
         }
     }
 
@@ -92,7 +71,6 @@ Item {
         anchors.rightMargin: label.visible ? -press.look.spaceClose : 0
         look: press.look
         shown: press.rested
-        upright: press.upright
     }
 
     Row {
@@ -104,8 +82,9 @@ Item {
         // The room is kept where nothing is chosen, so that the words of
         // several stand at one edge.
         Rectangle {
-            width: press.look.rule
+            width: press.look.markWidth
             height: label.height
+            radius: press.look.roundness
             color: press.look.chosenInk
             opacity: press.chosen ? 1 : 0
         }

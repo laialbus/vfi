@@ -309,6 +309,8 @@ Item {
         anchors.bottom: along.top
         anchors.left: parent.left
         anchors.right: track.left
+        // Clear of the background under a pointer on the track.
+        anchors.rightMargin: figures.look.trackAround
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         contentWidth: figures.look.companyMeasure + heads.width
@@ -442,6 +444,8 @@ Item {
         anchors.top: table.top
         anchors.bottom: table.bottom
         anchors.right: parent.right
+        anchors.rightMargin: figures.look.spaceClose
+        anchors.bottomMargin: figures.look.spaceClose
     }
 
     // Where the years in sight stand among them all, and a way to move
@@ -490,6 +494,7 @@ Item {
 
             Press {
                 anchors.fill: parent
+                anchors.margins: -figures.look.trackAround
                 enabled: false
                 look: figures.look
                 rested: resting.hovered
@@ -497,6 +502,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
+                radius: figures.look.roundness
                 color: figures.look.ruleInk
                 opacity: figures.look.faded
             }
@@ -515,6 +521,7 @@ Item {
                     ? travel * table.visibleArea.xPosition
                       / (1 - table.visibleArea.widthRatio)
                     : 0
+                radius: figures.look.roundness
                 color: figures.look.ruleInk
 
                 // The thumb's middle, found by an anchor, is where a press

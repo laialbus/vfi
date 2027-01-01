@@ -12,61 +12,75 @@ Item {
     property alias typed: input.text
     // What the keyboard is led to.
     readonly property Item keys: input
+    property bool rested: over.hovered
 
     signal entered(string typed)
 
     width: look.fieldWidth
     height: look.rowHeight
-    clip: true
 
     HoverHandler {
         id: over
     }
 
+    Rectangle {
+        objectName: "outline"
+        anchors.fill: parent
+        radius: field.look.roundness
+        color: field.look.ground
+        border.width: field.look.rule
+        border.color: field.look.ruleInk
+    }
+
     Press.Answer {
         anchors.fill: parent
+        anchors.margins: field.look.rule
         look: field.look
-        shown: over.hovered
+        shown: field.rested
     }
 
-    Text {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        visible: input.length === 0
-        text: field.hint
-        textFormat: Text.PlainText
-        color: field.look.quietInk
-        font.family: field.look.family
-        font.pixelSize: field.look.typeBody
-        font.underline: input.activeFocus
-    }
+    // A text longer than the field is cut inside the outline. The room at each
+    // end is the text's own, so that a press on it reaches the text.
+    Item {
+        anchors.fill: parent
+        anchors.margins: field.look.rule
+        clip: true
 
-    TextInput {
-        id: input
+        Text {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            leftPadding: field.look.spaceClose
+            rightPadding: field.look.spaceClose
+            visible: input.length === 0
+            text: field.hint
+            textFormat: Text.PlainText
+            color: field.look.quietInk
+            font.family: field.look.family
+            font.pixelSize: field.look.typeBody
+            font.underline: input.activeFocus
+        }
 
-        objectName: "typed"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        color: field.look.ink
-        selectionColor: field.look.quietInk
-        selectedTextColor: field.look.ground
-        font.family: field.look.family
-        font.pixelSize: field.look.typeBody
-        font.underline: activeFocus
-        echoMode: field.hidesTyped ? TextInput.Password : TextInput.Normal
-        // A dot stands at once: Qt would else show a character typed for
-        // as long as the platform's theme says, before its dot.
-        passwordMaskDelay: 0
-        onAccepted: field.entered(text)
-    }
+        TextInput {
+            id: input
 
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: field.look.rule
-        color: field.look.ruleInk
+            objectName: "typed"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            leftPadding: field.look.spaceClose
+            rightPadding: field.look.spaceClose
+            color: field.look.ink
+            selectionColor: field.look.quietInk
+            selectedTextColor: field.look.ground
+            font.family: field.look.family
+            font.pixelSize: field.look.typeBody
+            font.underline: activeFocus
+            echoMode: field.hidesTyped ? TextInput.Password : TextInput.Normal
+            // A dot stands at once: Qt would else show a character typed for
+            // as long as the platform's theme says, before its dot.
+            passwordMaskDelay: 0
+            onAccepted: field.entered(text)
+        }
     }
 }
