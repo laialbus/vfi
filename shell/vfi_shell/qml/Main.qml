@@ -97,18 +97,31 @@ Rectangle {
     }
 
     // It stands on the fold's line, which no view reaches, so that it is in
-    // sight whatever is shown. Setting the mode ends its binding to what the
-    // system states.
+    // sight whatever is shown, and the background of a pointer on it ends
+    // where the words of a press in its place would have theirs end. Setting
+    // the mode ends its binding to what the system states.
     Press {
         id: toOtherMode
 
         objectName: "toOtherMode"
         anchors.top: fold.top
         anchors.right: parent.right
-        anchors.rightMargin: theLook.spaceApart
+        anchors.rightMargin: theLook.spaceApart - theLook.spaceClose
         look: theLook
         words: frame.modeWords[theLook.otherMode]
+        signed: true
         onPressed: theLook.mode = theLook.otherMode
+
+        Accessible.role: Accessible.Button
+        Accessible.name: words
+        Accessible.onPressAction: pressed()
+
+        ModeSign {
+            objectName: "modeSign"
+            anchors.centerIn: parent
+            look: theLook
+            sun: theLook.otherIsLight
+        }
     }
 
     // The room the names stand in, which closes over them as they are folded

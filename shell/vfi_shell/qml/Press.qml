@@ -12,12 +12,17 @@ import QtQuick
 // Where the keyboard is on it, its words are underlined, and the space bar or
 // either return key presses it. It is on no path of the keyboard's by itself:
 // a file that wants it on one says so with activeFocusOnTab.
+//
+// One that is signed shows the sign a file puts in it and no words. Its words
+// stand before it while a pointer rests on it or the keyboard is on it. They
+// answer nothing there, so what they lie over can still be pressed.
 Item {
     id: press
 
     required property Look look
     property string words
     property bool chosen: false
+    property bool signed: false
     property bool rested: over.hovered && enabled
     // A key held down repeats, and only its first press counts.
     property bool keyHeld: false
@@ -57,7 +62,7 @@ Item {
         }
     }
 
-    implicitWidth: line.width
+    implicitWidth: signed ? look.rowHeight : line.width
     implicitHeight: look.rowHeight
     opacity: area.pressed || keyHeld ? look.held : 1
 
@@ -68,15 +73,30 @@ Item {
     // Past the end of the words by the gap that stands before them.
     Answer {
         anchors.fill: parent
-        anchors.rightMargin: label.visible ? -press.look.spaceClose : 0
+        anchors.rightMargin:
+            label.visible && !press.signed ? -press.look.spaceClose : 0
         look: press.look
         shown: press.rested
+    }
+
+    // What the words of a signed press lie over does not show through them.
+    Loader {
+        anchors.fill: line
+        active: press.signed && line.visible
+
+        sourceComponent: Rectangle {
+            objectName: "underWords"
+            color: press.look.ground
+        }
     }
 
     Row {
         id: line
 
         anchors.verticalCenter: parent.verticalCenter
+        anchors.right: press.signed ? parent.left : undefined
+        anchors.rightMargin: press.look.spaceClose
+        visible: !press.signed || press.rested || press.activeFocus
         spacing: press.look.spaceClose
 
         // The room is kept where nothing is chosen, so that the words of
