@@ -15,6 +15,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_PROFITABILITY_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
@@ -22,9 +23,20 @@ pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
         name: "piotroski_f_cfo",
         meaning: "One where cash flow from operations over a year divided by total assets at \
                   the instant it opens at is above zero; zero otherwise.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::OperatingCashFlow, Term::TotalAssets, Term::Instant],
         // The record, "The nine signals, in formula order": what it asks.
-        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for cash from operations")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Piotroski's "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" for "),
+            Piece::Term {
+                words: "cash from operations",
+                of: Term::OperatingCashFlow,
+            },
+        ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 3.
             Piece::Said(
@@ -44,6 +56,7 @@ pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
                         demonstrating a capacity to generate funds through operating activities",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
+            Piece::Beside(&[Term::OperatingCashFlow, Term::Profit]),
             Piece::Said("."),
         ]),
         low: Part::Written(&[
@@ -75,6 +88,13 @@ pub(super) const PIOTROSKI_F_CFO: Derivation = Derivation {
                         assets.",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
+            Piece::Beside(&[
+                Term::NetIncome,
+                Term::ExtraordinaryItems,
+                Term::OperatingCashFlow,
+                Term::ScaledBy,
+                Term::TotalAssets,
+            ]),
         ]),
         unit: Unit::Signals,
         read_as: None,
@@ -104,6 +124,7 @@ mod tests {
     use super::PIOTROSKI_F_CFO;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -133,5 +154,22 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_F_CFO.entry;
+        let used = [
+            ("cash flow from operations", Term::OperatingCashFlow),
+            ("total assets", Term::TotalAssets),
+            ("instant", Term::Instant),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

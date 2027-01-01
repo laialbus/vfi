@@ -80,6 +80,7 @@ use super::{
 };
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_SIGNALS;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 /// What one means. The copy, §2.3, p. 6: "equal to one (zero) if the signal's
@@ -94,16 +95,38 @@ pub(super) const BAD_SIGN: Piece = Piece::Said(" Piotroski counts that as a bad 
 /// implication of each signal is conditioned on the fact that these firms are
 /// financially distressed at some level". That nothing here measures the rest
 /// is the record's "What no check can see".
-pub(super) const STUDIED: Piece = Piece::Said(
-    "Piotroski chose his signals for companies with a low market value beside their book value, \
-     many of them in financial trouble. The tool cannot tell whether a signal means the same for \
-     any other company.",
-);
+pub(super) const STUDIED: Piece = Piece::Shared(&[
+    Piece::Said("Piotroski chose his "),
+    Piece::Term {
+        words: "signals",
+        of: Term::Signal,
+    },
+    Piece::Said(" for companies with a low "),
+    Piece::Term {
+        words: "market value",
+        of: Term::MarketCapitalisation,
+    },
+    Piece::Said(" beside their "),
+    Piece::Term {
+        words: "book value",
+        of: Term::BookValue,
+    },
+    Piece::Said(
+        ", many of them in financial trouble. The tool cannot tell whether a signal means the same \
+         for any other company.",
+    ),
+]);
 
 /// What the profit leaves out. The record, "What no check can see", of
-/// `net_income`.
-pub(super) const PROFIT_READ: Piece =
-    Piece::Said("The profit it reads leaves out businesses the company has discontinued. ");
+/// `net_income`. Each part that holds it has named the profit before it.
+pub(super) const PROFIT_READ: Piece = Piece::Shared(&[
+    Piece::Said("The profit it reads leaves out "),
+    Piece::Term {
+        words: "businesses the company has discontinued",
+        of: Term::DiscontinuedBusiness,
+    },
+    Piece::Said(". "),
+]);
 
 /// The record, "What no check can see", of a year of an extra week.
 pub(super) const EXTRA_WEEK: Piece = Piece::Said(
@@ -123,14 +146,33 @@ pub(super) const ZERO_OPENING_TOTAL_ASSETS_SAID: Sentence = Sentence {
     name: ZERO_OPENING_TOTAL_ASSETS,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The company's total assets were zero as the year opened.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company's "),
+        Piece::Term {
+            words: "total assets",
+            of: Term::TotalAssets,
+        },
+        Piece::Said(" were zero as the year opened."),
+    ]),
     // The record, "The `declined` conditions".
-    account: Some(Part::Written(&[Piece::Said(
-        "Nothing can be divided by zero. The signals that set this year's profit, cash or sales \
-         against those assets are blank, and so is Piotroski's score.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("Nothing can be divided by zero. The "),
+        Piece::Term {
+            words: "signals",
+            of: Term::Signal,
+        },
+        Piece::Said(" that set this year's "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(", cash or "),
+        Piece::Term {
+            words: "sales",
+            of: Term::Revenue,
+        },
+        Piece::Said(" against those assets are blank, and so is Piotroski's score."),
+    ])),
 };
 
 /// Total assets at the instant the year before opens at are zero, and no term
@@ -141,14 +183,33 @@ pub(super) const ZERO_PRECEDING_OPENING_TOTAL_ASSETS_SAID: Sentence = Sentence {
     name: ZERO_PRECEDING_OPENING_TOTAL_ASSETS,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The company's total assets were zero as the year before opened.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company's "),
+        Piece::Term {
+            words: "total assets",
+            of: Term::TotalAssets,
+        },
+        Piece::Said(" were zero as the year before opened."),
+    ]),
     // The record, "The `declined` conditions".
-    account: Some(Part::Written(&[Piece::Said(
-        "Nothing can be divided by zero, so the year before has no profit or sales for its size. \
-         The signals that compare this year with it are blank, and so is Piotroski's score.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("Nothing can be divided by zero, so the year before has no "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" or "),
+        Piece::Term {
+            words: "sales",
+            of: Term::Revenue,
+        },
+        Piece::Said(" for its size. The "),
+        Piece::Term {
+            words: "signals",
+            of: Term::Signal,
+        },
+        Piece::Said(" that compare this year with it are blank, and so is Piotroski's score."),
+    ])),
 };
 
 /// Revenue over the year before is zero, and no fraction of it is defined.
@@ -158,14 +219,28 @@ pub(super) const ZERO_PRECEDING_REVENUE_SAID: Sentence = Sentence {
     name: ZERO_PRECEDING_REVENUE,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The company had no revenue in the year before.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company had no "),
+        Piece::Term {
+            words: "revenue",
+            of: Term::Revenue,
+        },
+        Piece::Said(" in the year before."),
+    ]),
     // The record, "The `declined` conditions".
-    account: Some(Part::Written(&[Piece::Said(
-        "Nothing can be divided by zero, so the year before has no gross margin to compare this \
-         year's with. The signal for a higher gross margin is blank, and so is Piotroski's score.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("Nothing can be divided by zero, so the year before has no gross "),
+        Piece::Term {
+            words: "margin",
+            of: Term::Margin,
+        },
+        Piece::Said(" to compare this year's with. The "),
+        Piece::Term {
+            words: "signal",
+            of: Term::Signal,
+        },
+        Piece::Said(" for a higher gross margin is blank, and so is Piotroski's score."),
+    ])),
 };
 
 /// The average of total assets at the instants the year before opens and
@@ -176,16 +251,33 @@ pub(super) const ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS_SAID: Sentence = Sentence {
     name: ZERO_PRECEDING_AVERAGE_TOTAL_ASSETS,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The company's total assets, averaged over the opening and the close of the year before, \
-         were zero.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company's "),
+        Piece::Term {
+            words: "total assets",
+            of: Term::TotalAssets,
+        },
+        Piece::Said(", averaged over the opening and the close of the year before, were zero."),
+    ]),
     // The record, "The `declined` conditions".
-    account: Some(Part::Written(&[Piece::Said(
-        "Nothing can be divided by zero, so the year before has no debt against assets to compare \
-         this year's with. The signal for less long-term debt is blank, and so is Piotroski's \
-         score.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("Nothing can be divided by zero, so the year before has no "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(" against assets to compare this year's with. The "),
+        Piece::Term {
+            words: "signal",
+            of: Term::Signal,
+        },
+        Piece::Said(" for less "),
+        Piece::Term {
+            words: "long-term debt",
+            of: Term::LongTermDebt,
+        },
+        Piece::Said(" is blank, and so is Piotroski's score."),
+    ])),
 };
 
 /// Current liabilities at the instant the year before closes at are zero, and
@@ -196,15 +288,26 @@ pub(super) const ZERO_PRECEDING_CURRENT_LIABILITIES_SAID: Sentence = Sentence {
     name: ZERO_PRECEDING_CURRENT_LIABILITIES,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The company had no current liabilities at the end of the year before.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company had no "),
+        Piece::Term {
+            words: "current liabilities",
+            of: Term::CurrentLiabilities,
+        },
+        Piece::Said(" at the end of the year before."),
+    ]),
     // The record, "The `declined` conditions".
-    account: Some(Part::Written(&[Piece::Said(
-        "Nothing can be divided by zero, so the year before has no current ratio to compare this \
-         year's with. The signal for a higher current ratio is blank, and so is Piotroski's \
-         score.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "Nothing can be divided by zero, so the year before has no current ratio to compare \
+             this year's with. The ",
+        ),
+        Piece::Term {
+            words: "signal",
+            of: Term::Signal,
+        },
+        Piece::Said(" for a higher current ratio is blank, and so is Piotroski's score."),
+    ])),
 };
 
 /// The numbers `derivation`'s inputs state at the year `computing` is at, each

@@ -25,6 +25,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit, ZERO_AVERAGE_TOT
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_FUNDS_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
@@ -34,21 +35,53 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
                   closes at, divided by the average of total assets at the instants it opens \
                   and closes at, fell from the same over the year before it; zero otherwise, \
                   and an unchanged ratio gives zero.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::LongTermDebt,
+            Term::CurrentPortion,
+            Term::Instant,
+            Term::TotalAssets,
+        ],
         // The record, "The nine signals, in formula order": what it asks.
-        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for less long-term debt")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Piotroski's "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" for less "),
+            Piece::Term {
+                words: "long-term debt",
+                of: Term::LongTermDebt,
+            },
+        ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 7. The record,
             // "ΔLEVER: the current portion of long-term debt".
-            Piece::Said(
-                "Whether the company's long-term debt fell over the year, set against its total \
-                 assets. Debt due within a year is not counted. It is 1 where it fell, and 0 \
-                 where it did not.",
-            ),
+            Piece::Said("Whether the company's "),
+            Piece::Term {
+                words: "long-term debt",
+                of: Term::LongTermDebt,
+            },
+            Piece::Said(" fell over the year, set against its "),
+            Piece::Term {
+                words: "total assets",
+                of: Term::TotalAssets,
+            },
+            Piece::Said(". "),
+            Piece::Term {
+                words: "Debt due within a year",
+                of: Term::ShortTermDebt,
+            },
+            Piece::Said(" is not counted. It is 1 where it fell, and 0 where it did not."),
         ]),
         high: Part::Written(&[
             // The record, "The nine signals, in formula order", 7.
-            Piece::Said("1 means long-term debt became smaller against the company's assets."),
+            Piece::Said("1 means "),
+            Piece::Term {
+                words: "long-term debt",
+                of: Term::LongTermDebt,
+            },
+            Piece::Said(" became smaller against the company's assets."),
             // The copy, §2.3, p. 6.
             GOOD_SIGN,
         ]),
@@ -65,22 +98,55 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
                         on the firm's financial flexibility",
                 cited: PIOTROSKI_FUNDS_CITED,
             },
+            Piece::Beside(&[Term::LongTermDebt]),
             // The record, "An unchanged ratio gives zero" and "What it costs".
             Piece::Said(
                 ". His paper does not say what an unchanged figure means, and giving it 0 is the \
-                 tool's choice. So a company with no long-term debt gets 0, and for it 0 is not a \
-                 sign of more debt.",
+                 tool's choice. So a company with no ",
             ),
+            Piece::Term {
+                words: "long-term debt",
+                of: Term::LongTermDebt,
+            },
+            Piece::Said(" gets 0, and for it 0 is not a sign of more "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said("."),
         ]),
         misleads: Part::Written(&[
             // The record, "ΔLEVER: the current portion of long-term debt".
+            Piece::Said("It can flatter a company in trouble. When "),
+            Piece::Term {
+                words: "long-term debt",
+                of: Term::LongTermDebt,
+            },
+            Piece::Said(" comes due within the year, or a broken promise to "),
+            Piece::Term {
+                words: "lenders",
+                of: Term::Lender,
+            },
+            Piece::Said(" makes all of it due, it leaves this figure, and the "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
             Piece::Said(
-                "It can flatter a company in trouble. When long-term debt comes due within the \
-                 year, or a broken promise to lenders makes all of it due, it leaves this figure, \
-                 and the signal can read 1 though the company owes as much as before. Piotroski's \
-                 own figure still counts that debt. The tool cannot tell it apart from other \
-                 short-term borrowing. Moving debt the other way, from due soon to due later, can \
-                 read as a rise. ",
+                " can read 1 though the company owes as much as before. Piotroski's own figure \
+                 still counts that ",
+            ),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(". The tool cannot tell it apart from other "),
+            Piece::Term {
+                words: "short-term borrowing",
+                of: Term::ShortTermDebt,
+            },
+            Piece::Said(
+                ". Moving debt the other way, from due soon to due later, can read as a rise. ",
             ),
             // Follows from the definition: what the figure leaves out.
             Piece::Said(
@@ -104,6 +170,7 @@ pub(super) const PIOTROSKI_F_DELTA_LEVER: Derivation = Derivation {
                         total assets",
                 cited: PIOTROSKI_FUNDS_CITED,
             },
+            Piece::Beside(&[Term::LongTermDebt, Term::TotalAssets]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,
@@ -145,6 +212,7 @@ mod tests {
     use super::PIOTROSKI_F_DELTA_LEVER;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -178,5 +246,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_F_DELTA_LEVER.entry;
+        let used = [
+            ("long-term debt", Term::LongTermDebt),
+            ("current portion", Term::CurrentPortion),
+            ("instant", Term::Instant),
+            ("total assets", Term::TotalAssets),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
