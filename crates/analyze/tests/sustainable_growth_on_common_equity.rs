@@ -4,6 +4,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
@@ -519,4 +520,114 @@ fn a_high_and_a_low_figure_say_the_tool_does_not_know() {
     let [_, _, high, low, ..] = six(NAME);
     assert!(high.starts_with("The tool does not know"), "{high}");
     assert!(low.contains("the tool does not know"), "{low}");
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        "sustainable_growth_on_common_equity",
+        [
+            &[],
+            &[
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+                ("earnings", Term("earnings")),
+                ("return", Term("return")),
+            ],
+            &[],
+            &[("profit", Term("profit"))],
+            &[
+                ("return", Term("return")),
+                ("earnings", Term("earnings")),
+                ("shares", Term("share")),
+                ("quarter", Term("quarter")),
+                ("profit", Term("profit")),
+                (
+                    "return on common equity",
+                    ExplainedBy::Metric("return_on_common_equity"),
+                ),
+                ("retention rate", ExplainedBy::Metric("retention_per_share")),
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+                ("loss", Term("loss")),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Metric("retention_per_share")),
+                (PASSAGE, ExplainedBy::Metric("return_on_equity")),
+                ("common equity", Term("common")),
+                ("earnings", Term("earnings")),
+                ("shareholders", Term("shareholder")),
+            ],
+        ],
+        &[
+            Term("common"),
+            Term("shareholder"),
+            Term("earnings"),
+            Term("return"),
+            Term("profit"),
+            Term("share"),
+            Term("quarter"),
+            ExplainedBy::Metric("return_on_common_equity"),
+            ExplainedBy::Metric("retention_per_share"),
+            Term("loss"),
+            ExplainedBy::Metric("return_on_equity"),
+            Term("income_available_to_common"),
+            ExplainedBy::Concept(Concept::NetIncome),
+            ExplainedBy::Concept(Concept::PreferredDividends),
+            Term("duration"),
+            ExplainedBy::Concept(Concept::ShareholdersEquity),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("instant"),
+            Term("dividend"),
+            Term("declared"),
+            Term("diluted"),
+            Term("earnings_per_share"),
+        ],
+    );
 }

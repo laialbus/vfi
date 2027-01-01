@@ -4,6 +4,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -487,4 +488,173 @@ fn the_four_figures_over_net_income_say_the_stand_in_in_the_same_words() {
             "{name}: {misleads}"
         );
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        "return_on_equity",
+        [
+            &[],
+            &[
+                ("Equity", Term("equity")),
+                ("profit", Term("profit")),
+                ("return", Term("return")),
+            ],
+            &[("profit", Term("profit"))],
+            &[("loss", Term("loss"))],
+            &[
+                ("loss", Term("loss")),
+                ("equity", Term("equity")),
+                ("return", Term("return")),
+                ("profit", Term("profit")),
+                ("loss", Term("loss")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("common stock", Term("common")),
+                (
+                    "return on common equity",
+                    ExplainedBy::Metric("return_on_common_equity"),
+                ),
+                ("profit", Term("profit")),
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("profit", Term("profit")),
+                ("discontinued business", Term("discontinued_business")),
+                ("quarter", Term("quarter")),
+                ("profit", Term("profit")),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::NetIncome)),
+                (PASSAGE, ExplainedBy::Concept(Concept::ShareholdersEquity)),
+                (PASSAGE, Term("shareholder")),
+                (PASSAGE, Term("equity")),
+            ],
+        ],
+        &[
+            Term("equity"),
+            Term("profit"),
+            Term("return"),
+            Term("loss"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("common"),
+            ExplainedBy::Metric("return_on_common_equity"),
+            Term("discontinued_business"),
+            Term("quarter"),
+            ExplainedBy::Concept(Concept::NetIncome),
+            ExplainedBy::Concept(Concept::ShareholdersEquity),
+            Term("shareholder"),
+            Term("duration"),
+            Term("preferred_claim"),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_zero_average_equity_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_average_shareholders_equity",
+        [
+            &[],
+            &[
+                ("return on equity", ExplainedBy::Metric("return_on_equity")),
+                ("profit", Term("profit")),
+            ],
+        ],
+        &[ExplainedBy::Metric("return_on_equity"), Term("profit")],
+    );
+}
+
+#[test]
+fn the_condition_of_an_average_equity_below_zero_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_average_shareholders_equity",
+        [
+            &[],
+            &[
+                ("loss", Term("loss")),
+                ("profit", Term("profit")),
+                ("dividend", Term("dividend")),
+                ("debt", Term("debt")),
+                (
+                    "liabilities to assets",
+                    ExplainedBy::Metric("liabilities_to_assets"),
+                ),
+            ],
+        ],
+        &[
+            Term("loss"),
+            Term("profit"),
+            Term("dividend"),
+            Term("debt"),
+            ExplainedBy::Metric("liabilities_to_assets"),
+        ],
+    );
 }

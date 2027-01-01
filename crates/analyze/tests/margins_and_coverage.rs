@@ -854,3 +854,53 @@ fn the_condition_of_no_interest_expense_names_each_term_it_uses() {
         &[ExplainedBy::Concept(Concept::InterestExpense)],
     );
 }
+
+#[test]
+fn the_net_margin_names_each_term_it_uses() {
+    names_its_terms(
+        "net_margin",
+        [
+            &[],
+            &[
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
+                ("profit", Term("profit")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("taxes", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("loss", Term("loss")),
+                ("net income", ExplainedBy::Concept(Concept::NetIncome)),
+            ],
+            &[(PASSAGE, Term("margin"))],
+            &[
+                (PASSAGE, Term("margin")),
+                (PASSAGE, Term("debt")),
+                (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
+                (PASSAGE, ExplainedBy::Concept(Concept::NetIncome)),
+            ],
+            &[
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("profit", Term("profit")),
+                ("profit", Term("profit")),
+                ("discontinued business", Term("discontinued_business")),
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::NetIncome)),
+                (PASSAGE, ExplainedBy::Concept(Concept::Revenue)),
+            ],
+        ],
+        &[
+            ExplainedBy::Concept(Concept::Revenue),
+            Term("profit"),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            Term("loss"),
+            ExplainedBy::Concept(Concept::NetIncome),
+            Term("margin"),
+            Term("debt"),
+            Term("discontinued_business"),
+        ],
+    );
+}

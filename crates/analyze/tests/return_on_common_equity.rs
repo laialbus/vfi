@@ -5,6 +5,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -579,4 +580,182 @@ fn it_says_what_net_income_leaves_out_and_where_a_discontinued_business_is_count
     ] {
         assert!(misleads.contains(held), "{misleads}");
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        "return_on_common_equity",
+        [
+            &[],
+            &[
+                ("profit", Term("profit")),
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                (
+                    "preferred dividends",
+                    ExplainedBy::Concept(Concept::PreferredDividends),
+                ),
+                ("equity", Term("equity")),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+            ],
+            &[
+                ("loss", Term("loss")),
+                (
+                    "preferred dividends",
+                    ExplainedBy::Concept(Concept::PreferredDividends),
+                ),
+                ("profit", Term("profit")),
+            ],
+            &[
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+                ("loss", Term("loss")),
+                ("profit", Term("profit")),
+                ("loss", Term("loss")),
+                ("filings", Term("filing")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("dividends", Term("dividend")),
+                ("return on equity", ExplainedBy::Metric("return_on_equity")),
+                (
+                    "preferred dividends",
+                    ExplainedBy::Concept(Concept::PreferredDividends),
+                ),
+                ("profit", Term("profit")),
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("profit", Term("profit")),
+                ("discontinued business", Term("discontinued_business")),
+                ("quarter", Term("quarter")),
+                ("profit", Term("profit")),
+            ],
+            &[
+                (PASSAGE, ExplainedBy::Concept(Concept::NetIncome)),
+                (PASSAGE, ExplainedBy::Concept(Concept::PreferredDividends)),
+                (PASSAGE, Term("common")),
+                (PASSAGE, Term("shareholder")),
+                (PASSAGE, Term("equity")),
+            ],
+        ],
+        &[
+            Term("profit"),
+            Term("common"),
+            Term("shareholder"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            ExplainedBy::Concept(Concept::PreferredDividends),
+            Term("equity"),
+            Term("loss"),
+            Term("filing"),
+            Term("dividend"),
+            ExplainedBy::Metric("return_on_equity"),
+            Term("discontinued_business"),
+            Term("quarter"),
+            ExplainedBy::Concept(Concept::NetIncome),
+            Term("income_available_to_common"),
+            Term("duration"),
+            ExplainedBy::Concept(Concept::ShareholdersEquity),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_zero_common_equity_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_common_equity",
+        [
+            &[
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+            ],
+            &[
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+            ],
+        ],
+        &[
+            Term("common"),
+            Term("shareholder"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+        ],
+    );
 }

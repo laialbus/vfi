@@ -35,7 +35,12 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         meaning: "Revenue over the duration, divided by the average of total assets at the \
                   instants it opens and closes at: how many times over the business turned \
                   what it held into revenue.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Revenue,
+            Term::Duration,
+            Term::TotalAssets,
+            Term::Instant,
+        ],
         // The period record, "Which reading each metric reads", its table.
         plain_name: Part::Written(&[Piece::Said("Asset turnover")]),
         measures: Part::Written(&[
@@ -77,8 +82,13 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
             // formula order", 6.
             Piece::Said(
                 "Piotroski speaks of a rise from one year to the next, and the tool shows that as \
-                 a signal of its own.",
+                 a ",
             ),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" of its own."),
         ]),
         low: Part::Written(&[Piece::Said(
             "The tool does not know how to read a low figure. No source it has read says.",
@@ -86,7 +96,12 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
         misleads: Part::Written(&[
             // `docs/adr/altman-z-score.md`, on X5 as no metric of its own,
             // which quotes page 12 of the copy that record read.
-            Piece::Said("It varies widely from one industry to another. The paper the tool takes "),
+            Piece::Said("It varies widely from one "),
+            Piece::Term {
+                words: "industry",
+                of: Term::Industry,
+            },
+            Piece::Said(" to another. The paper the tool takes "),
             Piece::Term {
                 words: "Altman's score",
                 of: Term::AltmanZScore,
@@ -98,20 +113,34 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
                 words: "sales",
                 of: Term::Revenue,
             },
-            Piece::Said(
-                " and not what they cost, so a company that makes a loss can still show a high \
-                 figure. ",
-            ),
+            Piece::Said(" and not what they cost, so a company that makes a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" can still show a high figure. "),
             // `docs/adr/canonical-concepts-open-questions.md`, "What
             // `revenue` names for a `bank` and an `insurer`".
-            Piece::Said(
-                "Sales are not the same thing for every kind of company. For a bank they are the \
-                 interest it earns less the interest it pays, together with its other income. ",
-            ),
+            Piece::Said("Sales are not the same thing for every kind of company. For a "),
+            Piece::Term {
+                words: "bank",
+                of: Term::Bank,
+            },
+            Piece::Said(" they are the interest it earns less the "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" it pays, together with its other income. "),
             // As `A_QUARTER_BESIDE_A_YEAR` in `return_on_assets.rs`, of sales.
+            Piece::Said("The tool works this out for a "),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
             Piece::Said(
-                "The tool works this out for a quarter as well as for a year. A quarter's figure \
-                 counts only that quarter's sales, so comparing it with a year's misleads. ",
+                " as well as for a year. A quarter's figure counts only that quarter's sales, so \
+                 comparing it with a year's misleads. ",
             ),
             // Follows from the definition: which period it reads.
             Piece::Said(
@@ -125,6 +154,7 @@ pub(super) const ASSET_TURNOVER: Derivation = Derivation {
                 words: "Total asset turnover ratio = Total revenue ÷ Average total assets",
                 cited: ASSET_TURNOVER_CITED,
             },
+            Piece::Beside(&[Term::Revenue, Term::TotalAssets]),
         ]),
         unit: Unit::Multiple,
         read_as: None,
@@ -155,6 +185,7 @@ mod tests {
     use super::ASSET_TURNOVER;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -172,5 +203,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &ASSET_TURNOVER.entry;
+        let used = [
+            ("Revenue", Term::Revenue),
+            ("duration", Term::Duration),
+            ("total assets", Term::TotalAssets),
+            ("instants", Term::Instant),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

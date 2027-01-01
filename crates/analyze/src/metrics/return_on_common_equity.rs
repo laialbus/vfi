@@ -42,6 +42,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::RETURN_ON_COMMON_EQUITY_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
@@ -52,7 +53,17 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                   less preferred equity, at the instants it opens and closes at: the profit \
                   the business earned for its common owners for each unit of their claim \
                   while earning it.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::IncomeAvailableToCommon,
+            Term::NetIncome,
+            Term::PreferredDividends,
+            Term::Duration,
+            Term::Common,
+            Term::ShareholdersEquity,
+            Term::PreferredStock,
+            Term::Instant,
+            Term::Profit,
+        ],
         // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
         // is as `return_on_equity.rs` has it. F, "Which metrics take a common
         // form".
@@ -60,16 +71,46 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
         measures: Part::Written(&[
             // R, "What a return on equity is", over the terms of F, "The
             // three terms, each formed once".
+            Piece::Said("The year's "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" for each dollar of the "),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
             Piece::Said(
-                "The year's profit for each dollar of the common shareholders' stake. That stake \
-                 is what the company owns, less what it owes, less the part that belongs to \
-                 preferred stock, which ranks ahead of common stock. The profit is what is left \
-                 once the preferred dividends are taken off. ",
+                "' stake. That stake is what the company owns, less what it owes, less the part \
+                 that belongs to ",
             ),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(
+                ", which ranks ahead of common stock. The profit is what is left once the ",
+            ),
+            Piece::Term {
+                words: "preferred dividends",
+                of: Term::PreferredDividends,
+            },
+            Piece::Said(" are taken off. "),
             // F, "The proof the implementing tasks bring", its first case.
             Piece::Example(Example {
                 said: &[
-                    Told::Said("An invented company's equity is $"),
+                    Told::Said("An invented company's "),
+                    Told::Term {
+                        words: "equity",
+                        of: Term::Equity,
+                    },
+                    Told::Said(" is $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::ShareholdersEquity,
                         at: INVENTED_OPENING,
@@ -115,35 +156,104 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
         // R's record, "The average, not each balance", of the income F forms.
         // And the plain-words record's review, its third condition. So too
         // the low figure.
-        high: Part::Written(&[Piece::Said(
-            "A figure above zero means some profit was left for the common shareholders. Beyond \
-             that, the tool does not know how to read a high figure. No source it has read says.",
-        )]),
-        low: Part::Written(&[Piece::Said(
-            "A figure below zero means the company made a loss, or that its preferred dividends \
-             came to more than its profit. Beyond that, the tool does not know how to read a low \
-             figure. No source it has read says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("A figure above zero means some "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" was left for the "),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a high figure. No source it has \
+                 read says.",
+            ),
+        ]),
+        low: Part::Written(&[
+            Piece::Said("A figure below zero means the company made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(", or that its "),
+            Piece::Term {
+                words: "preferred dividends",
+                of: Term::PreferredDividends,
+            },
+            Piece::Said(" came to more than its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a low figure. No source it has \
+                 read says.",
+            ),
+        ]),
         misleads: Part::Written(&[
             // R, "Why one over a negative equity misleads" and "What you see
             // instead", of the common stake.
+            Piece::Said("There is no figure where the "),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
             Piece::Said(
-                "There is no figure where the common shareholders' stake was zero or below zero \
-                 on average over the period. Dividing by a stake below zero would make a loss \
-                 come out as a gain. ",
+                "' stake was zero or below zero on average over the period. Dividing by a stake \
+                 below zero would make a ",
             ),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" come out as a gain. "),
             A_STAKE_JUST_ABOVE_ZERO,
             // F, "How absence composes".
+            Piece::Said("Where a company's "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(" say nothing of "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(" or of its "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
             Piece::Said(
-                "Where a company's filings say nothing of preferred stock or of its dividends, \
-                 the tool does not read that as none. There is then no figure here, while the \
-                 return on equity is still shown. ",
+                ", the tool does not read that as none. There is then no figure here, while the ",
             ),
+            Piece::Term {
+                words: "return on equity",
+                of: Term::ReturnOnEquity,
+            },
+            Piece::Said(" is still shown. "),
             // F, "What no check can see", its item on a stand-in.
+            Piece::Said("Some filings give the "),
+            Piece::Term {
+                words: "preferred dividends",
+                of: Term::PreferredDividends,
+            },
             Piece::Said(
-                "Some filings give the preferred dividends alone, without the other amounts taken \
-                 off for preferred stock. The profit left for the common shareholders is then \
-                 overstated, and so is this figure. ",
+                " alone, without the other amounts taken off for preferred stock. The profit left \
+                 for the common shareholders is then overstated, and so is this figure. ",
             ),
             WHAT_THE_PROFIT_LEAVES_OUT,
             A_DISCONTINUED_BUSINESS_COUNTED,
@@ -157,6 +267,13 @@ pub(super) const RETURN_ON_COMMON_EQUITY: Derivation = Derivation {
                         common shareholders’ equity",
                 cited: RETURN_ON_COMMON_EQUITY_CITED,
             },
+            Piece::Beside(&[
+                Term::NetIncome,
+                Term::PreferredDividends,
+                Term::Common,
+                Term::Shareholder,
+                Term::Equity,
+            ]),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -206,6 +323,7 @@ mod tests {
     use super::RETURN_ON_COMMON_EQUITY;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -238,5 +356,28 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &RETURN_ON_COMMON_EQUITY.entry;
+        let used = [
+            ("Income available to common", Term::IncomeAvailableToCommon),
+            ("net income", Term::NetIncome),
+            ("preferred dividends", Term::PreferredDividends),
+            ("duration", Term::Duration),
+            ("common equity", Term::Common),
+            ("shareholders' equity", Term::ShareholdersEquity),
+            ("preferred equity", Term::PreferredStock),
+            ("instants", Term::Instant),
+            ("profit", Term::Profit),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

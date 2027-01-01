@@ -89,14 +89,25 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
         meaning: "Net income over the duration, divided by the average of total assets at \
                   the instants it opens and closes at: the profit the business earned for \
                   each unit of what it held while earning it.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::NetIncome,
+            Term::Duration,
+            Term::TotalAssets,
+            Term::Instant,
+            Term::Profit,
+        ],
         // C, here and below, is "In plain words" of
         // `docs/adr/which-criteria-the-default-composite-weighs.md`. C, the
         // measure's heading.
         plain_name: Part::Written(&[Piece::Said("Return on assets")]),
         measures: Part::Written(&[
             // C, "Return on assets".
-            Piece::Said("The year's profit for each dollar the company owns. "),
+            Piece::Said("The year's "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" for each dollar the company owns. "),
             // C, its worked case, given over the opening and closing amounts
             // the figure reads.
             Piece::Example(Example {
@@ -121,29 +132,70 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
         ]),
         // C, "What the default list shows", "Return on assets" and "What the
         // list does not tell you".
-        high: Part::Written(&[Piece::Said(
-            "In the tool's default ranking, higher is better. That is how the ranking counts this \
-             figure, and it is not advice to buy or sell. A higher figure means more profit from \
-             what the company has.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said(
+                "In the tool's default ranking, higher is better. That is how the ranking counts \
+                 this figure, and it is not advice to buy or sell. A higher figure means more ",
+            ),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" from what the company has."),
+        ]),
         // C, "Return on assets".
-        low: Part::Written(&[Piece::Said("A loss gives a figure below zero.")]),
+        low: Part::Written(&[
+            Piece::Said("A "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" gives a figure below zero."),
+        ]),
         misleads: Part::Written(&[
             // C, "Who is not on the list", its first item, said of this
             // measure alone.
-            Piece::Said(
-                "Comparing banks, insurers, property trusts (REITs) and investment funds with \
-                 shops and factories on this figure would mislead. ",
-            ),
+            Piece::Said("Comparing "),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", property trusts ("),
+            Piece::Term {
+                words: "REITs",
+                of: Term::Reit,
+            },
+            Piece::Said(") and "),
+            Piece::Term {
+                words: "investment funds",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" with shops and factories on this figure would mislead. "),
             // C's record, "Consequences".
-            Piece::Said("A one-off loss counts in full. "),
+            Piece::Said("A "),
+            Piece::Term {
+                words: "one-off loss",
+                of: Term::OneTimeGain,
+            },
+            Piece::Said(" counts in full. "),
             // Follows from the definition of net income in
             // `canonical-concepts`: what the figure leaves out.
-            Piece::Said(
-                "But the results of a business the company has discontinued are left out, and so \
-                 is the part of the profit that belongs to outside owners of companies it \
-                 controls. ",
-            ),
+            Piece::Said("But the results of a "),
+            Piece::Term {
+                words: "business the company has discontinued",
+                of: Term::DiscontinuedBusiness,
+            },
+            Piece::Said(" are left out, and so is the part of the "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" that belongs to outside owners of companies it controls. "),
             A_DISCONTINUED_BUSINESS_COUNTED,
             A_QUARTER_BESIDE_A_YEAR,
             // Follows from the definition: which period it reads.
@@ -152,10 +204,17 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
                  a change that came and went in between is not seen. ",
             ),
             // C, "What the list does not tell you".
-            Piece::Said(
-                "It does not say whether a share is cheap, because cheapness needs a share price, \
-                 and this figure uses none.",
-            ),
+            Piece::Said("It does not say whether a "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" is cheap, because cheapness needs a "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(", and this figure uses none."),
         ]),
         source: Part::Written(&[
             Piece::Said("The CFA Institute's list of financial ratios: "),
@@ -163,6 +222,7 @@ pub(super) const RETURN_ON_ASSETS: Derivation = Derivation {
                 words: "Return on assets = Net income ÷ Average total assets",
                 cited: RETURN_ON_ASSETS_CITED,
             },
+            Piece::Beside(&[Term::NetIncome, Term::TotalAssets]),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -193,6 +253,7 @@ mod tests {
     use super::RETURN_ON_ASSETS;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -210,5 +271,24 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &RETURN_ON_ASSETS.entry;
+        let used = [
+            ("Net income", Term::NetIncome),
+            ("duration", Term::Duration),
+            ("total assets", Term::TotalAssets),
+            ("instants", Term::Instant),
+            ("profit", Term::Profit),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
