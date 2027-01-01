@@ -12,12 +12,16 @@ import unittest
 
 import vfi_boundary
 from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
     QObject,
+    QPointF,
+    Qt,
     QTemporaryDir,
     QTimer,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
 from vfi_shell import view_company, view_list, window
@@ -26,6 +30,8 @@ _SETTLE_MS = 50
 _GIVE_UP_AFTER_S = 60
 _COMPANIES = 28
 _DIGITS = 3
+# More presses than a row takes to be read to its foot.
+_MOST_TO_READ_ONE = 10
 
 # The places of the stand-in's table that the page is opened over, and those
 # of them that hold a year.
@@ -62,6 +68,12 @@ def _named(item, name):
 
 def _says(item, name):
     return [found.property("text") for found in _named(item, name)]
+
+
+def _strike(view, key):
+    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        QCoreApplication.sendEvent(view, QKeyEvent(
+            kind, key, Qt.KeyboardModifier.NoModifier))
 
 
 class HeadingsOverTheEngineTest(unittest.TestCase):
@@ -482,6 +494,63 @@ class OverTheEngineTest(unittest.TestCase):
             self.assertIs(
                 words == view_company.NOT_HELD, outcome is None)
         return True
+
+    def test_every_row_and_year_comes_into_sight_by_the_keyboard(self):
+        table, keys = (self.page.findChild(QQuickItem, name)
+                       for name in ("table", "tableKeys"))
+        higher = 0
+        for place in _PLACES:
+            if place in _OF_NO_YEAR:
+                continue
+            company = self.company(_cik(place))
+            self.model.pick({"company": company})
+            self.wait()
+            years = [year["closes_at"]["at"] for year in company["years"]]
+            for part in view_company.PARTS:
+                with self.subTest(place=place, part=part):
+                    self.model.turnTo(part)
+                    self.settle()
+                    keys.forceActiveFocus()
+                    rows = _named(self.page, "row")
+                    for row in rows:
+                        (name,) = _named(row, "measure")
+                        self.assertEqual(
+                            [other for other in _named(self.page, "measure")
+                             if other.property("font").underline()], [name])
+                        self.assert_in_sight(row, table)
+                        # A row higher than what is in sight is read to its
+                        # foot before it is left.
+                        on = keys.property("row")
+                        for _ in range(_MOST_TO_READ_ONE):
+                            if keys.property("row") == on:
+                                _strike(self.view, Qt.Key.Key_Down)
+                        higher += row.height() > table.height()
+                        foot = row.mapToItem(
+                            table, QPointF(0, row.height())).y()
+                        self.assertLessEqual(foot - 0.5, table.height())
+                    self.assertTrue(table.property("atYEnd"))
+                    seen = set()
+                    for _ in years:
+                        seen |= {title.property("text")
+                                 for title in _named(self.page, "title")
+                                 if title.parentItem().opacity() == 1}
+                        _strike(self.view, Qt.Key.Key_Left)
+                    self.assertEqual(seen, set(years))
+                    self.assertEqual(table.property("contentX"), 0)
+                    for _ in years:
+                        _strike(self.view, Qt.Key.Key_Right)
+                    self.assertTrue(table.property("atXEnd"))
+        self.assertGreater(higher, 0)
+        self.assertEqual([text for category, text in self.messages
+                          if not category.startswith("qt.")], [])
+
+    def assert_in_sight(self, row, table):
+        """A row stands whole in sight, or fills it where it is higher."""
+        at = row.mapRectToItem(table, row.boundingRect())
+        self.assertGreaterEqual(at.bottom() + 0.5, min(
+            table.height(), at.height()))
+        self.assertLessEqual(at.top() - 0.5, max(
+            0, table.height() - at.height()))
 
     def facts(self):
         return [text for fact in _named(self.page, "fact")

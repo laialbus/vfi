@@ -10,6 +10,9 @@ import QtQuick
 // The only lengths worked out are where things stand. No text of a figure is
 // read. A column of a drawing is as tall as the steps handed, on the side of
 // the zero line handed.
+//
+// The keyboard is led to it as to one thing, and is then on one of its rows,
+// whose name is underlined.
 Item {
     id: figures
 
@@ -31,9 +34,17 @@ Item {
     // Whether the last year is held in sight, which it is until the years are
     // moved.
     property bool atLast: true
+    // What the keyboard is led to.
+    readonly property Item keys: byKeys
 
-    onYearsChanged: atLast = true
-    onPartChanged: table.contentY = 0
+    onYearsChanged: {
+        atLast = true;
+        byKeys.row = 0;
+    }
+    onPartChanged: {
+        table.contentY = 0;
+        byKeys.row = 0;
+    }
 
     Item {
         height: figures.look.rowHeight
@@ -366,6 +377,8 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         contentWidth: figures.look.companyMeasure + heads.width
         contentHeight: rows.height
+        onHeightChanged: byKeys.sought()
+        onContentHeightChanged: byKeys.sought()
         onMovingHorizontallyChanged:
             figures.atLast = !movingHorizontally && atXEnd
 
@@ -377,12 +390,18 @@ Item {
             width: table.width
 
             Repeater {
+                id: entries
+
                 model: figures.view.rows
 
                 Column {
                     id: entry
 
+                    required property int index
                     required property var modelData
+                    // How far down it the name of the row ends.
+                    readonly property real nameEnds:
+                        row.y + named.y + name.height
                     readonly property string heading: modelData.heading ?? ""
 
                     Text {
@@ -450,6 +469,8 @@ Item {
                                 color: figures.look.ink
                                 font.family: figures.look.family
                                 font.pixelSize: figures.look.typeBody
+                                font.underline: byKeys.activeFocus
+                                    && byKeys.row === entry.index
                             }
 
                             Currency {
@@ -538,6 +559,205 @@ Item {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // It takes the keys for the table. A row is brought into sight with the
+    // heading over it.
+    Press {
+        id: byKeys
+
+        // The row the keyboard is on, by its place among those handed.
+        property int row: 0
+        // On through the rows or the years, or back.
+        property int step: 1
+        property bool byPage: false
+        // A row led away by a pointer is left for the first one in sight.
+        signal met()
+        // The row was come to, and its name is brought into sight.
+        signal reached()
+        // The row is kept in sight as the heights change.
+        signal sought()
+        signal moved()
+        signal slid()
+
+        objectName: "tableKeys"
+        width: 0
+        height: 0
+        look: figures.look
+        onActiveFocusChanged: {
+            if (activeFocus) {
+                met();
+                reached();
+            }
+        }
+        onMet: {
+            const foot = table.contentY + table.height;
+            const from = entries.itemAt(row);
+            if (from && from.y < foot && from.y + from.height > table.contentY)
+                return;
+            for (let at = 0; at < entries.count; ++at) {
+                const entry = entries.itemAt(at);
+                if (entry.y >= foot)
+                    return;
+                if (entry.y + entry.height > table.contentY)
+                    row = at;
+                if (entry.y >= table.contentY)
+                    return;
+            }
+        }
+        onReached: {
+            const entry = entries.itemAt(row);
+            if (entry && entry.height > table.height)
+                table.contentY = Math.max(
+                    entry.y, entry.y + entry.nameEnds - table.height);
+            else
+                sought();
+        }
+        onSought: {
+            const entry = activeFocus ? entries.itemAt(row) : null;
+            if (!entry)
+                return;
+            const begins = entry.y;
+            const ends = entry.y + entry.height - table.height;
+            table.contentY = Math.max(
+                Math.min(begins, ends),
+                Math.min(table.contentY, Math.max(begins, ends)));
+        }
+        onMoved: {
+            if (byPage)
+                met();
+            const entry = entries.itemAt(row);
+            if (!entry)
+                return;
+            const from = table.contentY;
+            const begins = entry.y;
+            const ends = entry.y + entry.height - table.height;
+            // A row higher than what is in sight is read on before it is left,
+            // with a line of what was read still in sight.
+            const on = step * (table.height > look.rowHeight
+                ? table.height - look.rowHeight : table.height);
+            if (ends > begins && from > begins - table.height
+                    && from < begins + entry.height
+                    && (step > 0 ? from < ends : from > begins)) {
+                table.contentY = Math.max(begins, Math.min(ends, from + on));
+                return;
+            }
+            let to = row + step;
+            // A page leads to the row farthest on that is whole in sight, and
+            // that row comes to stand at the other edge.
+            for (let at = to; byPage && at >= 0 && at < entries.count;
+                    at += step) {
+                const other = entries.itemAt(at);
+                if (step > 0 ? other.y + other.height > from + table.height
+                             : other.y < from)
+                    break;
+                to = at;
+            }
+            to = Math.max(0, Math.min(entries.count - 1, to));
+            // Past either end it stays, a high row at the foot of it too.
+            if (to === row) {
+                sought();
+                return;
+            }
+            row = to;
+            if (byPage) {
+                const other = entries.itemAt(row);
+                table.contentY = Math.max(0, Math.min(
+                    table.contentHeight - table.height,
+                    step > 0 ? other.y
+                             : other.y + other.height - table.height));
+            }
+            reached();
+        }
+        // One year more comes into sight, whole. A year wider than the room is
+        // read across first.
+        onSlid: {
+            const from = table.contentX;
+            let to = from;
+            for (let at = 0; at < columns.count; ++at) {
+                const year = columns.itemAt(at);
+                const ends = year.x + year.width - figures.room;
+                if (step < 0 && year.x < from)
+                    to = Math.max(year.x, from - figures.room);
+                if (step > 0 && ends > from) {
+                    to = Math.min(ends, from + figures.room);
+                    break;
+                }
+            }
+            if (to !== from) {
+                figures.atLast = false;
+                table.contentX = to;
+                figures.atLast = table.atXEnd;
+            }
+        }
+        Keys.onUpPressed: {
+            step = -1;
+            byPage = false;
+            moved();
+        }
+        Keys.onDownPressed: {
+            step = 1;
+            byPage = false;
+            moved();
+        }
+        Keys.onLeftPressed: {
+            step = -1;
+            slid();
+        }
+        Keys.onRightPressed: {
+            step = 1;
+            slid();
+        }
+
+        // The system says which keys these are. Where Home and End are among
+        // them, each is named twice, which Qt tells of as it does of a key
+        // that two things want.
+        Shortcut {
+            signal led()
+
+            enabled: byKeys.activeFocus
+            sequences: [StandardKey.MoveToStartOfDocument, "Home"]
+            onActivated: led()
+            onActivatedAmbiguously: led()
+            onLed: {
+                table.contentY = 0;
+                byKeys.row = 0;
+                byKeys.reached();
+            }
+        }
+
+        Shortcut {
+            signal led()
+
+            enabled: byKeys.activeFocus
+            sequences: [StandardKey.MoveToEndOfDocument, "End"]
+            onActivated: led()
+            onActivatedAmbiguously: led()
+            onLed: {
+                byKeys.row = Math.max(0, entries.count - 1);
+                byKeys.reached();
+            }
+        }
+
+        Shortcut {
+            enabled: byKeys.activeFocus
+            sequences: [StandardKey.MoveToPreviousPage]
+            onActivated: {
+                byKeys.step = -1;
+                byKeys.byPage = true;
+                byKeys.moved();
+            }
+        }
+
+        Shortcut {
+            enabled: byKeys.activeFocus
+            sequences: [StandardKey.MoveToNextPage]
+            onActivated: {
+                byKeys.step = 1;
+                byKeys.byPage = true;
+                byKeys.moved();
             }
         }
     }
