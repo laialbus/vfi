@@ -7,6 +7,7 @@ mod support;
 
 use std::collections::BTreeSet;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -986,4 +987,197 @@ fn the_condition_of_a_close_is_said_so_as_to_hold_for_every_metric_that_asks_it(
             assert!(!words.contains(of_some_alone), "{words}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        MARGIN,
+        [
+            &[],
+            &[
+                ("share price", Term("share_price")),
+                ("share", Term("share")),
+                (
+                    "discounted cash flow value per share",
+                    ExplainedBy::Metric("discounted_cash_flow_value_per_share"),
+                ),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+                ("margin of safety", Term("margin_of_safety")),
+            ],
+            &[
+                ("market", Term("market")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("market")),
+                ("margin", Term("margin_of_safety")),
+            ],
+            &[
+                ("market", Term("market")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("market")),
+            ],
+            &[
+                (
+                    "discounted cash flow value per share",
+                    ExplainedBy::Metric("discounted_cash_flow_value_per_share"),
+                ),
+                ("margin", Term("margin_of_safety")),
+                ("share price", Term("share_price")),
+                ("Shares", Term("share")),
+                ("issued", Term("issue")),
+                ("bought back", Term("buying_back_shares")),
+                (
+                    "dividend discount margin of safety",
+                    ExplainedBy::Metric("dividend_discount_margin_of_safety"),
+                ),
+                ("share price", Term("share_price")),
+                ("shares", Term("share")),
+                ("split", Term("split")),
+                ("filings", Term("filing")),
+                ("currency", Term("currency")),
+                ("per share", Term("share")),
+            ],
+            &[
+                ("Margin of Safety", Term("margin_of_safety")),
+                ("value a company", Term("valuation")),
+                (
+                    "discounted cash flow value per share",
+                    ExplainedBy::Metric("discounted_cash_flow_value_per_share"),
+                ),
+            ],
+        ],
+        &[
+            Term("share_price"),
+            Term("share"),
+            ExplainedBy::Metric("discounted_cash_flow_value_per_share"),
+            ExplainedBy::Concept(Concept::ShortTermInvestments),
+            Term("margin_of_safety"),
+            Term("market"),
+            Term("issue"),
+            Term("buying_back_shares"),
+            ExplainedBy::Metric("dividend_discount_margin_of_safety"),
+            Term("split"),
+            Term("filing"),
+            Term("currency"),
+            Term("valuation"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            Term("free_cash_flow"),
+            ExplainedBy::Concept(Concept::OperatingCashFlow),
+            ExplainedBy::Concept(Concept::CapitalExpenditure),
+            Term("forecast"),
+            Term("assumed_growth_rate"),
+            ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate"),
+            Term("discounted"),
+            ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+            Term("net_debt"),
+            Term("instant"),
+            ExplainedBy::Concept(Concept::DilutedSharesWeightedAverage),
+            Term("weighted_average"),
+            Term("preferred_claim"),
+            Term("non_controlling_interests"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_value_of_zero_or_below_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "non_positive_value_per_share",
+        [
+            &[("share", Term("share"))],
+            &[
+                ("debt", Term("debt")),
+                ("cash flows", Term("cash_flow")),
+                ("margin", Term("margin_of_safety")),
+                ("per share", Term("share")),
+            ],
+        ],
+        &[
+            Term("share"),
+            Term("debt"),
+            Term("cash_flow"),
+            Term("margin_of_safety"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_close_of_zero_or_below_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "non_positive_close",
+        [
+            &[("share price", Term("share_price"))],
+            &[
+                ("share price", Term("share_price")),
+                ("share", Term("share")),
+            ],
+        ],
+        &[Term("share_price"), Term("share")],
+    );
 }

@@ -69,23 +69,49 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
                   dividend_discount_base_years years ending at this year, grown once at \
                   dividend_discount_growth_rate, over dividend_discount_required_return less \
                   that rate.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::DividendDiscountValue,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::Mean,
+            Term::Dividend,
+            Term::Declared,
+            Term::Common,
+            Term::Regular,
+            Term::SpecialDividend,
+            Term::AssumedGrowthRate,
+            Term::RequiredReturn,
+        ],
         // D, here and below, is as the value's file has it. D, "Two metrics".
-        plain_name: Part::Written(&[
-            Piece::Said("Dividend discount "),
-            Piece::Term {
-                words: "margin of safety",
-                of: Term::MarginOfSafety,
-            },
-        ]),
+        plain_name: Part::Written(&[Piece::Said("Dividend discount margin of safety")]),
         measures: Part::Written(&[
             // D, "Two metrics" and "The margin of safety".
-            Piece::Said(
-                "How far the share price on the day chosen for prices is below the tool's \
-                 estimate of what one share is worth, as a part of that estimate. The estimate \
-                 is the dividend discount value per share, which is made from the dividends \
-                 declared on the share. ",
-            ),
+            Piece::Said("How far the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" on the day chosen for prices is below the tool's estimate of what one "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" is worth, as a part of that estimate. The estimate is the "),
+            Piece::Term {
+                words: "dividend discount value per share",
+                of: Term::DividendDiscountValue,
+            },
+            Piece::Said(", which is made from the "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" on the share. "),
             WHAT_A_MARGIN_IS,
             // D, "The proof the implementing tasks bring", its margin at a
             // price, over the value's own example.
@@ -143,11 +169,12 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
         misleads: Part::Written(&[
             // D, "How absence composes", item 4: "The margin is built on the
             // value."
-            Piece::Said(
-                "It is only as good as the estimate. Everything said under where the dividend \
-                 discount value per share misleads holds here too, and where that estimate is \
-                 too high, this ",
-            ),
+            Piece::Said("It is only as good as the estimate. Everything said under where the "),
+            Piece::Term {
+                words: "dividend discount value per share",
+                of: Term::DividendDiscountValue,
+            },
+            Piece::Said(" misleads holds here too, and where that estimate is too high, this "),
             Piece::Term {
                 words: "margin",
                 of: Term::MarginOfSafety,
@@ -159,15 +186,26 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
             // T."
             NOT_BROUGHT_UP_TO_THE_PRICE,
             // D, "What no check can see", "A split inside the window."
+            Piece::Said("The tool leaves a blank where the "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" were "),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
             Piece::Said(
-                "The tool leaves a blank where the shares were split after the year ended, and \
-                 does not see a split within the years averaged. ",
+                " after the year ended, and does not see a split within the years averaged. ",
             ),
             // D, "Consequences", "Harder", "Two margins".
-            Piece::Said(
-                "The discounted cash flow margin of safety rests on another estimate, so the two \
-                 can differ for one company. ",
-            ),
+            Piece::Said("The "),
+            Piece::Term {
+                words: "discounted cash flow margin of safety",
+                of: Term::DiscountedCashFlowMarginOfSafety,
+            },
+            Piece::Said(" rests on another estimate, so the two can differ for one company. "),
             // Follows from the definition: for which company it is blank.
             Piece::Said("There is no figure where there is no estimate. "),
             BLANK_WITHOUT_A_PRICE,
@@ -176,10 +214,22 @@ pub(super) const DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY: Derivation = Derivation {
         source: Part::Written(&[
             THE_FORM_IS_THE_TOOLS,
             // The value's own source part.
-            Piece::Said(
-                "The estimate follows the chapter on dividend discount models in Damodaran's \
-                 book Investment Valuation, as the dividend discount value per share says.",
-            ),
+            Piece::Said("The estimate follows the chapter on "),
+            Piece::Term {
+                words: "dividend discount models",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said(" in Damodaran's book Investment "),
+            Piece::Term {
+                words: "Valuation",
+                of: Term::Valuation,
+            },
+            Piece::Said(", as the "),
+            Piece::Term {
+                words: "dividend discount value per share",
+                of: Term::DividendDiscountValue,
+            },
+            Piece::Said(" says."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -224,6 +274,7 @@ mod tests {
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::dividend_discount_value_per_share::DIVIDEND_DISCOUNT_VALUE_PER_SHARE;
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -301,5 +352,32 @@ mod tests {
             })
             .count();
         assert_eq!(named, 1);
+    }
+
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_DISCOUNT_MARGIN_OF_SAFETY.entry;
+        let used = [
+            (
+                "dividend discount value per share",
+                Term::DividendDiscountValue,
+            ),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("the mean", Term::Mean),
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("common share", Term::Common),
+            ("regular", Term::Regular),
+            ("special", Term::SpecialDividend),
+            ("dividend_discount_growth_rate", Term::AssumedGrowthRate),
+            ("dividend_discount_required_return", Term::RequiredReturn),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

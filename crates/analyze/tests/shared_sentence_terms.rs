@@ -343,6 +343,7 @@ fn the_sentences_the_multiples_of_a_price_share_name_their_terms() {
                     ("shares", Term("share")),
                     ("split", Term("split")),
                     ("filings", Term("filing")),
+                    ("currency", Term("currency")),
                 ],
             ),
         ],

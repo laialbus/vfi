@@ -130,11 +130,29 @@ pub(super) const ZERO_CAPITAL_EMPLOYED_SAID: Sentence = Sentence {
     )]),
     // K, "Capital employed"; and R's record, under Alternatives: at zero, "an
     // undefined division".
-    account: Some(Part::Written(&[Piece::Said(
-        "What a company owns, less its bills due within a year, is called its capital employed. \
-         The return on it is the profit for each dollar of that capital, and nothing can be \
-         divided by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("What a company owns, less its bills due within a year, is called its "),
+        Piece::Term {
+            words: "capital employed",
+            of: Term::CapitalEmployed,
+        },
+        Piece::Said(". The "),
+        Piece::Term {
+            words: "return",
+            of: Term::Return,
+        },
+        Piece::Said(" on it is the "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" for each dollar of that "),
+        Piece::Term {
+            words: "capital",
+            of: Term::Capital,
+        },
+        Piece::Said(", and nothing can be divided by zero."),
+    ])),
 };
 
 /// The average capital employed a metric divides by is below zero. A return
@@ -153,11 +171,22 @@ pub(super) const NEGATIVE_CAPITAL_EMPLOYED_SAID: Sentence = Sentence {
          the period.",
     )]),
     // R, "Why one over a negative equity misleads", of K's capital employed.
-    account: Some(Part::Written(&[Piece::Said(
-        "What a company owns, less its bills due within a year, is called its capital employed. \
-         It is below zero where those bills come to more than everything the company owns. \
-         Dividing by a number below zero flips the sign, so a loss comes out as a gain.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("What a company owns, less its bills due within a year, is called its "),
+        Piece::Term {
+            words: "capital employed",
+            of: Term::CapitalEmployed,
+        },
+        Piece::Said(
+            ". It is below zero where those bills come to more than everything the company owns. \
+             Dividing by a number below zero flips the sign, so a ",
+        ),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" comes out as a gain."),
+    ])),
 };
 
 /// The average invested capital a metric divides by is zero, and no ratio to
@@ -169,17 +198,54 @@ pub(super) const ZERO_INVESTED_CAPITAL_SAID: Sentence = Sentence {
     name: ZERO_INVESTED_CAPITAL,
     carries: &[],
     // R, "What you see instead", said of K's invested capital at zero.
-    said: Part::Written(&[Piece::Said(
-        "The owners' stake and the debt, less cash and short-term investments, came to zero on \
-         average over the period.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The owners' stake and the "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(", less cash and "),
+        Piece::Term {
+            words: "short-term investments",
+            of: Term::ShortTermInvestments,
+        },
+        Piece::Said(", came to zero on average over the period."),
+    ]),
     // K, "Invested capital"; and R's record, under Alternatives: at zero, "an
     // undefined division".
-    account: Some(Part::Written(&[Piece::Said(
-        "The owners' stake in a company and its debt, less its cash and short-term investments, \
-         are called its invested capital. The return on it is the profit for each dollar of that \
-         capital, and nothing can be divided by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The owners' stake in a company and its "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(", less its cash and "),
+        Piece::Term {
+            words: "short-term investments",
+            of: Term::ShortTermInvestments,
+        },
+        Piece::Said(", are called its "),
+        Piece::Term {
+            words: "invested capital",
+            of: Term::InvestedCapital,
+        },
+        Piece::Said(". The "),
+        Piece::Term {
+            words: "return",
+            of: Term::Return,
+        },
+        Piece::Said(" on it is the "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" for each dollar of that "),
+        Piece::Term {
+            words: "capital",
+            of: Term::Capital,
+        },
+        Piece::Said(", and nothing can be divided by zero."),
+    ])),
 };
 
 /// The average invested capital a metric divides by is below zero. A return
@@ -193,18 +259,48 @@ pub(super) const NEGATIVE_INVESTED_CAPITAL_SAID: Sentence = Sentence {
     name: NEGATIVE_INVESTED_CAPITAL,
     carries: &[],
     // R, "What you see instead", said of K's invested capital.
-    said: Part::Written(&[Piece::Said(
-        "The owners' stake and the debt, less cash and short-term investments, came to below zero \
-         on average over the period.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The owners' stake and the "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(", less cash and "),
+        Piece::Term {
+            words: "short-term investments",
+            of: Term::ShortTermInvestments,
+        },
+        Piece::Said(", came to below zero on average over the period."),
+    ]),
     // K, "Invested capital"; and R, "Why one over a negative equity
     // misleads".
-    account: Some(Part::Written(&[Piece::Said(
-        "The owners' stake in a company and its debt, less its cash and short-term investments, \
-         are called its invested capital. It is below zero where a company's cash and short-term \
-         investments come to more than its owners' stake and its debt. Dividing by a number below \
-         zero flips the sign, so a loss comes out as a gain.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The owners' stake in a company and its "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(", less its cash and "),
+        Piece::Term {
+            words: "short-term investments",
+            of: Term::ShortTermInvestments,
+        },
+        Piece::Said(", are called its "),
+        Piece::Term {
+            words: "invested capital",
+            of: Term::InvestedCapital,
+        },
+        Piece::Said(
+            ". It is below zero where a company's cash and short-term investments come to more \
+             than its owners' stake and its debt. Dividing by a number below zero flips the sign, \
+             so a ",
+        ),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" comes out as a gain."),
+    ])),
 };
 
 /// Pretax income is zero or negative: there is no profit for the effective
@@ -215,15 +311,51 @@ pub(super) const NON_POSITIVE_PRETAX_INCOME_SAID: Sentence = Sentence {
     name: NON_POSITIVE_PRETAX_INCOME,
     carries: &[],
     // K, "The effective tax rate at its edges", its first two edges.
-    said: Part::Written(&[Piece::Said(
-        "The company made no profit before tax, so there is no tax rate to use.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The company made no "),
+        Piece::Term {
+            words: "profit before tax",
+            of: Term::PretaxIncome,
+        },
+        Piece::Said(", so there is no "),
+        Piece::Term {
+            words: "tax rate",
+            of: Term::EffectiveTaxRate,
+        },
+        Piece::Said(" to use."),
+    ]),
     // The same, and "No rate is a setting."
-    account: Some(Part::Written(&[Piece::Said(
-        "The tax rate here is the part of a company's profit that is charged as tax. Where the \
-         profit before tax was zero, or was a loss, there is no profit for tax to be a part of. \
-         The tool does not put another rate in its place.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "tax rate",
+            of: Term::EffectiveTaxRate,
+        },
+        Piece::Said(" here is the part of a company's "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" that is charged as "),
+        Piece::Term {
+            words: "tax",
+            of: Term::IncomeTaxExpense,
+        },
+        Piece::Said(". Where the "),
+        Piece::Term {
+            words: "profit before tax",
+            of: Term::PretaxIncome,
+        },
+        Piece::Said(" was zero, or was a "),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(
+            ", there is no profit for tax to be a part of. The tool does not put another rate in \
+             its place.",
+        ),
+    ])),
 };
 
 /// Pretax income is positive and the effective tax rate is below zero or
@@ -234,16 +366,37 @@ pub(super) const TAX_RATE_OUTSIDE_ZERO_TO_ONE_SAID: Sentence = Sentence {
     name: TAX_RATE_OUTSIDE_ZERO_TO_ONE,
     carries: &[],
     // K, "The effective tax rate at its edges", its last two edges.
-    said: Part::Written(&[Piece::Said(
-        "The tax charged was below zero, or was more than the whole profit before tax.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "tax",
+            of: Term::IncomeTaxExpense,
+        },
+        Piece::Said(" charged was below zero, or was more than the whole "),
+        Piece::Term {
+            words: "profit before tax",
+            of: Term::PretaxIncome,
+        },
+        Piece::Said("."),
+    ]),
     // The same: "A share of a profit lies between none of it and all of it."
-    account: Some(Part::Written(&[Piece::Said(
-        "The part of a profit that is charged as tax lies between none of it and all of it. \
-         Outside that, the period's tax is made up mostly of amounts that belong to other periods, \
-         so it is not a tax on this period's profit. The tool does not put another rate in its \
-         place.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The part of a "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" that is charged as "),
+        Piece::Term {
+            words: "tax",
+            of: Term::IncomeTaxExpense,
+        },
+        Piece::Said(
+            " lies between none of it and all of it. Outside that, the period's tax is made up \
+             mostly of amounts that belong to other periods, so it is not a tax on this period's \
+             profit. The tool does not put another rate in its place.",
+        ),
+    ])),
 };
 
 /// The one concept a `NotApplicable` lets contribute nothing, and only inside
