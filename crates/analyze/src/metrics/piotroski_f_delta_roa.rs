@@ -72,7 +72,7 @@ pub(super) const PIOTROSKI_F_DELTA_ROA: Derivation = Derivation {
                         underlying ability to generate positive future cash flows",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
-            Piece::Beside(&[Term::Earnings]),
+            Piece::Beside(&[Term::Earnings, Term::CashFlow]),
             Piece::Said("."),
         ]),
         low: Part::Written(&[

@@ -98,7 +98,7 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
                 words: "a bad signal about future profitability and returns",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
-            Piece::Beside(&[Term::TotalReturn]),
+            Piece::Beside(&[Term::Profitability, Term::TotalReturn]),
             Piece::Said("."),
         ]),
         misleads: Part::Written(&[

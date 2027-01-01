@@ -31,7 +31,7 @@ const OPERATING_INCOME: ExplainedBy = ExplainedBy::Concept(Concept::OperatingInc
 const REVENUE: ExplainedBy = ExplainedBy::Concept(Concept::Revenue);
 
 /// Each entry the owner added, by its name and the term as it is read.
-const ADDED: [(&str, &str); 36] = [
+const ADDED: [(&str, &str); 46] = [
     ("currency", "currency"),
     ("exchange_rate", "exchange rate"),
     ("price_source", "price source"),
@@ -68,6 +68,16 @@ const ADDED: [(&str, &str); 36] = [
     ("overpriced", "overpriced"),
     ("assumed_growth_rate", "assumed growth rate"),
     ("federal_reserve", "Federal Reserve"),
+    ("value_investing", "value investing"),
+    ("options", "options"),
+    ("growth_company", "growth company"),
+    ("cash_flow", "cash flow"),
+    ("profitability", "profitability"),
+    ("income_statement", "income statement"),
+    ("operating_expenses", "operating expenses"),
+    ("principal", "principal"),
+    ("deposits", "deposits"),
+    ("recession", "recession"),
 ];
 
 /// What each part that has had its pass names, whole.
@@ -160,6 +170,7 @@ const PASSED: &[Part] = &[
             ("commercial paper", Term("commercial_paper")),
             ("finance leases", Term("finance_lease")),
             ("bank", Term("bank")),
+            ("deposits", Term("deposits")),
             ("operating leases", Term("operating_lease")),
         ],
     ),
@@ -389,6 +400,17 @@ const PASSED: &[Part] = &[
     ),
     ("term at_book source", &[(PASSAGE, Term("book_value"))]),
     (
+        "term profit source",
+        &[(PASSAGE, Term("operating_expenses")), (PASSAGE, REVENUE)],
+    ),
+    (
+        "term operating_lease source",
+        &[
+            (PASSAGE, Term("operating_expenses")),
+            ("debt", Term("debt")),
+        ],
+    ),
+    (
         "term margin explanation",
         &[
             ("sales", REVENUE),
@@ -556,6 +578,9 @@ fn each_term_the_owner_added_has_an_entry_and_the_words_left_out_have_none() {
         "monetary policy",
         "estimate of value",
         "report",
+        "factor costs",
+        "portfolio formation",
+        "financial expenses",
     ] {
         assert!(
             entries.iter().all(|(_, term)| *term != left_out),

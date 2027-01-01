@@ -819,6 +819,7 @@ fn the_score_names_each_term_it_uses() {
                 ("bought back", Term("buying_back_shares")),
                 ("market value", Term("market_capitalisation")),
                 ("book value", Term("book_value")),
+                ("growth company", Term("growth_company")),
                 ("banks", Term("bank")),
                 ("insurers", Term("insurer")),
                 ("investment companies", Term("investment_company")),
@@ -827,7 +828,10 @@ fn the_score_names_each_term_it_uses() {
                 ("current assets", CURRENT_ASSETS),
                 ("current liabilities", CURRENT_LIABILITIES),
             ],
-            &[(PASSAGE, Term("signal"))],
+            &[
+                ("value investing", Term("value_investing")),
+                (PASSAGE, Term("signal")),
+            ],
         ],
         &[
             Term("signal"),
@@ -838,6 +842,7 @@ fn the_score_names_each_term_it_uses() {
             Term("buying_back_shares"),
             Term("market_capitalisation"),
             Term("book_value"),
+            Term("growth_company"),
             Term("bank"),
             Term("insurer"),
             Term("investment_company"),
@@ -845,6 +850,7 @@ fn the_score_names_each_term_it_uses() {
             GROSS_PROFIT,
             CURRENT_ASSETS,
             CURRENT_LIABILITIES,
+            Term("value_investing"),
         ],
     );
 }

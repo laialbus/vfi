@@ -158,7 +158,10 @@ const EXPECTED: &[Expected] = &[
           subtracted from revenues>, and other costs after them. That a profit is not the same as \
           cash is the tool's own reading of when it says a sale is counted.",
         places: &[(APPENDIX, "printed page A2-12")],
-        named: &[ExplainedBy::Concept(Concept::Revenue)],
+        named: &[
+            ExplainedBy::Term("operating_expenses"),
+            ExplainedBy::Concept(Concept::Revenue),
+        ],
     },
     Expected {
         name: "loss",
@@ -573,7 +576,10 @@ const EXPECTED: &[Expected] = &[
             (APPENDIX, "printed page A2-9"),
             (APPENDIX, "printed page A2-9"),
         ],
-        named: &[ExplainedBy::Term("debt")],
+        named: &[
+            ExplainedBy::Term("debt"),
+            ExplainedBy::Term("operating_expenses"),
+        ],
     },
     Expected {
         name: "geometric_average",

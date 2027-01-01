@@ -60,8 +60,15 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
             },
             Piece::Said(
                 ". The tool judges it by the average number of shares over the year, with those \
-                 that options and the like could add. It is 1 where that number did not rise from \
-                 the year before, and 0 where it did.",
+                 that ",
+            ),
+            Piece::Term {
+                words: "options",
+                of: Term::Options,
+            },
+            Piece::Said(
+                " and the like could add. It is 1 where that number did not rise from the year \
+                 before, and 0 where it did.",
             ),
         ]),
         high: Part::Written(&[
@@ -136,10 +143,15 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
                 words: "loss",
                 of: Term::Loss,
             },
+            Piece::Said(", because "),
+            Piece::Term {
+                words: "options",
+                of: Term::Options,
+            },
             Piece::Said(
-                ", because options are not counted in a year of loss. It can show 0 where no \
-                 shares were issued: when options begin to count, when shares issued late in the \
-                 year before count for the whole of this one, or when a share ",
+                " are not counted in a year of loss. It can show 0 where no shares were issued: \
+                 when options begin to count, when shares issued late in the year before count for \
+                 the whole of this one, or when a share ",
             ),
             Piece::Term {
                 words: "split",

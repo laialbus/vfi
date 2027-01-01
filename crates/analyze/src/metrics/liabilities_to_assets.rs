@@ -131,10 +131,12 @@ pub(super) const LIABILITIES_TO_ASSETS: Derivation = Derivation {
                 words: "bank",
                 of: Term::Bank,
             },
-            Piece::Said(
-                " owes is its customers' deposits, which is how a bank is funded. Comparing \
-                 banks, ",
-            ),
+            Piece::Said(" owes is its customers' "),
+            Piece::Term {
+                words: "deposits",
+                of: Term::Deposits,
+            },
+            Piece::Said(", which is how a bank is funded. Comparing banks, "),
             Piece::Term {
                 words: "insurers",
                 of: Term::Insurer,

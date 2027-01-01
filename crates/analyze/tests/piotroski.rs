@@ -509,6 +509,7 @@ fn the_signal_for_a_profit_names_each_term_it_uses() {
             &[("profit", Term("profit"))],
             &[
                 ("profit", Term("profit")),
+                (PASSAGE, Term("cash_flow")),
                 (PASSAGE, OPERATING_CASH_FLOW),
                 (PASSAGE, Term("profit")),
             ],
@@ -524,6 +525,7 @@ fn the_signal_for_a_profit_names_each_term_it_uses() {
                 ("book value", Term("book_value")),
             ],
             &[
+                ("value investing", Term("value_investing")),
                 (PASSAGE, NET_INCOME),
                 (PASSAGE, Term("extraordinary_items")),
                 (PASSAGE, OPERATING_CASH_FLOW),
@@ -534,11 +536,13 @@ fn the_signal_for_a_profit_names_each_term_it_uses() {
         &[
             Term("signal"),
             Term("profit"),
+            Term("cash_flow"),
             OPERATING_CASH_FLOW,
             Term("loss"),
             Term("discontinued_business"),
             Term("market_capitalisation"),
             Term("book_value"),
+            Term("value_investing"),
             NET_INCOME,
             Term("extraordinary_items"),
             Term("scaled_by"),
@@ -558,7 +562,11 @@ fn the_signal_for_cash_names_each_term_it_uses() {
                 ("cash from operations", OPERATING_CASH_FLOW),
             ],
             &[],
-            &[(PASSAGE, OPERATING_CASH_FLOW), (PASSAGE, Term("profit"))],
+            &[
+                (PASSAGE, Term("cash_flow")),
+                (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("profit")),
+            ],
             &[],
             &[
                 ("signals", Term("signal")),
@@ -566,6 +574,7 @@ fn the_signal_for_cash_names_each_term_it_uses() {
                 ("book value", Term("book_value")),
             ],
             &[
+                ("value investing", Term("value_investing")),
                 (PASSAGE, NET_INCOME),
                 (PASSAGE, Term("extraordinary_items")),
                 (PASSAGE, OPERATING_CASH_FLOW),
@@ -576,9 +585,11 @@ fn the_signal_for_cash_names_each_term_it_uses() {
         &[
             Term("signal"),
             OPERATING_CASH_FLOW,
+            Term("cash_flow"),
             Term("profit"),
             Term("market_capitalisation"),
             Term("book_value"),
+            Term("value_investing"),
             NET_INCOME,
             Term("extraordinary_items"),
             Term("scaled_by"),
@@ -600,6 +611,7 @@ fn the_signal_for_cash_above_profit_names_each_term_it_uses() {
                 ("profit", Term("profit")),
                 (PASSAGE, Term("profit")),
                 (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("profitability")),
                 (PASSAGE, Term("total_return")),
             ],
             &[
@@ -614,6 +626,7 @@ fn the_signal_for_cash_above_profit_names_each_term_it_uses() {
                 ("book value", Term("book_value")),
             ],
             &[
+                ("value investing", Term("value_investing")),
                 (PASSAGE, NET_INCOME),
                 (PASSAGE, Term("extraordinary_items")),
                 (PASSAGE, OPERATING_CASH_FLOW),
@@ -626,11 +639,13 @@ fn the_signal_for_cash_above_profit_names_each_term_it_uses() {
             Term("signal"),
             Term("profit"),
             OPERATING_CASH_FLOW,
+            Term("profitability"),
             Term("total_return"),
             Term("loss"),
             Term("discontinued_business"),
             Term("market_capitalisation"),
             Term("book_value"),
+            Term("value_investing"),
             NET_INCOME,
             Term("extraordinary_items"),
             Term("scaled_by"),

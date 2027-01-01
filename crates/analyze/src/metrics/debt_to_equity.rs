@@ -159,7 +159,12 @@ pub(super) const DEBT_TO_EQUITY: Derivation = Derivation {
                 words: "bank",
                 of: Term::Bank,
             },
-            Piece::Said(", its customers' deposits are not counted as debt. "),
+            Piece::Said(", its customers' "),
+            Piece::Term {
+                words: "deposits",
+                of: Term::Deposits,
+            },
+            Piece::Said(" are not counted as debt. "),
             // K, "Industries differ", of debt alone.
             Piece::Term {
                 words: "Industries",

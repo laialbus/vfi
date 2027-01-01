@@ -58,6 +58,7 @@ pub(in crate::terms) const OPERATING_LEASE: Explanation = Explanation {
             words: "treated as an operating expense",
             cited: appendix!("A2-9"),
         },
+        Piece::Beside(&[Term::OperatingExpenses]),
         Piece::Said(". Leaving what is still owed out of "),
         Piece::Term {
             words: "debt",
@@ -321,3 +322,13 @@ pub(in crate::terms) const PEAK_YEAR: Explanation = unexplained("peak_year");
 pub(in crate::terms) const OVERPRICED: Explanation = unexplained("overpriced");
 pub(in crate::terms) const ASSUMED_GROWTH_RATE: Explanation = unexplained("assumed_growth_rate");
 pub(in crate::terms) const FEDERAL_RESERVE: Explanation = unexplained("federal_reserve");
+pub(in crate::terms) const VALUE_INVESTING: Explanation = unexplained("value_investing");
+pub(in crate::terms) const OPTIONS: Explanation = unexplained("options");
+pub(in crate::terms) const GROWTH_COMPANY: Explanation = unexplained("growth_company");
+pub(in crate::terms) const CASH_FLOW: Explanation = unexplained("cash_flow");
+pub(in crate::terms) const PROFITABILITY: Explanation = unexplained("profitability");
+pub(in crate::terms) const INCOME_STATEMENT: Explanation = unexplained("income_statement");
+pub(in crate::terms) const OPERATING_EXPENSES: Explanation = unexplained("operating_expenses");
+pub(in crate::terms) const PRINCIPAL: Explanation = unexplained("principal");
+pub(in crate::terms) const DEPOSITS: Explanation = unexplained("deposits");
+pub(in crate::terms) const RECESSION: Explanation = unexplained("recession");

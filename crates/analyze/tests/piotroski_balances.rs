@@ -721,7 +721,11 @@ fn the_signal_for_less_debt_names_each_term_it_uses() {
                 ("market value", Term("market_capitalisation")),
                 ("book value", Term("book_value")),
             ],
-            &[(PASSAGE, LONG_TERM_DEBT), (PASSAGE, TOTAL_ASSETS)],
+            &[
+                ("value investing", Term("value_investing")),
+                (PASSAGE, LONG_TERM_DEBT),
+                (PASSAGE, TOTAL_ASSETS),
+            ],
         ],
         &[
             Term("signal"),
@@ -732,6 +736,7 @@ fn the_signal_for_less_debt_names_each_term_it_uses() {
             Term("lender"),
             Term("market_capitalisation"),
             Term("book_value"),
+            Term("value_investing"),
             Term("current_portion"),
             Term("instant"),
         ],
@@ -761,7 +766,10 @@ fn the_signal_for_a_higher_current_ratio_names_each_term_it_uses() {
                 ("market value", Term("market_capitalisation")),
                 ("book value", Term("book_value")),
             ],
-            &[(PASSAGE, ExplainedBy::Metric("current_ratio"))],
+            &[
+                ("value investing", Term("value_investing")),
+                (PASSAGE, ExplainedBy::Metric("current_ratio")),
+            ],
         ],
         &[
             Term("signal"),
@@ -775,6 +783,7 @@ fn the_signal_for_a_higher_current_ratio_names_each_term_it_uses() {
             CURRENT_LIABILITIES,
             Term("market_capitalisation"),
             Term("book_value"),
+            Term("value_investing"),
             Term("instant"),
         ],
     );

@@ -407,6 +407,16 @@ terms! {
     AssumedGrowthRate: here(added::ASSUMED_GROWTH_RATE),
         ["assumed growth rate", "growth rate", "growth rates"];
     FederalReserve: here(added::FEDERAL_RESERVE), ["Federal Reserve"];
+    ValueInvesting: here(added::VALUE_INVESTING), ["value investing"];
+    Options: here(added::OPTIONS), ["options", "option"];
+    GrowthCompany: here(added::GROWTH_COMPANY), ["growth company", "growth companies"];
+    CashFlow: here(added::CASH_FLOW), ["cash flow", "cash flows"];
+    Profitability: here(added::PROFITABILITY), ["profitability"];
+    IncomeStatement: here(added::INCOME_STATEMENT), ["income statement", "income statements"];
+    OperatingExpenses: here(added::OPERATING_EXPENSES), ["operating expenses", "operating expense"];
+    Principal: here(added::PRINCIPAL), ["principal"];
+    Deposits: here(added::DEPOSITS), ["deposits", "deposit"];
+    Recession: here(added::RECESSION), ["recession", "recessions"];
 
     // The other figures of the tool that a part of another entry names.
     GrossMargin: metric("gross_margin"), ["gross margin"];
