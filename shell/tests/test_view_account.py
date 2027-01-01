@@ -400,9 +400,9 @@ class _InAMode:
         return item.property("color").name()
 
     def test_with_no_figure_told_it_shows_its_name_and_one_sentence(self):
-        for model in (self.model, None):
-            with self.subTest(model=model):
-                if model is None:
+        for handed_a_model in (True, False):
+            with self.subTest(handed_a_model=handed_a_model):
+                if not handed_a_model:
                     self.open(None)
 
                 self.show()
