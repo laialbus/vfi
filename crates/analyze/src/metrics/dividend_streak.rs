@@ -42,7 +42,8 @@ const SHORTER_TRACK_RECORDS: Piece = Piece::Quoted {
     cited: SELECT_BLUE_CHIP_UNINTERRUPTED_DIVIDENDS_CITED,
 };
 
-const SHORTER_TRACK_RECORDS_TERMS: Piece = Piece::Beside(&[Term::Earnings, Term::Dividend]);
+const SHORTER_TRACK_RECORDS_TERMS: Piece =
+    Piece::Beside(&[Term::PriceVolatility, Term::Earnings, Term::Dividend]);
 
 const BUT_IT_ALSO_WRITES: Piece = Piece::Said(" But it also writes: ");
 

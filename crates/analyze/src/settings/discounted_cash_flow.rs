@@ -214,7 +214,12 @@ impl Says for GrowthRate {
                 words: "Discounted cash flow",
                 of: Term::DiscountedCashFlow,
             },
-            Piece::Said(" growth rate over the "),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "growth rate",
+                of: Term::AssumedGrowthRate,
+            },
+            Piece::Said(" over the "),
             Piece::Term {
                 words: "forecast",
                 of: Term::Forecast,
@@ -405,7 +410,12 @@ impl Says for TerminalGrowthRate {
                 words: "inflation",
                 of: Term::Inflation,
             },
-            Piece::Said(" the Federal Reserve takes as its goal. A "),
+            Piece::Said(" the "),
+            Piece::Term {
+                words: "Federal Reserve",
+                of: Term::FederalReserve,
+            },
+            Piece::Said(" takes as its goal. A "),
             Piece::Term {
                 words: "perpetuity",
                 of: Term::Perpetuity,
@@ -443,6 +453,7 @@ impl Says for TerminalGrowthRate {
             Piece::Beside(&[
                 Term::Inflation,
                 Term::ConsumptionPriceIndex,
+                Term::FederalReserve,
                 Term::FederalReserveMandates,
             ]),
         ])),

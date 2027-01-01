@@ -25,10 +25,19 @@ pub(super) const ZERO_EBITDA_SAID: Sentence = Sentence {
     name: ZERO_EBITDA,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "Earnings before interest, taxes, depreciation and amortization (EBITDA) were zero for the \
-         year.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("Earnings before interest, taxes, "),
+        Piece::Term {
+            words: "depreciation and amortization",
+            of: Term::DepreciationAndAmortisation,
+        },
+        Piece::Said(" ("),
+        Piece::Term {
+            words: "EBITDA",
+            of: Term::Ebitda,
+        },
+        Piece::Said(") were zero for the year."),
+    ]),
     // E, "The two denominators" and "The `declined` conditions", "A zero
     // denominator".
     account: Some(Part::Written(&[
@@ -50,8 +59,13 @@ pub(super) const WHAT_EBITDA_ADDS_BACK: Piece = Piece::Shared(&[
     },
     Piece::Said(
         " are what a company charges to the year for the tangible and the intangible things it \
-         owns. EBITDA is its ",
+         owns. ",
     ),
+    Piece::Term {
+        words: "EBITDA",
+        of: Term::Ebitda,
+    },
+    Piece::Said(" is its "),
     Piece::Term {
         words: "operating income",
         of: Term::OperatingIncome,

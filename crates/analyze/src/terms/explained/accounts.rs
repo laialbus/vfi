@@ -129,6 +129,7 @@ pub(in crate::terms) const AT_BOOK: Explanation = Explanation {
             words: "This historical cost is called the book value",
             cited: appendix!("A2-4"),
         },
+        Piece::Beside(&[Term::BookValue]),
         Piece::Said(
             ". That at book means at that value, for whatever is counted so, is the tool's own \
              reading.",
@@ -169,11 +170,17 @@ pub(in crate::terms) const PLANT: Explanation = unexplained("plant");
 // is what a margin of safety's own form measures.
 pub(in crate::terms) const MARGIN: Explanation = Explanation {
     name: "margin",
-    explanation: Part::Written(&[Piece::Said(
-        "A margin is the part of a company's sales that is left once costs are taken off. Which \
-         costs are taken off depends on which margin it is. In a margin of safety, or a margin \
-         for error, the word means something else: room to spare.",
-    )]),
+    explanation: Part::Written(&[
+        Piece::Said(
+            "A margin is the part of a company's sales that is left once costs are taken off. \
+             Which costs are taken off depends on which margin it is. In a ",
+        ),
+        Piece::Term {
+            words: "margin of safety",
+            of: Term::MarginOfSafety,
+        },
+        Piece::Said(", or a margin for error, the word means something else: room to spare."),
+    ]),
     source: Part::Written(&[
         Piece::Said(
             "Damodaran's table of financial ratios, which has a row for each kind and gives the \

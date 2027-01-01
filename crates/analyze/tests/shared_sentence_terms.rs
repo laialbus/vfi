@@ -231,8 +231,8 @@ fn the_free_cash_flow_passage_has_its_terms_beside_it() {
     }
 }
 
-/// The margin these speak of is one of safety, which no entry for a term
-/// explains, so none of them names a margin.
+/// The margin these speak of is one of safety, and none names the margin that
+/// is a part of sales.
 #[test]
 fn the_sentences_the_margins_of_safety_share_name_their_terms() {
     const OF: &str = "discounted_cash_flow_margin_of_safety";
@@ -266,7 +266,11 @@ fn the_sentences_the_margins_of_safety_share_name_their_terms() {
                 "draw any conclusions",
                 &[(PASSAGE, Term("market"))],
             ),
-            (". So a wide margin", "is no safety.", &[]),
+            (
+                ". So a wide margin",
+                "is no safety.",
+                &[("margin", Term("margin_of_safety"))],
+            ),
         ],
     );
     names_in(
@@ -296,7 +300,11 @@ fn the_sentences_the_margins_of_safety_share_name_their_terms() {
     names_in(
         OF,
         "source",
-        &[("The form is the tool's own", "read for this tool. ", &[])],
+        &[(
+            "The form is the tool's own",
+            "read for this tool. ",
+            &[("Margin of Safety", Term("margin_of_safety"))],
+        )],
     );
 }
 
@@ -379,6 +387,7 @@ fn the_sentences_the_multiples_of_an_enterprise_value_share_name_their_terms() {
             "those charges added back. ",
             &[
                 ("Depreciation and amortization", DEPRECIATION),
+                ("EBITDA", Term("ebitda")),
                 ("operating income", OPERATING_INCOME),
                 ("profit", Term("profit")),
                 ("interest", INTEREST),

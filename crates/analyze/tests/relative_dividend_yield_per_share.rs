@@ -1090,6 +1090,8 @@ fn the_relative_yield_names_each_term_it_uses() {
             ("shares", Term("share")),
             ("yield", ExplainedBy::Metric("dividend_yield_per_share")),
             (PASSAGE, ExplainedBy::Metric("dividend_yield_per_share")),
+            (PASSAGE, Term("overvalue")),
+            ("Overvalue", Term("overvalue")),
             ("share's price", Term("share_price")),
         ],
         &[
@@ -1129,6 +1131,7 @@ fn the_relative_yield_names_each_term_it_uses() {
             Term("share_price"),
             Term("declared"),
             Term("undervalue_area"),
+            Term("overvalue"),
             Term("cut"),
             Term("special_dividend"),
             Term("split"),

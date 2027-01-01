@@ -372,9 +372,14 @@ pub(super) const RELATIVE_DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                 words: "the historical yield at Overvalue (or low yield)",
                 cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
             },
-            Piece::Beside(&[Term::DividendYield]),
+            Piece::Beside(&[Term::DividendYield, Term::Overvalue]),
             // The record, as above.
-            Piece::Said(". Overvalue is its word for where it takes the "),
+            Piece::Said(". "),
+            Piece::Term {
+                words: "Overvalue",
+                of: Term::Overvalue,
+            },
+            Piece::Said(" is its word for where it takes the "),
             Piece::Term {
                 words: "share's price",
                 of: Term::SharePrice,

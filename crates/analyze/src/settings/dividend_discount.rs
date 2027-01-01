@@ -95,7 +95,12 @@ impl Says for RequiredReturn {
                 words: "perpetuity",
                 of: Term::Perpetuity,
             },
-            Piece::Said(" is divided by after the growth rate is taken from it."),
+            Piece::Said(" is divided by after the "),
+            Piece::Term {
+                words: "growth rate",
+                of: Term::AssumedGrowthRate,
+            },
+            Piece::Said(" is taken from it."),
         ]),
         // The record, "The settings", the table's unit.
         unit: Part::Written(&[
@@ -251,7 +256,11 @@ impl Says for PerpetualGrowthRate {
                 words: "Dividend discount",
                 of: Term::DividendDiscount,
             },
-            Piece::Said(" growth rate"),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "growth rate",
+                of: Term::AssumedGrowthRate,
+            },
         ]),
         // The record, "The settings", the table's meaning.
         meaning: Part::Written(&[
@@ -288,7 +297,12 @@ impl Says for PerpetualGrowthRate {
                 words: "inflation",
                 of: Term::Inflation,
             },
-            Piece::Said(" the Federal Reserve takes as its goal. A "),
+            Piece::Said(" the "),
+            Piece::Term {
+                words: "Federal Reserve",
+                of: Term::FederalReserve,
+            },
+            Piece::Said(" takes as its goal. A "),
             Piece::Term {
                 words: "dividend",
                 of: Term::Dividend,
@@ -370,6 +384,7 @@ impl Says for PerpetualGrowthRate {
             Piece::Beside(&[
                 Term::Inflation,
                 Term::ConsumptionPriceIndex,
+                Term::FederalReserve,
                 Term::FederalReserveMandates,
             ]),
         ])),

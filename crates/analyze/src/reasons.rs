@@ -206,10 +206,12 @@ const CURRENCY_UNPROVEN: Sentence = Sentence {
     // The contract's meaning, and "In plain words" of
     // `docs/adr/which-currency-a-close-may-stand-beside.md`.
     said: Part::Written(&[
-        Piece::Said(
-            "The tool cannot show that the company's amounts are in the same currency \
-             as the ",
-        ),
+        Piece::Said("The tool cannot show that the company's amounts are in the same "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" as the "),
         Piece::Term {
             words: "share price",
             of: Term::SharePrice,
@@ -223,15 +225,26 @@ const CURRENCY_UNPROVEN: Sentence = Sentence {
             words: "accounts",
             of: Term::Accounts,
         },
-        Piece::Said(" in one currency while its "),
+        Piece::Said(" in one "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" while its "),
         Piece::Term {
             words: "share price",
             of: Term::SharePrice,
         },
         Piece::Said(
-            " is in another. Dividing one by the other, as if they were the same money, \
-             gives an answer that looks normal and is off by the exchange rate. So the \
-             tool sets a price only beside amounts it can see are in the same currency. \
+            " is in another. Dividing one by the other, as if they were the same money, gives an \
+             answer that looks normal and is off by the ",
+        ),
+        Piece::Term {
+            words: "exchange rate",
+            of: Term::ExchangeRate,
+        },
+        Piece::Said(
+            ". So the tool sets a price only beside amounts it can see are in the same currency. \
              Figures worked out from the company's ",
         ),
         Piece::Term {
@@ -286,12 +299,20 @@ const ANSWERED_ABSENT: Sentence = Sentence {
         Piece::Place(Place::DateAsked),
         Piece::Said(" holds no price the tool can use."),
     ]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The tool uses the last price on or before the day a figure reads, and here \
-         it has none it can use. The cause can lie with the request, such as no key \
-         or a source that could not be reached. It can also lie with the price, \
-         such as one that is too old. The answer kept for that day says which.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "The tool uses the last price on or before the day a figure reads, and here it has \
+             none it can use. The cause can lie with the request, such as no ",
+        ),
+        Piece::Term {
+            words: "key",
+            of: Term::Key,
+        },
+        Piece::Said(
+            " or a source that could not be reached. It can also lie with the price, such as one \
+             that is too old. The answer kept for that day says which.",
+        ),
+    ])),
 };
 
 const SPLITS_ABSENT: Sentence = Sentence {
@@ -305,7 +326,12 @@ const SPLITS_ABSENT: Sentence = Sentence {
             words: "splits",
             of: Term::Split,
         },
-        Piece::Said(" from the price source."),
+        Piece::Said(" from the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said("."),
     ]),
     account: Some(Part::Written(&[
         Piece::Said("A "),
@@ -318,10 +344,14 @@ const SPLITS_ABSENT: Sentence = Sentence {
             words: "shares",
             of: Term::Share,
         },
+        Piece::Said(" a company has. The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
         Piece::Said(
-            " a company has. The price source can give a list of splits beside its \
-             prices. Here there is a price and no list, so the tool cannot tell whether \
-             there was a split. That does not mean there was one.",
+            " can give a list of splits beside its prices. Here there is a price and no list, so \
+             the tool cannot tell whether there was a split. That does not mean there was one.",
         ),
     ])),
 };
@@ -380,7 +410,12 @@ const SPLIT_WITHIN: Sentence = Sentence {
     // The contract's meaning, and the share-basis rule and Consequences of
     // `docs/adr/what-analyze-takes-and-returns.md`.
     said: Part::Written(&[
-        Piece::Said("The price source lists a "),
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" lists a "),
         Piece::Term {
             words: "split",
             of: Term::Split,
@@ -422,26 +457,42 @@ const CURRENCY_DIFFERS: Sentence = Sentence {
     // `docs/adr/which-currency-a-close-may-stand-beside.md` and of
     // `docs/adr/figures-in-two-currencies-without-a-price.md`.
     said: Part::Written(&[
-        Piece::Said("Not given in the currency of the price: "),
+        Piece::Said("Not given in the "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" of the price: "),
         Piece::Place(Place::Concept),
         Piece::Said(", for "),
         Piece::Place(Place::Period),
         Piece::Said("."),
     ]),
     account: Some(Part::Written(&[
-        Piece::Said(
-            "The company did not give this amount in the currency the price source \
-             states for the price. It can be that the company keeps its ",
-        ),
+        Piece::Said("The company did not give this amount in the "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" states for the price. It can be that the company keeps its "),
         Piece::Term {
             words: "accounts",
             of: Term::Accounts,
         },
         Piece::Said(
-            " in another currency. The tool does not convert one into the other. That \
-             would need an exchange rate for each date, from a source the tool does not \
-             have.",
+            " in another currency. The tool does not convert one into the other. That would need \
+             an ",
         ),
+        Piece::Term {
+            words: "exchange rate",
+            of: Term::ExchangeRate,
+        },
+        Piece::Said(" for each date, from a source the tool does not have."),
     ])),
 };
 
@@ -451,17 +502,31 @@ const CURRENCY_UNSTATED: Sentence = Sentence {
     // The contract's meaning, and "What it costs" under "In plain words" of
     // `docs/adr/which-currency-a-close-may-stand-beside.md`.
     said: Part::Written(&[
-        Piece::Said("No currency is stated for this amount: "),
+        Piece::Said("No "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" is stated for this amount: "),
         Piece::Place(Place::Concept),
         Piece::Said(", for "),
         Piece::Place(Place::Period),
         Piece::Said("."),
     ]),
-    account: Some(Part::Written(&[Piece::Said(
-        "Someone typed this amount into the tool by hand, and an amount set that \
-         way states no currency. So the tool cannot tell whether it is in the same \
-         currency as the price, and it does not guess.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "Someone typed this amount into the tool by hand, and an amount set that way states \
+             no ",
+        ),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(
+            ". So the tool cannot tell whether it is in the same currency as the price, and it \
+             does not guess.",
+        ),
+    ])),
 };
 
 const CLOSE_CURRENCY_UNSTATED: Sentence = Sentence {
@@ -469,15 +534,36 @@ const CLOSE_CURRENCY_UNSTATED: Sentence = Sentence {
     carries: &[],
     // The contract's meaning, and "In plain words" of
     // `docs/adr/which-currency-a-close-may-stand-beside.md`.
-    said: Part::Written(&[Piece::Said(
-        "The price source does not state one currency for the price.",
-    )]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The price source keeps a list of what it covers and the currency each \
-         price is in. For this company the list has no entry, or does not settle on \
-         one currency. The tool will not guess the currency, so it sets the price \
-         beside no amount of money.",
-    )])),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" does not state one "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" for the price."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" keeps a list of what it covers and the "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(
+            " each price is in. For this company the list has no entry, or does not settle on \
+             one currency. The tool will not guess the currency, so it sets the price beside no \
+             amount of money.",
+        ),
+    ])),
 };
 
 const NO_KEY: Sentence = Sentence {
@@ -485,12 +571,35 @@ const NO_KEY: Sentence = Sentence {
     carries: &[],
     // The contract's meaning, and "How the key reaches the engine" of
     // `docs/adr/price-provider.md`.
-    said: Part::Written(&[Piece::Said("No key for the price source was given.")]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The tool asks the price source for prices with a key that you supply. None \
-         was given, so nothing was asked and there is no price. This says nothing \
-         about the company.",
-    )])),
+    said: Part::Written(&[
+        Piece::Said("No "),
+        Piece::Term {
+            words: "key",
+            of: Term::Key,
+        },
+        Piece::Said(" for the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" was given."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The tool asks the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" for prices with a "),
+        Piece::Term {
+            words: "key",
+            of: Term::Key,
+        },
+        Piece::Said(
+            " that you supply. None was given, so nothing was asked and there is no price. This \
+             says nothing about the company.",
+        ),
+    ])),
 };
 
 const KEY_NOT_A_HEADER_VALUE: Sentence = Sentence {
@@ -498,15 +607,36 @@ const KEY_NOT_A_HEADER_VALUE: Sentence = Sentence {
     carries: &[],
     // The contract's meaning, and "Checked where it is given" of
     // `docs/adr/price-provider.md`.
-    said: Part::Written(&[Piece::Said(
-        "The key given for the price source cannot be sent.",
-    )]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The key travels with each request to the price source, and only some \
-         characters can travel that way. The key given holds at least one that \
-         cannot, such as an accented letter or a line break. So nothing was sent \
-         and there is no price. This says nothing about the company.",
-    )])),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "key",
+            of: Term::Key,
+        },
+        Piece::Said(" given for the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" cannot be sent."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "key",
+            of: Term::Key,
+        },
+        Piece::Said(" travels with each request to the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(
+            ", and only some characters can travel that way. The key given holds at least one \
+             that cannot, such as an accented letter or a line break. So nothing was sent and \
+             there is no price. This says nothing about the company.",
+        ),
+    ])),
 };
 
 const ALLOWANCE_SPENT: Sentence = Sentence {
@@ -515,15 +645,26 @@ const ALLOWANCE_SPENT: Sentence = Sentence {
     // The contract's meaning, and "Once an allowance is spent" of
     // `docs/adr/price-provider.md`.
     said: Part::Written(&[
-        Piece::Said("The tool has used up what it may ask of the price source: "),
+        Piece::Said("The tool has used up what it may ask of the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(": "),
         Piece::Place(Place::Allowance),
         Piece::Said("."),
     ]),
-    account: Some(Part::Written(&[Piece::Said(
-        "There is a limit to how much the tool may ask of the price source in a \
-         given time. The limit was reached, so the tool did not send this request \
-         and there is no price. This says nothing about the company.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("There is a limit to how much the tool may ask of the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(
+            " in a given time. The limit was reached, so the tool did not send this request and \
+             there is no price. This says nothing about the company.",
+        ),
+    ])),
 };
 
 const REFUSED: Sentence = Sentence {
@@ -532,16 +673,37 @@ const REFUSED: Sentence = Sentence {
     // The contract's meaning, and "What the limit cannot catch" under "In plain
     // words" of `docs/adr/how-old-a-close-may-be.md`.
     said: Part::Written(&[
-        Piece::Said("The price source answered without giving prices, with status "),
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" answered without giving prices, with "),
+        Piece::Term {
+            words: "status",
+            of: Term::Status,
+        },
+        Piece::Said(" "),
         Piece::Place(Place::Status),
         Piece::Said("."),
     ]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The price source answers each request with a status, a number that says \
-         how the request went. This one does not mean success. It can be the \
-         source's way of answering for a company that has stopped trading, or it \
-         can have to do with the request alone. The tool cannot tell which.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" answers each request with a "),
+        Piece::Term {
+            words: "status",
+            of: Term::Status,
+        },
+        Piece::Said(
+            ", a number that says how the request went. This one does not mean success. It can \
+             be the source's way of answering for a company that has stopped trading, or it can \
+             have to do with the request alone. The tool cannot tell which.",
+        ),
+    ])),
 };
 
 const UNREACHABLE: Sentence = Sentence {
@@ -550,14 +712,25 @@ const UNREACHABLE: Sentence = Sentence {
     // The contract's meaning. That it does not bear on the company follows from
     // it.
     said: Part::Written(&[
-        Piece::Said("The price source could not be reached. The cause, in technical words: "),
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" could not be reached. The cause, in technical words: "),
         Piece::Place(Place::Why),
     ]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The tool tried to ask the price source and got no answer from it. The \
-         cause is given just as it came. With no answer there is no price, and this \
-         says nothing about the company.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The tool tried to ask the "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(
+            " and got no answer from it. The cause is given just as it came. With no answer \
+             there is no price, and this says nothing about the company.",
+        ),
+    ])),
 };
 
 const UNREADABLE: Sentence = Sentence {
@@ -566,9 +739,13 @@ const UNREADABLE: Sentence = Sentence {
     // The contract's meaning. That it does not bear on the company follows from
     // it.
     said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
         Piece::Said(
-            "The price source answered, and the tool could not read the answer. The \
-             cause, in technical words: ",
+            " answered, and the tool could not read the answer. The cause, in technical words: ",
         ),
         Piece::Place(Place::Why),
     ]),
@@ -584,9 +761,14 @@ const NO_CLOSE: Sentence = Sentence {
     carries: &[],
     // The contract's meaning, and "What the limit cannot catch" under "In plain
     // words" of `docs/adr/how-old-a-close-may-be.md`.
-    said: Part::Written(&[Piece::Said(
-        "The price source's answer holds no price on or before the day asked for.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said("'s answer holds no price on or before the day asked for."),
+    ]),
     account: Some(Part::Written(&[Piece::Said(
         "The tool uses the last price on or before the day asked for, and the \
          answer held none. That can be the source's way of answering for a company \
@@ -624,15 +806,36 @@ const NO_ROW: Sentence = Sentence {
     carries: &[],
     // The contract's meaning, and "What it costs" under "In plain words" of
     // `docs/adr/which-currency-a-close-may-stand-beside.md`.
-    said: Part::Written(&[Piece::Said(
-        "The price source's list of currencies has no entry for this company.",
-    )]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The price source keeps a list of what it covers and the currency each \
-         price is in. The tool looks there for the exact name the company trades \
-         under, and did not find it. The tool will not guess the currency. Why the \
-         name is missing is not known.",
-    )])),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said("'s list of "),
+        Piece::Term {
+            words: "currencies",
+            of: Term::Currency,
+        },
+        Piece::Said(" has no entry for this company."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" keeps a list of what it covers and the "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(
+            " each price is in. The tool looks there for the exact name the company trades \
+             under, and did not find it. The tool will not guess the currency. Why the name is \
+             missing is not known.",
+        ),
+    ])),
 };
 
 const ROWS_DISAGREE: Sentence = Sentence {
@@ -640,16 +843,36 @@ const ROWS_DISAGREE: Sentence = Sentence {
     carries: &[],
     // The contract's meaning, and "In plain words" of
     // `docs/adr/which-currency-a-close-may-stand-beside.md`.
-    said: Part::Written(&[Piece::Said(
-        "The price source's list gives more than one currency for the name this \
-         company trades under.",
-    )]),
-    account: Some(Part::Written(&[Piece::Said(
-        "The price source keeps a list of what it covers and the currency each \
-         price is in. The name this company trades under stands there more than \
-         once, in more than one currency, and the days of the prices do not show \
-         which entry is meant. The tool will not guess the currency.",
-    )])),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said("'s list gives more than one "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(" for the name this company trades under."),
+    ]),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "price source",
+            of: Term::PriceSource,
+        },
+        Piece::Said(" keeps a list of what it covers and the "),
+        Piece::Term {
+            words: "currency",
+            of: Term::Currency,
+        },
+        Piece::Said(
+            " each price is in. The name this company trades under stands there more than once, \
+             in more than one currency, and the days of the prices do not show which entry is \
+             meant. The tool will not guess the currency.",
+        ),
+    ])),
 };
 
 /// Every reason `analyze-store` states, each once, with the shapes it takes.

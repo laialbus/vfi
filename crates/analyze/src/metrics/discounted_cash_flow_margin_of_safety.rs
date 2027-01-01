@@ -98,8 +98,14 @@ pub(super) const YOU_ARE_WRONG: Piece = Piece::Shared(&[
 ]);
 
 /// What the second of the three comes to for a wide margin.
-pub(super) const NO_SAFETY_IF_WRONG: Piece =
-    Piece::Said(". So a wide margin over an estimate that is wrong is no safety.");
+pub(super) const NO_SAFETY_IF_WRONG: Piece = Piece::Shared(&[
+    Piece::Said(". So a wide "),
+    Piece::Term {
+        words: "margin",
+        of: Term::MarginOfSafety,
+    },
+    Piece::Said(" over an estimate that is wrong is no safety."),
+]);
 
 /// The same, for a narrow margin or none.
 pub(super) const WRONG_EITHER_WAY: Piece = Piece::Said(
@@ -126,12 +132,20 @@ pub(super) const THE_VALUE_STILL_STANDS: Piece = Piece::Shared(&[
 ]);
 
 /// F, "The margin of safety", "The origin of the term."
-pub(super) const THE_FORM_IS_THE_TOOLS: Piece = Piece::Said(
-    "The form is the tool's own: no source it has read says what the gap between a value and a \
-     price should be divided by. The term is from Graham's book \"The Intelligent Investor\", the \
-     chapter \"Margin of Safety as the Central Concept of Investment\". That book has not been \
-     read for this tool. ",
-);
+pub(super) const THE_FORM_IS_THE_TOOLS: Piece = Piece::Shared(&[
+    Piece::Said(
+        "The form is the tool's own: no source it has read says what the gap between a value and \
+         a price should be divided by. The term is from Graham's book \"The Intelligent \
+         Investor\", the chapter \"",
+    ),
+    Piece::Term {
+        words: "Margin of Safety",
+        of: Term::MarginOfSafety,
+    },
+    Piece::Said(
+        " as the Central Concept of Investment\". That book has not been read for this tool. ",
+    ),
+]);
 
 /// The value per share is zero or below. Over a negative value the form reads
 /// above one for any positive close, and a zero value is a zero divisor.
@@ -145,13 +159,21 @@ pub(super) const NON_POSITIVE_VALUE_PER_SHARE_SAID: Sentence = Sentence {
         "The estimate of what one share is worth was zero or below.",
     )]),
     // F, "The `declined` conditions", "A negative equity value is a figure."
-    account: Some(Part::Written(&[Piece::Said(
-        "The company's debt, less its cash, came to as much as the estimate of what its cash \
-         flows are worth, or to more. The margin is a part of the estimate, and there is no part \
-         of zero to take. Over an estimate below zero it would come out above 1. That would look \
-         like the widest margin of all, for the company least able to bear one. The value per \
-         share is still shown.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "The company's debt, less its cash, came to as much as the estimate of what its cash \
+             flows are worth, or to more. The ",
+        ),
+        Piece::Term {
+            words: "margin",
+            of: Term::MarginOfSafety,
+        },
+        Piece::Said(
+            " is a part of the estimate, and there is no part of zero to take. Over an estimate \
+             below zero it would come out above 1. That would look like the widest margin of \
+             all, for the company least able to bear one. The value per share is still shown.",
+        ),
+    ])),
 };
 
 /// The close is zero or below. Over a zero or negative close the form gives
@@ -191,9 +213,15 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                   records the four settings it is computed under: \
                   discounted_cash_flow_discount_rate, discounted_cash_flow_growth_rate, \
                   discounted_cash_flow_years and discounted_cash_flow_terminal_growth_rate.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::AssumedGrowthRate],
         // F, "Two metrics".
-        plain_name: Part::Written(&[Piece::Said("Discounted cash flow margin of safety")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Discounted cash flow "),
+            Piece::Term {
+                words: "margin of safety",
+                of: Term::MarginOfSafety,
+            },
+        ]),
         measures: Part::Written(&[
             // F, "Two metrics" and "The margin of safety".
             Piece::Said(
@@ -223,9 +251,12 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                         traded: "2025-06-30",
                         close: "60",
                     }),
-                    Told::Said(
-                        " each. At the settings the tool starts with, its margin of safety is ",
-                    ),
+                    Told::Said(" each. At the settings the tool starts with, its "),
+                    Told::Term {
+                        words: "margin of safety",
+                        of: Term::MarginOfSafety,
+                    },
+                    Told::Said(" is "),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -267,8 +298,13 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
             Piece::Said(
                 "It is only as good as the estimate. Everything said under where the discounted \
                  cash flow value per share misleads holds here too, and where that estimate is \
-                 too high, this margin is too wide. ",
+                 too high, this ",
             ),
+            Piece::Term {
+                words: "margin",
+                of: Term::MarginOfSafety,
+            },
+            Piece::Said(" is too wide. "),
             // F, "Where it is stated."
             AN_OLDER_FIGURE,
             NOT_BROUGHT_UP_TO_THE_PRICE,

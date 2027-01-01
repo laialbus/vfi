@@ -157,7 +157,12 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                 words: "one-time gain",
                 of: Term::OneTimeGain,
             },
-            Piece::Said(" raises it, and a peak year of a "),
+            Piece::Said(" raises it, and a "),
+            Piece::Term {
+                words: "peak year",
+                of: Term::PeakYear,
+            },
+            Piece::Said(" of a "),
             Piece::Term {
                 words: "cyclical",
                 of: Term::Cyclical,
@@ -184,9 +189,12 @@ pub(super) const GRAHAM_EARNINGS_BUYING_POINT: Derivation = Derivation {
                 words: "filer",
                 of: Term::Filer,
             },
-            Piece::Said(
-                " reporting in another currency is set against a United States bond yield. A ",
-            ),
+            Piece::Said(" reporting in another "),
+            Piece::Term {
+                words: "currency",
+                of: Term::Currency,
+            },
+            Piece::Said(" is set against a United States bond yield. A "),
             Piece::Term {
                 words: "loss",
                 of: Term::Loss,

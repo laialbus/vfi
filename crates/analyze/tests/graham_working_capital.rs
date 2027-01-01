@@ -796,6 +796,7 @@ fn the_ratio_names_each_term_it_uses() {
             ],
             &[
                 ("filers", Term("filer")),
+                ("overpriced", Term("overpriced")),
                 ("plant", Term("plant")),
                 ("working capital", Term("working_capital")),
             ],
@@ -815,6 +816,7 @@ fn the_ratio_names_each_term_it_uses() {
             CURRENT_ASSETS,
             CURRENT_LIABILITIES,
             Term("share"),
+            Term("overpriced"),
             Term("plant"),
             Term("undervaluation"),
             Term("unadjusted_close"),

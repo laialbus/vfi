@@ -158,7 +158,7 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                         balance coming from price appreciation.",
                 cited: DIVIDEND_YIELD_CITED,
             },
-            Piece::Beside(&[Term::Dividend]),
+            Piece::Beside(&[Term::TotalReturn, Term::Dividend, Term::PriceAppreciation]),
             // Follows from the definition: what the figure leaves out.
             Piece::Said(" So it leaves out any rise or fall in the share's price. "),
             // The record, "The `declined` conditions", a dividend of zero,
@@ -240,6 +240,7 @@ pub(super) const DIVIDEND_YIELD_PER_SHARE: Derivation = Derivation {
                         over-purchased and doesn't have a lot of remaining value or upside",
                 cited: INVESTMENT_QUALITY_TRENDS_DATA_TABLES_CITED,
             },
+            Piece::Beside(&[Term::Upside]),
             Piece::Said(
                 ". That is one publisher's view, and it speaks only of a yield that is very low.",
             ),

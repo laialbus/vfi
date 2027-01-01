@@ -714,7 +714,7 @@ fn the_discount_rate_names_each_term_it_uses() {
     );
 }
 
-/// A cash flow's growth rate is not the dividend's, and is named by nothing.
+/// The growth rate is one assumed, and not the one a dividend grew at.
 #[test]
 fn the_cash_flows_growth_rate_names_each_term_it_uses() {
     names_its_terms(
@@ -722,6 +722,7 @@ fn the_cash_flows_growth_rate_names_each_term_it_uses() {
         [
             &[
                 ("Discounted cash flow", Term("discounted_cash_flow")),
+                ("growth rate", Term("assumed_growth_rate")),
                 ("forecast", Term("forecast")),
             ],
             &[("base flow", Term("flow")), ("forecast", Term("forecast"))],
@@ -774,6 +775,7 @@ fn the_terminal_growth_rate_names_each_term_it_uses() {
             &[("a fraction of one", Term("fraction_of_one"))],
             &[
                 ("inflation", Term("inflation")),
+                ("Federal Reserve", Term("federal_reserve")),
                 ("perpetuity", Term("perpetuity")),
                 ("real", Term("real")),
                 ("nominal", Term("nominal")),
@@ -782,6 +784,7 @@ fn the_terminal_growth_rate_names_each_term_it_uses() {
             &[
                 (PASSAGE, Term("inflation")),
                 (PASSAGE, Term("consumption_price_index")),
+                (PASSAGE, Term("federal_reserve")),
                 (PASSAGE, Term("federal_reserve_mandates")),
             ],
         ],
@@ -827,6 +830,7 @@ fn the_required_return_names_each_term_it_uses() {
                 ("equity", Term("equity")),
                 ("share", Term("share")),
                 ("perpetuity", Term("perpetuity")),
+                ("growth rate", Term("assumed_growth_rate")),
             ],
             &[("a fraction of one", Term("fraction_of_one"))],
             &[
@@ -863,14 +867,17 @@ fn the_required_return_names_each_term_it_uses() {
     );
 }
 
-/// A rate assumed for ever is not the one the dividend grew at, and is named by
-/// nothing.
+/// The rate assumed for ever is not the one a dividend grew at, and the
+/// economy's, in the passage, is neither and is named by nothing.
 #[test]
 fn the_dividends_growth_rate_for_ever_names_each_term_it_uses() {
     names_its_terms(
         "dividend_discount_growth_rate",
         [
-            &[("Dividend discount", Term("dividend_discount"))],
+            &[
+                ("Dividend discount", Term("dividend_discount")),
+                ("growth rate", Term("assumed_growth_rate")),
+            ],
             &[
                 ("dividend", Term("dividend")),
                 ("the base", Term("base_dividend")),
@@ -878,6 +885,7 @@ fn the_dividends_growth_rate_for_ever_names_each_term_it_uses() {
             &[("a fraction of one", Term("fraction_of_one"))],
             &[
                 ("inflation", Term("inflation")),
+                ("Federal Reserve", Term("federal_reserve")),
                 ("dividend", Term("dividend")),
                 ("purchasing power", Term("purchasing_power")),
                 ("real", Term("real")),
@@ -892,6 +900,7 @@ fn the_dividends_growth_rate_for_ever_names_each_term_it_uses() {
             &[
                 (PASSAGE, Term("inflation")),
                 (PASSAGE, Term("consumption_price_index")),
+                (PASSAGE, Term("federal_reserve")),
                 (PASSAGE, Term("federal_reserve_mandates")),
             ],
         ],

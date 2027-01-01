@@ -57,7 +57,10 @@ const EXPECTED: &[Expected] = &[
           at that value, for whatever is counted so, is the tool's own reading.",
         copy: APPENDIX,
         places: &["printed page A2-4"],
-        named: &[ExplainedBy::Term("accounts")],
+        named: &[
+            ExplainedBy::Term("accounts"),
+            ExplainedBy::Term("book_value"),
+        ],
     },
     Expected {
         name: "debt",
@@ -80,7 +83,10 @@ const EXPECTED: &[Expected] = &[
           other meaning, are the tool's own reading.",
         copy: TABLE,
         places: &["row \"Net Margin\""],
-        named: &[ExplainedBy::Concept(Concept::NetIncome)],
+        named: &[
+            ExplainedBy::Term("margin_of_safety"),
+            ExplainedBy::Concept(Concept::NetIncome),
+        ],
     },
     Expected {
         name: "profit",
