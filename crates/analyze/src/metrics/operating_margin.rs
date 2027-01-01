@@ -162,7 +162,7 @@ pub(super) const OPERATING_MARGIN: Derivation = Derivation {
                 words: "treat capital expenditures in some businesses as operating expenses",
                 cited: OPERATING_INCOME_CITED,
             },
-            Piece::Beside(&[Term::CapitalExpenditure]),
+            Piece::Beside(&[Term::CapitalExpenditure, Term::OperatingExpenses]),
             Piece::Said(
                 ", such as research and development at technology firms, and that lowers this \
                  figure. ",

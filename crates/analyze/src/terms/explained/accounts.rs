@@ -353,7 +353,7 @@ pub(in crate::terms) const PROFIT: Explanation = Explanation {
             words: "Operating expenses are subtracted from revenues",
             cited: appendix!("A2-12"),
         },
-        Piece::Beside(&[Term::Revenue]),
+        Piece::Beside(&[Term::OperatingExpenses, Term::Revenue]),
         Piece::Said(
             ", and other costs after them. That a profit is not the same as cash is the tool's \
              own reading of when it says a sale is counted.",

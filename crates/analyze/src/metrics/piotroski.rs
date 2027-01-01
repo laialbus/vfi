@@ -136,7 +136,14 @@ pub(super) const EXTRA_WEEK: Piece = Piece::Said(
 
 /// What each source opens with. The citation of the passage after it names the
 /// paper.
-pub(super) const PAPER: Piece = Piece::Said("Piotroski's paper on value investing: ");
+pub(super) const PAPER: Piece = Piece::Shared(&[
+    Piece::Said("Piotroski's paper on "),
+    Piece::Term {
+        words: "value investing",
+        of: Term::ValueInvesting,
+    },
+    Piece::Said(": "),
+]);
 
 /// Total assets at the instant the year opens at are zero, and no term scaled
 /// by them is defined. It names that instant, and not the year's close.

@@ -171,7 +171,12 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
                 words: "diluted",
                 of: Term::Diluted,
             },
-            Piece::Said(" earnings, which count options and convertibles as well as "),
+            Piece::Said(" earnings, which count "),
+            Piece::Term {
+                words: "options",
+                of: Term::Options,
+            },
+            Piece::Said(" and convertibles as well as "),
             Piece::Term {
                 words: "shares",
                 of: Term::Share,

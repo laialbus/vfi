@@ -743,6 +743,7 @@ fn the_operating_margin_names_each_term_it_uses() {
                 ("margin", Term("margin")),
                 ("loss", Term("loss")),
                 (PASSAGE, ExplainedBy::Concept(Concept::CapitalExpenditure)),
+                (PASSAGE, Term("operating_expenses")),
                 ("sales", ExplainedBy::Concept(Concept::Revenue)),
                 ("banks", Term("bank")),
                 ("insurers", Term("insurer")),
@@ -766,6 +767,7 @@ fn the_operating_margin_names_each_term_it_uses() {
             ExplainedBy::Concept(Concept::OperatingIncome),
             Term("loss"),
             ExplainedBy::Concept(Concept::CapitalExpenditure),
+            Term("operating_expenses"),
             Term("bank"),
             Term("insurer"),
             Term("investment_company"),
@@ -799,7 +801,9 @@ fn interest_coverage_names_each_term_it_uses() {
                 ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
             ],
             &[
+                (PASSAGE, Term("recession")),
                 (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
+                (PASSAGE, Term("principal")),
                 (PASSAGE, Term("debt")),
                 (
                     "interest expense",
@@ -818,6 +822,7 @@ fn interest_coverage_names_each_term_it_uses() {
                 (PASSAGE, ExplainedBy::Concept(Concept::InterestExpense)),
                 ("EBIT", Term("earnings_before_interest_and_tax")),
                 (PASSAGE, ExplainedBy::Concept(Concept::OperatingIncome)),
+                (PASSAGE, Term("income_statement")),
             ],
         ],
         &[
@@ -828,11 +833,14 @@ fn interest_coverage_names_each_term_it_uses() {
             Term("earnings"),
             Term("lender"),
             Term("margin"),
+            Term("recession"),
+            Term("principal"),
             Term("debt"),
             Term("bank"),
             Term("insurer"),
             Term("investment_company"),
             Term("earnings_before_interest_and_tax"),
+            Term("income_statement"),
         ],
     );
 }

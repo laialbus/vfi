@@ -1,8 +1,7 @@
 //! The payouts and the coverages, and the conditions stated in their files and
 //! with free cash flow.
 
-use super::{Excused, Family};
-use crate::terms::Term;
+use super::Family;
 
 pub(super) const FAMILY: Family = Family {
     not_yet_passed: &[
@@ -35,11 +34,5 @@ pub(super) const FAMILY: Family = Family {
         ("condition zero_free_cash_flow", "said account"),
         ("condition zero_net_income", "said account"),
     ],
-    excused: &[Excused {
-        term: Term::Flow,
-        form: "flows",
-        of: "metric dividend_payout_on_free_cash_flow",
-        part: "source",
-        reason: "the cash flows of a company's accounts, and no flow of a valuation",
-    }],
+    excused: &[],
 };
