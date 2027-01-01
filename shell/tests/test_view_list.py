@@ -34,6 +34,9 @@ _TURNS_TO_THE_END = 10
 # How many times a list is scrolled under a still pointer, a row at a time.
 _SCROLLS = 60
 
+# How far a background may be from standing with one room on every side.
+_A_PIXEL = 1
+
 # Qt sets a thing that is centred on a whole pixel.
 _HALF_A_PIXEL = 0.5
 
@@ -66,6 +69,16 @@ _METRICS = (
     ("second_measure", "Second invented measure"),
     ("third_measure", "Third invented measure"),
 )
+# Titles as short and as long as any, where the first column and the last each
+# has both.
+_SHORT = "Q"
+_LONG = ("An invented measure whose title is long enough to run to three lines "
+         "over the widest of the columns here and is read to its last word")
+_OF_MANY_LENGTHS = tuple(
+    tuple((name, plain) for (name, _), plain in zip(_METRICS, titles))
+    for titles in ((_SHORT, _LONG, "An invented measure on two lines"),
+                   (_LONG, "Invented measure", _SHORT),
+                   (_SHORT, _SHORT, _LONG)))
 _REASONS = {
     "lacking": (),
     "unpriced": ("never", "elsewhere"),
@@ -89,7 +102,7 @@ def _told(name, said, account=_NONE, shapes=()):
             "shapes": list(shapes)}
 
 
-def _catalogue(written=True):
+def _catalogue(written=True, metrics=_METRICS):
     """What a catalogue holds that the list reads, with every sentence
     written or with none."""
     def sentence(*words):
@@ -97,7 +110,7 @@ def _catalogue(written=True):
 
     return {
         "metrics": [{"name": name, "plain_name": sentence(plain)}
-                    for name, plain in _METRICS],
+                    for name, plain in metrics],
         "reasons": [
             _told(name, sentence(f"An invented {name} reason of ", None, "."),
                   sentence(f"An invented account of {name}."),
@@ -360,6 +373,17 @@ def _signs(item):
             and found.childItems()]
 
 
+def _drawn(was, now, near):
+    """The edges of what one picture shows and another does not, near a place:
+    the left, the top, the right and the bottom."""
+    near = near.toAlignedRect().intersected(now.rect())
+    other = [(x, y) for x in range(near.left(), near.right() + 1)
+             for y in range(near.top(), near.bottom() + 1)
+             if was.pixel(x, y) != now.pixel(x, y)]
+    across, down = zip(*other)
+    return min(across), min(down), max(across) + 1, max(down) + 1
+
+
 def _key(view, kind, key, text="", repeats=False):
     QCoreApplication.sendEvent(view, QKeyEvent(
         kind, key, Qt.KeyboardModifier.NoModifier, text, repeats))
@@ -588,11 +612,11 @@ class ListTest(unittest.TestCase):
         self.messages.clear()
         self.open()
 
-    def open(self, listed=None, written=True, tall=True):
+    def open(self, listed=None, written=True, tall=True, metrics=_METRICS):
         """Opens the window over a list, with a stand-in for the engine."""
         self.engine = _Engine()
         self.model = view_list.View(
-            catalogue=_catalogue(written), ask=self.engine.ask,
+            catalogue=_catalogue(written, metrics), ask=self.engine.ask,
             notice=_NOTICE)
         self.view = window.load(self.model)
         errors = [error.toString() for error in self.view.errors()]
@@ -1069,6 +1093,110 @@ class ListTest(unittest.TestCase):
         self.assertEqual(_signs(self.view.contentItem()), [])
         self.assertTrue(self.view.grabWindow() == was, "a sign was left")
 
+    def assert_rooms(self, words, *edges):
+        """Each background handed, by its edges, leaves one room round the
+        words, and it is the look's."""
+        room = self.look.property("spaceClose")
+        for left, top, right, bottom in edges:
+            for side in (words.left() - left, words.top() - top,
+                         right - words.right(), bottom - words.bottom()):
+                self.assertAlmostEqual(
+                    side, room, delta=_A_PIXEL,
+                    msg=((left, top, right, bottom), words))
+
+    def assert_background_round(self, title, stands=None):
+        """Under a pointer on a title, all that is drawn is laid round the words
+        in sight, as Qt sets their lines, with one room on every side. It
+        reaches no other title's words and not the rule."""
+        _leave(self.view)
+        was = self.view.grabWindow()
+        _rest(self.view, stands or title)
+        now = self.view.grabWindow()
+        (sign,) = _signs(self.view.contentItem())
+        titles = self.found("titles")
+        in_sight = titles.mapRectToScene(titles.boundingRect())
+        words = title.mapRectToScene(title.boundingRect())
+        self.assertAlmostEqual(words.width(), title.property("contentWidth"))
+        self.assertAlmostEqual(words.height(), title.property("contentHeight"))
+        words.setLeft(max(words.left(), in_sight.left()))
+        words.setRight(min(words.right(), in_sight.right()))
+        past = 2 * self.look.property("spaceNear")
+        drawn = _drawn(was, now, sign.adjusted(-past, -past, past, past))
+        self.assert_rooms(
+            words,
+            (sign.left(), sign.top(), sign.right(), sign.bottom()), drawn)
+        rule = in_sight.bottom() - self.look.property("rule")
+        self.assertLessEqual(sign.bottom(), rule)
+        self.assertLessEqual(drawn[3], rule)
+        for name in ("title", "nameTitle", "tickerTitle"):
+            for other in _named(self.ranked, name):
+                if other is not title:
+                    self.assertFalse(sign.intersects(
+                        other.mapRectToScene(other.boundingRect())),
+                        other.property("text"))
+
+    def test_the_background_has_one_room_round_the_words_of_any_title(self):
+        lines = set()
+        for metrics in _OF_MANY_LENGTHS:
+            self.open(metrics=metrics)
+            # Two can say the same, so each is told by where it stands.
+            picked = [title for title in _named(self.ranked, "title")
+                      if title.property("text") in dict(metrics).values()]
+            self.assertEqual(
+                [title.property("text") for title in picked],
+                [plain for _, plain in metrics])
+            end = self.rows.property("contentWidth") - self.rows.width()
+            self.assertGreater(end, 0)
+            edge = self.across(self.found("titles"))
+            for at, title in enumerate(picked):
+                lines.add(title.property("lineCount"))
+                self.rows.setProperty("contentX", 0)
+                self.assertFalse(self.view.grabWindow().isNull())
+                begins, ends = self.across(title)
+                # As it opens, as far as it goes, and with the words against
+                # either edge.
+                for led_to in {0, end, begins - edge[0], ends - edge[1]}:
+                    if not (0 <= led_to <= end
+                            and begins - led_to >= edge[0]
+                            and ends - led_to <= edge[1]):
+                        continue
+                    with self.subTest(metrics=metrics, at=at, led_to=led_to):
+                        self.rows.setProperty("contentX", led_to)
+                        self.assertFalse(self.view.grabWindow().isNull())
+                        self.assert_background_round(title)
+        self.assertGreaterEqual(lines, {1, 2, 3})
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_background_of_a_title_half_in_sight_is_round_that_half(self):
+        title = self.title(_METRICS[1][1])
+        edge = self.across(self.found("titles"))
+        begins, ends = self.across(title)
+        half = (begins + ends) / 2
+        for side, led_to in ((1, half - edge[0]), (-1, half - edge[1])):
+            with self.subTest(side=side):
+                self.rows.setProperty("contentX", led_to)
+                self.assertFalse(self.view.grabWindow().isNull())
+                self.assert_background_round(title, title.mapToScene(
+                    QPointF(title.boundingRect().center().x() + side * 9,
+                            title.height() / 2)))
+        # Past the edge, no word of it is there to lay a background round.
+        self.rows.setProperty("contentX", begins - 1 - edge[1])
+        self.assertFalse(self.view.grabWindow().isNull())
+        _rest(self.view, QPointF(
+            edge[1] - 1, title.mapToScene(QPointF(0, title.height() / 2)).y()))
+        self.assertEqual(_signs(self.view.contentItem()), [])
+
+    def test_a_title_is_picked_and_answers_beside_its_words_as_on_them(self):
+        metric, plain = _METRICS[0]
+        title = self.title(plain)
+        beside = title.mapToScene(QPointF(1, title.height() / 2))
+        self.assertLess(
+            beside.x() + self.look.property("spaceNear"),
+            self.across(title)[0])
+        self.assert_background_round(title, beside)
+        _press_at(self.view, beside)
+        self.assertEqual(self.engine.asked, [_request(metric)])
+
     def test_a_title_that_can_be_picked_answers_a_resting_pointer(self):
         for _, plain in _METRICS[:2]:
             title = self.title(plain)
@@ -1076,14 +1204,8 @@ class ListTest(unittest.TestCase):
             self.rows.setProperty("contentX", max(
                 0, ends - self.across(self.rows)[1]))
             self.settle()
-            # The background goes past the words on either side.
             self.assert_answers(title)
-            _rest(self.view, title)
-            (sign,) = _signs(self.view.contentItem())
-            past = self.look.property("spaceClose")
-            begins = title.mapToScene(QPointF(0, 0)).x()
-            self.assertAlmostEqual(sign.left(), begins - past)
-            self.assertAlmostEqual(sign.right(), begins + title.width() + past)
+            self.assert_background_round(title)
             # An underline is the keyboard's.
             self.assertFalse(title.property("font").underline())
         self.rows.setProperty("contentX", 0)

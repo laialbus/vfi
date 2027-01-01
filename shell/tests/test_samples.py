@@ -41,6 +41,9 @@ _SETTLE_MS = 200
 _LOOK_EVERY_MS = 10
 _GIVE_UP_AFTER_MS = 10_000
 
+# How far a background may be from standing with one room on every side.
+_A_PIXEL = 1
+
 # Qt sets a thing that is centred on a whole pixel, so its centre may stand
 # this far from the centre it was given.
 _HALF_A_PIXEL = 0.5
@@ -350,6 +353,17 @@ def _signs(item):
             for found in _under(item)
             if found.objectName() == "answer" and found.isVisible()
             and found.childItems() and found not in shown]
+
+
+def _drawn(was, now, near):
+    """The edges of what one picture shows and another does not, near a place:
+    the left, the top, the right and the bottom."""
+    near = near.toAlignedRect().intersected(now.rect())
+    other = [(x, y) for x in range(near.left(), near.right() + 1)
+             for y in range(near.top(), near.bottom() + 1)
+             if was.pixel(x, y) != now.pixel(x, y)]
+    across, down = zip(*other)
+    return min(across), min(down), max(across) + 1, max(down) + 1
 
 
 def _type(view, key, text=""):
@@ -714,6 +728,62 @@ class SamplesTest(unittest.TestCase):
                     # A row can be wider than the window: rest at its start.
                     self.assert_answers(thing, thing.mapToScene(
                         QPointF(1, thing.height() / 2)))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_rooms(self, words, *edges):
+        """Each background handed, by its edges, leaves one room round the
+        words, and it is the look's."""
+        room = self.look.property("spaceClose")
+        for left, top, right, bottom in edges:
+            for side in (words.left() - left, words.top() - top,
+                         right - words.right(), bottom - words.bottom()):
+                self.assertAlmostEqual(
+                    side, room, delta=_A_PIXEL,
+                    msg=((left, top, right, bottom), words))
+
+    def test_a_title_s_background_has_one_room_round_its_words(self):
+        # Among the kinds, where it is shown and no pointer rests. The ground
+        # is all there is round each but the background and the words.
+        now = self.view.grabWindow()
+        ground = now.copy()
+        ground.fill(self.look.property("ground"))
+        near = self.look.property("spaceClose") / 2
+        for stands, name in zip(
+                _named(self.page, "kinds")[1:], ("answer", "glass"),
+                strict=True):
+            (thing,) = _named(stands, "aTitle")
+            (label,) = [text for text in _texts(thing) if text.isVisible()]
+            words = label.mapRectToScene(label.boundingRect())
+            (sign,) = [
+                at for at in (
+                    found.mapRectToScene(found.boundingRect())
+                    for found in _named(stands, name) if found.isVisible())
+                if at.intersects(words)]
+            self.assert_rooms(
+                words, (sign.left(), sign.top(), sign.right(), sign.bottom()),
+                _drawn(ground, now, sign.adjusted(-near, -near, near, near)))
+
+        # Over the sample rows, under a pointer.
+        (sheet,) = _named(self.page, "sheet")
+        picks = [title for title in _named(self.page, "title")
+                 if title.isVisible() and title.property("text")
+                 in SAMPLES["rows"]["titles"]["figures"]]
+        self.assertGreater(len(picks), 0)
+        sheet.setProperty("contentY", picks[0].mapToItem(
+            sheet.property("contentItem"), QPointF(0, 0)).y()
+            - sheet.height() / 2)
+        self.settle()
+        past = 2 * self.look.property("spaceNear")
+        for title in picks:
+            _leave(self.view)
+            was = self.view.grabWindow()
+            _rest(self.view, title)
+            (sign,) = _signs(self.view.contentItem())
+            self.assert_rooms(
+                title.mapRectToScene(title.boundingRect()),
+                (sign.left(), sign.top(), sign.right(), sign.bottom()),
+                _drawn(was, self.view.grabWindow(),
+                       sign.adjusted(-past, -past, past, past)))
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_each_kind_is_shown_at_rest_and_under_a_pointer_side_by_side(self):

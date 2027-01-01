@@ -58,8 +58,9 @@ Item {
 
     // The title of a column of figures, or of the places. It ends where the
     // column's figures end, and wraps upward from its rule. Where it can be
-    // picked it is a thing to press, and answers a pointer and the keyboard as
-    // one does.
+    // picked it is a thing to press, and answers the keyboard as one does. That
+    // a pointer rests on it is said here and shown by the list, behind the
+    // titles: the edge that cuts a title would cut the room round its words.
     component Title: Item {
         id: title
 
@@ -69,22 +70,14 @@ Item {
         property bool picks: false
         // What the keyboard is led to.
         readonly property Item keys: byKeys
+        readonly property bool rested: over.hovered && picks
+        // Where the words themselves stand, in a text as wide as the column.
+        readonly property real wordsRight: words.x + words.width
+        readonly property real wordsLeft: wordsRight - words.contentWidth
 
         signal picked()
 
         implicitHeight: words.height
-
-        // Down to the rule the titles stand on, and past the words on either
-        // side, so that no corner is cut from under one.
-        Press {
-            anchors.fill: words
-            anchors.leftMargin: -title.look.spaceClose
-            anchors.rightMargin: -title.look.spaceClose
-            anchors.bottomMargin: -title.look.spaceClose
-            enabled: false
-            look: title.look
-            rested: over.hovered && title.picks
-        }
 
         // It takes the keys alone: the pointer has an area of its own.
         Press {
@@ -373,6 +366,35 @@ Item {
                 duration: ranked.look.changeOfView
                 easing.type: ranked.look.easing
             }
+        }
+
+        // The background of the title a pointer rests on: round its words, as
+        // far as they are in sight, with one room on every side. Under them
+        // that room ends at the rule.
+        Press {
+            id: behind
+
+            readonly property Item title: {
+                for (const head of heads.children) {
+                    if (head.rested)
+                        return head;
+                }
+                return null;
+            }
+            readonly property real before:
+                heads.x + (title?.x ?? 0) - list.contentX
+            readonly property real begins:
+                Math.max(0, before + (title?.wordsLeft ?? 0))
+            readonly property real ends:
+                Math.min(titles.width, before + (title?.wordsRight ?? 0))
+
+            x: begins - look.spaceClose
+            y: heads.y + (title?.y ?? 0) - look.spaceClose
+            width: ends - begins + look.spaceNear
+            height: (title?.height ?? 0) + look.spaceNear
+            enabled: false
+            look: ranked.look
+            rested: title !== null && begins < ends
         }
 
         // The titles, which stay in sight as the rows are scrolled and go

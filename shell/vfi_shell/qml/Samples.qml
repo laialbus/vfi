@@ -137,9 +137,8 @@ Rectangle {
         height: look.rowHeight
 
         Press {
-            anchors.fill: parent
-            anchors.leftMargin: title.look.spaceNear
-            anchors.rightMargin: title.look.signRoom - title.look.spaceClose
+            anchors.fill: words
+            anchors.margins: -title.look.spaceClose
             enabled: false
             look: title.look
             rested: over.hovered && title.picks
@@ -153,6 +152,8 @@ Rectangle {
         }
 
         Text {
+            id: words
+
             objectName: "title"
             anchors.right: parent.right
             anchors.rightMargin: title.look.signRoom
@@ -300,9 +301,8 @@ Rectangle {
                 id: picks
 
                 objectName: "aTitle"
-                anchors.verticalCenter: parent.verticalCenter
                 width: label.width + kinds.look.spaceNear
-                height: label.height + kinds.look.spaceClose
+                height: label.height + kinds.look.spaceNear
                 look: kinds.look
                 rested: kinds.built
 
@@ -310,6 +310,7 @@ Rectangle {
                     id: label
 
                     x: kinds.look.spaceClose
+                    y: kinds.look.spaceClose
                     text: kinds.handed.title
                     textFormat: Text.PlainText
                     color: kinds.look.pressInk
