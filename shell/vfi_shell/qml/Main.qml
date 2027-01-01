@@ -3,12 +3,13 @@ import QtQuick
 // The frame: the names of the six views down one side, and beside them the
 // place of the one shown. The names can be folded away, which gives the view
 // their width and changes nothing else of it. It makes the look once and hands
-// it to each view.
+// it to each view, and a press turns the look to its other mode.
 Rectangle {
     id: frame
 
     required property string foldWords
     required property string unfoldWords
+    required property var modeWords
     required property string backWords
     required property var viewList
     required property var viewCompany
@@ -31,7 +32,7 @@ Rectangle {
     // and answers.
     readonly property list<Item> stops: {
         const open = [];
-        for (const stop of [fold, ...names,
+        for (const stop of [fold, toOtherMode, ...names,
                             ...(shown === listPlace ? ranked.stops : [])]) {
             if (stop.visible && stop.enabled)
                 open.push(stop);
@@ -92,6 +93,21 @@ Rectangle {
             }
             frame.folded = !frame.folded;
         }
+    }
+
+    // It stands on the fold's line, which no view reaches, so that it is in
+    // sight whatever is shown. Setting the mode ends its binding to what the
+    // system states.
+    Press {
+        id: toOtherMode
+
+        objectName: "toOtherMode"
+        anchors.top: fold.top
+        anchors.right: parent.right
+        anchors.rightMargin: theLook.spaceApart
+        look: theLook
+        words: frame.modeWords[theLook.otherMode]
+        onPressed: theLook.mode = theLook.otherMode
     }
 
     // The room the names stand in, which closes over them as they are folded

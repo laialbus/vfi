@@ -1,18 +1,23 @@
 """The frame starts with no screen: its QML loads, the event loop turns, and
 each of the six views is reached from it. The names of the views fold away and
-come back."""
+come back. A press turns the window to its other mode, light or dark."""
 
 import unittest
 
 from PySide6.QtCore import (
+    Property,
     QCoreApplication,
+    QDir,
     QEvent,
+    QFile,
     QObject,
     QPoint,
     QPointF,
     Qt,
+    QTemporaryDir,
     QTimer,
     QUrl,
+    Signal,
     qInstallMessageHandler,
 )
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
@@ -405,7 +410,8 @@ class FrameTest(_FrameCase):
 
     def test_every_text_of_the_frame_is_plain_and_shows_no_figure(self):
         handed = [words.NAME for _, _, _, words in _VIEWS]
-        handed += [window.FOLD_WORDS]
+        handed += [window.FOLD_WORDS, window.MODE_WORDS[
+            Qt.ColorScheme(self.look.property("otherMode"))]]
         built = (view_list, view_company)
         handed += [text for _, _, _, words in _VIEWS if words not in built
                    for text in (words.NAME, words.SAYS)]
@@ -483,6 +489,8 @@ class FoldTest(_FrameCase):
     def setUp(self):
         super().setUp()
         self.assertTrue(self.look.setProperty("mode", self.MODE.value))
+        # The press that turns the mode takes its new words' width as it draws.
+        self.assertFalse(self.view.grabWindow().isNull())
         self.fold = self.found("fold")
         self.side = self.found("side")
 
@@ -703,26 +711,26 @@ class FoldTest(_FrameCase):
     def test_tab_leads_through_what_stands_in_sight_and_round_again(self):
         names = [to for to, _, _, _ in _VIEWS]
         of_the_list = ["typed", "rowKeys"]
-        self.assert_led_round(["fold", *names, *of_the_list])
+        self.assert_led_round(["fold", "toOtherMode", *names, *of_the_list])
 
         _press(self.view, self.fold)
         # From the press on, and not only once the names are out of sight.
-        self.assert_led_round(["fold", *of_the_list])
+        self.assert_led_round(["fold", "toOtherMode", *of_the_list])
         self.turn_until_folded()
-        self.assert_led_round(["fold", *of_the_list])
+        self.assert_led_round(["fold", "toOtherMode", *of_the_list])
         _press(self.view, self.fold)
         self.turn_until_open()
 
         for to, place, _, _ in _VIEWS[1:]:
             _press(self.view, self.found(to))
-            self.assert_led_round(["fold", *names])
+            self.assert_led_round(["fold", "toOtherMode", *names])
             self.turn_until(lambda: self.places_shown() == [place], place)
-            self.assert_led_round(["fold", *names])
+            self.assert_led_round(["fold", "toOtherMode", *names])
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_the_keyboard_alone_opens_each_view(self):
         # The list is open as the window opens, and so comes last.
-        for _ in ("fold", "toList", "toCompany"):
+        for _ in ("fold", "toOtherMode", "toList", "toCompany"):
             _strike(self.view, Qt.Key.Key_Tab)
         keys = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter)
         for (to, place, _, words), key in zip(_VIEWS[1:], keys + keys):
@@ -735,8 +743,9 @@ class FoldTest(_FrameCase):
                 self.assertTrue(self.found(to).hasActiveFocus())
                 self.assertEqual(_underlined(self.frame), [words.NAME])
             _strike(self.view, Qt.Key.Key_Tab)
-        # Round by way of the fold.
-        _strike(self.view, Qt.Key.Key_Tab)
+        # Round by way of the fold and the press beside it.
+        for _ in ("fold", "toOtherMode"):
+            _strike(self.view, Qt.Key.Key_Tab)
         _strike(self.view, Qt.Key.Key_Space)
         self.turn_until(
             lambda: self.places_shown() == ["listPlace"], "listPlace")
@@ -933,11 +942,12 @@ class FoldTest(_FrameCase):
         self.assertEqual(_signs(self.view.contentItem()), [])
         self.assertTrue(self.view.grabWindow() == was, "a sign was left")
 
-    def test_each_name_and_the_fold_answer_a_resting_pointer(self):
+    def test_each_name_and_the_frame_s_presses_answer_a_resting_pointer(self):
         for to, _, _, _ in _VIEWS:
             with self.subTest(name=to):
                 self.assert_answers(self.found(to))
         self.assert_answers(self.fold)
+        self.assert_answers(self.found("toOtherMode"))
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_no_name_answers_a_pointer_while_the_names_are_folded(self):
@@ -1066,3 +1076,322 @@ class FoldInTheDarkTest(FoldTest):
     """The names folded away in the dark mode: every test above, run again."""
 
     MODE = Qt.ColorScheme.Dark
+
+
+class _System(QObject):
+    """What stands in for the system: the mode it states, which a test may
+    change while a window is open. With no screen Qt states none, whatever it
+    is asked for."""
+
+    changed = Signal()
+
+    def __init__(self, states):
+        super().__init__()
+        self._states = states
+
+    def _stated(self):
+        return self._states.value
+
+    def state(self, mode):
+        self._states = mode
+        self.changed.emit()
+
+    colorScheme = Property(int, _stated, notify=changed)
+
+
+class ModeTest(_FrameCase):
+    """The press that turns the window to its other mode, over a list of
+    invented companies, where the system states no mode."""
+
+    STATES = Qt.ColorScheme.Unknown
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # The shell's own QML files, but that the look asks the stand-in.
+        cls.folder = QTemporaryDir()
+        package = QDir(window.QML.toLocalFile())
+        for name in package.entryList(["*.qml"], QDir.Filter.Files):
+            copy = cls.folder.filePath(name)
+            if name != "Look.qml":
+                assert QFile.copy(package.filePath(name), copy), name
+                continue
+            with open(package.filePath(name), encoding="utf-8") as file:
+                text = file.read()
+            asks = "Application.styleHints.colorScheme"
+            assert text.count(asks) == 1
+            with open(copy, "w", encoding="utf-8") as file:
+                file.write(text.replace(asks, "theSystem.colorScheme"))
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        cls.folder.remove()
+
+    def load(self):
+        self.system = _System(self.STATES)
+        makes, folder = window._window, window.QML
+
+        def told():
+            view = makes()
+            view.rootContext().setContextProperty("theSystem", self.system)
+            return view
+
+        window._window = told
+        window.QML = QUrl.fromLocalFile(self.folder.path() + "/")
+        try:
+            return window.load(_invented_list())
+        finally:
+            window._window, window.QML = makes, folder
+
+    def setUp(self):
+        super().setUp()
+        self.turns = self.found("toOtherMode")
+        self.opened, self.other = (
+            (Qt.ColorScheme.Dark, Qt.ColorScheme.Light)
+            if self.STATES is Qt.ColorScheme.Dark
+            else (Qt.ColorScheme.Light, Qt.ColorScheme.Dark))
+        self.colours = {mode: self.colours_in(mode)
+                        for mode in (self.opened, self.other)}
+
+    def colours_in(self, mode):
+        """The name of each colour of the look in a mode, by its value."""
+        component = QQmlComponent(
+            self.view.engine(), window.QML.resolved(QUrl("Look.qml")))
+        look = component.create()
+        self.assertIsNotNone(look, component.errorString())
+        self.assertTrue(look.setProperty("mode", mode.value))
+        names = [look.metaObject().property(at).name()
+                 for at in range(look.metaObject().propertyCount())]
+        colours = {look.property(name).name(): name for name in names
+                   if name == "ground" or name.endswith(("Ink", "ink"))
+                   or name == "restedTint"}
+        self.assertEqual(len(colours), 10)
+        return colours
+
+    def drawn(self, mode):
+        """Each thing of the window that has a colour, in sight or not, and the
+        look's name for that colour in a mode."""
+        _leave(self.view)
+        drawn = []
+        for item in _under(self.frame):
+            if any(item.inherits(kind) for kind in (
+                    "QQuickText", "QQuickTextInput", "QQuickRectangle")):
+                colour = item.property("color").name()
+                self.assertIn(
+                    colour, self.colours[mode],
+                    (item.objectName(), item.property("text"), mode))
+                drawn.append((item, self.colours[mode][colour]))
+        for _, _, view, _ in _VIEWS:
+            within = list(_under(self.found(view)))
+            self.assertTrue(any(item in within for item, _ in drawn), view)
+        return drawn
+
+    def assert_in(self, mode):
+        """The window is in a mode, and its press says what it will do."""
+        turns_to = self.other if mode is self.opened else self.opened
+        self.assertIs(
+            self.look.property("dark"), mode is Qt.ColorScheme.Dark)
+        self.assertEqual(
+            self.turns.property("words"), window.MODE_WORDS[turns_to])
+        corner = self.view.grabWindow().pixelColor(0, 0)
+        self.assertEqual(self.colours[mode].get(corner.name()), "ground")
+
+    def stands(self):
+        """Each item of the window but the press itself: where it stands, and
+        what it says."""
+        _leave(self.view)
+        self.settle()
+        turns = list(_under(self.turns))
+        return [(item, item.mapRectToScene(item.boundingRect()).getRect(),
+                 item.isVisible(), item.opacity(), item.property("text"),
+                 item.property("font"))
+                for item in _under(self.frame) if item not in turns]
+
+    def open_view(self, to, place):
+        _press(self.view, self.found(to))
+        self.turn_until(
+            lambda: (self.places_shown() == [place]
+                     and self.found(place).opacity() == 1), place)
+
+    def test_the_window_opens_in_the_mode_the_system_states(self):
+        self.assertEqual(self.look.property("mode"), self.STATES.value)
+        self.assert_in(self.opened)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_press_turns_every_view_and_a_press_again_turns_it_back(self):
+        # The list's rows are made as they come in sight, and the page says
+        # more of a company that was picked.
+        (first, *_) = [item for item in _under(self.found("rows"))
+                       if item.objectName() == "company" and item.isVisible()]
+        _press(self.view, first)
+        self.turn_until(
+            lambda: self.places_shown() == ["companyPlace"], "companyPlace")
+        for to, place, view, _ in _VIEWS:
+            with self.subTest(view=view):
+                self.open_view(to, place)
+                was = self.drawn(self.opened)
+                # At once: the event loop does not turn after the press.
+                _press(self.view, self.turns)
+                self.assertEqual(self.drawn(self.other), was)
+                self.assert_in(self.other)
+                _press(self.view, self.turns)
+                self.assertEqual(self.drawn(self.opened), was)
+                self.assert_in(self.opened)
+                self.assertEqual(self.places_shown(), [place])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_view_opened_after_the_press_is_in_the_mode_pressed_for(self):
+        _press(self.view, self.turns)
+        for to, place, _, _ in _VIEWS[1:] + _VIEWS[:1]:
+            self.open_view(to, place)
+            self.drawn(self.other)
+            self.assert_in(self.other)
+
+    def test_the_window_follows_the_system_until_it_is_pressed(self):
+        modes = (Qt.ColorScheme.Dark, Qt.ColorScheme.Light,
+                 Qt.ColorScheme.Unknown, Qt.ColorScheme.Dark)
+        for states in (*modes, self.STATES):
+            self.system.state(states)
+            self.assertEqual(self.look.property("mode"), states.value)
+            self.assertIs(
+                self.look.property("dark"), states is Qt.ColorScheme.Dark)
+        for pressed_for in (self.other, self.opened):
+            _press(self.view, self.turns)
+            for states in modes:
+                with self.subTest(pressed_for=pressed_for, states=states):
+                    self.system.state(states)
+                    self.assert_in(pressed_for)
+            self.system.state(self.STATES)
+
+    def test_a_window_opened_again_is_in_the_system_s_mode(self):
+        for presses in (1, 2):
+            with self.subTest(presses=presses):
+                for _ in range(presses):
+                    _press(self.view, self.turns)
+                self.view.close()
+
+                self.setUp()
+
+                self.assertEqual(
+                    self.look.property("mode"), self.STATES.value)
+                self.assert_in(self.opened)
+
+    def test_the_press_is_in_sight_in_each_view_folded_or_not(self):
+        whole = self.frame.mapRectToScene(self.frame.boundingRect())
+        for folded in (False, True):
+            for to, place, view, _ in _VIEWS:
+                with self.subTest(folded=folded, view=view):
+                    self.open_view(to, place)
+                    if folded:
+                        _press(self.view, self.found("fold"))
+                        self.turn_until(
+                            lambda: self.found("side").width() == 0, "side")
+                    self.assertTrue(self.turns.isVisible())
+                    self.assertTrue(self.turns.isEnabled())
+                    self.assertEqual(self.turns.opacity(), 1)
+                    at = self.turns.mapRectToScene(self.turns.boundingRect())
+                    self.assertTrue(whole.contains(at))
+                    for other in ("fold", "side", place):
+                        other = self.found(other)
+                        self.assertFalse(at.intersects(other.mapRectToScene(
+                            other.boundingRect())))
+                    # Nothing lies over it that would take the press.
+                    _press(self.view, self.turns)
+                    self.assert_in(self.other)
+                    _press(self.view, self.turns)
+                    if folded:
+                        _press(self.view, self.found("fold"))
+                        self.turn_until(
+                            lambda: self.found("side").width()
+                            == self.look.property("namesRoom"), "side")
+
+    def test_the_words_are_plain_and_differ_by_mode(self):
+        said = list(window.MODE_WORDS.values())
+        self.assertEqual(
+            set(window.MODE_WORDS),
+            {Qt.ColorScheme.Light, Qt.ColorScheme.Dark})
+        self.assertNotEqual(*said)
+        self.assertIn("light", window.MODE_WORDS[Qt.ColorScheme.Light])
+        self.assertIn("dark", window.MODE_WORDS[Qt.ColorScheme.Dark])
+        for words in said:
+            self.assertFalse(any(letter.isdigit() for letter in words))
+        _press(self.view, self.turns)
+        (shown,) = [item.property("text") for item in _under(self.turns)
+                    if item.inherits("QQuickText")]
+        self.assertEqual(shown, window.MODE_WORDS[self.opened])
+
+    def test_each_key_presses_it_once(self):
+        self.turns.forceActiveFocus()
+        mode, then = self.other, self.opened
+        for key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            with self.subTest(key=key):
+                _key(self.view, QEvent.Type.KeyPress, key)
+                self.assertEqual(
+                    self.turns.opacity(), self.look.property("held"))
+                for _ in range(_TURNS):
+                    _key(self.view, QEvent.Type.KeyPress, key, True)
+                self.assert_in(mode)
+                _key(self.view, QEvent.Type.KeyRelease, key)
+                self.assertEqual(self.turns.opacity(), 1)
+                self.assertEqual(
+                    _underlined(self.frame), [window.MODE_WORDS[then]])
+                mode, then = then, mode
+
+    def test_it_fades_while_a_pointer_holds_it(self):
+        at = self.turns.mapToScene(self.turns.boundingRect().center())
+        QCoreApplication.sendEvent(self.view, QMouseEvent(
+            QEvent.Type.MouseButtonPress, at,
+            QPointF(self.view.mapToGlobal(at.toPoint())),
+            Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier))
+        self.assertEqual(self.turns.opacity(), self.look.property("held"))
+        self.assert_in(self.opened)
+
+    def test_the_other_mode_moves_nothing_but_the_press_s_own_words(self):
+        self.assertTrue(self.found("narrow").setProperty("typed", "5"))
+        self.settle()
+        self.assertTrue(self.found("rows").setProperty(
+            "contentY", self.look.property("rowHeight")))
+        self.found("typed").forceActiveFocus()
+        for folded in (False, True):
+            if folded:
+                _press(self.view, self.found("fold"))
+                self.turn_until(
+                    lambda: self.found("side").width() == 0, "side")
+            for to, place, view, _ in _VIEWS:
+                if folded and view != "viewList":
+                    continue
+                with self.subTest(folded=folded, view=view):
+                    if not folded:
+                        self.open_view(to, place)
+                    was = self.stands()
+                    # A list makes the rows near those in sight as it has time.
+                    for _ in range(_GIVE_UP_AFTER_MS // _SETTLE_MS):
+                        before, was = was, self.stands()
+                        if was == before:
+                            break
+                    keyed = self.view.activeFocusItem()
+                    top, right = self.turns.y(), (
+                        self.turns.x() + self.turns.width())
+                    for _ in range(2):
+                        _press(self.view, self.turns)
+                        self.assertEqual(self.stands(), was)
+                        self.assertIs(self.view.activeFocusItem(), keyed)
+                        self.assertEqual(self.turns.y(), top)
+                        self.assertEqual(
+                            self.turns.x() + self.turns.width(), right)
+            if not folded:
+                self.open_view("toList", "listPlace")
+
+
+class ModeWhereTheSystemIsLightTest(ModeTest):
+    """Every test above, where the system states the light mode."""
+
+    STATES = Qt.ColorScheme.Light
+
+
+class ModeWhereTheSystemIsDarkTest(ModeTest):
+    """Every test above, where the system states the dark mode."""
+
+    STATES = Qt.ColorScheme.Dark

@@ -453,7 +453,8 @@ class LookTest(unittest.TestCase):
                     not _numbers_and_hex_colours(line)
                     or line.strip().startswith("readonly property "), line)
 
-    def test_the_page_of_samples_alone_sets_the_mode_and_none_reads_it(self):
+    def test_the_frame_and_the_samples_alone_set_the_mode_and_no_view_reads_it(
+            self):
         sets = {}
         for name, text in self.files.items():
             if name == _LOOK:
@@ -469,7 +470,10 @@ class LookTest(unittest.TestCase):
 
         self.assertEqual(
             sets,
-            {"Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
+            # The frame reads which mode a press turns to for its words alone.
+            {"Main.qml": ["words: frame.modeWords[theLook.otherMode]",
+                          "onPressed: theLook.mode = theLook.otherMode"],
+             "Samples.qml": ["onPressed: theLook.mode = theLook.otherMode"]})
 
     def test_the_look_has_ten_colours_in_each_mode_and_two_families(self):
         properties = [line.split() for line in self.files[_LOOK].splitlines()
