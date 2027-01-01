@@ -81,6 +81,8 @@ QtObject {
     // The mode the look is not in, which a press changes to.
     readonly property int otherMode:
         dark ? Qt.ColorScheme.Light : Qt.ColorScheme.Dark
+    // Whether that is the light one, whose sign is a sun.
+    readonly property bool otherIsLight: dark
 
     // Colour: ten in each mode, one to a job, and none without one. A view
     // reads a colour by its name here and never by the mode. On each line
@@ -118,8 +120,8 @@ QtObject {
     // What is noted: the sign after a noted figure, and its note. Light:
     // Ai-iro, "Indigo color". Dark: Mizu-iro, "Aqua Blue color".
     readonly property color notedInk: dark ? "#86aba5" : "#264348"
-    // A thing to press: its words. Light: Tetsu-iro, "Iron color". Dark:
-    // Kamenozoki, "Inside of a bottle".
+    // A thing to press: its words or its sign. Light: Tetsu-iro, "Iron color".
+    // Dark: Kamenozoki, "Inside of a bottle".
     readonly property color pressInk: dark ? "#c6c2b6" : "#2b3733"
     // The mark of which view is open, beside its name. Light: Kakishibu-iro,
     // "Persimmon-juice color". Dark: Mizugaki, "Water persimmon".
@@ -160,6 +162,38 @@ QtObject {
     // The sign beside what is open and the mark of the row picked: the least
     // width whose round ends can be seen.
     readonly property int markWidth: 4
+
+    // The sign of a mode, which stands on a press in place of its words: half a
+    // row's height, so that it is found at once beside the words of the same
+    // line and leaves room on every side of it inside its press.
+    readonly property int signSize: 20
+    // The sun's disc: under half of the sign, so that the rays have the room to
+    // be seen as rays and not as dots. It is no wider than twice the roundness
+    // above, or its corners would leave it sides.
+    readonly property int sunDisc: 8
+    // Its rays: as many as stand evenly up, down, across and between, and how
+    // far each is turned from the one before it, in degrees.
+    readonly property int sunRays: 8
+    readonly property real sunTurn: 360 / sunRays
+    // A ray: a little thicker than the strokes of the words beside it, and as
+    // long as leaves the disc a gap as wide as a ray is.
+    readonly property int sunRayWidth: 2
+    readonly property int sunRayLength: 4
+    // The moon's disc: less than the whole sign, since a filled shape looks
+    // larger than one with rays.
+    readonly property int moonDisc: 18
+    // What is taken out of it: a smaller disc, as far up as it is aside, so
+    // that the horns are fine and the moon leans.
+    readonly property int moonHollow: 15
+    readonly property real moonAside: 3.75
+    // A quarter of a turn, in degrees, and how many times its size the moon is
+    // laid down: so many that a length in whole numbers is true to a small part
+    // of a pixel, and a number that a screen's two or three pixels to one of
+    // these, or one and a half, divide evenly.
+    readonly property int moonTurn: 90
+    readonly property int moonLarger: 96
+    // Where between two edges the middle is.
+    readonly property real middle: 0.5
     // How far past a scroll track the background under a pointer goes, so that
     // it is seen on the page and not only through the track's bed.
     readonly property int trackAround: 4
