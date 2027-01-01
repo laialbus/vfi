@@ -33,8 +33,91 @@ macro_rules! appendix {
 }
 pub(super) use appendix;
 
+/// Where a passage of a chapter of the same book stands, by its printed page.
+macro_rules! chapter {
+    (two, $page:literal) => {
+        chapter!(
+            "2, \"The Objective in Decision Making\"",
+            "ch2.pdf, 35 sheets, \
+             sha256 446c8aeb35c4049747772b29cd6ede50a34fde16e103ab9402c5df27e7444af4",
+            $page
+        )
+    };
+    (seven, $page:literal) => {
+        chapter!(
+            "7, \"Capital Structure: Overview of the Financing Decision\"",
+            "ch7.pdf, 45 sheets, \
+             sha256 4e2d70bd62f86fc2b38b473e2be0f50e64cf51f933f002e0d53bb9a955284537",
+            $page
+        )
+    };
+    (ten, $page:literal) => {
+        chapter!(
+            "10, \"Dividend Policy\"",
+            "ch10.pdf, 27 sheets, \
+             sha256 48ee94e4a9f200d5afc5ae51a0d9c876068c715aebd3992360ca136b648117d6",
+            $page
+        )
+    };
+    (eleven, $page:literal) => {
+        chapter!(
+            "11, \"Analyzing Cash Returned to Stockholders\"",
+            "ch11.pdf, 35 sheets, \
+             sha256 f88a8666d5234ed45dc8854264a8382808b54dc967c3be39e30bed548fa9c7b9",
+            $page
+        )
+    };
+    ($chapter:literal, $copy:literal, $page:literal) => {
+        concat!(
+            "Damodaran, A., Applied Corporate Finance: A User's Manual, 3rd ed., John Wiley and ",
+            "Sons, chapter ",
+            $chapter,
+            ", the author's own copy, ",
+            "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/",
+            $copy,
+            ", printed page ",
+            $page,
+        )
+    };
+}
+pub(super) use chapter;
+
 pub(in crate::terms) const ANNUAL_REPORT: Explanation = unexplained("annual_report");
-pub(in crate::terms) const ACCOUNTS: Explanation = unexplained("accounts");
+
+// The appendix, printed page A2-1: "There are three basic accounting statements
+// that summarize information about a firm. The first is the balance sheet", which
+// has what is owned and how it was paid for "at a point in time". Page A2-2: "The
+// next is the income statement, shown in Figure A2.2, which provides information on
+// the revenues and expenses of the firm and the resulting income made during a
+// period." Page A2-3: "Finally, there is the statement of cash flows, shown in
+// Figure A2.3, which specifies the sources and uses of cash of the firm from
+// operating, investing, and financing activities during a period."
+// The tool's own reading: that a company's accounts are these statements.
+pub(in crate::terms) const ACCOUNTS: Explanation = Explanation {
+    name: "accounts",
+    explanation: Part::Written(&[Piece::Said(
+        "A company's accounts are the statements that sum up its money. One sets out what it owns \
+         and what it owes on one day. Others set out its sales and its costs over a period, and \
+         where its cash came from and went.",
+    )]),
+    source: Part::Written(&[
+        Piece::Said(
+            "Damodaran's appendix on financial statements, which names the basic ones and says \
+             that they ",
+        ),
+        Piece::Quoted {
+            words: "summarize information about a firm",
+            cited: appendix!("A2-1"),
+        },
+        Piece::Said(", and that one of them gives the "),
+        Piece::Quoted {
+            words: "sources and uses of cash",
+            cited: appendix!("A2-3"),
+        },
+        Piece::Said(". That a company's accounts are these statements is the tool's own reading."),
+    ]),
+};
+
 pub(in crate::terms) const FILING: Explanation = unexplained("filing");
 
 // The appendix, printed page A2-1: "The first is the balance sheet, shown in
@@ -312,6 +395,61 @@ pub(in crate::terms) const DISCONTINUED_BUSINESS: Explanation =
 pub(in crate::terms) const ONE_TIME_GAIN: Explanation = unexplained("one_time_gain");
 pub(in crate::terms) const RESTATED: Explanation = unexplained("restated");
 pub(in crate::terms) const AS_REPORTED: Explanation = unexplained("as_reported");
-pub(in crate::terms) const FREE_CASH_FLOW: Explanation = unexplained("free_cash_flow");
+
+/// Where the passage on free cash flow stands, as the metrics that read it cite
+/// it. A test holds the two to be one.
+const FREE_CASH_FLOW_CITED: &str = "Securities and Exchange Commission, Division of Corporation \
+                                    Finance, Compliance and Disclosure Interpretations: Non-GAAP \
+                                    Financial Measures, Section 102, Question 102.07, May 17, \
+                                    2016, https://www.sec.gov/corpfin/non-gaap-financial-measures, \
+                                    as the tool's own record of its cash flow method quotes it";
+
+// As `free_cash_flow.rs` and `docs/adr/discounted-cash-flow-and-margin-of-safety.md`
+// quote it: "Some companies present a measure of "free cash flow," which is
+// typically calculated as cash flows from operating activities as presented in the
+// statement of cash flows under GAAP, less capital expenditures." The page itself
+// was not read for this entry.
+// The tool's own reading: what the spending is on, which is the words its entry for
+// capital expenditure has, and that the amount can be below zero.
+pub(in crate::terms) const FREE_CASH_FLOW: Explanation = Explanation {
+    name: "free_cash_flow",
+    explanation: Part::Written(&[
+        Piece::Said(
+            "Free cash flow is the cash a company's business brings in over a period, its ",
+        ),
+        Piece::Term {
+            words: "operating cash flow",
+            of: Term::OperatingCashFlow,
+        },
+        Piece::Said(", less what it spends on property, equipment and software, its "),
+        Piece::Term {
+            words: "capital expenditure",
+            of: Term::CapitalExpenditure,
+        },
+        Piece::Said(". It is below zero when the spending is the larger of the two."),
+    ]),
+    source: Part::Written(&[
+        Piece::Said(
+            "The United States Securities and Exchange Commission, which says it is typically \
+             worked out as the cash from ",
+        ),
+        Piece::Quoted {
+            words: "operating activities",
+            cited: FREE_CASH_FLOW_CITED,
+        },
+        Piece::Beside(&[Term::OperatingCashFlow]),
+        Piece::Said(", "),
+        Piece::Quoted {
+            words: "less capital expenditures",
+            cited: FREE_CASH_FLOW_CITED,
+        },
+        Piece::Beside(&[Term::CapitalExpenditure]),
+        Piece::Said(
+            ". What that spending is on, and that the amount can be below zero, are the tool's \
+             own reading.",
+        ),
+    ]),
+};
+
 pub(in crate::terms) const LIQUIDITY: Explanation = unexplained("liquidity");
 pub(in crate::terms) const CAPITAL: Explanation = unexplained("capital");

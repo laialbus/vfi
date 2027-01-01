@@ -23,6 +23,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_PROFITABILITY_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
@@ -32,48 +33,89 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
                   the instant it opens at is above net income over the year divided by the \
                   same; zero otherwise. It compares cash flow from operations and net income \
                   each scaled by total assets at the instant the year opens at.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::OperatingCashFlow,
+            Term::TotalAssets,
+            Term::Instant,
+            Term::NetIncome,
+            Term::ScaledBy,
+        ],
         // The record, "The nine signals, in formula order": what it asks.
-        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for cash above profit")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Piotroski's "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" for cash above "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+        ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 4.
             Piece::Said(
-                "Whether the company's operations brought in more cash over the year than the \
-                 profit it reported. It is 1 where they did, and 0 where they did not.",
+                "Whether the company's operations brought in more cash over the year than the ",
             ),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" it reported. It is 1 where they did, and 0 where they did not."),
         ]),
         high: Part::Written(&[
             // The record, "The nine signals, in formula order", 4.
-            Piece::Said("1 means more cash came in than profit was reported."),
+            Piece::Said("1 means more cash came in than "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" was reported."),
             // The copy, §2.3, p. 6.
             GOOD_SIGN,
         ]),
         low: Part::Written(&[
             // The record, "The nine signals, in formula order", 4. The copy,
             // §2.3.1, p. 7.
+            Piece::Said("0 means the "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
             Piece::Said(
-                "0 means the profit was as large as the cash, or larger. Piotroski points to a \
-                 study that found profit of this kind, where ",
+                " was as large as the cash, or larger. Piotroski points to a study that found \
+                 profit of this kind, where ",
             ),
             // The copy, §2.3.1, p. 7.
             Piece::Quoted {
                 words: "profits are greater than cash flow from operations",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
+            Piece::Beside(&[Term::Profit, Term::OperatingCashFlow]),
             Piece::Said(", to be "),
             Piece::Quoted {
                 words: "a bad signal about future profitability and returns",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
+            Piece::Beside(&[Term::TotalReturn]),
             Piece::Said("."),
         ]),
         misleads: Part::Written(&[
             // The record, "The proof the implementing tasks bring", the F_ROA
             // and F_CFO rows of its flips.
+            Piece::Said("1 does not mean the company made a "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(", or that cash came in. A company that "),
+            Piece::Term {
+                words: "lost money",
+                of: Term::Loss,
+            },
             Piece::Said(
-                "1 does not mean the company made a profit, or that cash came in. A company that \
-                 lost money shows 1 where its operations used up less cash than the loss it \
-                 reported. ",
+                " shows 1 where its operations used up less cash than the loss it reported. ",
             ),
             // Follows from the definition: what the figure leaves out.
             Piece::Said("A small gap counts the same as a large one. "),
@@ -91,8 +133,20 @@ pub(super) const PIOTROSKI_F_ACCRUAL: Derivation = Derivation {
                         operations, scaled by beginning of the year total assets",
                 cited: PIOTROSKI_PROFITABILITY_CITED,
             },
+            Piece::Beside(&[
+                Term::NetIncome,
+                Term::ExtraordinaryItems,
+                Term::OperatingCashFlow,
+                Term::ScaledBy,
+                Term::TotalAssets,
+            ]),
             // The record, "The nine signals, in formula order", 4.
-            Piece::Said(". The signal is 1 where that comes to less than 0."),
+            Piece::Said(". The "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" is 1 where that comes to less than 0."),
         ]),
         unit: Unit::Signals,
         read_as: None,
@@ -129,6 +183,7 @@ mod tests {
     use super::PIOTROSKI_F_ACCRUAL;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -170,5 +225,24 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_F_ACCRUAL.entry;
+        let used = [
+            ("cash flow from operations", Term::OperatingCashFlow),
+            ("total assets", Term::TotalAssets),
+            ("instant", Term::Instant),
+            ("net income", Term::NetIncome),
+            ("scaled by", Term::ScaledBy),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

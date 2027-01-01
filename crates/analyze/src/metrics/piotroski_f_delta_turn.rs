@@ -24,6 +24,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_EFFICIENCY_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
@@ -32,18 +33,27 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
         meaning: "One where revenue over a year divided by total assets at the instant it \
                   opens at, less the same over the year before it, is above zero; zero \
                   otherwise.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::Revenue, Term::TotalAssets, Term::Instant],
         // The record, "The nine signals, in formula order": what it asks.
-        plain_name: Part::Written(&[Piece::Said(
-            "Piotroski's signal for a higher asset turnover",
-        )]),
+        plain_name: Part::Written(&[
+            Piece::Said("Piotroski's "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" for a higher asset turnover"),
+        ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 6.
             Piece::Said(
-                "Whether the company sold more for its size than the year before. Its size here \
-                 is the total assets it opened each year with. It is 1 where it did, and 0 where \
-                 it did not.",
+                "Whether the company sold more for its size than the year before. Its size here is \
+                 the ",
             ),
+            Piece::Term {
+                words: "total assets",
+                of: Term::TotalAssets,
+            },
+            Piece::Said(" it opened each year with. It is 1 where it did, and 0 where it did not."),
         ]),
         high: Part::Written(&[
             // The record, "The nine signals, in formula order", 6.
@@ -62,6 +72,7 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
                         sales) or an increase in sales",
                 cited: PIOTROSKI_EFFICIENCY_CITED,
             },
+            Piece::Beside(&[Term::Revenue]),
             Piece::Said("."),
         ]),
         low: Part::Written(&[
@@ -72,18 +83,29 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
         ]),
         misleads: Part::Written(&[
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                "It says nothing of profit: a company can sell more and lose money on it. A small \
-                 rise counts the same as a large one. ",
-            ),
+            Piece::Said("It says nothing of "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(": a company can sell more and "),
+            Piece::Term {
+                words: "lose money",
+                of: Term::Loss,
+            },
+            Piece::Said(" on it. A small rise counts the same as a large one. "),
             // The record, as the piece says.
             EXTRA_WEEK,
             // The record, "Where the copy and the accepted records do not say
             // one thing".
+            Piece::Said("Piotroski's paper sets "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
             Piece::Said(
-                "Piotroski's paper sets sales against the assets a year opens with in its text, \
-                 and against the year's average in a table. The tool follows the text, and the \
-                 average can give another answer. ",
+                " against the assets a year opens with in its text, and against the year's average \
+                 in a table. The tool follows the text, and the average can give another answer. ",
             ),
             // The copy and the record, as the piece says.
             STUDIED,
@@ -98,6 +120,7 @@ pub(super) const PIOTROSKI_F_DELTA_TURN: Derivation = Derivation {
                         ratio",
                 cited: PIOTROSKI_EFFICIENCY_CITED,
             },
+            Piece::Beside(&[Term::Revenue, Term::ScaledBy, Term::TotalAssets]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,
@@ -138,6 +161,7 @@ mod tests {
     use super::PIOTROSKI_F_DELTA_TURN;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -169,5 +193,22 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_F_DELTA_TURN.entry;
+        let used = [
+            ("revenue", Term::Revenue),
+            ("total assets", Term::TotalAssets),
+            ("instant", Term::Instant),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

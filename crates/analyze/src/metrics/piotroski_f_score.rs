@@ -74,6 +74,7 @@ use super::{
 use crate::arithmetic::Number;
 use crate::constants::piotroski::{PIOTROSKI_SIGNALS, PIOTROSKI_SIGNALS_CITED};
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Stated};
 
 /// How many signals there are, as a sentence fills it in.
@@ -84,7 +85,7 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
         name: "piotroski_f_score",
         meaning: "The count of Piotroski's nine signals that are one for a year and the year \
                   before it, from zero to nine.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::Signal],
         // The author's own name for it, from the record, "Ten metrics".
         plain_name: Part::Written(&[Piece::Said("Piotroski's score")]),
         measures: Part::Written(&[
@@ -93,10 +94,22 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
             // The constant, filled in.
             SIGNALS,
             // The copy, §2.3, p. 6, the "three areas".
-            Piece::Said(
-                " signals are good for the company this year. They look at its profit and cash, \
-                 at its debt and its means to pay, and at how well it uses what it has. ",
-            ),
+            Piece::Said(" "),
+            Piece::Term {
+                words: "signals",
+                of: Term::Signal,
+            },
+            Piece::Said(" are good for the company this year. They look at its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" and cash, at its "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(" and its means to pay, and at how well it uses what it has. "),
             // The copy, §2.3.4, p. 9.
             Piece::Said("It runs from 0 to "),
             // The constant, filled in.
@@ -106,10 +119,12 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
         ]),
         high: Part::Written(&[
             // The copy, §2.3.4, p. 9.
-            Piece::Said(
-                "A high score means most of the signals are good. Piotroski's paper says the \
-                 count ",
-            ),
+            Piece::Said("A high score means most of the "),
+            Piece::Term {
+                words: "signals",
+                of: Term::Signal,
+            },
+            Piece::Said(" are good. Piotroski's paper says the count "),
             // The copy, §2.3, p. 6.
             Piece::Quoted {
                 words: "is designed to measure the overall quality, or strength, of the firm's \
@@ -120,39 +135,104 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
         ]),
         low: Part::Written(&[
             // The copy, §2.3.4, pp. 9–10.
+            Piece::Said("A low score means very few of the "),
+            Piece::Term {
+                words: "signals",
+                of: Term::Signal,
+            },
             Piece::Said(
-                "A low score means very few of the signals are good. Piotroski uses the count to \
-                 tell weak companies from strong ones.",
+                " are good. Piotroski uses the count to tell weak companies from strong ones.",
             ),
         ]),
         misleads: Part::Written(&[
             // The record, "The proof the implementing tasks bring", the F_ROA
             // row of its flips.
-            Piece::Said(
-                "A company that lost money can still have a high score, where the other signals \
-                 are good. ",
-            ),
+            Piece::Said("A company that "),
+            Piece::Term {
+                words: "lost money",
+                of: Term::Loss,
+            },
+            Piece::Said(" can still have a high score, where the other "),
+            Piece::Term {
+                words: "signals",
+                of: Term::Signal,
+            },
+            Piece::Said(" are good. "),
             // Follows from the definition: what the figure leaves out.
             Piece::Said("Each good signal adds 1, however small the change behind it. "),
             // The record, "What no check can see".
-            Piece::Said(
-                "Some signals can flatter: debt that moves into the part due within a year reads \
-                 as less debt, and new shares do not show where as many were bought back. ",
-            ),
+            Piece::Said("Some signals can flatter: "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(" that moves into the part due within a year reads as less debt, and new "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" do not show where as many were "),
+            Piece::Term {
+                words: "bought back",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(". "),
             // The record, "What no check can see", the score outside the
             // copy's population. The copy, §3.1, p. 10.
+            Piece::Said("Piotroski formed the score for companies with a low "),
+            Piece::Term {
+                words: "market value",
+                of: Term::MarketCapitalisation,
+            },
+            Piece::Said(" beside their "),
+            Piece::Term {
+                words: "book value",
+                of: Term::BookValue,
+            },
             Piece::Said(
-                "Piotroski formed the score for companies with a low market value beside their \
-                 book value. What a high score means for a growth company is not something the \
-                 tool can measure. ",
+                ". What a high score means for a growth company is not something the tool can \
+                 measure. ",
             ),
             // The record, "By kind" and "Consequences".
             Piece::Said(
                 "Where any signal is blank the score is blank, and never a count of the rest. So \
-                 there is no score for the first year the tool holds of a company, and none for \
-                 banks, insurers, investment companies and REITs, for which the tool reads no \
-                 gross profit, no current assets and no current liabilities.",
+                 there is no score for the first year the tool holds of a company, and none for ",
             ),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "REITs",
+                of: Term::Reit,
+            },
+            Piece::Said(", for which the tool reads no "),
+            Piece::Term {
+                words: "gross profit",
+                of: Term::GrossProfit,
+            },
+            Piece::Said(", no "),
+            Piece::Term {
+                words: "current assets",
+                of: Term::CurrentAssets,
+            },
+            Piece::Said(" and no "),
+            Piece::Term {
+                words: "current liabilities",
+                of: Term::CurrentLiabilities,
+            },
+            Piece::Said("."),
         ]),
         source: Part::Written(&[
             // The record, "The source".
@@ -162,6 +242,7 @@ pub(super) const PIOTROSKI_F_SCORE: Derivation = Derivation {
                 words: "the sum of the nine binary signals",
                 cited: PIOTROSKI_SIGNALS_CITED,
             },
+            Piece::Beside(&[Term::Signal]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,
@@ -306,6 +387,7 @@ mod tests {
     use super::PIOTROSKI_F_SCORE;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -366,5 +448,18 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_F_SCORE.entry;
+        let used = [("signals", Term::Signal)];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

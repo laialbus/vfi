@@ -1,10 +1,95 @@
 //! What explains each term under "What stands in a form in words alone" that has an entry of its own.
 
-use crate::terms::{Explanation, unexplained};
+use super::accounts::{appendix, chapter};
+use crate::terms::{Explanation, Term, unexplained};
+use crate::words::{Part, Piece};
 
 pub(in crate::terms) const EFFECTIVE_TAX_RATE: Explanation = unexplained("effective_tax_rate");
-pub(in crate::terms) const SHAREHOLDER: Explanation = unexplained("shareholder");
-pub(in crate::terms) const COMMON: Explanation = unexplained("common");
+
+// Chapter 2, printed page 14: "the owners of the company (stockholders)". Page 13:
+// "The largest stockholder in a company may be another company." Chapter 10, printed
+// page 2, has the same people under both names: dividends are "paid out to
+// stockholders", and the company "makes up a list of the shareholders to date", who
+// "will receive the dividends".
+// The tool's own reading: that one share is enough.
+pub(in crate::terms) const SHAREHOLDER: Explanation = Explanation {
+    name: "shareholder",
+    explanation: Part::Written(&[
+        Piece::Said("A shareholder is whoever owns at least one "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(
+            " of a company, be it a person or another company. Together, the shareholders are the \
+             company's owners.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said(
+            "Damodaran's book on corporate finance, which calls them stockholders too. It has ",
+        ),
+        Piece::Quoted {
+            words: "the owners of the company (stockholders)",
+            cited: chapter!(two, "14"),
+        },
+        Piece::Said(", and says that one of them "),
+        Piece::Quoted {
+            words: "may be another company",
+            cited: chapter!(two, "13"),
+        },
+        Piece::Said(". That owning one is enough is the tool's own reading."),
+    ]),
+};
+
+// The appendix, printed page A2-16: "Because preferred stockholders have a different
+// type of claim on the firm than common stockholders, the net income should be
+// estimated after preferred dividends, and the book value of common equity should
+// not include the book value of preferred stock." Chapter 7, printed page 2: "an
+// equity claim entitles the holder to any residual cash flows after meeting all
+// other promised claims", and its Figure 7.1 has common stock under equity. Page 14,
+// of preferred stock: it "has a fixed dollar dividend", and "has a promised payment
+// (the preferred dividend) in each period".
+// The tool's own reading: that common therefore means ordinary, and that what the
+// preferred ones are promised is among the claims met first.
+pub(in crate::terms) const COMMON: Explanation = Explanation {
+    name: "common",
+    explanation: Part::Written(&[
+        Piece::Said("Common is said of a company's ordinary "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ", and of what belongs to them, as against its preferred ones. The preferred ones are \
+             promised a set payment, which comes first. The common ones have a claim on what is \
+             left.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's book on corporate finance, which says that "),
+        Piece::Quoted {
+            words: "preferred stockholders have a different type of claim on the firm than common \
+                    stockholders",
+            cited: appendix!("A2-16"),
+        },
+        Piece::Said(", that the preferred ones have "),
+        Piece::Quoted {
+            words: "a promised payment",
+            cited: chapter!(seven, "14"),
+        },
+        Piece::Said(" and that an owner's claim is on what is left "),
+        Piece::Quoted {
+            words: "after meeting all other promised claims",
+            cited: chapter!(seven, "2"),
+        },
+        Piece::Said(
+            ". That common means ordinary, and that the promise to the preferred ones is among \
+             those claims, are the tool's own reading.",
+        ),
+    ]),
+};
+
 pub(in crate::terms) const INCOME_AVAILABLE_TO_COMMON: Explanation =
     unexplained("income_available_to_common");
 pub(in crate::terms) const PREFERRED_CLAIM: Explanation = unexplained("preferred_claim");
@@ -24,7 +109,42 @@ pub(in crate::terms) const MARKET_CAPITALISATION: Explanation =
 pub(in crate::terms) const ENTERPRISE_VALUE: Explanation = unexplained("enterprise_value");
 pub(in crate::terms) const EARNINGS_BEFORE_INTEREST_AND_TAX: Explanation =
     unexplained("earnings_before_interest_and_tax");
-pub(in crate::terms) const REGULAR: Explanation = unexplained("regular");
+
+// Chapter 10, printed page 3: "the dividend can be a regular dividend, which is paid
+// at regular intervals (quarterly, semi-annually, or annually)". Chapter 11, printed
+// page 6: "Unlike regular dividends, which typically commit the firm to continue
+// payment in future periods".
+// The tool's own reading: that it can still stop, as its entry for a dividend has
+// that a company can choose to pay none.
+pub(in crate::terms) const REGULAR: Explanation = Explanation {
+    name: "regular",
+    explanation: Part::Written(&[
+        Piece::Said("A regular "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(
+            " is one a company pays at even intervals, such as once a year or several times a \
+             year. Paying one usually commits a company to go on paying it, though it can still \
+             stop.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's book on corporate finance, which says that it is "),
+        Piece::Quoted {
+            words: "paid at regular intervals",
+            cited: chapter!(ten, "3"),
+        },
+        Piece::Said(" and that such ones "),
+        Piece::Quoted {
+            words: "typically commit the firm to continue payment in future periods",
+            cited: chapter!(eleven, "6"),
+        },
+        Piece::Said(". That a company can still stop is the tool's own reading."),
+    ]),
+};
+
 pub(in crate::terms) const RETURN: Explanation = unexplained("return");
 pub(in crate::terms) const SIGNAL: Explanation = unexplained("signal");
 pub(in crate::terms) const SCALED_BY: Explanation = unexplained("scaled_by");

@@ -21,6 +21,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit, ZERO_REVENUE};
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_EFFICIENCY_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
@@ -28,15 +29,33 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
         name: "piotroski_f_delta_margin",
         meaning: "One where gross profit over a year divided by revenue over it, less the same \
                   over the year before it, is above zero; zero otherwise.",
-        meaning_terms: &[],
+        meaning_terms: &[Term::GrossProfit, Term::Revenue],
         // The record, "The nine signals, in formula order": what it asks.
-        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for a higher gross margin")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Piotroski's "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" for a higher gross "),
+            Piece::Term {
+                words: "margin",
+                of: Term::Margin,
+            },
+        ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 5.
-            Piece::Said(
-                "Whether the company kept a larger share of its sales as gross profit than the \
-                 year before. ",
-            ),
+            Piece::Said("Whether the company kept a larger share of its "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(" as "),
+            Piece::Term {
+                words: "gross profit",
+                of: Term::GrossProfit,
+            },
+            Piece::Said(" than the year before. "),
             // The copy, Table 1 (continued), "Variable definitions", p. 13:
             // "net sales less cost of good sold".
             Piece::Said("Gross profit is its sales less what the goods it sold had cost. "),
@@ -56,6 +75,7 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
                         firm's product.",
                 cited: PIOTROSKI_EFFICIENCY_CITED,
             },
+            Piece::Beside(&[Term::Margin, Term::Inventory]),
         ]),
         low: Part::Written(&[
             // The record, "The nine signals, in formula order", 5.
@@ -65,15 +85,39 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
         ]),
         misleads: Part::Written(&[
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                "It compares shares and not amounts, so it can be 1 in a year when sales and \
-                 gross profit both fell. A small rise counts the same as a large one. ",
-            ),
+            Piece::Said("It compares shares and not amounts, so it can be 1 in a year when "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "gross profit",
+                of: Term::GrossProfit,
+            },
+            Piece::Said(" both fell. A small rise counts the same as a large one. "),
             // The record, "By kind".
-            Piece::Said(
-                "There is no figure for banks, insurers, investment companies and REITs, for \
-                 which the tool reads no gross profit. ",
-            ),
+            Piece::Said("There is no figure for "),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "REITs",
+                of: Term::Reit,
+            },
+            Piece::Said(", for which the tool reads no gross profit. "),
             // The copy and the record, as the piece says.
             STUDIED,
         ]),
@@ -86,6 +130,7 @@ pub(super) const PIOTROSKI_F_DELTA_MARGIN: Derivation = Derivation {
                         sales) less the prior year's gross margin ratio",
                 cited: PIOTROSKI_EFFICIENCY_CITED,
             },
+            Piece::Beside(&[Term::Margin, Term::ScaledBy, Term::Revenue]),
             Piece::Said("."),
         ]),
         unit: Unit::Signals,
@@ -126,6 +171,7 @@ mod tests {
     use super::PIOTROSKI_F_DELTA_MARGIN;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -154,5 +200,21 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_F_DELTA_MARGIN.entry;
+        let used = [
+            ("gross profit", Term::GrossProfit),
+            ("revenue", Term::Revenue),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
