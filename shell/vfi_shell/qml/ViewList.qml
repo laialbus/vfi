@@ -719,6 +719,9 @@ Item {
             flickableDirection: Flickable.AutoFlickIfNeeded
             contentWidth: ranked.rowWidth
             model: ranked.view.rows
+            // No row is made ahead of sight: where a shorter list comes while
+            // one is, Qt lets go of a row past the list's end, and warns.
+            cacheBuffer: 0
             // The list moves where the keys lead it, and by no motion of Qt's.
             highlightFollowsCurrentItem: false
             keyNavigationEnabled: false

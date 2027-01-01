@@ -11,6 +11,7 @@ import unittest
 
 from PySide6.QtCore import (
     QCoreApplication,
+    QElapsedTimer,
     QEvent,
     QObject,
     QPoint,
@@ -38,6 +39,9 @@ _GIVE_UP_AFTER_MS = 10_000
 _TURNS_TO_THE_END = 10
 # How many times a list is scrolled under a still pointer, a row at a time.
 _SCROLLS = 60
+# How long after a key other rows come, in milliseconds: from at once to past
+# the time in which a list would make rows ahead of sight.
+_SOON_AFTER_A_KEY = range(0, 50, 2)
 
 # How far a background may be from standing with one room on every side.
 _A_PIXEL = 1
@@ -2101,6 +2105,39 @@ class ListTest(unittest.TestCase):
             self.assertEqual(self.keyed(), window.FOLD_WORDS)
             self.assertEqual(self.keyed_at(), -1)
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_other_rows_come_soon_after_a_key_and_qt_says_nothing(self):
+        every, few = _at_the_corpus_s_size(), _small()
+
+        def narrows():
+            self.model.narrow("no company has this")
+
+        def lands():
+            self.engine.jobs[-1].ended = few
+            self.model.poll()
+
+        self.open_at_the_rows(every)
+        for comes in (narrows, lands):
+            for soon in _SOON_AFTER_A_KEY:
+                with self.subTest(comes.__name__, soon=soon):
+                    self.messages.clear()
+                    self.model.narrow("")
+                    self.model.show(every)
+                    self.model.ask_for(_request())
+                    self.app.processEvents()
+                    self.found("rowKeys").forceActiveFocus()
+                    for _ in range(3):
+                        self.strike(self.PAGE_DOWN[0])
+                    self.assertGreater(self.rows.property("contentY"), 0)
+                    since = QElapsedTimer()
+                    since.start()
+                    while since.elapsed() < soon:
+                        self.app.processEvents()
+                    comes()
+                    self.app.processEvents()
+                    self.assertFalse(self.view.grabWindow().isNull())
+                    self.assertLess(self.rows.property("count"), 20)
+                    self.assertEqual(self.said_by_the_qml(), [])
 
     def test_the_keys_a_mac_gives_lead_as_far(self):
         self.open_at_the_rows(_at_the_corpus_s_size())
