@@ -100,7 +100,7 @@ impl Says for DiscountRate {
             Piece::Said(" at, the "),
             Piece::Term {
                 words: "return required",
-                of: Term::RequiredReturn,
+                of: Term::CostOfCapital,
             },
             Piece::Said(" of the "),
             Piece::Term {
