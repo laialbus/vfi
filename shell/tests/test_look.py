@@ -786,6 +786,28 @@ class LookTest(unittest.TestCase):
             aside + size("moonHollow") / 2, size("moonDisc") / 2)
         self.assertLess(aside, size("moonHollow") / 2)
 
+    def test_the_sign_of_the_list_is_of_one_kind_with_the_sun_and_the_moon(
+            self):
+        size = self.look.property
+        wide, high, line, corner, strip = (size("foldSign" + part) for part in (
+            "Width", "Height", "Line", "Corner", "Strip"))
+        # No larger than the room of a sign, and as wide as the moon.
+        self.assertEqual(wide, size("moonDisc"))
+        self.assertLess(high, wide)
+        self.assertLessEqual(wide, size("signSize"))
+        # It stands on whole pixels, so that its lines are not blurred.
+        self.assertEqual((size("signSize") - wide) % 2, 0)
+        self.assertEqual((size("signSize") - high) % 2, 0)
+        self.assertEqual(line, size("sunRayWidth"))
+        # Round on both sides of its line, and straight between two corners.
+        self.assertGreater(corner, line)
+        self.assertLess(2 * corner, high)
+        # The filled side holds its corners, is told from a line, and is the
+        # lesser part.
+        self.assertGreaterEqual(strip, corner)
+        self.assertGreater(strip, 2 * line)
+        self.assertLess(strip, wide - strip - line)
+
     def test_a_modern_look_brings_no_blur_shadow_or_gradient(self):
         for file, text in self.files.items():
             for line in _code(text):

@@ -65,6 +65,12 @@ _PAST_A_CORNER = 2.5
 # the ray above it, and the side the horns bend round.
 _OF_A_SUN = ((10, 10), (10, 2), (17, 10))
 _OF_A_MOON = ((3, 13), (3, 7), (7, 16))
+# Where in the sign of the list of views, from its top left corner, it is drawn:
+# the side that is filled, and the line above, below and on the right. And
+# where it is not: inside it, and outside its corners.
+_OF_A_WINDOW = ((2, 10), (6, 5), (6, 14), (12, 2), (12, 17), (18, 10))
+_NOT_OF_A_WINDOW = ((8, 5), (8, 14), (12, 10), (15, 10), (1, 2), (18, 2),
+                    (1, 17), (18, 17), (0, 10), (19, 10))
 
 
 def _invented_list():
@@ -532,9 +538,10 @@ class FoldTest(_FrameCase):
         return placed
 
     def underlined(self, press):
+        """Whether a press shows its words underlined."""
         (words,) = [item for item in _under(press)
                     if item.inherits("QQuickText")]
-        return words.property("font").underline()
+        return words.isVisible() and words.property("font").underline()
 
     def made_in(self, place, name):
         """One of the shell's own items, made in a place as a view's is."""
@@ -1023,6 +1030,16 @@ class FoldTest(_FrameCase):
             Qt.ColorScheme.Light if self.MODE is Qt.ColorScheme.Dark
             else Qt.ColorScheme.Dark]
 
+    def signed(self):
+        """Each press that shows a sign: the press, its sign, the words it has
+        as the window stands, and whether they stand on its right."""
+        folded = self.frame.property("folded")
+        return (
+            (self.found("toOtherMode"), self.found("modeSign"),
+             self.turns_to(), False),
+            (self.fold, self.found("foldSign"),
+             window.UNFOLD_WORDS if folded else window.FOLD_WORDS, True))
+
     def hold(self, item):
         """Presses in the middle of an item, and does not let go."""
         at = item.mapToScene(item.boundingRect().center())
@@ -1061,8 +1078,50 @@ class FoldTest(_FrameCase):
                     self.assertAlmostEqual(
                         part, wanted, delta=_A_STEP_OF_COLOUR, msg=point)
 
+    def test_the_fold_s_sign_is_a_window_with_its_left_side_filled(self):
+        sign = self.found("foldSign")
+        self.assertEqual(
+            (sign.width(), sign.height()),
+            (self.found("modeSign").width(), self.found("modeSign").height()))
+        for folded in self.folded_and_not():
+            for keyed in (False, True):
+                with self.subTest(folded=folded, keyed=keyed):
+                    (self.fold if keyed else self.frame).forceActiveFocus()
+                    _leave(self.view)
+                    image = self.view.grabWindow()
+                    at = sign.mapToScene(QPointF(0, 0)).toPoint()
+                    for points, name in ((_OF_A_WINDOW, "pressInk"),
+                                         (_NOT_OF_A_WINDOW, "ground")):
+                        for point in points:
+                            self.assertEqual(
+                                image.pixelColor(at + QPoint(*point)),
+                                self.look.property(name), point)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_sign_takes_no_room_from_what_stands_below_it(self):
+        apart, close, row, names = (self.look.property(name) for name in (
+            "spaceApart", "spaceClose", "rowHeight", "namesRoom"))
+        self.assertEqual(self.at(self.found("toList"))[:2],
+                         (apart, close + row + apart))
+        for folded in self.folded_and_not():
+            with self.subTest(folded=folded):
+                self.assertEqual(self.at(self.fold), (apart, close, row, row))
+                left = apart + (0 if folded else names)
+                self.assertEqual(
+                    self.at(self.found("listPlace")),
+                    (left, close + row, self.frame.width() - left,
+                     self.frame.height() - close - row))
+
     def test_no_part_of_the_sign_shows_that_is_hidden_at_rest(self):
-        turns, sign = self.found("toOtherMode"), self.found("modeSign")
+        for folded in self.folded_and_not():
+            for press, sign, _, _ in self.signed():
+                with self.subTest(folded=folded, press=press.objectName()):
+                    self.assert_nothing_hidden(press, sign)
+                    self.assertIs(self.frame.property("folded"), folded)
+
+    def assert_nothing_hidden(self, turns, sign):
+        """How much a sign covers of each pixel is the same at rest, under a
+        pointer and while its press is held."""
         ground, ink, tint = (self.look.property(name) for name in (
             "ground", "pressInk", "restedTint"))
         over, held = (self.look.property(name) for name in (
@@ -1075,84 +1134,99 @@ class FoldTest(_FrameCase):
         at = sign.mapRectToScene(sign.boundingRect()).toRect()
         points = [QPoint(x, y) for x in range(at.left(), at.right() + 1)
                   for y in range(at.top(), at.bottom() + 1)]
-        for folded in self.folded_and_not():
-            _leave(self.view)
+        _leave(self.view)
+        image = self.view.grabWindow()
+        # How much of each pixel the sign covers.
+        covers = {
+            (point.x(), point.y()):
+            (image.pixelColor(point).red() - ground.red())
+            / (ink.red() - ground.red()) for point in points}
+        self.assertGreater(min(covers.values()), -0.02)
+        self.assertLess(max(covers.values()), 1.02)
+        self.assertEqual(round(min(covers.values())), 0)
+        self.assertEqual(round(max(covers.values())), 1)
+        for pressed in (False, True):
+            _rest(self.view, turns)
+            if pressed:
+                self.hold(turns)
+            fades = held if pressed else 1
+            self.assertEqual(turns.opacity(), fades)
             image = self.view.grabWindow()
-            # How much of each pixel the sign covers.
-            covers = {
-                (point.x(), point.y()):
-                (image.pixelColor(point).red() - ground.red())
-                / (ink.red() - ground.red()) for point in points}
-            self.assertGreater(min(covers.values()), -0.02)
-            self.assertLess(max(covers.values()), 1.02)
-            self.assertEqual(round(min(covers.values())), 0)
-            self.assertEqual(round(max(covers.values())), 1)
-            for pressed in (False, True):
-                _rest(self.view, turns)
-                if pressed:
-                    self.hold(turns)
-                fades = held if pressed else 1
-                self.assertEqual(turns.opacity(), fades)
-                image = self.view.grabWindow()
-                behind = laid(tint, ground.getRgb(), over * fades)
-                for point, cover in covers.items():
-                    for part, wanted in zip(
-                            image.pixelColor(*point).getRgb(),
-                            laid(ink, behind, cover * fades)):
-                        self.assertAlmostEqual(
-                            part, wanted, delta=2 * _A_STEP_OF_COLOUR,
-                            msg=(folded, pressed, point))
-            # Let go outside of it, so that nothing is pressed.
-            at = QPointF(1, 1)
-            for kind, button, held_down in (
-                    (QEvent.Type.MouseMove, Qt.MouseButton.NoButton,
-                     Qt.MouseButton.LeftButton),
-                    (QEvent.Type.MouseButtonRelease, Qt.MouseButton.LeftButton,
-                     Qt.MouseButton.NoButton)):
-                QCoreApplication.sendEvent(self.view, QMouseEvent(
-                    kind, at, QPointF(self.view.mapToGlobal(at.toPoint())),
-                    button, held_down, Qt.KeyboardModifier.NoModifier))
-            self.assertEqual(turns.opacity(), 1)
-            self.assertEqual(self.look.property("mode"), self.MODE.value)
+            behind = laid(tint, ground.getRgb(), over * fades)
+            for point, cover in covers.items():
+                for part, wanted in zip(
+                        image.pixelColor(*point).getRgb(),
+                        laid(ink, behind, cover * fades)):
+                    self.assertAlmostEqual(
+                        part, wanted, delta=2 * _A_STEP_OF_COLOUR,
+                        msg=(pressed, point))
+        # Let go outside of it, so that nothing is pressed.
+        at = QPointF(1, 1)
+        for kind, button, held_down in (
+                (QEvent.Type.MouseMove, Qt.MouseButton.NoButton,
+                 Qt.MouseButton.LeftButton),
+                (QEvent.Type.MouseButtonRelease, Qt.MouseButton.LeftButton,
+                 Qt.MouseButton.NoButton)):
+            QCoreApplication.sendEvent(self.view, QMouseEvent(
+                kind, at, QPointF(self.view.mapToGlobal(at.toPoint())),
+                button, held_down, Qt.KeyboardModifier.NoModifier))
+        self.assertEqual(turns.opacity(), 1)
+        self.assertEqual(self.look.property("mode"), self.MODE.value)
 
     def test_the_words_of_the_sign_are_shown_to_a_pointer_and_the_keyboard(
             self):
-        turns, says = self.found("toOtherMode"), self.turns_to()
-        whole = self.frame.mapRectToScene(self.frame.boundingRect())
         for folded in self.folded_and_not():
-            self.frame.forceActiveFocus()
-            _leave(self.view)
-            at_rest, stood = self.view.grabWindow(), self.layout_but(turns)
-            self.assertEqual(self.said_beside(turns), [])
-            for rests, keyed in ((True, False), (False, True), (True, True)):
-                with self.subTest(folded=folded, rests=rests, keyed=keyed):
-                    (turns if keyed else self.frame).forceActiveFocus()
-                    _rest(self.view, turns) if rests else _leave(self.view)
-                    self.assertFalse(self.view.grabWindow() == at_rest)
-                    (words,) = [text for text in _under(turns)
-                                if text.inherits("QQuickText")
-                                and text.isVisible()]
-                    self.assertEqual(words.property("text"), says)
-                    self.assertIs(
-                        words.property("font").underline(), keyed)
-                    self.assertEqual(
-                        _underlined(self.frame), [says] if keyed else [])
-                    self.assertEqual(
-                        words.property("color"),
-                        self.look.property("pressInk"))
-                    at = words.mapRectToScene(words.boundingRect())
-                    self.assertTrue(whole.contains(at))
-                    # They touch nothing that is in sight.
-                    for other in (self.fold, self.found("modeSign"),
-                                  self.found("listPlace")):
-                        self.assertFalse(at.intersects(
-                            other.mapRectToScene(other.boundingRect())))
-                    self.assertEqual(self.layout_but(turns), stood)
-            self.frame.forceActiveFocus()
-            _leave(self.view)
-            self.assertEqual(self.said_beside(turns), [])
-            self.assertTrue(self.view.grabWindow() == at_rest)
+            for press, _, says, on_right in self.signed():
+                with self.subTest(folded=folded, press=press.objectName()):
+                    self.assert_says_beside(press, says, on_right)
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_says_beside(self, press, says, on_right):
+        """A signed press shows these words on its one side while a pointer
+        rests on it or the keyboard is on it, and they move nothing."""
+        whole = self.at_rect(self.frame)
+        self.frame.forceActiveFocus()
+        _leave(self.view)
+        at_rest, stood = self.view.grabWindow(), self.layout_but(press)
+        self.assertEqual(self.said_beside(press), [])
+        for rests, keyed in ((True, False), (False, True), (True, True)):
+            with self.subTest(rests=rests, keyed=keyed):
+                (press if keyed else self.frame).forceActiveFocus()
+                _rest(self.view, press) if rests else _leave(self.view)
+                self.assertFalse(self.view.grabWindow() == at_rest)
+                words = self.words_beside(press)
+                self.assertEqual(words.property("text"), says)
+                self.assertIs(words.property("font").underline(), keyed)
+                self.assertEqual(
+                    _underlined(self.frame), [says] if keyed else [])
+                self.assertEqual(
+                    words.property("color"), self.look.property("pressInk"))
+                at = self.at_rect(words)
+                self.assertTrue(whole.contains(at))
+                # As far from the press on the one side as on the other.
+                close = self.look.property("spaceClose")
+                if on_right:
+                    self.assertEqual(
+                        at.left(), self.at_rect(press).right() + close)
+                else:
+                    self.assertAlmostEqual(
+                        at.right(), self.at_rect(press).left() - close)
+                # They touch nothing that is in sight.
+                for other in (self.fold, self.found("toOtherMode"),
+                              self.found("foldSign"), self.found("modeSign"),
+                              self.found("toList"), self.found("listPlace")):
+                    self.assertFalse(at.intersects(self.at_rect(other)))
+                self.assertEqual(self.layout_but(press), stood)
+        self.frame.forceActiveFocus()
+        _leave(self.view)
+        self.assertEqual(self.said_beside(press), [])
+        self.assertTrue(self.view.grabWindow() == at_rest)
+
+    def words_beside(self, press):
+        """The one text in sight under a signed press."""
+        (words,) = [text for text in _under(press)
+                    if text.inherits("QQuickText") and text.isVisible()]
+        return words
 
     def layout_but(self, press):
         """Where each item of the frame stands but those of one press, and
@@ -1164,72 +1238,99 @@ class FoldTest(_FrameCase):
                 if item not in own and not table.isAncestorOf(item)]
 
     def test_the_words_can_be_read_over_what_they_lie_on_and_leave_it_be(self):
-        turns = self.found("toOtherMode")
-        for keyed in (False, True):
-            with self.subTest(keyed=keyed):
-                (turns if keyed else self.frame).forceActiveFocus()
-                if not keyed:
-                    _rest(self.view, turns)
-                (words,) = [text for text in _under(turns)
-                            if text.inherits("QQuickText")
-                            and text.isVisible()]
-                wide = self.view.width()
-
-                def drawn(image):
-                    return image.copy(self.at_pixels(words))
-
-                alone = drawn(self.view.grabWindow())
-                # So narrow that they lie over the end of the fold's own.
-                edge = int(self.fold.x() + self.fold.width())
-                narrow = self.narrowed_to(
-                    edge + wide - int(self.at_pixels(words).left()) - 20)
-                if not keyed:
-                    _rest(self.view, turns)
-                    narrow = self.view.grabWindow()
-                lies_on = self.at_pixels(self.fold).intersected(
-                    self.at_pixels(words))
-                self.assertGreater(lies_on.width(), 0)
-                self.assertTrue(
-                    self.at_pixels(self.frame).contains(
-                        self.at_pixels(words)))
-                self.assertTrue(drawn(narrow) == alone)
-                # A press on what they lie over is that thing's.
-                folded = self.frame.property("folded")
-                for kind, held in (
-                        (QEvent.Type.MouseButtonPress,
-                         Qt.MouseButton.LeftButton),
-                        (QEvent.Type.MouseButtonRelease,
-                         Qt.MouseButton.NoButton)):
-                    at = QPointF(lies_on.center())
-                    QCoreApplication.sendEvent(self.view, QMouseEvent(
-                        kind, at, QPointF(self.view.mapToGlobal(at.toPoint())),
-                        Qt.MouseButton.LeftButton, held,
-                        Qt.KeyboardModifier.NoModifier))
-                self.assertIs(self.frame.property("folded"), not folded)
-                self.assertEqual(
-                    self.look.property("mode"), self.MODE.value)
-                _leave(self.view)
-                self.narrowed_to(wide)
+        for folded in self.folded_and_not():
+            for at, (press, _, _, on_right) in enumerate(self.signed()):
+                other = self.signed()[1 - at][0]
+                for keyed in (False, True):
+                    with self.subTest(folded=folded, keyed=keyed,
+                                      press=press.objectName()):
+                        self.assert_lies_over(press, other, on_right, keyed)
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_lies_over(self, press, other, on_right, keyed):
+        """In a window so narrow that the words of a signed press lie over the
+        other, they are drawn as they are alone, and a press there is the
+        other's."""
+        (press if keyed else self.frame).forceActiveFocus()
+        _leave(self.view) if keyed else _rest(self.view, press)
+        words = self.words_beside(press)
+        wide = self.view.width()
+
+        def drawn(image):
+            return image.copy(self.at_pixels(words))
+
+        alone = drawn(self.view.grabWindow())
+        # So far that they reach the other's sign, and not its press alone.
+        over = self.look.property("signSize")
+        if on_right:
+            apart = self.at_pixels(other).left() - self.at_pixels(words).right()
+        else:
+            apart = self.at_pixels(words).left() - self.at_pixels(other).right()
+        narrow = self.narrowed_to(wide - apart - over)
+        if not keyed:
+            _rest(self.view, press)
+            narrow = self.view.grabWindow()
+        lies_on = self.at_pixels(other).intersected(self.at_pixels(words))
+        self.assertGreater(lies_on.width(), 0)
+        _, sign, _, _ = [
+            each for each in self.signed() if each[0] is other][0]
+        self.assertTrue(
+            self.at_pixels(sign).intersects(self.at_pixels(words)))
+        self.assertTrue(
+            self.at_pixels(self.frame).contains(self.at_pixels(words)))
+        self.assertTrue(drawn(narrow) == alone)
+
+        def pressed():
+            return self.frame.property("folded"), self.look.property("mode")
+
+        # A press on what they lie over is that thing's, and one more there
+        # turns it back.
+        (folded, mode), at = pressed(), QPointF(lies_on.center())
+        for turned in (True, False):
+            for kind, held in (
+                    (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                    (QEvent.Type.MouseButtonRelease,
+                     Qt.MouseButton.NoButton)):
+                QCoreApplication.sendEvent(self.view, QMouseEvent(
+                    kind, at, QPointF(self.view.mapToGlobal(at.toPoint())),
+                    Qt.MouseButton.LeftButton, held,
+                    Qt.KeyboardModifier.NoModifier))
+            now_folded, now = pressed()
+            self.assertIs(
+                now_folded, folded != (turned and other is self.fold))
+            self.assertIs(
+                now != mode, turned and other is not self.fold)
+        _leave(self.view)
+        self.narrowed_to(wide)
+        self.turn_until(
+            lambda: self.side.width() == (
+                0 if folded else self.look.property("namesRoom")),
+            "the names were left part way")
 
     def at_pixels(self, item):
         return item.mapRectToScene(item.boundingRect()).toAlignedRect()
 
     def test_the_press_is_called_by_its_words_where_it_cannot_be_seen(self):
-        turns = self.found("toOtherMode")
-        called = QAccessible.queryAccessibleInterface(turns)
-        self.assertIsNotNone(called)
-        self.assertEqual(called.role(), QAccessible.Role.Button)
         for folded in self.folded_and_not():
             _leave(self.view)
-            self.assertEqual(
-                called.text(QAccessible.Text.Name), self.turns_to())
+            for press, _, says, _ in self.signed():
+                with self.subTest(folded=folded, press=press.objectName()):
+                    called = QAccessible.queryAccessibleInterface(press)
+                    self.assertIsNotNone(called)
+                    self.assertEqual(called.role(), QAccessible.Role.Button)
+                    self.assertEqual(
+                        called.text(QAccessible.Text.Name), says)
         # And by the other words once it is pressed, as a reader presses it.
-        does = called.actionInterface()
-        does.doAction(does.pressAction())
+        for press, says in (
+                (self.found("toOtherMode"), window.MODE_WORDS[self.MODE]),
+                (self.fold, window.FOLD_WORDS)):
+            called = QAccessible.queryAccessibleInterface(press)
+            self.assertNotEqual(called.text(QAccessible.Text.Name), says)
+            does = called.actionInterface()
+            does.doAction(does.pressAction())
+            self.assertEqual(called.text(QAccessible.Text.Name), says)
         self.assertNotEqual(self.look.property("mode"), self.MODE.value)
-        self.assertEqual(
-            called.text(QAccessible.Text.Name), window.MODE_WORDS[self.MODE])
+        self.assertIs(self.frame.property("folded"), False)
 
     def test_the_fold_and_the_sign_stand_apart_while_both_fit(self):
         turns = self.found("toOtherMode")
@@ -1327,6 +1428,12 @@ class FoldTest(_FrameCase):
         self.assert_round(sign, self.look.property("chosenInk"))
         states.clear()
 
+        def line():
+            """The fold and the words beside it, which are no part of its own
+            size."""
+            return self.view.grabWindow().copy(
+                0, 0, self.view.width(), int(self.side.y()))
+
         # At rest, under a pointer, with the keyboard, with both, and pressed:
         # no two are drawn alike.
         for rests, keyed in (
@@ -1336,7 +1443,7 @@ class FoldTest(_FrameCase):
             self.assertIs(self.underlined(self.fold), keyed)
             self.assertEqual(len(_signs(self.view.contentItem())), rests)
             self.assertEqual(self.fold.opacity(), 1)
-            states.append(drawn(self.fold))
+            states.append(line())
         self.frame.forceActiveFocus()
         at = self.fold.mapToScene(self.fold.boundingRect().center())
         _rest(self.view, at)
@@ -1347,7 +1454,7 @@ class FoldTest(_FrameCase):
             Qt.KeyboardModifier.NoModifier))
         self.assertEqual(self.fold.opacity(), self.look.property("held"))
         self.assertEqual(len(_signs(self.view.contentItem())), 1)
-        states.append(drawn(self.fold))
+        states.append(line())
         for one, state in enumerate(states):
             for other in states[one + 1:]:
                 self.assertFalse(state == other, one)

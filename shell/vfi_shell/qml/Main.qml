@@ -87,12 +87,24 @@ Rectangle {
         anchors.leftMargin: theLook.spaceApart
         look: theLook
         words: frame.folded ? frame.unfoldWords : frame.foldWords
+        signed: true
+        wordsOnRight: true
         onPressed: {
             for (const name of frame.names) {
                 if (name.activeFocus)
                     forceActiveFocus(Qt.OtherFocusReason);
             }
             frame.folded = !frame.folded;
+        }
+
+        Accessible.role: Accessible.Button
+        Accessible.name: words
+        Accessible.onPressAction: pressed()
+
+        FoldSign {
+            objectName: "foldSign"
+            anchors.centerIn: parent
+            look: theLook
         }
     }
 
