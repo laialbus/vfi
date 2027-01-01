@@ -20,6 +20,11 @@ const TABLE_READ_LATER: Copy = (
     "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/definitions.html, read on 2027-01-01 \
      and quoted as it stood that day",
 );
+const TABLE_READ_LAST: Copy = (
+    "Damodaran, A., ",
+    "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/definitions.html, read on 2027-01-02 \
+     and quoted as it stood that day",
+);
 const APPENDIX: Copy = (
     "Damodaran, A., ",
     "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/app2.pdf",
@@ -30,11 +35,23 @@ const APPENDIX_THREE: Copy = (
      https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/app3.pdf, 8 sheets, \
      sha256 300daec458fac75a7dc92003e9aa1df2ca47c4913492e95d9798b682d51a08ac",
 );
+const APPENDIX_FOUR: Copy = (
+    "Damodaran, A., ",
+    "appendix 4, \"Option Pricing\", the author's own copy, \
+     https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/app4.pdf, 7 sheets, \
+     sha256 912bec3d9bd786fd0876fe930b179eb13ac6e1de79d2d1bb73261264d7c2c637",
+);
 const CHAPTER_TWO: Copy = (
     "Damodaran, A., ",
     "chapter 2, \"The Objective in Decision Making\", the author's own copy, \
      https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch2.pdf, 35 sheets, \
      sha256 446c8aeb35c4049747772b29cd6ede50a34fde16e103ab9402c5df27e7444af4",
+);
+const CHAPTER_THREE: Copy = (
+    "Damodaran, A., ",
+    "chapter 3, \"The Basics of Risk\", the author's own copy, \
+     https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch3.pdf, 30 sheets, \
+     sha256 3cd47eb6aeb46007d3a172cc800afed5fe9632791ca40e3897e37afdfe3292af",
 );
 const CHAPTER_FOUR: Copy = (
     "Damodaran, A., ",
@@ -598,6 +615,223 @@ const EXPECTED: &[Expected] = &[
             (CHAPTER_FOUR, "printed page 12"),
         ],
         named: &[],
+    },
+    Expected {
+        name: "beta",
+        explanation: "A beta is a number for how risky one investment, such as a company's \
+          shares, is beside the average one, judged only by how much it rises and falls along \
+          with all the others taken together. The average investment has a beta of 1, a riskier \
+          one has more, a safer one has less, and one with no risk at all has 0. To work out \
+          what investors ask of that one investment, the risk premium is multiplied by its beta \
+          and added to the riskless rate.",
+        source: "Damodaran's chapter on the basics of risk, which judges an investment by what \
+          it adds to all the risky ones taken together. It says that those that move more with \
+          the rest <will tend to be riskier>, and that the riskier ones <will have betas that \
+          exceed one>, the safer ones <betas that are lower than one> and the riskless one <a \
+          beta of zero>. His table of financial ratios has the risk premium <multiplied by the \
+          beta>.",
+        places: &[
+            (CHAPTER_THREE, "printed page 27"),
+            (CHAPTER_THREE, "printed page 28"),
+            (CHAPTER_THREE, "printed page 28"),
+            (CHAPTER_THREE, "printed page 28"),
+            (TABLE_READ_LAST, "row \"Equity Risk Premium (ERP)\""),
+        ],
+        named: &[
+            ExplainedBy::Term("share"),
+            ExplainedBy::Term("risk_premium"),
+            ExplainedBy::Term("riskless_rate"),
+        ],
+    },
+    Expected {
+        name: "riskless_rate",
+        explanation: "The riskless rate is what money earns in a year, as a rate, where there is \
+          no doubt about what will be paid. It is usually taken from what a government pays to \
+          borrow, if that government is trusted to pay all of it back. Since this much can be \
+          had without taking a risk, investors ask for more than this before they take one.",
+        source: "Damodaran's book on corporate finance, which calls it the risk-free rate too. \
+          It is for an investment <where the actual return is always equal to the expected \
+          return>. There can be <no default risk> in it, which he says generally means lending \
+          to a government, though not to every one. What is asked of risky investments is then \
+          <measured relative to the risk-free rate>. That it is for a year, and why investors \
+          ask for more, are the tool's own reading.",
+        places: &[
+            (CHAPTER_THREE, "printed page 26"),
+            (CHAPTER_FOUR, "printed page 2"),
+            (CHAPTER_FOUR, "printed page 2"),
+        ],
+        named: &[ExplainedBy::Term("return")],
+    },
+    Expected {
+        name: "risk_premium",
+        explanation: "The risk premium is how much more than the riskless rate investors ask to \
+          earn in a year before they put their money into something that carries a risk, such as \
+          shares. It is the extra for taking a risk, and not the whole of what they ask. It is \
+          one rate for risky investments taken together, and not for any one of them.",
+        source: "Damodaran's chapter on the basics of risk, which has it as what is <demanded by \
+          investors> for choosing risky investments <instead of investing in a riskless asset>, \
+          and says that it is not of any one of them but of <risky assets as a class>. His table \
+          of financial ratios has the one for shares as what is asked <over the riskfree rate>. \
+          That it is for a year is the tool's own reading.",
+        places: &[
+            (CHAPTER_THREE, "printed page 29"),
+            (CHAPTER_THREE, "printed page 29"),
+            (CHAPTER_THREE, "printed page 29"),
+            (TABLE_READ_LAST, "row \"Equity Risk Premium (ERP)\""),
+        ],
+        named: &[
+            ExplainedBy::Term("riskless_rate"),
+            ExplainedBy::Term("share"),
+        ],
+    },
+    Expected {
+        name: "inflation",
+        explanation: "Inflation is prices in general going up over time, so that the same money \
+          buys less later than it does today. It is usually given as a rate for a year. An \
+          amount that grows at just that rate can buy as much each year as the year before, and \
+          no more.",
+        source: "Damodaran's appendix on the time value of money, which says that with inflation \
+          the value of money <decreases over time>, and that the more of it there is, <the \
+          greater the difference in value> between an amount today and the same amount later. \
+          That this is prices going up, that it is given for a year, and what an amount that \
+          grows as fast can buy, are the tool's own reading.",
+        places: &[
+            (APPENDIX_THREE, "printed page A3-3"),
+            (APPENDIX_THREE, "printed page A3-3"),
+        ],
+        named: &[],
+    },
+    Expected {
+        name: "compounding",
+        explanation: "Growth compounds when each year's growth is worked out on the amount the \
+          year before ended with, and not on the amount it all began with. So at one steady rate \
+          above 0, more is added every year than the year before. A compound rate is the one \
+          steady rate that takes the first amount to the last in this way.",
+        source: "Damodaran's appendix on the time value of money, where what is earned in a year \
+          is worked out <based on the balance at the beginning of the year>, and the effect of \
+          it <increases with both> the rate and the time. His chapter on measuring risk works \
+          out a compounded rate from <the value of the investment at the start of the period> \
+          and its value at the end. He writes of money put to use. That the same holds of \
+          anything that grows is the tool's own reading.",
+        places: &[
+            (APPENDIX_THREE, "printed page A3-6"),
+            (APPENDIX_THREE, "printed page A3-5"),
+            (CHAPTER_FOUR, "printed page 12"),
+        ],
+        named: &[],
+    },
+    Expected {
+        name: "market_capitalisation",
+        explanation: "Market capitalisation is what all of a company's common shares together \
+          are worth at the price one of them sells for: that price, times the number of them \
+          that shareholders hold. It goes up and down with the price, and can be far from the \
+          company's book value, which comes from its accounts.",
+        source: "Damodaran's table of financial ratios, which has it worked out by <multiplying \
+          the number of shares outstanding by the share price> and calls it an estimate <of what \
+          the common stock in a firm is worth>. That it can be far from book value is the tool's \
+          own reading.",
+        places: &[
+            (TABLE_READ_LAST, "row \"Market Capitalization\""),
+            (TABLE_READ_LAST, "row \"Market Capitalization\""),
+        ],
+        named: &[
+            ExplainedBy::Term("common"),
+            ExplainedBy::Term("shareholder"),
+            ExplainedBy::Term("book_value"),
+            ExplainedBy::Term("accounts"),
+            ExplainedBy::Concept(Concept::SharesOutstanding),
+            ExplainedBy::Term("share_price"),
+        ],
+    },
+    Expected {
+        name: "amortization",
+        explanation: "Amortization is a cost that a company's accounts charge for things it owns \
+          that cannot be touched, such as a patent it has bought. It spreads what was paid for a \
+          thing over the years it is of use, as depreciation does for things that can be \
+          touched, such as buildings and machines. No cash goes out when it is charged, since \
+          the thing was bought before.",
+        source: "Damodaran's table of financial ratios, which has <depreciation for tangible and \
+          amortization for intangible> things. His appendix on financial statements counts \
+          <patents and trademarks> among the intangible ones, and has what was paid <written off \
+          over their useful life>. That no cash goes out when it is charged is the tool's own \
+          reading.",
+        places: &[
+            (TABLE_READ_LAST, "row \"Depreciation and Amortization\""),
+            (APPENDIX, "printed page A2-7"),
+            (APPENDIX, "printed page A2-12"),
+        ],
+        named: &[
+            ExplainedBy::Term("accounts"),
+            ExplainedBy::Term("depreciation"),
+        ],
+    },
+    Expected {
+        name: "income_statement",
+        explanation: "An income statement is the part of a company's accounts that sets out its \
+          sales and its costs over a period, such as a year, and the profit or loss they leave. \
+          The costs are taken off in steps: those of running the business come off first, which \
+          gives operating income, and others, such as the cost of borrowed money, come off after \
+          that.",
+        source: "Damodaran's appendix on financial statements, which says that it has <the \
+          revenues and expenses of the firm and the resulting income> of a period. It has the \
+          costs of running the business <subtracted from revenues>, and then those of borrowing \
+          <subtracted from operating earnings>. That what is left can be a loss is the tool's \
+          own reading.",
+        places: &[
+            (APPENDIX, "printed page A2-2"),
+            (APPENDIX, "printed page A2-12"),
+            (APPENDIX, "printed page A2-12"),
+        ],
+        named: &[
+            ExplainedBy::Term("accounts"),
+            ExplainedBy::Concept(Concept::Revenue),
+            ExplainedBy::Term("profit"),
+            ExplainedBy::Term("loss"),
+            ExplainedBy::Concept(Concept::OperatingIncome),
+            ExplainedBy::Term("earnings"),
+        ],
+    },
+    Expected {
+        name: "operating_expenses",
+        explanation: "Operating expenses are the costs of running a business, such as the pay \
+          and the materials that go into what it sells. They are meant to be costs that help the \
+          business only in the period they are charged to, but a company's accounts count some \
+          that help it for longer too, such as research. The cost of borrowed money is not one \
+          of them.",
+        source: "Damodaran's appendix on financial statements, which says that they <at least in \
+          theory provide benefits only for the current period> and gives <the cost of labor and \
+          materials> as an example. It says that some <do not meet this test>, research among \
+          them under the rules of the United States, and it counts the cost of borrowed money as \
+          another kind.",
+        places: &[
+            (APPENDIX, "printed page A2-12"),
+            (APPENDIX, "printed page A2-12"),
+            (APPENDIX, "printed page A2-13"),
+        ],
+        named: &[ExplainedBy::Term("accounts")],
+    },
+    Expected {
+        name: "options",
+        explanation: "An option, as the tool uses the word, is a right to buy a company's own \
+          shares from the company, at a price fixed beforehand. Companies often give options to \
+          the people who run them or work for them. When options are used the number of shares \
+          can go up, and each share is then a smaller part of the company.",
+        source: "Damodaran's book on corporate finance, which has one kind of option as <the \
+          right to buy the underlying asset at a fixed price>, whatever the thing is. It has \
+          companies giving options on their own shares <to management> and <to their employees>, \
+          and says that when these are used there is an <increase in the number of shares \
+          outstanding>. Its other kind is a right to sell, which the tool's sentences do not \
+          mean. That, and that each share is then a smaller part, are the tool's own reading.",
+        places: &[
+            (APPENDIX_FOUR, "printed page A4-1"),
+            (APPENDIX, "printed page A2-11"),
+            (CHAPTER_TWELVE, "printed page 52"),
+            (APPENDIX, "printed page A2-11"),
+        ],
+        named: &[
+            ExplainedBy::Term("share"),
+            ExplainedBy::Concept(Concept::SharesOutstanding),
+        ],
     },
 ];
 

@@ -264,14 +264,277 @@ pub(in crate::terms) const COST_OF_EQUITY: Explanation = Explanation {
     ]),
 };
 
-pub(in crate::terms) const BETA: Explanation = unexplained("beta");
-pub(in crate::terms) const RISKLESS_RATE: Explanation = unexplained("riskless_rate");
-pub(in crate::terms) const RISK_PREMIUM: Explanation = unexplained("risk_premium");
+// Chapter 3, printed page 28: "Beta: The beta of any investment in the CAPM is a
+// standardized measure of the risk that it adds to the market portfolio." "Since the
+// covariance of the market portfolio with itself is its variance, the beta of the market
+// portfolio, and by extension, the average asset in it, is one. Assets that are riskier
+// than average (using this measure of risk) will have betas that exceed one and assets
+// that are safer than average will have betas that are lower than one . The riskless
+// asset will have a beta of zero." Page 27: "Intuitively, assets that move more with the
+// market portfolio will tend to be riskier than assets that move less, since the
+// movements that are unrelated to the market portfolio will not affect the overall value
+// of the portfolio". Page 26: "This portfolio of every traded risky asset in the
+// market place is called the market portfolio." The table, row "Equity Risk Premium
+// (ERP)": "The ERP is a key component of the cost of equity for all companies, since it
+// is multiplied by the beta to get to the cost of equiity." Row "Cost of Equity": "Cost
+// of Equity = Riskfree Rate + Beta (Equity Risk Premium)". His spelling is as it stands.
+// The entry for the risk premium does not name this one, since this one names it.
+pub(in crate::terms) const BETA: Explanation = Explanation {
+    name: "beta",
+    explanation: Part::Written(&[
+        Piece::Said("A beta is a number for how risky one investment, such as a company's "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ", is beside the average one, judged only by how much it rises and falls along with \
+             all the others taken together. The average investment has a beta of 1, a riskier one \
+             has more, a safer one has less, and one with no risk at all has 0. To work out what \
+             investors ask of that one investment, the ",
+        ),
+        Piece::Term {
+            words: "risk premium",
+            of: Term::RiskPremium,
+        },
+        Piece::Said(" is multiplied by its beta and added to the "),
+        Piece::Term {
+            words: "riskless rate",
+            of: Term::RisklessRate,
+        },
+        Piece::Said("."),
+    ]),
+    source: Part::Written(&[
+        Piece::Said(
+            "Damodaran's chapter on the basics of risk, which judges an investment by what it \
+             adds to all the risky ones taken together. It says that those that move more with \
+             the rest ",
+        ),
+        Piece::Quoted {
+            words: "will tend to be riskier",
+            cited: chapter!(three, "27"),
+        },
+        Piece::Said(", and that the riskier ones "),
+        Piece::Quoted {
+            words: "will have betas that exceed one",
+            cited: chapter!(three, "28"),
+        },
+        Piece::Said(", the safer ones "),
+        Piece::Quoted {
+            words: "betas that are lower than one",
+            cited: chapter!(three, "28"),
+        },
+        Piece::Said(" and the riskless one "),
+        Piece::Quoted {
+            words: "a beta of zero",
+            cited: chapter!(three, "28"),
+        },
+        Piece::Said(". His table of financial ratios has the "),
+        Piece::Term {
+            words: "risk premium",
+            of: Term::RiskPremium,
+        },
+        Piece::Said(" "),
+        Piece::Quoted {
+            words: "multiplied by the beta",
+            cited: table!("Equity Risk Premium (ERP)", "2027-01-02"),
+        },
+        Piece::Said("."),
+    ]),
+};
+
+// Chapter 4, printed page 1: "Most risk and return models in finance start off with an
+// asset that is defined as risk-free and use the expected return on that asset as the
+// risk-free rate. The expected returns", and on page 2, "on risky investments are then
+// measured relative to the risk-free rate, with the risk creating an expected risk
+// premium that is added on to the risk-free rate." "We defined a risk-free asset as one for which the investor
+// knows the expected returns with certainty." "There has to be no default risk, which
+// generally implies that the security has to be issued by a government. Note, though,
+// that not all governments are default-free". Chapter 3, printed page 26: "Riskless
+// Asset: A riskless asset is one, where the actual return is always equal to the
+// expected return."
+// The tool's own reading: that it is for a year, and why investors then ask for more.
+// The entry for the risk premium names this one, so this one does not name it.
+pub(in crate::terms) const RISKLESS_RATE: Explanation = Explanation {
+    name: "riskless_rate",
+    explanation: Part::Written(&[Piece::Said(
+        "The riskless rate is what money earns in a year, as a rate, where there is no doubt \
+         about what will be paid. It is usually taken from what a government pays to borrow, if \
+         that government is trusted to pay all of it back. Since this much can be had without \
+         taking a risk, investors ask for more than this before they take one.",
+    )]),
+    source: Part::Written(&[
+        Piece::Said(
+            "Damodaran's book on corporate finance, which calls it the risk-free rate too. It is \
+             for an investment ",
+        ),
+        Piece::Quoted {
+            words: "where the actual return is always equal to the expected return",
+            cited: chapter!(three, "26"),
+        },
+        Piece::Beside(&[Term::Return]),
+        Piece::Said(". There can be "),
+        Piece::Quoted {
+            words: "no default risk",
+            cited: chapter!(four, "2"),
+        },
+        Piece::Said(
+            " in it, which he says generally means lending to a government, though not to every \
+             one. What is asked of risky investments is then ",
+        ),
+        Piece::Quoted {
+            words: "measured relative to the risk-free rate",
+            cited: chapter!(four, "2"),
+        },
+        Piece::Said(
+            ". That it is for a year, and why investors ask for more, are the tool's own reading.",
+        ),
+    ]),
+};
+
+// Chapter 3, printed page 29: "The risk premium is the premium demanded by investors for
+// investing in the market portfolio, which includes all risky assets in the market,
+// instead of investing in a riskless asset. Thus, it does not relate to any individual
+// risky asset but to risky assets as a class." The table, row "Equity Risk Premium
+// (ERP)": "Premium over the riskfree rate demanded by investors for investing the
+// average risk stock".
+// The tool's own reading: that it is for a year, as the riskless rate is.
+pub(in crate::terms) const RISK_PREMIUM: Explanation = Explanation {
+    name: "risk_premium",
+    explanation: Part::Written(&[
+        Piece::Said("The risk premium is how much more than the "),
+        Piece::Term {
+            words: "riskless rate",
+            of: Term::RisklessRate,
+        },
+        Piece::Said(
+            " investors ask to earn in a year before they put their money into something that \
+             carries a risk, such as ",
+        ),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ". It is the extra for taking a risk, and not the whole of what they ask. It is one \
+             rate for risky investments taken together, and not for any one of them.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's chapter on the basics of risk, which has it as what is "),
+        Piece::Quoted {
+            words: "demanded by investors",
+            cited: chapter!(three, "29"),
+        },
+        Piece::Said(" for choosing risky investments "),
+        Piece::Quoted {
+            words: "instead of investing in a riskless asset",
+            cited: chapter!(three, "29"),
+        },
+        Piece::Said(", and says that it is not of any one of them but of "),
+        Piece::Quoted {
+            words: "risky assets as a class",
+            cited: chapter!(three, "29"),
+        },
+        Piece::Said(". His table of financial ratios has the one for shares as what is asked "),
+        Piece::Quoted {
+            words: "over the riskfree rate",
+            cited: table!("Equity Risk Premium (ERP)", "2027-01-02"),
+        },
+        Piece::Beside(&[Term::RisklessRate, Term::Share]),
+        Piece::Said(". That it is for a year is the tool's own reading."),
+    ]),
+};
+
 pub(in crate::terms) const NOMINAL: Explanation = unexplained("nominal");
 pub(in crate::terms) const REAL: Explanation = unexplained("real");
-pub(in crate::terms) const INFLATION: Explanation = unexplained("inflation");
+// Appendix 3, printed page A3-3: "When there is monetary inflation, the value of currency
+// decreases over time. The greater the inflation, the greater the difference in value
+// between a nominal cash flow today and the same cash flow in the future." And "the
+// expected inflation rate (to capture the deterioration in the purchasing power of the
+// cash flow)".
+// The tool's own reading: that money loses value by prices rising, and what an amount
+// that grows just as fast can buy, which is what the reasons for the two growth rates'
+// presets say.
+pub(in crate::terms) const INFLATION: Explanation = Explanation {
+    name: "inflation",
+    explanation: Part::Written(&[Piece::Said(
+        "Inflation is prices in general going up over time, so that the same money buys less \
+         later than it does today. It is usually given as a rate for a year. An amount that grows \
+         at just that rate can buy as much each year as the year before, and no more.",
+    )]),
+    source: Part::Written(&[
+        Piece::Said(
+            "Damodaran's appendix on the time value of money, which says that with inflation the \
+             value of money ",
+        ),
+        Piece::Quoted {
+            words: "decreases over time",
+            cited: appendix!(three, "A3-3"),
+        },
+        Piece::Said(", and that the more of it there is, "),
+        Piece::Quoted {
+            words: "the greater the difference in value",
+            cited: appendix!(three, "A3-3"),
+        },
+        Piece::Said(
+            " between an amount today and the same amount later. That this is prices going up, \
+             that it is given for a year, and what an amount that grows as fast can buy, are the \
+             tool's own reading.",
+        ),
+    ]),
+};
+
 pub(in crate::terms) const PURCHASING_POWER: Explanation = unexplained("purchasing_power");
-pub(in crate::terms) const COMPOUNDING: Explanation = unexplained("compounding");
+// Appendix 3, printed page A3-3: "the process of compounding converts present cash flows
+// into future cash flows." Page A3-5: "Current cash flows can be moved to the future by
+// compounding the cash flow at the appropriate discount rate. Future Value of Simple
+// Cash Flow = CF0 (1 + r)t", the t set as a power, and "the compounding effect increases
+// with both the discount rate and the compounding period." Page A3-6: "the cash flows
+// were assumed to be discounted and compounded annually—that is, interest payments and
+// income were computed at the end of each year, based on the balance at the beginning of
+// the year." Chapter 4, printed page 12, its note 9: "The compounded return is computed
+// by taking the value of the investment at the start of the period (Value0) and the
+// value at the end (ValueN)".
+// The tool's own reading: growth in general, where the copies write of money that earns
+// a return.
+pub(in crate::terms) const COMPOUNDING: Explanation = Explanation {
+    name: "compounding",
+    explanation: Part::Written(&[Piece::Said(
+        "Growth compounds when each year's growth is worked out on the amount the year before \
+         ended with, and not on the amount it all began with. So at one steady rate above 0, more \
+         is added every year than the year before. A compound rate is the one steady rate that \
+         takes the first amount to the last in this way.",
+    )]),
+    source: Part::Written(&[
+        Piece::Said(
+            "Damodaran's appendix on the time value of money, where what is earned in a year is \
+             worked out ",
+        ),
+        Piece::Quoted {
+            words: "based on the balance at the beginning of the year",
+            cited: appendix!(three, "A3-6"),
+        },
+        Piece::Said(", and the effect of it "),
+        Piece::Quoted {
+            words: "increases with both",
+            cited: appendix!(three, "A3-5"),
+        },
+        Piece::Said(
+            " the rate and the time. His chapter on measuring risk works out a compounded rate \
+             from ",
+        ),
+        Piece::Quoted {
+            words: "the value of the investment at the start of the period",
+            cited: chapter!(four, "12"),
+        },
+        Piece::Said(
+            " and its value at the end. He writes of money put to use. That the same holds of \
+             anything that grows is the tool's own reading.",
+        ),
+    ]),
+};
+
 pub(in crate::terms) const MEAN: Explanation = unexplained("mean");
 pub(in crate::terms) const DIVIDEND_DISCOUNT: Explanation = unexplained("dividend_discount");
 pub(in crate::terms) const VALUATION: Explanation = unexplained("valuation");
