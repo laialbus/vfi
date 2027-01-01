@@ -33,6 +33,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::SUSTAINABLE_GROWTH_RATE_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
@@ -45,16 +46,53 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
                   share over diluted earnings per share for the duration: the rate the common \
                   owners' claim can grow at from the part of each common share's earnings kept, \
                   at the return earned on that claim.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::ReturnOnCommonEquity,
+            Term::IncomeAvailableToCommon,
+            Term::NetIncome,
+            Term::PreferredDividends,
+            Term::Duration,
+            Term::Common,
+            Term::ShareholdersEquity,
+            Term::PreferredStock,
+            Term::Instant,
+            Term::Retention,
+            Term::Dividend,
+            Term::Declared,
+            Term::Share,
+            Term::Diluted,
+            Term::EarningsPerShare,
+            Term::Earnings,
+            Term::Return,
+        ],
         // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
         // is as `return_on_equity.rs` has it. F, "Sustainable growth".
         plain_name: Part::Written(&[Piece::Said("Sustainable growth rate")]),
         // The `meaning` above, its last clause, with the claim said as R says
         // equity.
-        measures: Part::Written(&[Piece::Said(
-            "How fast the common shareholders' stake can grow from the earnings the company keeps, \
-             at the return it earned on that stake.",
-        )]),
+        measures: Part::Written(&[
+            Piece::Said("How fast the "),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said("' stake can grow from the "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" the company keeps, at the "),
+            Piece::Term {
+                words: "return",
+                of: Term::Return,
+            },
+            Piece::Said(" it earned on that stake."),
+        ]),
         // The plain-words record's review, its third condition: no record and
         // no source opened says, here and in the low figure.
         high: Part::Written(&[Piece::Said(
@@ -63,10 +101,12 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
         low: Part::Written(&[
             // R, "What still shows a sign", of the retention this multiplies
             // by, as F, "Sustainable growth", has it.
-            Piece::Said(
-                "A company that made a profit and paid out more than it earned shows a figure \
-                 below zero. ",
-            ),
+            Piece::Said("A company that made a "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" and paid out more than it earned shows a figure below zero. "),
             Piece::Said(
                 "Beyond that, the tool does not know how to read a low figure. No source it has \
                  read says.",
@@ -75,20 +115,57 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
         misleads: Part::Written(&[
             // Follows from the definition: which period it reads, and what it
             // leaves out.
+            Piece::Said("It reads the "),
+            Piece::Term {
+                words: "return",
+                of: Term::Return,
+            },
+            Piece::Said(" and the "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
             Piece::Said(
-                "It reads the return and the earnings kept of one period, and says nothing of \
-                 whether they will last. It counts only growth from earnings kept, and leaves out \
-                 money raised by selling new shares. ",
+                " kept of one period, and says nothing of whether they will last. It counts only \
+                 growth from earnings kept, and leaves out money raised by selling new ",
             ),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(". "),
             A_QUARTER_BESIDE_A_YEAR,
             // R's record, "Sustainable growth", and F, "It is built on two
             // metrics".
+            Piece::Said("It is worked out from the "),
+            Piece::Term {
+                words: "return on common equity",
+                of: Term::ReturnOnCommonEquity,
+            },
+            Piece::Said(" and the "),
+            Piece::Term {
+                words: "retention rate",
+                of: Term::Retention,
+            },
             Piece::Said(
-                "It is worked out from the return on common equity and the retention rate, so \
-                 what misleads in either misleads here, and there is no figure where either has \
-                 none. So there is none where the common shareholders' stake was zero or below \
-                 zero on average, nor where the company made a loss or earned nothing.",
+                ", so what misleads in either misleads here, and there is no figure where either \
+                 has none. So there is none where the ",
             ),
+            Piece::Term {
+                words: "common",
+                of: Term::Common,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said("' stake was zero or below zero on average, nor where the company made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" or earned nothing."),
         ]),
         source: Part::Written(&[
             Piece::Said("The CFA Institute's list of financial ratios: "),
@@ -96,11 +173,27 @@ pub(super) const SUSTAINABLE_GROWTH_ON_COMMON_EQUITY: Derivation = Derivation {
                 words: "Sustainable growth rate = Retention rate × Return on equity",
                 cited: SUSTAINABLE_GROWTH_RATE_CITED,
             },
+            Piece::Beside(&[Term::Retention, Term::ReturnOnEquity]),
             // F, "Sustainable growth", "Which return on equity".
             Piece::Said(
                 ". The list does not say which return on equity it means. The tool takes the one \
-                 on common equity, because the earnings kept are the common shareholders'.",
+                 on ",
             ),
+            Piece::Term {
+                words: "common equity",
+                of: Term::Common,
+            },
+            Piece::Said(", because the "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" kept are the common "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said("'."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -162,6 +255,7 @@ mod tests {
     use crate::metrics::retention_per_share::RETENTION_PER_SHARE;
     use crate::metrics::return_on_common_equity::RETURN_ON_COMMON_EQUITY;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -232,5 +326,36 @@ mod tests {
                 .copied()
                 .collect::<Vec<_>>()
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &SUSTAINABLE_GROWTH_ON_COMMON_EQUITY.entry;
+        let used = [
+            ("Return on common equity", Term::ReturnOnCommonEquity),
+            ("income available to common", Term::IncomeAvailableToCommon),
+            ("net income", Term::NetIncome),
+            ("preferred dividends", Term::PreferredDividends),
+            ("duration", Term::Duration),
+            ("common equity", Term::Common),
+            ("shareholders' equity", Term::ShareholdersEquity),
+            ("preferred equity", Term::PreferredStock),
+            ("instants", Term::Instant),
+            ("retention per share", Term::Retention),
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("per share", Term::Share),
+            ("diluted", Term::Diluted),
+            ("earnings per share", Term::EarningsPerShare),
+            ("share's earnings", Term::Earnings),
+            ("return earned", Term::Return),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

@@ -9,6 +9,7 @@
 
 use super::reading::Reads;
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 /// The common equity a metric divides by is zero, and no ratio to zero is
@@ -22,18 +23,43 @@ pub(super) const ZERO_COMMON_EQUITY_SAID: Sentence = Sentence {
     // Follows from the definition: for which company the figure is blank. It
     // is said so as to hold for a stake averaged over a period and for one at
     // a single day, since both kinds of metric ask this condition.
-    said: Part::Written(&[Piece::Said(
-        "The common shareholders' stake that this figure is measured against was zero.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "common",
+            of: Term::Common,
+        },
+        Piece::Said(" "),
+        Piece::Term {
+            words: "shareholders",
+            of: Term::Shareholder,
+        },
+        Piece::Said("' stake that this figure is measured against was zero."),
+    ]),
     // `docs/adr/common-shareholder-forms.md`, "The three terms, each formed
     // once", with equity said as "In plain words" of
     // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`
     // says it, and that record's "an undefined division".
-    account: Some(Part::Written(&[Piece::Said(
-        "The common shareholders' stake is what a company owns, less what it owes, less the part \
-         that belongs to preferred stock, which ranks ahead of common stock. Nothing can be \
-         divided by zero.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "common",
+            of: Term::Common,
+        },
+        Piece::Said(" "),
+        Piece::Term {
+            words: "shareholders",
+            of: Term::Shareholder,
+        },
+        Piece::Said(
+            "' stake is what a company owns, less what it owes, less the part that belongs to ",
+        ),
+        Piece::Term {
+            words: "preferred stock",
+            of: Term::PreferredStock,
+        },
+        Piece::Said(", which ranks ahead of common stock. Nothing can be divided by zero."),
+    ])),
 };
 
 /// Common equity: shareholders' equity less preferred equity, at each instant

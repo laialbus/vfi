@@ -37,6 +37,7 @@ use super::return_on_assets::INVENTED_YEAR;
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::constants::financial_ratio_list::RETENTION_RATE_CITED;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
@@ -45,16 +46,32 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
         meaning: "One less dividends declared per share over diluted earnings per share for \
                   the period, the complement of the per-share payout: the fraction of each \
                   common share's earnings kept rather than declared to it as dividends.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Dividend,
+            Term::Declared,
+            Term::Share,
+            Term::Diluted,
+            Term::EarningsPerShare,
+            Term::PayoutPerShare,
+            Term::Common,
+            Term::Earnings,
+        ],
         // F, here and below, is `docs/adr/common-shareholder-forms.md`, and R
         // is as `return_on_equity.rs` has it. F, "Retention".
         plain_name: Part::Written(&[Piece::Said("Retention rate")]),
         measures: Part::Written(&[
             // R, "Retention at a loss".
-            Piece::Said(
-                "Retention is the part of each share's earnings the company keeps rather than \
-                 pays out. ",
-            ),
+            Piece::Said("Retention is the part of each "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said("'s "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" the company keeps rather than pays out. "),
             // R's worked case, made a profit, since at a loss there is no
             // figure to show.
             Piece::Example(Example {
@@ -65,7 +82,17 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
                         at: INVENTED_YEAR,
                         amount: "2.00",
                     }),
-                    Told::Said(" a share and declares a dividend of $"),
+                    Told::Said(" a share and "),
+                    Told::Term {
+                        words: "declares",
+                        of: Term::Declared,
+                    },
+                    Told::Said(" a "),
+                    Told::Term {
+                        words: "dividend",
+                        of: Term::Dividend,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::DividendsDeclaredPerShare,
                         at: INVENTED_YEAR,
@@ -83,10 +110,17 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
         // metrics a ranking or a screen can use", its row for 21, of a
         // retention of one: "which reads as keeping everything". And the
         // plain-words record's review, its third condition.
-        high: Part::Written(&[Piece::Said(
-            "A figure of 1 means the company kept all of its earnings. Whether keeping more is \
-             better the tool does not know. No source it has read says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("A figure of 1 means the company kept all of its "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(
+                ". Whether keeping more is better the tool does not know. No source it has read \
+                 says.",
+            ),
+        ]),
         // R, "What still shows a sign". And the same condition.
         low: Part::Written(&[Piece::Said(
             "A company that paid out more than it earned shows a retention below zero, meaning it \
@@ -96,26 +130,53 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
         misleads: Part::Written(&[
             // R, "What you see instead", and its record, "What retention
             // rests on".
-            Piece::Said(
-                "There is no figure where the company made a loss or earned nothing, because \
-                 there are then no earnings for a dividend to be a share of. ",
-            ),
+            Piece::Said("There is no figure where the company made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" or earned nothing, because there are then no "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" for a "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(" to be a share of. "),
             // `docs/adr/canonical-concepts-open-questions.md`'s reading of a
             // silence on both dividends, as the head of this file has it.
+            Piece::Said("Where a company's "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
             Piece::Said(
-                "Where a company's filings say nothing at all of dividends, the tool reads that \
-                 as none, and the figure is 1. ",
+                " say nothing at all of dividends, the tool reads that as none, and the figure is \
+                 1. ",
             ),
             // F, "Retention", "Declared, not paid".
-            Piece::Said(
-                "It reads the dividends declared for the period, and not the cash paid in it. ",
-            ),
+            Piece::Said("It reads the dividends "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" for the period, and not the cash paid in it. "),
             // F, "Retention", "Dilution", and what F says diluted shares
             // count, under "The three terms, each formed once".
-            Piece::Said(
-                "It is worked out over diluted earnings, which count options and convertibles as \
-                 well as shares. That can make the figure lower, and never higher. ",
-            ),
+            Piece::Said("It is worked out over "),
+            Piece::Term {
+                words: "diluted",
+                of: Term::Diluted,
+            },
+            Piece::Said(" earnings, which count options and convertibles as well as "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(". That can make the figure lower, and never higher. "),
             // F, "Retention", "Why per share", and "What no check can see",
             // its item on the total ratio.
             Piece::Said(
@@ -132,11 +193,21 @@ pub(super) const RETENTION_PER_SHARE: Derivation = Derivation {
                         dividends) ÷ Net income attributable to common shares = 1 – Payout ratio",
                 cited: RETENTION_RATE_CITED,
             },
+            Piece::Beside(&[Term::NetIncome, Term::Common, Term::Dividend, Term::Payout]),
             // F, "Retention", "Why per share".
             Piece::Said(
-                ". The list states it over the company's totals. The tool works it out for each \
-                 share, because what it reads from filings holds no total of the common dividend.",
+                ". The list states it over the company's totals. The tool works it out for each ",
             ),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(", because what it reads from "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(" holds no total of the common dividend."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -177,6 +248,7 @@ mod tests {
     use super::RETENTION_PER_SHARE;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -203,5 +275,27 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &RETENTION_PER_SHARE.entry;
+        let used = [
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("per share", Term::Share),
+            ("diluted", Term::Diluted),
+            ("earnings per share", Term::EarningsPerShare),
+            ("per-share payout", Term::PayoutPerShare),
+            ("common share", Term::Common),
+            ("earnings", Term::Earnings),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

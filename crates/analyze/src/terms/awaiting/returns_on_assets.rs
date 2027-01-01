@@ -3,16 +3,6 @@
 use super::Family;
 
 pub(super) const FAMILY: Family = Family {
-    not_yet_passed: &[
-        (
-            "metric net_margin",
-            "measures high low misleads source meaning",
-        ),
-        (
-            "metric return_on_assets",
-            "measures high low misleads source meaning",
-        ),
-        ("metric asset_turnover", "high misleads source meaning"),
-    ],
+    not_yet_passed: &[],
     excused: &[],
 };
