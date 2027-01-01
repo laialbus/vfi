@@ -274,6 +274,53 @@ def _placed(code):
                  places=_NotRead())
 
 
+# The count of steps the invented drawings are made to, as the look has it.
+_STEPS = 24
+
+
+# More digits than any invented figure has after its point.
+_DIGITS_AFTER_THE_POINT = 40
+
+
+def _number(form):
+    """The number a form's characters state, as a whole number of its last
+    digits, so that two are measured against each other exactly."""
+    whole, _, part = form.replace(",", "").strip("-").partition(".")
+    number = int(whole + part.ljust(_DIGITS_AFTER_THE_POINT, "0"))
+    return -number if form.startswith("-") else number
+
+
+def _places(outcomes, steps=_STEPS):
+    """What the engine hands over of a metric's drawing, by the rule in
+    crates/analyze/src/arithmetic/places.rs, worked out here so that an
+    invented figure stands where the engine would have it stand."""
+    numbers = [
+        _number(outcome["figure"]["shorter"])
+        if outcome and outcome["state"] == "value" else None
+        for outcome in outcomes]
+    farthest = max([abs(number) for number in numbers if number] or [1])
+    places = []
+    for number, outcome in zip(numbers, outcomes):
+        if number is None:
+            places.append({"state": "none" if outcome else "not_held"})
+            continue
+        share = (2 * abs(number) * steps + farthest) // (2 * farthest)
+        places.append({"state": "stands", "below": number < 0,
+                       "steps": max(share, 1) if number else 0})
+    below, above = (
+        max([place["steps"] for place in places
+             if place["state"] == "stands" and place["below"] is side] or [0])
+        for side in (True, False))
+    return _plot(below, below + above or steps, places)
+
+
+def _plot(line, height, places):
+    """A drawing as handed over. The page reads neither end of its range."""
+    return _Only(("state", "line", "height", "places"), state="placed",
+                 least=_NotRead(), greatest=_NotRead(), currency=_NotRead(),
+                 line=line, height=height, places=places)
+
+
 _NOT_IN_ONE = _Only(("state",), state="in_more_than_one_currency",
                     said=_NotRead())
 _NO_NUMBER = _Only(("state",), state="refused", cause="invented")
@@ -314,11 +361,14 @@ def _history(years, instead):
     return rows
 
 
-def _company(cik, closes, instead=None, priced=False, lines=None, drawn=None):
+def _company(cik, closes, instead=None, priced=False, lines=None, drawn=None,
+             plots=None):
     """A company of the years that close as given, each metric at each year
     but where another outcome, or None for nothing held, is given instead, and
     each line of its statements but where another is given among `lines`. Each
-    line of money is placed in dollars but where `drawn` has it otherwise."""
+    line of money is placed in dollars but where `drawn` has it otherwise. Each
+    metric under Trends is placed but where `plots` has it otherwise, and the
+    page may not look into how any other is drawn."""
     instead = instead or {}
     drawn = {**{name: _placed(None) for name in _SHARES}, **(drawn or {})}
     years = [_year(year) for year in closes]
@@ -341,10 +391,18 @@ def _company(cik, closes, instead=None, priced=False, lines=None, drawn=None):
         quarter = {**year["year"], "end": f"{closes[number]}-03-31"}
         results.append({"period": quarter, "metrics": [
             {"metric": name, **_value(_DECOY)} for name in _METRICS]})
+    metrics = []
+    for at, name in enumerate(_METRICS):
+        plot = _NotRead()
+        if name in view_company.HEADINGS[_TRENDS]:
+            plot = (plots or {}).get(name) or _places([
+                instead.get((name, number), _form(at, number))
+                for number in range(len(closes))])
+        metrics.append({"metric": name, "drawn": plot})
     return {"state": "done", "cik": cik, "name": {"state": "not_held"},
             "ticker": {"state": "not_held"}, "written": _WRITTEN,
-            "digits": 3, "steps": 1, "years": years, "results": results,
-            "series": {"metrics": _NotRead(), "concepts": [
+            "digits": 3, "steps": _STEPS, "years": years, "results": results,
+            "series": {"metrics": metrics, "concepts": [
                 {"concept": name, "drawn": drawn.get(name) or _placed("USD"),
                  "stated_at": ("instant" if name in _BALANCES
                                else "duration")} for name in _CONCEPTS]},
@@ -456,12 +514,57 @@ _UNHELD_DRAWN = {
     "preferred_equity": _placed(None), "shares_outstanding": _NO_NUMBER,
 }
 
+# In its trends, a figure drawn in each way there is, over five years.
+_NO_FIGURE_SAYS = "Invented reason: the filing gives none."
+_NO_FIGURE = _absent(_written(_NO_FIGURE_SAYS))
+_NOT_ONE_SCALE_SAYS = (
+    "Invented words: two of these figures share no scale, so nothing is "
+    "drawn. The figures themselves are still shown.")
+_NO_PLACE_CAUSE = "invented: a figure of the series is no number"
+
+
+def _series(name, *forms):
+    """An outcome for each year: a figure, or what is given in its place."""
+    return {(name, number): _value(form) if isinstance(form, str) else form
+            for number, form in enumerate(forms)}
+
+
+_DRAWN_INSTEAD = {
+    **_series("gross_margin", "0.120", "0.240", "0.180", "0.300", "0.360"),
+    **_series("operating_margin",
+              "-0.0400", "-0.0100", "-0.0300", "-0.0600", "-0.0200"),
+    **_series("net_margin", "-0.0500", "0", "0.0210", "0.100", "-0.0250"),
+    **_series("interest_coverage", "0", "0", "0", "0", "0"),
+    **_series("debt_to_equity",
+              _NO_FIGURE, "0.800", "0.650", "0.500", "0.400"),
+    **_series("liabilities_to_assets", "0.400", "0.450", "0.500", "0.550",
+              _NO_FIGURE),
+    **_series("current_ratio", None, "1.20", _NO_FIGURE, "1.50", None),
+    **_series("quick_ratio", *[_NO_FIGURE] * 4, None),
+    **_series("cash_ratio",
+              "0.000100", "0.900", "0.450", "-0.000200", "0.300"),
+    **_series("return_on_assets",
+              _NO_FIGURE, "-0.0300", "-0.0700", "-0.0100", _NO_FIGURE),
+    **_series("asset_turnover",
+              _NO_FIGURE, "-0.200", "0.100", "0.300", _NO_FIGURE),
+}
+_DRAWN_OTHERWISE = {
+    "return_on_equity": {
+        "state": "invented_reason", "said": _written(_NOT_ONE_SCALE_SAYS)},
+    "return_on_common_equity": {
+        "state": "invented_reason", "said": _NOT_WRITTEN},
+    "return_on_capital_employed": {
+        "state": "refused", "cause": _NO_PLACE_CAUSE},
+    "return_on_invested_capital": {"state": "a_count"},
+}
 _CAUSE = "invented: the store holds no company under this CIK"
 _PANIC = "invented words of a stop"
 
 _LONG = "9000000018"
 _PRICE = "9000000005"
 _ONE = "9000000001"
+_ONE_BELOW = "9000000002"
+_DRAWN = "9000000107"
 _NAMELESS = "9000000004"
 _WIDE = "9000000034"
 _CHANGED = "9000000124"
@@ -471,14 +574,33 @@ _FAILING = "9000000500"
 _NO_YEARS = "9000000000"
 _GONE = "9000000404"
 
+# What stands where a drawing would, by its company and its figure.
+_UNDRAWN_SAYS = {_DRAWN: {
+    "quick_ratio": view_company.NOTHING_TO_DRAW,
+    "return_on_equity": _NOT_ONE_SCALE_SAYS,
+    "return_on_common_equity": view_company.WHY_NOT_DRAWN_NOT_WRITTEN,
+    "return_on_capital_employed": (
+        "These figures are not drawn. The engine refused to place them, in "
+        f"these words: {_NO_PLACE_CAUSE}"),
+    "return_on_invested_capital": view_company.WHY_NOT_DRAWN_NOT_WRITTEN,
+}, _ONE_BELOW: {"net_margin": view_company.NOTHING_TO_DRAW}}
+
 # Each invented company: its name, its ticker, and what its reading ends as.
 _COMPANIES = {
     _LONG: ("Invented Eighteen Years Ltd", "INV-18",
             _company(_LONG, _EIGHTEEN, _INSTEAD, lines=_LINES,
                      drawn={"long_term_debt": _NOT_IN_ONE})),
+    _DRAWN: ("Invented Drawn Each Way Ltd", "INV-DRAWN",
+             _company(_DRAWN, _FIVE, _DRAWN_INSTEAD,
+                      plots=_DRAWN_OTHERWISE)),
     _PRICE: ("Invented Five Years With a Price Ltd", "INV-5",
              _company(_PRICE, _FIVE, priced=True)),
     _ONE: ("Invented One Year Ltd", "INV-1", _company(_ONE, _FIVE[-1:])),
+    _ONE_BELOW: ("Invented One Year Below Zero Ltd", "INV-1B",
+                 _company(_ONE_BELOW, _FIVE[-1:], {
+                     ("gross_margin", 0): _value("-0.210"),
+                     ("operating_margin", 0): _value("0"),
+                     ("net_margin", 0): _NO_FIGURE})),
     _NAMELESS: (None, None, _company(_NAMELESS, _FIVE[:4])),
     _WIDE: ("Invented Very Long Figures Ltd", "INV-34",
             _company(_WIDE, _FIVE, _LONG_FORMS_INSTEAD, priced=True,
@@ -589,14 +711,17 @@ class _Job:
 
 
 class _Engine:
-    """Keeps each CIK it is asked for, and the job of it."""
+    """Keeps each CIK it is asked for, the steps asked with it, and the job of
+    it."""
 
     def __init__(self):
         self.asked = []
+        self.steps = []
         self.jobs = []
 
-    def ask(self, cik):
+    def ask(self, cik, steps):
         self.asked.append(cik)
+        self.steps.append(steps)
         self.jobs.append(_Job())
         return self.jobs[-1]
 
@@ -604,7 +729,7 @@ class _Engine:
 class _Clocked:
     """A job that ends by the clock, for a person to watch."""
 
-    def __init__(self, cik):
+    def __init__(self, cik, _steps):
         self._ended = _COMPANIES[cik][-1]
         self._ends = time.monotonic() + (_SLOW_S if cik == _SLOW else 0)
 
@@ -703,6 +828,25 @@ def _handed(company, name, year):
     return {metric["metric"]: metric for metric in at["metrics"]}.get(name)
 
 
+def _plot_of(company, name):
+    """What a record holds of how a metric is drawn."""
+    (line,) = [line for line in company["series"]["metrics"]
+               if line["metric"] == name]
+    return line["drawn"]
+
+
+def _backwards(company):
+    """A record handed over with its years, and each place, last first."""
+    return {
+        **company, "years": company["years"][::-1],
+        "series": {**company["series"], "metrics": [
+            {**line, "drawn": _plot(
+                line["drawn"]["line"], line["drawn"]["height"],
+                line["drawn"]["places"][::-1])}
+            if line["metric"] in view_company.HEADINGS[_TRENDS] else line
+            for line in company["series"]["metrics"]]}}
+
+
 def _line_handed(company, name, year):
     """The line a record holds of a concept at a year, or None where nothing
     is held, found by the test's own way."""
@@ -771,7 +915,7 @@ class ModelTest(unittest.TestCase):
         concepts = _CONCEPTS[::-1]
         for cik, closes in ((_LONG, _EIGHTEEN), (_WIDE, _FIVE)):
             company = _COMPANIES[cik][-1]
-            backwards = {**company, "years": company["years"][::-1]}
+            backwards = _backwards(company)
             for handed, years in ((company, closes),
                                   (backwards, closes[::-1])):
                 view = self.open(
@@ -869,7 +1013,7 @@ class ModelTest(unittest.TestCase):
         # Neither the table's order nor any order a view would make.
         metrics = _METRICS[::-1]
         company = _COMPANIES[_LONG][-1]
-        backwards = {**company, "years": company["years"][::-1]}
+        backwards = _backwards(company)
         for handed, years in ((company, _EIGHTEEN),
                               (backwards, _EIGHTEEN[::-1])):
             view = self.open(company=handed, metrics=metrics)
@@ -893,6 +1037,66 @@ class ModelTest(unittest.TestCase):
                                  held["figure"]["states_another_number"]))
                             self.assertIs(type(cell["text"]), str)
                             self.assertNotEqual(cell["text"], _DECOY)
+
+    def test_each_place_is_the_one_handed_in_the_order_handed(self):
+        for cik in (_LONG, _DRAWN, _WIDE, _ONE_BELOW):
+            company = _COMPANIES[cik][-1]
+            handed = [name for name in view_company.HEADINGS[_TRENDS]
+                      if name not in _UNDRAWN_SAYS.get(cik, {})]
+            for record in (company, *(
+                    [_backwards(company)] if cik != _DRAWN else [])):
+                view = self.open(cik, company=record)
+                rows = {row["name"]: row["drawn"] for row in view.rows}
+                for name in handed:
+                    plot, drawn = _plot_of(record, name), rows[_plain(name)]
+                    self.assertEqual(
+                        (drawn["says"], drawn["line"], drawn["height"]),
+                        ("", plot["line"], plot["height"]))
+                    self.assertEqual(drawn["places"], [
+                        {"stands": True, "steps": place["steps"],
+                         "below": place["below"]}
+                        if place["state"] == "stands" else {"stands": False}
+                        for place in plot["places"]])
+
+    def test_a_place_is_taken_as_handed_whatever_the_figure_says(self):
+        # Each place is at odds with its figure, which is no number at all.
+        places = [{"state": "stands", "steps": 3, "below": True},
+                  {"state": "stands", "steps": 7, "below": False}]
+        view = self.open(company=_company(
+            _ONE, ["2000", "2001"],
+            _series("gross_margin", "invented and no number", "-9"),
+            plots={"gross_margin": _plot(5, 31, places)}))
+        drawn = view.rows[0]["drawn"]
+        self.assertEqual((drawn["line"], drawn["height"]), (5, 31))
+        self.assertEqual(
+            [(place["steps"], place["below"]) for place in drawn["places"]],
+            [(3, True), (7, False)])
+
+    def test_what_is_not_drawn_says_why_in_the_engine_s_words(self):
+        for cik, said in _UNDRAWN_SAYS.items():
+            view = self.open(cik)
+            rows = {row["name"]: row for row in view.rows}
+            for name, says in said.items():
+                row = rows[_plain(name)]
+                self.assertEqual(row["drawn"], {"says": says, "places": []})
+                self.assertEqual(len(row["cells"]), len(view.years))
+
+    def test_no_part_but_the_trends_has_a_drawing(self):
+        # How a figure of another part is drawn cannot even be looked into.
+        view = self.open(_DRAWN)
+        for part in view_company.PARTS:
+            view.turnTo(part)
+            for row in view.rows:
+                self.assertIs("drawn" in row, part == _TRENDS)
+
+    def test_the_engine_is_asked_for_the_steps_the_model_was_set_to(self):
+        engine = _Engine()
+        view = view_company.View(catalogue=_catalogue(), ask=engine.ask)
+        for steps in (7, 31):
+            view.steps = steps
+            view.pick({"company": _filer(_ONE)})
+        view.askAgain()
+        self.assertEqual(engine.steps, [7, 31, 31])
 
     def test_an_absence_is_each_reason_s_sentence_and_no_other(self):
         view = self.open()
@@ -1115,7 +1319,7 @@ class _PageTest(unittest.TestCase):
 class CompanyTest(_PageTest):
     """The page in the light mode, in a window tall enough for every row."""
 
-    WINDOWS_TALL = 3
+    WINDOWS_TALL = 5
 
     def test_a_row_picked_shows_its_head_while_it_is_being_read(self):
         self.pick(_LONG)
@@ -1185,7 +1389,7 @@ class CompanyTest(_PageTest):
                     if part == _STATEMENTS else [])
                 self.assertEqual(_says(self.page, "says"), {
                     _STATEMENTS: [view_company.LINES_READ],
-                    _TRENDS: [view_company.NOT_DRAWN]}.get(part, []))
+                    _TRENDS: [view_company.HOW_DRAWN]}.get(part, []))
                 tops.add(self.table.mapToScene(QPointF(0, 0)).y())
         self.assertEqual(len(tops), 1, "the figures moved with the part")
         self.assertEqual(self.engine.asked, [_LONG])
@@ -1572,6 +1776,236 @@ class CompanyTest(_PageTest):
         self.assertEqual(self.table.property("contentX"), moved)
         self.assertEqual(self.said_by_the_qml(), [])
 
+    def drawn(self, company):
+        """Each figure of the trends with its row, its plots, and what was
+        handed of how it is drawn."""
+        return [
+            (name, row, _named(row, "plot"), _plot_of(company, name))
+            for name, row in zip(
+                view_company.HEADINGS[_TRENDS], self.rows(), strict=True)]
+
+    def assert_stands(self, plot, place, handed):
+        """Holds one year of a drawing to the place handed: as many steps
+        tall, on the side of the line, and the line as many from the foot."""
+        (zero,) = _named(plot, "zero")
+        self.assertEqual(plot.height(), self.look.property("trendPlotHeight"))
+        self.assertAlmostEqual(
+            (plot.height() - zero.y()) * handed["height"],
+            plot.height() * handed["line"])
+        self.assertEqual((zero.width(), zero.height()),
+                         (plot.width(), self.look.property("rule")))
+        columns, marks = _named(plot, "column"), _named(plot, "mark")
+        if place["state"] != "stands":
+            (mark,) = marks
+            self.assertEqual(columns, [])
+            self.assertEqual(
+                (mark.width(), mark.height()),
+                (self.look.property("trendMark"),) * 2)
+            top = mark.mapToItem(zero, QPointF(0, 0)).y()
+            self.assertLess(top, 0)
+            self.assertGreater(top + mark.height(), zero.height())
+            return
+        (column,) = columns
+        self.assertEqual(marks, [])
+        self.assertEqual(
+            column.width(), self.look.property("trendColumnWidth"))
+        self.assertAlmostEqual(
+            column.height() * handed["height"],
+            plot.height() * place["steps"])
+        begins, ends = column.y(), column.y() + column.height()
+        self.assertAlmostEqual(begins if place["below"] else ends, zero.y())
+        self.assertGreaterEqual(begins, -_HALF_A_PIXEL)
+        self.assertLessEqual(ends, plot.height() + _HALF_A_PIXEL)
+
+    def test_each_column_stands_the_steps_handed_from_the_zero_line(self):
+        met = set()
+        for cik, closes in ((_LONG, _EIGHTEEN), (_DRAWN, _FIVE),
+                            (_WIDE, _FIVE), (_ONE, _FIVE[-1:]),
+                            (_ONE_BELOW, _FIVE[-1:])):
+            self.open(cik)
+            for name, row, plots, handed in self.drawn(_COMPANIES[cik][-1]):
+                if name in _UNDRAWN_SAYS.get(cik, {}):
+                    continue
+                with self.subTest(cik=cik, name=name):
+                    self.assertEqual(_named(row, "undrawn"), [])
+                    self.assertEqual(len(plots), len(closes))
+                    for plot, place in zip(
+                            plots, handed["places"], strict=True):
+                        self.assert_stands(plot, place, handed)
+                    met.add((len(closes), *sorted({
+                        "absent" if place["state"] != "stands"
+                        else "zero" if not place["steps"]
+                        else "below" if place["below"] else "above"
+                        for place in handed["places"]})))
+        self.assertLessEqual({
+            (5, "above"), (5, "below"), (5, "zero"),
+            (5, "above", "below", "zero"), (5, "above", "absent"),
+            (5, "absent", "below"), (5, "above", "absent", "below"),
+            (1, "above"), (1, "below"), (1, "zero")}, met)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_drawing_is_seen_as_it_stands(self):
+        """The picture itself, read along the middle of each column."""
+        self.open(_DRAWN)
+        ground, column_ink, mark_ink = (
+            self.look.property(name)
+            for name in ("ground", "columnInk", "absentInk"))
+        image = self.view.grabWindow()
+        seen = set()
+        for name, _, plots, handed in self.drawn(_COMPANIES[_DRAWN][-1]):
+            for plot, place in zip(
+                    plots, handed["places"] if plots else (), strict=True):
+                if plot.opacity() != 1:
+                    continue
+                at = plot.mapRectToScene(plot.boundingRect())
+                x = int(at.right() - self.look.property("signRoom")
+                        - self.look.property("trendColumnWidth") / 2)
+                line = _named(plot, "zero")[0].mapToScene(QPointF(0, 0)).y()
+                drawn = {
+                    side: [
+                        y for y in (range(round(at.top()), round(line))
+                                    if side == "above" else
+                                    range(round(line) + 1,
+                                          round(at.bottom()) + 1))
+                        if image.pixelColor(x, y) != ground]
+                    for side in ("above", "below")}
+                with self.subTest(name=name, place=place):
+                    if place["state"] != "stands":
+                        seen.add("mark")
+                        for ys in drawn.values():
+                            self.assertLess(
+                                len(ys), self.look.property("trendMark"))
+                        self.assertEqual(
+                            image.pixelColor(x, round(line) - 1), mark_ink)
+                        continue
+                    tall = (at.height() * place["steps"] / handed["height"])
+                    side, other = (("below", "above") if place["below"]
+                                   else ("above", "below"))
+                    self.assertEqual(drawn[other], [])
+                    self.assertAlmostEqual(len(drawn[side]), tall, delta=1.5)
+                    if place["steps"]:
+                        seen.add(side)
+                        middle = drawn[side][len(drawn[side]) // 2]
+                        self.assertEqual(
+                            image.pixelColor(x, middle), column_ink)
+        self.assertEqual(seen, {"above", "below", "mark"})
+
+    def test_a_series_with_no_drawing_says_why_and_keeps_its_figures(self):
+        self.open(_DRAWN)
+        begins, ends = self.across(self.found("yearsBed"))
+        for name, row, plots, _ in self.drawn(_COMPANIES[_DRAWN][-1]):
+            with self.subTest(name=name):
+                says = _UNDRAWN_SAYS[_DRAWN].get(name)
+                self.assertEqual(
+                    _says(row, "undrawn"), [says] if says else [])
+                self.assertEqual(len(plots), 0 if says else len(_FIVE))
+                if not says:
+                    continue
+                # No empty frame, and no line of zero.
+                for part in ("column", "zero", "mark"):
+                    self.assertEqual(_named(row, part), [])
+                (text,) = _named(row, "undrawn")
+                self.assertGreaterEqual(self.across(text)[0], begins)
+                self.assertLessEqual(self.across(text)[1], ends)
+                foot = text.mapToScene(QPointF(0, text.height())).y()
+                for cell, year in zip(
+                        _named(row, "year"), _FIVE, strict=True):
+                    self.assertGreaterEqual(
+                        cell.mapToScene(QPointF(0, 0)).y(), foot)
+                    held = _handed(_COMPANIES[_DRAWN][-1], name, year)
+                    shown = held is not None and held["state"] == "value"
+                    self.assertEqual(
+                        _says(cell, "figure"),
+                        [held["figure"]["shorter"]] if shown else [])
+                    self.assertEqual(
+                        _says(cell, "because"),
+                        [] if shown else [view_company.NOT_HELD]
+                        if held is None else [_NO_FIGURE_SAYS])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_column_stands_over_its_figure_and_ends_at_its_edge(self):
+        for cik in (_LONG, _DRAWN, _WIDE):
+            self.open(cik)
+            for _, row, plots, _ in self.drawn(_COMPANIES[cik][-1]):
+                if not plots:
+                    continue
+                edges = [self.across(title)[1] for title in self.titles()]
+                for plot, cell, edge in zip(
+                        plots, _named(row, "year"), edges, strict=True):
+                    self.assertEqual(self.across(plot), self.across(cell))
+                    foot = plot.mapToScene(QPointF(0, plot.height())).y()
+                    (text, *_) = (_named(cell, "figure")
+                                  + _named(cell, "because"))
+                    begins = text.mapToScene(QPointF(0, 0)).y()
+                    self.assertGreater(begins, foot)
+                    self.assertLess(
+                        begins, foot + self.look.property("rowHeight"))
+                    for column in _named(plot, "column"):
+                        self.assertAlmostEqual(self.across(column)[1], edge)
+                        self.assertGreater(
+                            self.across(column)[0], self.across(plot)[0])
+
+    def test_no_figure_and_nothing_held_are_told_apart_by_their_words(self):
+        self.open(_DRAWN)
+        row = self.row("current_ratio")
+        self.assertEqual(
+            [_says(cell, "because") for cell in _named(row, "year")],
+            [[view_company.NOT_HELD], [], [_NO_FIGURE_SAYS], [],
+             [view_company.NOT_HELD]])
+        self.assertEqual(
+            [len(_named(plot, "mark")) for plot in _named(row, "plot")],
+            [1, 0, 1, 0, 1])
+        # A zero has its character, and neither a mark nor a column to see.
+        row = self.row("interest_coverage")
+        self.assertEqual(_says(row, "figure"), ["0"] * 5)
+        self.assertEqual(_named(row, "mark"), [])
+        self.assertEqual(
+            [column.height() for column in _named(row, "column")], [0] * 5)
+
+    def test_a_drawing_has_square_corners_and_the_look_s_colours(self):
+        self.open(_DRAWN)
+        for name, colour in (("column", "columnInk"), ("zero", "ruleInk"),
+                             ("mark", "absentInk")):
+            shapes = _named(self.table, name)
+            self.assertGreater(len(shapes), 0)
+            for shape in shapes:
+                self.assertEqual(shape.property("radius"), 0, name)
+                self.assertEqual(
+                    shape.property("color"), self.look.property(colour), name)
+
+    def test_a_column_is_as_tall_whatever_is_in_sight(self):
+        self.open()
+
+        def heights():
+            return [column.height() for column in _named(self.table, "column")]
+
+        stood = heights()
+        self.assertGreater(len(set(stood)), 2)
+        self.found("figures").setProperty("atLast", False)
+        self.table.setProperty("contentX", 0)
+        self.settle()
+        self.assertEqual(heights(), stood)
+        _press(self.view, self.found("fold"))
+        self.turn_until(
+            lambda: self.found("side").width() == 0,
+            "the names were never folded away")
+        self.assertEqual(heights(), stood)
+
+    def test_no_other_part_has_a_drawing(self):
+        self.open(_DRAWN)
+        for part in view_company.PARTS:
+            self.go_to(part)
+            for name in ("plot", "column", "zero", "mark", "undrawn"):
+                self.assertIs(
+                    bool(_named(self.table, name)), part == _TRENDS, part)
+
+    def test_the_engine_is_asked_for_the_look_s_count_of_steps(self):
+        self.open(_FAILING)
+        _press(self.view, _named(self.page, "again")[0])
+        self.assertEqual(
+            self.engine.steps, [self.look.property("trendSteps")] * 2)
+        self.assertEqual(self.look.property("trendSteps"), _STEPS)
+
     def test_no_year_is_shown_in_part(self):
         for part in (_TRENDS, _STATEMENTS):
             with self.subTest(part=part):
@@ -1594,6 +2028,13 @@ class CompanyTest(_PageTest):
                     self.assertEqual(year.opacity(), 1 if whole else 0)
                     self.assertEqual(
                         title.parentItem().opacity(), year.opacity())
+                # A drawing moves with its years, and none of it is cut.
+                plots = _named(row, "plot")
+                self.assertEqual(
+                    len(plots), len(self.titles()) if part == _TRENDS else 0)
+                for plot, year in zip(plots, _named(row, "year")):
+                    self.assertEqual(self.across(plot), self.across(year))
+                    self.assertEqual(plot.opacity(), year.opacity())
 
     def test_the_years_in_sight_share_out_the_room_there_is(self):
         self.open()

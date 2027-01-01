@@ -10,6 +10,13 @@ Item {
     required property Look look
     required property var view
 
+    // The engine makes a drawing as fine as the look says.
+    Binding {
+        target: page.view
+        property: "steps"
+        value: page.look.trendSteps
+    }
+
     Timer {
         interval: page.look.askedEvery
         repeat: true
