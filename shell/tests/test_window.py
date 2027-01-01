@@ -728,6 +728,47 @@ class FoldTest(_FrameCase):
             self.assert_led_round(["fold", "toOtherMode", *names])
         self.assertEqual(self.said_by_the_qml(), [])
 
+    def test_tab_leads_on_to_the_page_s_parts_while_it_is_shown(self):
+        names = [to for to, _, _, _ in _VIEWS]
+        (first, *_) = [item for item in _under(self.found("rows"))
+                       if item.objectName() == "company" and item.isVisible()]
+        _press(self.view, first)
+        self.turn_until(
+            lambda: self.places_shown() == ["companyPlace"], "companyPlace")
+        # The window was handed no way to read a company, so no row is there.
+        parts = ["part"] * len(view_company.PARTS)
+        self.assert_led_round(["fold", "toOtherMode", *names, *parts])
+        _press(self.view, self.fold)
+        self.turn_until_folded()
+        self.assert_led_round(["fold", "toOtherMode", *parts])
+        _press(self.view, self.fold)
+        self.turn_until_open()
+
+        # A view that takes its place takes the keyboard, and has the path.
+        for to, place, _, _ in (_VIEWS[0], *_VIEWS[2:]):
+            with self.subTest(view=to):
+                _press(self.view, self.found("toCompany"))
+                self.turn_until(
+                    lambda: self.places_shown() == ["companyPlace"],
+                    "companyPlace")
+                (*_, last) = [item for item in _under(
+                                  self.found("viewCompany"))
+                              if item.objectName() == "part"]
+                last.forceActiveFocus()
+                _press(self.view, self.found(to))
+                self.assertTrue(self.found(to).hasActiveFocus())
+                # From the press on, and not only once the page is gone.
+                self.fold.forceActiveFocus()
+                for _ in range(2 * len(names)):
+                    _strike(self.view, Qt.Key.Key_Tab)
+                    self.assertNotEqual(
+                        self.view.activeFocusItem().objectName(), "part")
+                self.turn_until(lambda: self.places_shown() == [place], place)
+                self.assert_led_round([
+                    "fold", "toOtherMode", *names,
+                    *(["typed", "rowKeys"] if to == "toList" else [])])
+        self.assertEqual(self.said_by_the_qml(), [])
+
     def test_the_keyboard_alone_opens_each_view(self):
         # The list is open as the window opens, and so comes last.
         for _ in ("fold", "toOtherMode", "toList", "toCompany"):
