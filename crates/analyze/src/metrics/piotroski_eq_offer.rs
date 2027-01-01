@@ -17,6 +17,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::piotroski::PIOTROSKI_FUNDS_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece};
 
 pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
@@ -25,34 +26,73 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
         meaning: "One where the diluted weighted average share count over a year is not above \
                   the same over the year before it; zero otherwise. It stands for 'did not \
                   issue common equity' and cannot see an issue offset by a repurchase.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::DilutedShares,
+            Term::Issue,
+            Term::Common,
+            Term::BuyingBackShares,
+        ],
         // The record, "The nine signals, in formula order": what it asks.
-        plain_name: Part::Written(&[Piece::Said("Piotroski's signal for no new shares")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Piotroski's "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" for no new "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+        ]),
         measures: Part::Written(&[
             // The record, "The nine signals, in formula order", 9. The record,
             // "EQ_OFFER through the weighted share count".
+            Piece::Said("Whether the company went the year without "),
+            Piece::Term {
+                words: "issuing",
+                of: Term::Issue,
+            },
+            Piece::Said(" new "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
             Piece::Said(
-                "Whether the company went the year without issuing new shares. The tool judges it \
-                 by the average number of shares over the year, with those that options and the \
-                 like could add. It is 1 where that number did not rise from the year before, and \
-                 0 where it did.",
+                ". The tool judges it by the average number of shares over the year, with those \
+                 that options and the like could add. It is 1 where that number did not rise from \
+                 the year before, and 0 where it did.",
             ),
         ]),
         high: Part::Written(&[
             // The record, "EQ_OFFER through the weighted share count".
-            Piece::Said(
-                "1 means the number of shares did not rise, which the tool takes to mean that \
-                 none were issued.",
-            ),
+            Piece::Said("1 means the number of "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" did not rise, which the tool takes to mean that none were "),
+            Piece::Term {
+                words: "issued",
+                of: Term::Issue,
+            },
+            Piece::Said("."),
             // The copy, §2.3, p. 6.
             GOOD_SIGN,
         ]),
         low: Part::Written(&[
             // The record, "EQ_OFFER through the weighted share count".
-            Piece::Said(
-                "0 means the number of shares rose, which the tool takes to mean that some were \
-                 issued.",
-            ),
+            Piece::Said("0 means the number of "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" rose, which the tool takes to mean that some were "),
+            Piece::Term {
+                words: "issued",
+                of: Term::Issue,
+            },
+            Piece::Said("."),
             // The copy, §2.3, p. 6.
             BAD_SIGN,
             // The copy, §2.3.2, p. 8.
@@ -63,18 +103,49 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
                         service future obligations",
                 cited: PIOTROSKI_FUNDS_CITED,
             },
+            Piece::Beside(&[Term::Distress, Term::Capital]),
             Piece::Said("."),
         ]),
         misleads: Part::Written(&[
             // The record, "EQ_OFFER through the weighted share count".
+            Piece::Said("It cannot see "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "issued",
+                of: Term::Issue,
+            },
+            Piece::Said(" where the company "),
+            Piece::Term {
+                words: "bought back",
+                of: Term::BuyingBackShares,
+            },
             Piece::Said(
-                "It cannot see shares issued where the company bought back as many in the same \
-                 year: it shows 1. It can also show 1 when a company goes from a profit to a \
-                 loss, because options are not counted in a year of loss. It can show 0 where no \
-                 shares were issued: when options begin to count, when shares issued late in the \
-                 year before count for the whole of this one, or when a share split is not \
-                 carried back into the year before's number. ",
+                " as many in the same year: it shows 1. It can also show 1 when a company goes \
+                 from a ",
             ),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" to a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(
+                ", because options are not counted in a year of loss. It can show 0 where no \
+                 shares were issued: when options begin to count, when shares issued late in the \
+                 year before count for the whole of this one, or when a share ",
+            ),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
+            Piece::Said(" is not carried back into the year before's number. "),
             // Follows from the definition: what the figure leaves out.
             Piece::Said("A small rise counts the same as a large one. "),
             // The copy and the record, as the piece says.
@@ -84,14 +155,25 @@ pub(super) const PIOTROSKI_EQ_OFFER: Derivation = Derivation {
             // The record, "The source".
             PAPER,
             // The copy, §2.3.2, p. 8.
-            Piece::Said("the signal is good where "),
+            Piece::Said("the "),
+            Piece::Term {
+                words: "signal",
+                of: Term::Signal,
+            },
+            Piece::Said(" is good where "),
             Piece::Quoted {
                 words: "the firm did not issue common equity in the year preceding portfolio \
                         formation",
                 cited: PIOTROSKI_FUNDS_CITED,
             },
+            Piece::Beside(&[Term::Issue, Term::Common]),
             // The record, "EQ_OFFER through the weighted share count".
-            Piece::Said(". Reading that from the number of shares is the tool's own choice."),
+            Piece::Said(". Reading that from the number of "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" is the tool's own choice."),
         ]),
         unit: Unit::Signals,
         read_as: None,
@@ -124,6 +206,7 @@ mod tests {
     use super::PIOTROSKI_EQ_OFFER;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -150,5 +233,23 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PIOTROSKI_EQ_OFFER.entry;
+        let used = [
+            ("diluted weighted average share count", Term::DilutedShares),
+            ("issue", Term::Issue),
+            ("common equity", Term::Common),
+            ("repurchase", Term::BuyingBackShares),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

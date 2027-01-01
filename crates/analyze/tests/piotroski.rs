@@ -5,7 +5,9 @@
 
 mod support;
 
-use vfi_analyze::{Settings, analyze};
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
+use vfi_analyze::catalogue::{Run, Words};
+use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
 use vfi_contracts::canonical_concepts::{
     Attempt, Attempted, Attempts, Concept, History, Kind, Period, Resolution, Row,
@@ -428,4 +430,226 @@ fn capital_expenditure_moves_none_of_the_three() {
         value("1000000"),
     );
     assert_eq!(at_2024(history), [figure("1"), figure("1"), figure("1")]);
+}
+
+const NET_INCOME: ExplainedBy = ExplainedBy::Concept(Concept::NetIncome);
+const OPERATING_CASH_FLOW: ExplainedBy = ExplainedBy::Concept(Concept::OperatingCashFlow);
+const REVENUE: ExplainedBy = ExplainedBy::Concept(Concept::Revenue);
+const TOTAL_ASSETS: ExplainedBy = ExplainedBy::Concept(Concept::TotalAssets);
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// The words that name a term, and the entry it leads to.
+type Named<'a> = (&'a str, ExplainedBy);
+
+/// Each term `words` names, in order. A term beside a passage stands as named
+/// by the passage.
+fn named(words: &Words) -> Vec<Named<'_>> {
+    let Words::Written(runs) = words else {
+        panic!("the part is written");
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each part of the metric names to `parts`, its name first and its
+/// source last, and the whole entry to `all`. After the terms of its parts
+/// stand those its `meaning` alone uses.
+#[track_caller]
+fn metric_names(name: &str, parts: [&[Named]; 6], all: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, all, "{name}");
+}
+
+#[track_caller]
+fn condition_names(name: &str, said: &[Named], account: &[Named], all: &[ExplainedBy]) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, all, "{name}");
+}
+
+#[test]
+fn the_signal_for_a_profit_names_each_term_it_uses() {
+    metric_names(
+        "piotroski_f_roa",
+        [
+            &[("signal", Term("signal")), ("profit", Term("profit"))],
+            &[("profit", Term("profit"))],
+            &[
+                ("profit", Term("profit")),
+                (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("profit")),
+            ],
+            &[("profit", Term("profit")), ("loss", Term("loss"))],
+            &[
+                ("profit", Term("profit")),
+                (
+                    "businesses the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("signals", Term("signal")),
+                ("market value", Term("market_capitalisation")),
+                ("book value", Term("book_value")),
+            ],
+            &[
+                (PASSAGE, NET_INCOME),
+                (PASSAGE, Term("extraordinary_items")),
+                (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("scaled_by")),
+                (PASSAGE, TOTAL_ASSETS),
+            ],
+        ],
+        &[
+            Term("signal"),
+            Term("profit"),
+            OPERATING_CASH_FLOW,
+            Term("loss"),
+            Term("discontinued_business"),
+            Term("market_capitalisation"),
+            Term("book_value"),
+            NET_INCOME,
+            Term("extraordinary_items"),
+            Term("scaled_by"),
+            TOTAL_ASSETS,
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_signal_for_cash_names_each_term_it_uses() {
+    metric_names(
+        "piotroski_f_cfo",
+        [
+            &[
+                ("signal", Term("signal")),
+                ("cash from operations", OPERATING_CASH_FLOW),
+            ],
+            &[],
+            &[(PASSAGE, OPERATING_CASH_FLOW), (PASSAGE, Term("profit"))],
+            &[],
+            &[
+                ("signals", Term("signal")),
+                ("market value", Term("market_capitalisation")),
+                ("book value", Term("book_value")),
+            ],
+            &[
+                (PASSAGE, NET_INCOME),
+                (PASSAGE, Term("extraordinary_items")),
+                (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("scaled_by")),
+                (PASSAGE, TOTAL_ASSETS),
+            ],
+        ],
+        &[
+            Term("signal"),
+            OPERATING_CASH_FLOW,
+            Term("profit"),
+            Term("market_capitalisation"),
+            Term("book_value"),
+            NET_INCOME,
+            Term("extraordinary_items"),
+            Term("scaled_by"),
+            TOTAL_ASSETS,
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_signal_for_cash_above_profit_names_each_term_it_uses() {
+    metric_names(
+        "piotroski_f_accrual",
+        [
+            &[("signal", Term("signal")), ("profit", Term("profit"))],
+            &[("profit", Term("profit"))],
+            &[("profit", Term("profit"))],
+            &[
+                ("profit", Term("profit")),
+                (PASSAGE, Term("profit")),
+                (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("total_return")),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("lost money", Term("loss")),
+                (
+                    "businesses the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("signals", Term("signal")),
+                ("market value", Term("market_capitalisation")),
+                ("book value", Term("book_value")),
+            ],
+            &[
+                (PASSAGE, NET_INCOME),
+                (PASSAGE, Term("extraordinary_items")),
+                (PASSAGE, OPERATING_CASH_FLOW),
+                (PASSAGE, Term("scaled_by")),
+                (PASSAGE, TOTAL_ASSETS),
+                ("signal", Term("signal")),
+            ],
+        ],
+        &[
+            Term("signal"),
+            Term("profit"),
+            OPERATING_CASH_FLOW,
+            Term("total_return"),
+            Term("loss"),
+            Term("discontinued_business"),
+            Term("market_capitalisation"),
+            Term("book_value"),
+            NET_INCOME,
+            Term("extraordinary_items"),
+            Term("scaled_by"),
+            TOTAL_ASSETS,
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_no_assets_as_the_year_opened_names_each_term_it_uses() {
+    condition_names(
+        "zero_opening_total_assets",
+        &[("total assets", TOTAL_ASSETS)],
+        &[
+            ("signals", Term("signal")),
+            ("profit", Term("profit")),
+            ("sales", REVENUE),
+        ],
+        &[TOTAL_ASSETS, Term("signal"), Term("profit"), REVENUE],
+    );
 }
