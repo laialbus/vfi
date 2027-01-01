@@ -11,7 +11,9 @@ another, character for character.
 
 What it shows is view 2 of
 docs/adr/what-each-view-shows-and-how-it-is-laid-out.md: the head, the
-statements and the figures. The drawings are not built.
+statements, the figures, and a drawing of each figure under Trends. The engine
+places every column of a drawing. This model hands on the whole numbers of
+steps it is handed and works none out.
 """
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -149,7 +151,15 @@ ASK_AGAIN = "Ask for this company again"
 
 LINES_READ = ("These are the lines the tool reads from the company's filings, "
               "and not the whole statement.")
-NOT_DRAWN = "These figures are not drawn yet. They stand here as numbers."
+HOW_DRAWN = ("A column stands up from the line where a figure is above zero, "
+             "and hangs down where it is below. Each row has a scale of its "
+             "own.")
+NOTHING_TO_DRAW = ("There is no figure to draw. The words for why stand at "
+                   "each year.")
+NOT_PLACED = ("These figures are not drawn. The engine refused to place them, "
+              "in these words: {cause}")
+WHY_NOT_DRAWN_NOT_WRITTEN = ("These figures are not drawn, and the words for "
+                             "why are not written yet.")
 NO_YEAR = ("No full year of this company is held, so there is no figure to "
            "show by year.")
 NOT_HELD = "Nothing is held for this year."
@@ -317,9 +327,32 @@ def _held_at(company: dict, period: dict) -> dict:
             for metric in at["metrics"]}
 
 
+def _drawing(drawn: dict) -> dict:
+    """How one figure is drawn over the years: how tall its plot is and where
+    its zero line stands, in the steps handed, and the place of each year. Or
+    the words that stand where the drawing would."""
+    if drawn["state"] == "placed":
+        places = [
+            {"stands": True, "steps": place["steps"], "below": place["below"]}
+            if place["state"] == "stands" else {"stands": False}
+            for place in drawn["places"]]
+        if any(place["stands"] for place in places):
+            return {"says": "", "height": drawn["height"],
+                    "line": drawn["line"], "places": places}
+        says = NOTHING_TO_DRAW
+    elif drawn["state"] == "refused":
+        says = NOT_PLACED.format(cause=drawn["cause"])
+    else:
+        says = (_whole(drawn["said"]) if "said" in drawn
+                else None) or WHY_NOT_DRAWN_NOT_WRITTEN
+    return {"says": says, "places": []}
+
+
 def _rows(company: dict, metrics: list) -> dict:
     """The rows under each heading, each in the order the metrics are handed,
-    with a cell for each year in the order the years are."""
+    with a cell for each year in the order the years are. Those under Trends
+    have a drawing."""
+    series = {line["metric"]: line for line in company["series"]["metrics"]}
     years = [
         {period["shape"]: _held_at(company, period)
          for period in (year["year"], year["closes_at"])}
@@ -328,7 +361,9 @@ def _rows(company: dict, metrics: list) -> dict:
         part: [
             {"name": _plain_name(metric["name"], metric["plain_name"]),
              "cells": [_cell(year[metric["stated_at"]].get(metric["name"]))
-                       for year in years]}
+                       for year in years],
+             **({"drawn": _drawing(series[metric["name"]]["drawn"])}
+                if part == TRENDS else {})}
             for metric in metrics if metric["name"] in names]
         for part, names in HEADINGS.items()}
 
@@ -378,6 +413,7 @@ class View(QObject):
     stateChanged = Signal()
     yearsChanged = Signal()
     rowsChanged = Signal()
+    stepsChanged = Signal()
 
     def __init__(self, parent=None, catalogue=None, ask=None, notice=""):
         """Holds no company until one is picked.
@@ -386,15 +422,17 @@ class View(QObject):
             parent: The object that owns this one.
             catalogue: What the engine's catalogue job hands over, which is
                 needed before a company can be shown.
-            ask: What asks the engine for a company: handed a CIK, it starts
-                the job and hands it back at once. Without it a company picked
-                shows its head and no figure.
+            ask: What asks the engine for a company: handed a CIK and the
+                count of steps a drawing is made to, it starts the job and
+                hands it back at once. Without it a company picked shows its
+                head and no figure.
             notice: What a person is told of where the companies come from.
         """
         super().__init__(parent)
         self._catalogue = catalogue
         self._ask = ask
         self._notice = notice
+        self._steps = 0
         self._state = "none"
         self._picked = None
         self._job = None
@@ -418,7 +456,8 @@ class View(QObject):
         if self._ask is None:
             self._state = "unread"
         else:
-            self._job = self._ask(self._picked["company"]["cik"])
+            self._job = self._ask(
+                self._picked["company"]["cik"], self._steps)
             self._state = "running"
         # The rows go before the years do, and come after them, so that no
         # row is ever laid out over another company's years.
@@ -464,6 +503,19 @@ class View(QObject):
             self._part = part
             self.rowsChanged.emit()
             self.stateChanged.emit()
+
+    @Property(int, notify=stepsChanged)
+    def steps(self) -> int:
+        """The count of steps the engine is asked to make a drawing to. The
+        page sets it to the look's. Until then it is zero, which the engine
+        refuses."""
+        return self._steps
+
+    @steps.setter
+    def steps(self, steps: int) -> None:
+        if steps != self._steps:
+            self._steps = steps
+            self.stepsChanged.emit()
 
     @Property(str, constant=True)
     def name(self) -> str:
@@ -564,7 +616,7 @@ class View(QObject):
                     "refused": REFUSED, "failed": FAILED}[self._state]
         if not self._years:
             return NO_YEAR
-        return {STATEMENTS: LINES_READ, TRENDS: NOT_DRAWN}.get(self._part, "")
+        return {STATEMENTS: LINES_READ, TRENDS: HOW_DRAWN}.get(self._part, "")
 
     @Property(str, notify=stateChanged)
     def engineWords(self) -> str:

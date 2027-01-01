@@ -11,7 +11,12 @@ import time
 import unittest
 
 import vfi_boundary
-from PySide6.QtCore import QTemporaryDir, QTimer, qInstallMessageHandler
+from PySide6.QtCore import (
+    QObject,
+    QTemporaryDir,
+    QTimer,
+    qInstallMessageHandler,
+)
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
@@ -21,7 +26,6 @@ _SETTLE_MS = 50
 _GIVE_UP_AFTER_S = 60
 _COMPANIES = 28
 _DIGITS = 3
-_STEPS = 24
 
 # The places of the stand-in's table that the page is opened over, and those
 # of them that hold a year.
@@ -111,9 +115,13 @@ class OverTheEngineTest(unittest.TestCase):
         qInstallMessageHandler(None)
 
     @classmethod
-    def ask(cls, cik):
+    def ask(cls, cik, steps):
         return vfi_boundary.company(
-            cls.kept["store"], cls.kept["journal"], cik, _DIGITS, _STEPS)
+            cls.kept["store"], cls.kept["journal"], cik, _DIGITS, steps)
+
+    def company(self, cik):
+        """A company handed over at the look's count of steps."""
+        return _ended(self.ask(cik, self.look.property("trendSteps")))
 
     def setUp(self):
         self.messages.clear()
@@ -123,6 +131,7 @@ class OverTheEngineTest(unittest.TestCase):
         self.assertEqual(self.view.status(), QQuickView.Status.Ready)
         self.view.show()
         frame = self.view.rootObject()
+        self.look = frame.findChild(QObject, "look")
         self.page = frame.findChild(QQuickItem, "viewCompany")
         self.assertTrue(frame.setProperty(
             "shown", frame.findChild(QQuickItem, "companyPlace")))
@@ -170,7 +179,7 @@ class OverTheEngineTest(unittest.TestCase):
         absences = 0
         for place in _PLACES:
             with self.subTest(place=place):
-                company = _ended(self.ask(_cik(place)))
+                company = self.company(_cik(place))
                 held = {}
                 for at in company["results"]:
                     for metric in at["metrics"]:
@@ -219,7 +228,7 @@ class OverTheEngineTest(unittest.TestCase):
         met = set()
         for place in _PLACES:
             with self.subTest(place=place):
-                company = _ended(self.ask(_cik(place)))
+                company = self.company(_cik(place))
                 stated_at, drawn = (
                     {series["concept"]: series[what]
                      for series in company["series"]["concepts"]}
@@ -263,6 +272,74 @@ class OverTheEngineTest(unittest.TestCase):
              "none held", "none held, under a line's"}, met)
         self.assertEqual([text for category, text in self.messages
                           if not category.startswith("qt.")], [])
+
+    def test_each_column_of_the_trends_stands_the_steps_handed(self):
+        names = [metric["name"] for metric in self.catalogue["metrics"]
+                 if metric["name"] in view_company.HEADINGS[
+                     view_company.TRENDS]]
+        met = set()
+        for place in _PLACES:
+            if place in _OF_NO_YEAR:
+                continue
+            company = self.company(_cik(place))
+            self.assertEqual(
+                company["steps"], self.look.property("trendSteps"))
+            drawn = {series["metric"]: series["drawn"]
+                     for series in company["series"]["metrics"]}
+            self.model.pick({"company": company})
+            self.wait()
+            self.model.turnTo(view_company.TRENDS)
+            self.settle()
+            self.assertEqual(
+                _says(self.page, "says"), [view_company.HOW_DRAWN])
+            for row, name in zip(
+                    _named(self.page, "row"), names, strict=True):
+                with self.subTest(place=place, name=name):
+                    handed = drawn[name]
+                    # None of the fifteen is left unplaced today.
+                    self.assertEqual(handed["state"], "placed")
+                    plots = _named(row, "plot")
+                    if not any(at["state"] == "stands"
+                               for at in handed["places"]):
+                        self.assertEqual(plots, [])
+                        self.assertEqual(_says(row, "undrawn"), [
+                            view_company.NOTHING_TO_DRAW])
+                        met.add("nothing")
+                        continue
+                    self.assertEqual(_named(row, "undrawn"), [])
+                    for plot, cell, at in zip(
+                            plots, _named(row, "year"), handed["places"],
+                            strict=True):
+                        met.add(self.assert_stands(plot, cell, at, handed))
+        self.assertLessEqual(
+            {"above", "below", "none", "not_held", "nothing"}, met)
+        self.assertEqual([text for category, text in self.messages
+                          if not category.startswith("qt.")], [])
+
+    def assert_stands(self, plot, cell, at, handed):
+        """Holds one year of a drawing to its place as handed, and says what
+        kind of place it is."""
+        (zero,) = _named(plot, "zero")
+        step = plot.height() / handed["height"]
+        self.assertAlmostEqual(
+            plot.height() - zero.y(), step * handed["line"])
+        if at["state"] != "stands":
+            self.assertEqual(_named(plot, "column"), [])
+            self.assertEqual(len(_named(plot, "mark")), 1)
+            self.assertEqual(_named(cell, "figure"), [])
+            for words in _says(cell, "because"):
+                self.assertIs(words == view_company.NOT_HELD,
+                              at["state"] == "not_held")
+            return at["state"]
+        (column,) = _named(plot, "column")
+        self.assertEqual(_named(plot, "mark"), [])
+        self.assertEqual(len(_named(cell, "figure")), 1)
+        self.assertAlmostEqual(column.height(), step * at["steps"])
+        self.assertAlmostEqual(
+            column.y() + (0 if at["below"] else column.height()), zero.y())
+        if not at["steps"]:
+            return "zero"
+        return "below" if at["below"] else "above"
 
     def assert_line_currency_shown(self, row, name, drawn):
         """Holds that a line says its series' code, and gives the code, or
@@ -314,7 +391,7 @@ class OverTheEngineTest(unittest.TestCase):
     def test_the_lines_that_count_shares_are_those_in_no_currency(self):
         # The invented company whose every line is read at every year, each
         # tag with a code where the contract's unit for the line is money.
-        company = _ended(self.ask(_cik(28)))
+        company = self.company(_cik(28))
         self.assertEqual(
             {line["concept"] for row in company["history"]
              for line in row["concepts"] if line["state"] == "Value"
@@ -331,7 +408,7 @@ class OverTheEngineTest(unittest.TestCase):
                 (27, "dividends_declared_per_share", ["USD"],
                  ["CAD", None, None, None])):
             with self.subTest(place=place, name=name):
-                self.model.pick({"company": _ended(self.ask(_cik(place)))})
+                self.model.pick({"company": self.company(_cik(place))})
                 self.wait()
                 order = [
                     concept
@@ -436,7 +513,7 @@ class OverTheEngineTest(unittest.TestCase):
             self.assert_words(words)
 
     def test_a_company_the_store_does_not_hold_is_refused_in_its_words(self):
-        refused = _ended(self.ask("9999990099"))
+        refused = self.company("9999990099")
         self.assertEqual(refused["state"], "refused")
 
         self.model.pick({"company": {

@@ -2,12 +2,14 @@ import QtQuick
 
 // The figures of one part of a company's page: a row for each figure, or for
 // each line of a statement, and a column for each year, in the orders handed.
-// Where a row is handed a heading, it stands above the row. The names of the
+// Where a row is handed a heading, it stands above the row. Where it is handed
+// a drawing, each year's column stands over the year's figure. The names of the
 // figures stay in sight as the years move sideways, and the dates of the years
 // as the rows move up. It opens on the last year handed.
 //
 // The only lengths worked out are where things stand. No text of a figure is
-// read.
+// read. A column of a drawing is as tall as the steps handed, on the side of
+// the zero line handed.
 Item {
     id: figures
 
@@ -66,6 +68,55 @@ Item {
         font.family: look.labelFamily
         font.pixelSize: look.labelSize
         font.weight: look.labelWeight
+    }
+
+    // One year of a drawing: a column from the zero line, or the mark that keeps
+    // the place of a year with no figure. The column and the mark stand over the
+    // edge that the year's figure and its date end at.
+    component Plot: Item {
+        id: plot
+
+        required property Look look
+        required property var place
+        // How long one step is, and how far down the plot the line stands.
+        required property real step
+        required property real zeroLine
+
+        objectName: "plot"
+        height: look.trendPlotHeight
+
+        Rectangle {
+            id: column
+
+            objectName: "column"
+            anchors.right: parent.right
+            anchors.rightMargin: plot.look.signRoom
+            visible: plot.place.stands
+            width: plot.look.trendColumnWidth
+            height: plot.place.stands ? plot.step * plot.place.steps : 0
+            y: plot.place.below ? plot.zeroLine : plot.zeroLine - height
+            color: plot.look.columnInk
+        }
+
+        Rectangle {
+            id: zero
+
+            objectName: "zero"
+            y: plot.zeroLine
+            width: parent.width
+            height: plot.look.rule
+            color: plot.look.ruleInk
+        }
+
+        Rectangle {
+            objectName: "mark"
+            anchors.horizontalCenter: column.horizontalCenter
+            anchors.verticalCenter: zero.verticalCenter
+            visible: !plot.place.stands
+            width: plot.look.trendMark
+            height: plot.look.trendMark
+            color: plot.look.absentInk
+        }
     }
 
     // What stands at one year: a figure with its signs and its notes, an amount
@@ -348,16 +399,44 @@ Item {
                     }
 
                     Item {
+                        id: row
+
+                        readonly property var drawn:
+                            entry.modelData.drawn ?? null
+                        readonly property bool placed:
+                            (drawn?.places.length ?? 0) > 0
+                        // What stands over the figures: a drawing, the words
+                        // in the place of one, or nothing.
+                        readonly property real over:
+                            placed ? plots.y + plots.height
+                            : drawn ? undrawn.y + undrawn.height : 0
+
                         objectName: "row"
                         width: rows.width
                         height: Math.max(
-                            cells.height,
+                            cells.y + cells.height,
                             named.y + named.height + figures.look.spaceClose)
+
+                        Sentence {
+                            id: undrawn
+
+                            objectName: "undrawn"
+                            x: figures.look.companyMeasure
+                               + figures.look.spaceNear
+                            y: figures.look.spaceNear
+                            look: figures.look
+                            visible: text.length > 0
+                            width: Math.min(
+                                look.measure,
+                                figures.room - look.spaceNear)
+                            text: row.drawn?.says ?? ""
+                            color: look.absentInk
+                        }
 
                         Column {
                             id: named
 
-                            y: figures.line - name.baselineOffset
+                            y: row.over + figures.line - name.baselineOffset
                             width: figures.look.companyMeasure
 
                             Text {
@@ -388,9 +467,45 @@ Item {
                             clip: true
 
                             Row {
+                                id: plots
+
+                                readonly property real step: row.placed
+                                    ? figures.look.trendPlotHeight
+                                      / row.drawn.height
+                                    : 0
+                                readonly property real zeroLine: row.placed
+                                    ? figures.look.trendPlotHeight
+                                      - step * row.drawn.line
+                                    : 0
+
+                                x: -table.contentX
+                                y: figures.look.spaceNear
+
+                                Repeater {
+                                    model: row.drawn?.places ?? []
+
+                                    Plot {
+                                        required property int index
+                                        required property var modelData
+                                        readonly property Item column:
+                                            columns.count > index
+                                                ? columns.itemAt(index) : null
+
+                                        look: figures.look
+                                        place: modelData
+                                        step: plots.step
+                                        zeroLine: plots.zeroLine
+                                        width: column?.width ?? 0
+                                        opacity: column?.opacity ?? 0
+                                    }
+                                }
+                            }
+
+                            Row {
                                 id: cells
 
                                 x: -table.contentX
+                                y: row.over
 
                                 Repeater {
                                     model: entry.modelData.cells
