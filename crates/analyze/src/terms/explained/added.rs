@@ -122,7 +122,57 @@ pub(in crate::terms) const DEPRECIATION: Explanation = Explanation {
     ]),
 };
 
-pub(in crate::terms) const AMORTIZATION: Explanation = unexplained("amortization");
+// The table, row "Depreciation and Amortization": "Accounting write-off of capital
+// investments from previous years. Reflects the depletion in valuation of existing assets
+// - depreciation for tangible and amortization for intangible." The appendix, printed
+// page A2-12: "Capital expenses are written off over their useful life (in terms of
+// generating benefits) as depreciation or amortization." Page A2-7: "intangible assets.
+// These include patents and trademarks", and "when an intangible asset is acquired from
+// an external party, it is treated as an asset."
+// The tool's own reading: that no cash goes out when it is charged, which the table says
+// of depreciation alone.
+pub(in crate::terms) const AMORTIZATION: Explanation = Explanation {
+    name: "amortization",
+    explanation: Part::Written(&[
+        Piece::Said("Amortization is a cost that a company's "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(
+            " charge for things it owns that cannot be touched, such as a patent it has bought. \
+             It spreads what was paid for a thing over the years it is of use, as ",
+        ),
+        Piece::Term {
+            words: "depreciation",
+            of: Term::Depreciation,
+        },
+        Piece::Said(
+            " does for things that can be touched, such as buildings and machines. No cash goes \
+             out when it is charged, since the thing was bought before.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's table of financial ratios, which has "),
+        Piece::Quoted {
+            words: "depreciation for tangible and amortization for intangible",
+            cited: table!("Depreciation and Amortization", "2027-01-02"),
+        },
+        Piece::Beside(&[Term::Depreciation]),
+        Piece::Said(" things. His appendix on financial statements counts "),
+        Piece::Quoted {
+            words: "patents and trademarks",
+            cited: appendix!("A2-7"),
+        },
+        Piece::Said(" among the intangible ones, and has what was paid "),
+        Piece::Quoted {
+            words: "written off over their useful life",
+            cited: appendix!("A2-12"),
+        },
+        Piece::Said(". That no cash goes out when it is charged is the tool's own reading."),
+    ]),
+};
+
 pub(in crate::terms) const OVERHEADS: Explanation = unexplained("overheads");
 pub(in crate::terms) const PREMIUMS: Explanation = unexplained("premiums");
 pub(in crate::terms) const OUTSTANDING: Explanation = unexplained("outstanding");
@@ -323,12 +373,190 @@ pub(in crate::terms) const OVERPRICED: Explanation = unexplained("overpriced");
 pub(in crate::terms) const ASSUMED_GROWTH_RATE: Explanation = unexplained("assumed_growth_rate");
 pub(in crate::terms) const FEDERAL_RESERVE: Explanation = unexplained("federal_reserve");
 pub(in crate::terms) const VALUE_INVESTING: Explanation = unexplained("value_investing");
-pub(in crate::terms) const OPTIONS: Explanation = unexplained("options");
+
+// Appendix 4, printed page A4-1: "There are two types of options. A call option gives the
+// buyer of the option the right to buy the underlying asset at a fixed price, whereas a
+// put option gives the buyer the right to sell the underlying asset at a fixed price."
+// Appendix 2, printed page A2-11: "warrants and equity options (such as those granted by
+// many firms to management)", and "When the options are exercised, the cash inflows do
+// ultimately show up in the book value of equity, and there is a corresponding increase
+// in the number of shares outstanding." Chapter 12, printed page 52, its note 31: "When
+// providing options to their employees, firms often require that they continue as
+// employees for a set period (vesting period) before they can exercise these options."
+// The tool's own reading: that its sentences mean this kind alone, and that each share is
+// then a smaller part of the company.
+pub(in crate::terms) const OPTIONS: Explanation = Explanation {
+    name: "options",
+    explanation: Part::Written(&[
+        Piece::Said("An option, as the tool uses the word, is a right to buy a company's own "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            " from the company, at a price fixed beforehand. Companies often give options to the \
+             people who run them or work for them. When options are used the number of shares can \
+             go up, and each share is then a smaller part of the company.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's book on corporate finance, which has one kind of option as "),
+        Piece::Quoted {
+            words: "the right to buy the underlying asset at a fixed price",
+            cited: appendix!(four, "A4-1"),
+        },
+        Piece::Said(", whatever the thing is. It has companies giving options on their own "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" "),
+        Piece::Quoted {
+            words: "to management",
+            cited: appendix!("A2-11"),
+        },
+        Piece::Said(" and "),
+        Piece::Quoted {
+            words: "to their employees",
+            cited: chapter!(twelve, "52"),
+        },
+        Piece::Said(", and says that when these are used there is an "),
+        Piece::Quoted {
+            words: "increase in the number of shares outstanding",
+            cited: appendix!("A2-11"),
+        },
+        Piece::Beside(&[Term::SharesOutstanding]),
+        Piece::Said(
+            ". Its other kind is a right to sell, which the tool's sentences do not mean. That, \
+             and that each share is then a smaller part, are the tool's own reading.",
+        ),
+    ]),
+};
+
 pub(in crate::terms) const GROWTH_COMPANY: Explanation = unexplained("growth_company");
 pub(in crate::terms) const CASH_FLOW: Explanation = unexplained("cash_flow");
 pub(in crate::terms) const PROFITABILITY: Explanation = unexplained("profitability");
-pub(in crate::terms) const INCOME_STATEMENT: Explanation = unexplained("income_statement");
-pub(in crate::terms) const OPERATING_EXPENSES: Explanation = unexplained("operating_expenses");
+
+// The appendix, printed page A2-2: "The next is the income statement, shown in Figure
+// A2.2, which provides information on the revenues and expenses of the firm and the
+// resulting income made during a period. The period can be a quarter (if it is a
+// quarterly income statement) or a year (if it is an annual report)." Page A2-12:
+// "Operating expenses are subtracted from revenues in the current period to arrive at a
+// measure of operating earnings from the firm. Financing expenses are subtracted from
+// operating earnings to estimate earnings to equity investors or net income." Page A2-1:
+// "There are three basic accounting statements that summarize information about a firm."
+// The tool's own reading: that what is left can be a loss.
+pub(in crate::terms) const INCOME_STATEMENT: Explanation = Explanation {
+    name: "income_statement",
+    explanation: Part::Written(&[
+        Piece::Said("An income statement is the part of a company's "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(" that sets out its "),
+        Piece::Term {
+            words: "sales",
+            of: Term::Revenue,
+        },
+        Piece::Said(" and its costs over a period, such as a year, and the "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" or "),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(
+            " they leave. The costs are taken off in steps: those of running the business come \
+             off first, which gives ",
+        ),
+        Piece::Term {
+            words: "operating income",
+            of: Term::OperatingIncome,
+        },
+        Piece::Said(", and others, such as the cost of borrowed money, come off after that."),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's appendix on financial statements, which says that it has "),
+        Piece::Quoted {
+            words: "the revenues and expenses of the firm and the resulting income",
+            cited: appendix!("A2-2"),
+        },
+        Piece::Beside(&[Term::Revenue]),
+        Piece::Said(" of a period. It has the costs of running the business "),
+        Piece::Quoted {
+            words: "subtracted from revenues",
+            cited: appendix!("A2-12"),
+        },
+        Piece::Beside(&[Term::Revenue]),
+        Piece::Said(", and then those of borrowing "),
+        Piece::Quoted {
+            words: "subtracted from operating earnings",
+            cited: appendix!("A2-12"),
+        },
+        Piece::Beside(&[Term::Earnings]),
+        Piece::Said(". That what is left can be a "),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" is the tool's own reading."),
+    ]),
+};
+
+// The appendix, printed page A2-12: "Operating expenses are expenses that at least in
+// theory provide benefits only for the current period; the cost of labor and materials
+// expended to create products that are sold in the current period is a good example.
+// Financing expenses are expenses arising from the nonequity financing used to raise
+// capital for the business; the most common example is interest expenses." Page A2-13:
+// "In practice, however, a number of expenses are classified as operating expenses that
+// do not meet this test." "The second expense is research and development expenses, which
+// accounting standards in the United States classify as operating expenses but which
+// clearly provide benefits over multiple periods."
+// The source of a profit names this entry, so this one does not name that.
+pub(in crate::terms) const OPERATING_EXPENSES: Explanation = Explanation {
+    name: "operating_expenses",
+    explanation: Part::Written(&[
+        Piece::Said(
+            "Operating expenses are the costs of running a business, such as the pay and the \
+             materials that go into what it sells. They are meant to be costs that help the \
+             business only in the period they are charged to, but a company's ",
+        ),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(
+            " count some that help it for longer too, such as research. The cost of borrowed \
+             money is not one of them.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's appendix on financial statements, which says that they "),
+        Piece::Quoted {
+            words: "at least in theory provide benefits only for the current period",
+            cited: appendix!("A2-12"),
+        },
+        Piece::Said(" and gives "),
+        Piece::Quoted {
+            words: "the cost of labor and materials",
+            cited: appendix!("A2-12"),
+        },
+        Piece::Said(" as an example. It says that some "),
+        Piece::Quoted {
+            words: "do not meet this test",
+            cited: appendix!("A2-13"),
+        },
+        Piece::Said(
+            ", research among them under the rules of the United States, and it counts the cost \
+             of borrowed money as another kind.",
+        ),
+    ]),
+};
+
 pub(in crate::terms) const PRINCIPAL: Explanation = unexplained("principal");
 pub(in crate::terms) const DEPOSITS: Explanation = unexplained("deposits");
 pub(in crate::terms) const RECESSION: Explanation = unexplained("recession");

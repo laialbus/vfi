@@ -1,6 +1,6 @@
 //! What explains each term under "What stands in a form in words alone" that has an entry of its own.
 
-use super::accounts::{appendix, chapter};
+use super::accounts::{appendix, chapter, table};
 use crate::terms::{Explanation, Term, unexplained};
 use crate::words::{Part, Piece};
 
@@ -104,8 +104,66 @@ pub(in crate::terms) const WEIGHTED_AVERAGE: Explanation = unexplained("weighted
 pub(in crate::terms) const UNADJUSTED_CLOSE: Explanation = unexplained("unadjusted_close");
 pub(in crate::terms) const VALUATION_DATE: Explanation = unexplained("valuation_date");
 pub(in crate::terms) const TRADING_DAY: Explanation = unexplained("trading_day");
-pub(in crate::terms) const MARKET_CAPITALISATION: Explanation =
-    unexplained("market_capitalisation");
+
+// The table, row "Market Capitalization": "Estimated market value of shares outstanding,
+// obtained by multiplying the number of shares outstanding by the share price." "Market's
+// estimate of what the common stock in a firm is worth." Its note, that it "should
+// include the value of all shares and not just the most liquid class of shares", is left
+// out: the tool reads one count of common shares and one price.
+// The tool's own reading: that it can differ from book value, as its entry for that has
+// that book value need not be what a buyer would pay.
+pub(in crate::terms) const MARKET_CAPITALISATION: Explanation = Explanation {
+    name: "market_capitalisation",
+    explanation: Part::Written(&[
+        Piece::Said("Market capitalisation is what all of a company's "),
+        Piece::Term {
+            words: "common shares",
+            of: Term::Common,
+        },
+        Piece::Said(
+            " together are worth at the price one of them sells for: that price, times the number \
+             of them that ",
+        ),
+        Piece::Term {
+            words: "shareholders",
+            of: Term::Shareholder,
+        },
+        Piece::Said(
+            " hold. It goes up and down with the price, and can be far from the company's ",
+        ),
+        Piece::Term {
+            words: "book value",
+            of: Term::BookValue,
+        },
+        Piece::Said(", which comes from its "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said("."),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's table of financial ratios, which has it worked out by "),
+        Piece::Quoted {
+            words: "multiplying the number of shares outstanding by the share price",
+            cited: table!("Market Capitalization", "2027-01-02"),
+        },
+        Piece::Beside(&[Term::SharesOutstanding, Term::SharePrice]),
+        Piece::Said(" and calls it an estimate "),
+        Piece::Quoted {
+            words: "of what the common stock in a firm is worth",
+            cited: table!("Market Capitalization", "2027-01-02"),
+        },
+        Piece::Beside(&[Term::Common]),
+        Piece::Said(". That it can be far from "),
+        Piece::Term {
+            words: "book value",
+            of: Term::BookValue,
+        },
+        Piece::Said(" is the tool's own reading."),
+    ]),
+};
+
 pub(in crate::terms) const ENTERPRISE_VALUE: Explanation = unexplained("enterprise_value");
 pub(in crate::terms) const EARNINGS_BEFORE_INTEREST_AND_TAX: Explanation =
     unexplained("earnings_before_interest_and_tax");

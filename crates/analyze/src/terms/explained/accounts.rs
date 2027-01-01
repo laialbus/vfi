@@ -42,6 +42,14 @@ macro_rules! appendix {
             $page
         )
     };
+    (four, $page:literal) => {
+        appendix!(
+            "4, \"Option Pricing\"",
+            "app4.pdf, 7 sheets, \
+             sha256 912bec3d9bd786fd0876fe930b179eb13ac6e1de79d2d1bb73261264d7c2c637",
+            $page
+        )
+    };
     ($appendix:literal, $copy:literal, $page:literal) => {
         concat!(
             "Damodaran, A., Applied Corporate Finance: A User's Manual, 3rd ed., John Wiley and ",
@@ -64,6 +72,14 @@ macro_rules! chapter {
             "2, \"The Objective in Decision Making\"",
             "ch2.pdf, 35 sheets, \
              sha256 446c8aeb35c4049747772b29cd6ede50a34fde16e103ab9402c5df27e7444af4",
+            $page
+        )
+    };
+    (three, $page:literal) => {
+        chapter!(
+            "3, \"The Basics of Risk\"",
+            "ch3.pdf, 30 sheets, \
+             sha256 3cd47eb6aeb46007d3a172cc800afed5fe9632791ca40e3897e37afdfe3292af",
             $page
         )
     };
