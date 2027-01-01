@@ -19,7 +19,12 @@ from PySide6.QtCore import (
     QTimer,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
+from PySide6.QtGui import (
+    QGuiApplication,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+)
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
@@ -50,6 +55,30 @@ _NAMES = ("toList", "toCompany", "toAccount", "toMadeUnder", "toUpdate",
           "toShortlist")
 # More than there are things for Tab to lead to over any list here.
 _STOPS_AT_MOST = 20
+
+# The keys for the two ends of a document differ by system: with no screen they
+# are Home and End with Control, and on a Mac those two alone, or an arrow with
+# Command. So the tests ask Qt for them, and send Home and End alone as well.
+_ALONE = Qt.KeyboardModifier.NoModifier
+
+
+def _given(standard, *named):
+    """The keys the system gives for a thing, and those named besides."""
+    given = [(keys[0].key(), keys[0].keyboardModifiers())
+             for keys in QKeySequence.keyBindings(standard)]
+    return tuple(dict.fromkeys(
+        [*given, *((key, _ALONE) for key in named)]))
+
+
+# What a Mac gives for each thing the list takes such keys for, as Qt writes
+# it: Ctrl is its Command, and Meta its Control.
+_ON_A_MAC = {
+    "toFirst": ("Ctrl+Up", "Home"),
+    "toLast": ("Ctrl+Down", "End"),
+    "pageDown": ("PgDown", "Meta+PgDown", "Meta+Down", "Meta+V",
+                 "Alt+PgDown"),
+    "pageUp": ("PgUp", "Meta+PgUp", "Meta+Up", "Alt+PgUp"),
+}
 
 _NOTICE = "Invented: every company, name and figure here was made up."
 
@@ -262,6 +291,24 @@ def _at_the_corpus_s_size():
     return _listed({"kind": "scored", "companies": scored}, apart)
 
 
+def _only():
+    """A list of a single company, as it is where nothing is ranked."""
+    company = _small()["order"]["companies"][1]
+    return _listed({
+        "kind": "only", "company": company["company"],
+        "figures": [{name: held for name, held in placed.items()
+                     if name != "share"} for placed in company["criteria"]]})
+
+
+def _with_high_rows(reasons):
+    """A list whose every fourth row has as many reasons as said, and so is
+    higher than the others, the first and the last among them."""
+    apart = [_company_apart(at) for at in range(17)]
+    for company in apart[::4]:
+        company["reasons"] = company["reasons"] * reasons
+    return _listed({"kind": "scored", "companies": []}, apart=apart)
+
+
 class _Job:
     """A stand-in for a job of the engine's: it ends when a test says."""
 
@@ -385,14 +432,14 @@ def _drawn(was, now, near):
     return min(across), min(down), max(across) + 1, max(down) + 1
 
 
-def _key(view, kind, key, text="", repeats=False):
+def _key(view, kind, key, text="", repeats=False, modifiers=_ALONE):
     QCoreApplication.sendEvent(view, QKeyEvent(
-        kind, key, Qt.KeyboardModifier.NoModifier, text, repeats))
+        kind, key, modifiers, text, repeats))
 
 
-def _strike(view, key, text=""):
+def _strike(view, key, text="", modifiers=_ALONE):
     for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
-        _key(view, kind, key, text)
+        _key(view, kind, key, text, modifiers=modifiers)
 
 
 def _underlined(item):
@@ -604,6 +651,14 @@ class ListTest(unittest.TestCase):
         QQuickWindow.setSceneGraphBackend("software")
         cls.app = QGuiApplication.instance() or QGuiApplication(
             ["vfi-shell-test", "-platform", "offscreen"])
+        # Qt ends the process where it is asked for these with no application.
+        standard = QKeySequence.StandardKey
+        cls.TO_FIRST = _given(
+            standard.MoveToStartOfDocument, Qt.Key.Key_Home)
+        cls.TO_LAST = _given(standard.MoveToEndOfDocument, Qt.Key.Key_End)
+        cls.PAGE_DOWN = _given(standard.MoveToNextPage)
+        cls.PAGE_UP = _given(standard.MoveToPreviousPage)
+        cls.FAR = (*cls.TO_FIRST, *cls.TO_LAST, *cls.PAGE_DOWN, *cls.PAGE_UP)
 
     @classmethod
     def tearDownClass(cls):
@@ -1796,6 +1851,290 @@ class ListTest(unittest.TestCase):
         self.assertEqual(self.rows.property("first"), 0)
         self.assertEqual(self.said_by_the_qml(), [])
 
+    def open_at_the_rows(self, listed=None, shorter_by=0, typed=""):
+        """Opens a list with the keyboard on its first row, in a window that
+        is active, since the system's own keys reach no other. A wait closes
+        the window, so none comes after."""
+        self.open(listed, tall=False)
+        self.view.show()
+        self.view.resize(self.view.width(), self.view.height() - shorter_by)
+        self.model.narrow(typed)
+        self.app.processEvents()
+        self.assertFalse(self.view.grabWindow().isNull())
+        self.found("rowKeys").forceActiveFocus()
+        self.assertIsNotNone(self.app.focusWindow())
+
+    def strike(self, key):
+        """Strikes a key with what is held beside it, and draws."""
+        _strike(self.view, key[0], modifiers=key[1])
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def places_of_companies(self):
+        """The name of each company of the list, by its row's place in it."""
+        rows = self.model.rows
+        (role,) = rows.roleNames()
+        lines = (rows.data(rows.index(at), role)
+                 for at in range(rows.rowCount()))
+        return {at: line["name"] for at, line in enumerate(lines)
+                if not line["heading"]}
+
+    def places_in_sight(self, whole=False):
+        """The place of each row in sight, in part or whole, from the top."""
+        top = self.rows.property("contentY")
+        foot = top + self.rows.height()
+        return [
+            int(_asked(self.rows, f"indexAt(0, {row.y()})"))
+            for row in self.rows_shown()
+            if (row.y() >= top - _HALF_A_PIXEL
+                and row.y() + row.height() <= foot + _HALF_A_PIXEL
+                if whole else row.y() < foot and row.y() + row.height() > top)]
+
+    def keyed_at(self):
+        return self.rows.property("currentIndex")
+
+    def test_one_key_leads_to_the_last_company_and_one_to_the_first(self):
+        for name, listed, typed in (
+                ("with headings", _small(), ""),
+                ("a heading first", _with_high_rows(1), ""),
+                ("as long as the corpus", _at_the_corpus_s_size(), ""),
+                ("narrowed", _at_the_corpus_s_size(), "company 31"),
+                ("narrowed, headings first", _small(), "company 4"),
+                ("narrowed, headings last", _small(), "company 7"),
+                ("of one", _only(), "")):
+            self.open_at_the_rows(listed, typed=typed)
+            companies = self.places_of_companies()
+            first, last = min(companies), max(companies)
+            count = self.rows.property("count")
+            for to_last, to_first in zip(self.TO_LAST, self.TO_FIRST):
+                with self.subTest(name, keys=(to_last, to_first)):
+                    # Twice each: there is no further to go.
+                    for _ in range(2):
+                        self.strike(to_last)
+                        self.assertEqual(self.keyed_at(), last)
+                        self.assert_row_keyed(companies[last])
+                        if last == count - 1:
+                            self.assertIn(
+                                last, self.places_in_sight(whole=True))
+                    for _ in range(2):
+                        self.strike(to_first)
+                        self.assertEqual(self.keyed_at(), first)
+                        self.assert_row_keyed(companies[first])
+                        self.assertIn(0, self.places_in_sight(whole=True))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_pages(self):
+        """Each page, down to the last company and up to the first, begins
+        where the one before it ended, passes no row unseen and moves the
+        keyboard on."""
+        companies = self.places_of_companies()
+        for keys, end, way in ((self.PAGE_DOWN, max(companies), 1),
+                               (self.PAGE_UP, min(companies), -1)):
+            (key,) = keys
+            edge_of_all = self.rows.property("count") - 1 if way > 0 else 0
+            seen = set(self.places_in_sight())
+            while self.keyed_at() != end:
+                was, whole = self.keyed_at(), self.places_in_sight(whole=True)
+                self.strike(key)
+                self.assert_row_keyed(companies[self.keyed_at()])
+                self.assertGreater(way * self.keyed_at(), way * was)
+                now = self.places_in_sight()
+                seen.update(now)
+                self.assertEqual(
+                    seen, set(range(min(seen), max(seen) + 1)))
+                # An end in sight is a page away at most.
+                if edge_of_all in whole:
+                    self.assertEqual(self.keyed_at(), end)
+                # Nearer an end than a page, the list goes no further than it.
+                if whole and edge_of_all not in now:
+                    edge = self.places_in_sight(whole=True) or now
+                    self.assertLessEqual(
+                        abs(whole[-1] - edge[0] if way > 0
+                            else whole[0] - edge[-1]), 1)
+            self.strike(key)
+            self.assertEqual(self.keyed_at(), end)
+            self.assert_row_keyed(companies[end])
+
+    def test_a_page_is_what_is_in_sight_and_passes_no_row_unseen(self):
+        for name, listed, shorter_by, typed in (
+                ("with headings", _small(), 0, ""),
+                ("with headings, lower", _small(), 250, ""),
+                ("a heading first", _with_high_rows(1), 0, ""),
+                ("a heading first, lower", _with_high_rows(1), 250, ""),
+                ("as long as the corpus", _at_the_corpus_s_size(), 0, ""),
+                ("narrowed", _at_the_corpus_s_size(), 100, "company 31"),
+                ("narrowed, headings first", _small(), 250, "company 4"),
+                ("narrowed, headings last", _small(), 250, "company 7"),
+                ("of one", _only(), 0, "")):
+            with self.subTest(name):
+                self.open_at_the_rows(listed, shorter_by, typed)
+                self.assert_pages()
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_row_higher_than_what_is_in_sight_holds_no_page_still(self):
+        for reasons, shorter_by in ((12, 200), (30, 200), (12, 330)):
+            with self.subTest(reasons=reasons, shorter_by=shorter_by):
+                self.open_at_the_rows(_with_high_rows(reasons), shorter_by)
+                self.assertGreater(
+                    max(row.height() for row in self.rows_shown()),
+                    self.rows.height())
+                self.assert_pages()
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_a_page_goes_on_from_the_row_the_keyboard_is_on(self):
+        self.open_at_the_rows(_at_the_corpus_s_size())
+        companies = self.places_of_companies()
+        last = self.places_in_sight(whole=True)[-1]
+        while self.keyed_at() < last:
+            _strike(self.view, Qt.Key.Key_Down)
+        self.assertEqual(self.rows.property("first"), 0)
+        # On the last row in sight already, it is led on to the next.
+        self.strike(self.PAGE_DOWN[0])
+        self.assertEqual(self.rows.property("first"), last)
+        self.assertEqual(self.keyed_at(), last + 1)
+        # The up and down keys go on from where a page or an end led.
+        for key, step in ((Qt.Key.Key_Down, 1), (Qt.Key.Key_Up, -1)):
+            at = self.keyed_at()
+            _strike(self.view, key)
+            self.assert_row_keyed(companies[at + step])
+        self.strike(self.TO_LAST[0])
+        _strike(self.view, Qt.Key.Key_Up)
+        self.assert_row_keyed(companies[max(companies) - 1])
+
+    def test_a_page_goes_on_from_where_a_pointer_scrolled(self):
+        self.open_at_the_rows(_at_the_corpus_s_size())
+        track = self.found("track")
+        for (key,), way, share in ((self.PAGE_DOWN, 1, 0.5),
+                                   (self.PAGE_UP, -1, 0.7)):
+            at = track.mapToScene(QPointF(1, share * track.height()))
+            for kind in (QEvent.Type.MouseButtonPress,
+                         QEvent.Type.MouseMove,
+                         QEvent.Type.MouseButtonRelease):
+                _pointer(self.view, kind, at, _HELD)
+            self.assertFalse(self.view.grabWindow().isNull())
+            whole = self.places_in_sight(whole=True)
+            self.assertNotIn(self.keyed_at(), whole)
+            self.strike(key)
+            now = self.places_in_sight(whole=True)
+            self.assertEqual(
+                *((whole[-1], now[0]) if way > 0 else (whole[0], now[-1])))
+            self.assertEqual(self.keyed_at(), now[0])
+            self.strike(self.TO_FIRST[0])
+
+    def test_a_key_held_down_goes_on_paging_and_presses_nothing(self):
+        self.open_at_the_rows(_at_the_corpus_s_size())
+        handed = []
+        self.model.handedOn.connect(handed.append)
+        for key in self.FAR:
+            onward = key in self.TO_LAST + self.PAGE_DOWN
+            self.strike((self.TO_FIRST if onward else self.TO_LAST)[0])
+            at = [self.keyed_at()]
+            # As fast as they come, with nothing drawn between them.
+            for repeats in (False, True, True, True):
+                _key(self.view, QEvent.Type.KeyPress, key[0],
+                     repeats=repeats, modifiers=key[1])
+                at.append(self.keyed_at())
+            _key(self.view, QEvent.Type.KeyRelease, key[0], modifiers=key[1])
+            self.assertFalse(self.view.grabWindow().isNull())
+            self.assert_row_keyed(self.keyed())
+            if key in self.PAGE_DOWN + self.PAGE_UP:
+                self.assertEqual(
+                    at, sorted(set(at), reverse=key in self.PAGE_UP))
+        self.assertEqual((handed, self.model.pickedCik), ([], ""))
+        self.assertEqual(self.engine.asked, [])
+        self.assertTrue(self.found("toList").property("chosen"))
+        # The row led to is the one that opens.
+        self.strike(self.TO_LAST[0])
+        _strike(self.view, Qt.Key.Key_Return)
+        self.assertEqual(
+            self.model.pickedCik, _company(_SCORED + _APART)["cik"])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_far_keys_are_the_field_s_in_the_field(self):
+        self.open_at_the_rows(_at_the_corpus_s_size())
+        typed = self.found("typed")
+        typed.setProperty("text", "invented")
+        self.app.processEvents()
+        self.strike(self.PAGE_DOWN[0])
+        typed.forceActiveFocus()
+        at, down = self.keyed_at(), self.rows.property("contentY")
+        self.assertGreater(down, 0)
+        for key, wanted in (
+                *((key, 0) for key in self.TO_FIRST if key[1] == _ALONE),
+                *((key, 0) for key in self.PAGE_DOWN),
+                *((key, len("invented")) for key in self.TO_LAST
+                  if key[1] == _ALONE),
+                *((key, len("invented")) for key in self.PAGE_UP)):
+            self.strike(key)
+            self.assertEqual(typed.property("cursorPosition"), wanted)
+        for key in self.FAR:
+            self.strike(key)
+            self.assertEqual(self.keyed_at(), at)
+            self.assertEqual(self.rows.property("contentY"), down)
+            self.assertTrue(typed.hasActiveFocus())
+            self.assertEqual(typed.property("text"), "invented")
+
+    def test_the_far_keys_do_nothing_but_on_the_rows(self):
+        self.open_at_the_rows(_at_the_corpus_s_size())
+        for _ in range(3):
+            self.strike(self.PAGE_DOWN[0])
+        at, down = self.keyed_at(), self.rows.property("contentY")
+        self.assertGreater(down, 0)
+        names = ("fold", "toOtherMode", *_NAMES)
+        titles = [self.title(plain).parentItem().property("keys")
+                  for _, plain in _METRICS]
+        for stop in (*map(self.found, names), *titles):
+            stop.forceActiveFocus()
+            for key in self.FAR:
+                with self.subTest(on=stop, key=key):
+                    self.strike(key)
+                    self.assertEqual(self.keyed_at(), at)
+                    self.assertEqual(self.rows.property("contentY"), down)
+                    self.assertTrue(stop.hasActiveFocus())
+        self.assertEqual(self.engine.asked, [])
+        self.assertTrue(self.found("toList").property("chosen"))
+        # With no company left the keyboard is on the fold, and stays there.
+        self.found("rowKeys").forceActiveFocus()
+        self.model.narrow("no company has this")
+        self.app.processEvents()
+        for key in self.FAR:
+            self.strike(key)
+            self.assertEqual(self.keyed(), window.FOLD_WORDS)
+            self.assertEqual(self.keyed_at(), -1)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_keys_a_mac_gives_lead_as_far(self):
+        self.open_at_the_rows(_at_the_corpus_s_size())
+        last = max(self.places_of_companies())
+        for name, keys in _ON_A_MAC.items():
+            leads = self.ranked.findChild(QObject, name)
+            # After the system's own, as the list names them itself: one that
+            # is both is told of twice.
+            named = [key for key in leads.property("sequences")
+                     if isinstance(key, str)]
+            self.assertEqual(
+                named, [key for key in keys if key in ("Home", "End")])
+            leads.setProperty("sequences", [*keys, *named])
+            for written in keys:
+                with self.subTest(written):
+                    onward = name in ("toLast", "pageDown")
+                    self.strike((self.TO_FIRST if onward else self.TO_LAST)[-1])
+                    was = self.keyed_at()
+                    held = QKeySequence(written)[0]
+                    # A Mac's arrows count as keys of the number pad.
+                    self.strike((
+                        held.key(), held.keyboardModifiers()
+                        | Qt.KeyboardModifier.KeypadModifier))
+                    now = self.keyed_at()
+                    if name == "toFirst":
+                        self.assertEqual(now, 0)
+                    elif name == "toLast":
+                        self.assertEqual(now, last)
+                    elif name == "pageDown":
+                        self.assertGreater(now, was + 1)
+                    else:
+                        self.assertLess(now, was - 1)
+        self.assertEqual(self.said_by_the_qml(), [])
+
     def test_tab_leads_to_a_row_in_sight_where_a_pointer_scrolled_away(self):
         self.open(_at_the_corpus_s_size())
         track = self.found("track")
@@ -1950,12 +2289,7 @@ class ListTest(unittest.TestCase):
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_the_one_company_of_a_list_of_one_is_shown_with_its_figures(self):
-        only = _small()["order"]["companies"][1]
-        self.open(_listed({
-            "kind": "only", "company": only["company"],
-            "figures": [
-                {name: held for name, held in placed.items()
-                 if name != "share"} for placed in only["criteria"]]}))
+        self.open(_only())
 
         self.assertEqual(_says(self.rows, "company"), ["Invented Company 2"])
         self.assertEqual(
