@@ -7,6 +7,11 @@ import QtQuick
 // figures stay in sight as the years move sideways, and the dates of the years
 // as the rows move up. It opens on the last year handed.
 //
+// A year that the edge of the room would cut is drawn smaller instead, within
+// what is left of its place, and fades as it goes, so that no figure is ever
+// read with its first digits cut away. The columns of a drawing grow narrower
+// and no shorter.
+//
 // The only lengths worked out are where things stand. No text of a figure is
 // read. A column of a drawing is as tall as the steps handed, on the side of
 // the zero line handed.
@@ -292,6 +297,8 @@ Item {
         height: heads.height + figures.look.spaceClose
 
         Text {
+            id: closes
+
             objectName: "closes"
             anchors.bottom: parent.bottom
             anchors.bottomMargin: figures.look.spaceClose
@@ -324,13 +331,59 @@ Item {
 
                         required property int index
                         required property string modelData
-                        // Whether the whole of the year is in sight, so that
-                        // no figure is read with its first digits cut away. A
-                        // year wider than the room is always shown.
-                        readonly property bool whole:
-                            width > figures.room
-                            || (x >= table.contentX
-                                && x + width <= table.contentX + figures.room)
+                        // How far it is past the one edge of the room, and how
+                        // far past the other.
+                        readonly property real past: table.contentX - x
+                        readonly property real over:
+                            x + width - figures.room - table.contentX
+                        readonly property real out: Math.max(0, past, over)
+                        // How much of it is seen, from all to none. It is gone
+                        // where the next year stands whole at the other edge:
+                        // there the table opens and there the keys lead it, and
+                        // no year but the whole ones is seen. A year wider than
+                        // the room is always shown.
+                        readonly property real seen: {
+                            if (out === 0 || width > figures.room)
+                                return 1;
+                            if (out >= width)
+                                return 0;
+                            let goes = width;
+                            for (let at = 0; at < columns.count; ++at) {
+                                const other = columns.itemAt(at);
+                                const gap = !other ? 0 : past > 0
+                                    ? other.x + other.width - figures.room - x
+                                    : x + width - figures.room - other.x;
+                                // Less than a pixel is no way to go by.
+                                if (gap >= 1)
+                                    goes = Math.min(goes, gap);
+                            }
+                            // By the square, so that it is all but gone before
+                            // its characters are too small to read.
+                            const left = Math.max(0, 1 - out / goes);
+                            return left * left;
+                        }
+                        // How large it is drawn: as wide as what is left of its
+                        // place in the room.
+                        readonly property real size:
+                            seen > 0 && width <= figures.room
+                                ? 1 - out / width : 1
+                        // The side it is held by, which is the one still in the
+                        // room.
+                        readonly property real held: past > 0 ? width : 0
+                        // One for every row, so that the table moves lightly.
+                        // What is on a row's line stays on it.
+                        readonly property Scale ofCells: Scale {
+                            origin.x: head.held
+                            origin.y: figures.line
+                            xScale: head.size
+                            yScale: head.size
+                        }
+                        // A column of a drawing stays as tall as it was, and
+                        // so stands the steps handed.
+                        readonly property Scale ofPlots: Scale {
+                            origin.x: head.held
+                            xScale: head.size
+                        }
 
                         look: figures.look
                         says: modelData
@@ -338,7 +391,13 @@ Item {
                             figures.yearWidth,
                             widest.implicitWidth + look.signRoom
                             + look.spaceNear)
-                        opacity: whole ? 1 : 0
+                        opacity: seen
+                        transform: Scale {
+                            origin.x: head.held
+                            origin.y: closes.baselineOffset
+                            xScale: head.size
+                            yScale: head.size
+                        }
 
                         // Every form of the year, one to a line and out of
                         // sight: it is as wide as the widest of them.
@@ -517,7 +576,8 @@ Item {
                                         step: plots.step
                                         zeroLine: plots.zeroLine
                                         width: column?.width ?? 0
-                                        opacity: column?.opacity ?? 0
+                                        opacity: column?.seen ?? 0
+                                        transform: column?.ofPlots ?? []
                                     }
                                 }
                             }
@@ -544,7 +604,8 @@ Item {
                                         besideWords: figures.view.besideWords
                                         handed: modelData
                                         width: column?.width ?? 0
-                                        opacity: column?.opacity ?? 0
+                                        opacity: column?.seen ?? 0
+                                        transform: column?.ofCells ?? []
                                     }
                                 }
                             }
