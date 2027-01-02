@@ -274,9 +274,10 @@ def _line_currency(series: dict) -> str:
 def _currencies(set_by: dict, series: dict) -> tuple[str, list]:
     """What is said of the currency of an amount, and of each kept beside it.
 
-    An amount says its own where that is not what its line says. One beside it
-    says its own where that is not what is shown for the amount used, by the
-    line or by itself."""
+    An amount says its own where that is not what its line says. One the engine
+    set by silence says nothing, since no filing states it and so none of its
+    currency is missing. One beside an amount says its own where that is not
+    what is shown for the amount used, by the line or by itself."""
     beside = [_codes(kept["source_tags"])
               for kept in set_by.get("kept_beside", [])]
     if series["concept"] in COUNTS_OF_SHARES:
@@ -286,7 +287,8 @@ def _currencies(set_by: dict, series: dict) -> tuple[str, list]:
         says, shown = "", []
     else:
         shown = _codes(set_by.get("source_tags", []))
-        says = "" if shown == line else _in(shown)
+        says = ("" if set_by["way"] == "silence" or shown == line
+                else _in(shown))
     return says, ["" if codes == shown and None not in codes else _in(codes)
                   for codes in beside]
 

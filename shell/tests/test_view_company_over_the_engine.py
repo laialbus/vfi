@@ -277,11 +277,14 @@ class OverTheEngineTest(unittest.TestCase):
                         met.add(self.assert_line_shown(cell, line))
                         met.add(self.assert_currency_shown(
                             cell, name, line, code))
+                        met |= self.assert_currencies_beside_shown(
+                            cell, line, code)
         self.assertLessEqual(
             {None, "Unknown", "NotApplicable", "read", "read_beside",
              "asserted", "silence", "a count of shares", "zeros alone",
              "its line's", "its own", "its own, two", "its own, under a line's",
-             "none held", "none held, under a line's"}, met)
+             "none held, asserted", "assumed, under a line's",
+             "beside, that of the one used"}, met)
         self.assertEqual([text for category, text in self.messages
                           if not category.startswith("qt.")], [])
 
@@ -386,19 +389,48 @@ class OverTheEngineTest(unittest.TestCase):
                 self.assertEqual(set(line["amount"]["written"]) - set("0."),
                                  set())
             return code
+        under = "" if code == "no one code" else ", under a line's"
+        if line["set_by"]["way"] == "silence":
+            self.assertEqual(says, [])
+            self.assertEqual(len(_says(cell, "way")), 1)
+            return f"assumed{under}"
+        own = self.codes_of(tags)
+        if own and f"in {' and '.join(map(str, own))}" == code:
+            self.assertEqual(says, [])
+            return "its line's"
+        if own in ([], [None]):
+            self.assertEqual(says, [view_company.NO_CURRENCY])
+            return f"none held, {line['set_by']['way']}{under}"
+        self.assertEqual(says, [f"in {' and '.join(own)}"])
+        return "its own, two" if len(own) > 1 else f"its own{under}"
+
+    def assert_currencies_beside_shown(self, cell, line, code):
+        """Holds that each amount kept beside one says the codes its own tags
+        carry wherever they are not those shown for the one used, and says
+        which of those cases were there."""
+        kept_beside = (line["set_by"].get("kept_beside", [])
+                       if line and line["state"] == "Value" else [])
+        expected, cases = [], set()
+        for kept in kept_beside:
+            own = self.codes_of(kept["source_tags"])
+            self.assertNotIn(None, own)
+            if code == "a count of shares" or (
+                    code != "zeros alone" and own == self.codes_of(
+                        line["set_by"]["source_tags"])):
+                cases.add("beside, that of the one used")
+            else:
+                expected.append(f"in {' and '.join(own)}")
+                cases.add("beside, its own")
+        self.assertEqual(_says(cell, "besideCurrency"), expected)
+        return cases
+
+    def codes_of(self, tags):
+        """The code of each tag, each once, a None for one with none."""
         own = []
         for tag in tags:
             if tag["currency"].get("name") not in own:
                 own.append(tag["currency"].get("name"))
-        if own and f"in {' and '.join(map(str, own))}" == code:
-            self.assertEqual(says, [])
-            return "its line's"
-        under = "" if code == "no one code" else ", under a line's"
-        if own in ([], [None]):
-            self.assertEqual(says, [view_company.NO_CURRENCY])
-            return f"none held{under}"
-        self.assertEqual(says, [f"in {' and '.join(own)}"])
-        return "its own, two" if len(own) > 1 else f"its own{under}"
+        return own
 
     def test_the_lines_that_count_shares_are_those_in_no_currency(self):
         # The invented company whose every line is read at every year, each
@@ -418,7 +450,10 @@ class OverTheEngineTest(unittest.TestCase):
                 (28, "total_assets", [], ["CAD", "CAD", "USD", "USD", "USD"]),
                 # A zero in the one, before three amounts in the other.
                 (27, "dividends_declared_per_share", ["USD"],
-                 ["CAD", None, None, None])):
+                 ["CAD", None, None, None]),
+                # Two zeros no filing states, before three amounts and after.
+                (25, "dividends_declared_per_share", ["USD"], [None] * 5),
+                (26, "dividends_declared_per_share", ["USD"], [None] * 5)):
             with self.subTest(place=place, name=name):
                 self.model.pick({"company": self.company(_cik(place))})
                 self.wait()
