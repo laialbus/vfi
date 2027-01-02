@@ -441,11 +441,15 @@ const SPLIT_WITHIN: Sentence = Sentence {
             words: "split",
             of: Term::Split,
         },
+        Piece::Said(", or as they were after it if a later "),
+        Piece::Term {
+            words: "report",
+            of: Term::Report,
+        },
         Piece::Said(
-            ", or as they were after it if a later report counted them again. The tool \
-             cannot see which, so it sets no price beside them. It does not try to undo \
-             the split. The figure can come back for a period that ends after the \
-             split.",
+            " counted them again. The tool cannot see which, so it sets no price beside them. \
+             It does not try to undo the split. The figure can come back for a period that ends \
+             after the split.",
         ),
     ])),
 };

@@ -8,7 +8,7 @@
 mod support;
 
 use vfi_analyze::catalogue;
-use vfi_analyze::catalogue::{Place, Run, Shaped, Told, Words, note_said};
+use vfi_analyze::catalogue::{ExplainedBy, Place, Run, Shaped, Told, Words, note_said};
 use vfi_contracts::analyze_store::Note;
 use vfi_contracts::canonical_concepts::{
     Concept, KeptBeside, Period, Resolution, Row, Rule, SetBy, SourceTag,
@@ -219,5 +219,36 @@ fn only_the_shape_of_two_signs_says_one_amount_is_above_zero_and_the_other_below
                 "{words}"
             );
         }
+    }
+}
+
+/// The note's own sentence holds the shape's, which names the report.
+#[test]
+fn the_report_is_named_once_where_it_first_stands() {
+    fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+        let Words::Written(runs) = words else {
+            panic!("the part is not yet written");
+        };
+        runs.iter()
+            .filter_map(|run| match run {
+                Run::Term {
+                    words,
+                    explained_by,
+                } => Some((&**words, *explained_by)),
+                Run::Said(_) | Run::Quoted { .. } | Run::Place(_) => None,
+            })
+            .collect()
+    }
+
+    let note = the_note();
+    let report = ExplainedBy::Term("report");
+    assert_eq!(named(&note.told.said), []);
+    for shape in &note.shapes {
+        assert_eq!(named(&shape.said), [("report", report)], "{}", shape.name);
+    }
+    for told in std::iter::once(&note.told).chain(&note.shapes) {
+        let account = told.account.as_ref().expect("it states an account");
+        assert_eq!(named(account), [("report", report)], "{}", told.name);
+        assert_eq!(told.terms_named, [report], "{}", told.name);
     }
 }
