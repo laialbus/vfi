@@ -257,9 +257,124 @@ pub(in crate::terms) const EBITDA: Explanation = Explanation {
 };
 
 pub(in crate::terms) const MARGIN_OF_SAFETY: Explanation = unexplained("margin_of_safety");
-pub(in crate::terms) const STATEMENT_OF_CASH_FLOWS: Explanation =
-    unexplained("statement_of_cash_flows");
-pub(in crate::terms) const GAAP: Explanation = unexplained("gaap");
+
+// The appendix, printed page A2-3: "Finally, there is the statement of cash flows, shown
+// in Figure A2.3, which specifies the sources and uses of cash of the firm from
+// operating, investing, and financing activities during a period." Page A2-4, the
+// figure: "Net cash flow from operations, after taxes and interest expenses"; "Includes
+// divestiture and acquisition of real assets (capital expenditures) and disposal and
+// purchase of financial assets. Also include acquisition of other firms."; "Net cash flow
+// from the issue and repurchase of equity, from the issue and repayment of debt and after
+// dividend payments"; "= Net Change in Cash Balance". Beneath it: "The statement of cash
+// flows can be viewed as an attempt to explain how much the cash flows during a period
+// were and why the cash balance changed during the period."
+// The tool's own reading: that the first of the kinds is its operating cash flow.
+pub(in crate::terms) const STATEMENT_OF_CASH_FLOWS: Explanation = Explanation {
+    name: "statement_of_cash_flows",
+    explanation: Part::Written(&[
+        Piece::Said("The statement of cash flows is the part of a company's "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(
+            " that shows the cash that came in and the cash that went out over a period, such as \
+             a year. It keeps apart the cash from running the business, which is the ",
+        ),
+        Piece::Term {
+            words: "operating cash flow",
+            of: Term::OperatingCashFlow,
+        },
+        Piece::Said(
+            ", the cash from buying and selling things such as buildings and other companies, and \
+             the cash put in by owners and by those who lend to it, or paid back to them. \
+             Added together, these say why the company ended the period with more cash, or less, \
+             than it began with.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's appendix on financial statements, which says that it gives the "),
+        Piece::Quoted {
+            words: "sources and uses of cash",
+            cited: appendix!("A2-3"),
+        },
+        Piece::Said(" from "),
+        Piece::Quoted {
+            words: "operating, investing, and financing activities",
+            cited: appendix!("A2-3"),
+        },
+        Piece::Said(" and explains "),
+        Piece::Quoted {
+            words: "why the cash balance changed during the period",
+            cited: appendix!("A2-4"),
+        },
+        Piece::Said(". That the first of these is what the tool calls "),
+        Piece::Term {
+            words: "operating cash flow",
+            of: Term::OperatingCashFlow,
+        },
+        Piece::Said(" is its own reading."),
+    ]),
+};
+
+// The appendix, printed page A2-5: "Generally accepted accounting principles (GAAPs) in
+// the United States require the valuation of fixed assets at historical cost, adjusted for
+// any estimated gain and loss in value from improvements and the aging, respectively, of
+// these assets." Page A2-12: "Accounting principles require publicly traded companies to
+// use accrual accounting to record earnings from continuing operations." Page A2-11: "In
+// accrual accounting, the revenue from selling a good or service is recognized in the
+// period in which the good is sold or the service is performed (in whole or
+// substantially)." Page A2-12: "This is in contrast to cash accounting, wherein revenues
+// are recognized when payment is received".
+// The tool's own reading: that they are the rules a company's accounts are drawn up by.
+// The copy says what they ask for, and not in so many words what they are.
+pub(in crate::terms) const GAAP: Explanation = Explanation {
+    name: "gaap",
+    explanation: Part::Written(&[
+        Piece::Said(
+            "GAAP stands for generally accepted accounting principles, which are the rules that a \
+             company's ",
+        ),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(
+            " are drawn up by in the United States. They say, for example, that a sale counts \
+             when it is made and not when it is paid for, and that a building is put down at what \
+             it cost, changed since for improvements and for age.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's appendix on financial statements, which has "),
+        Piece::Quoted {
+            words: "Generally accepted accounting principles (GAAPs) in the United States",
+            cited: appendix!("A2-5"),
+        },
+        Piece::Said(" ask for things such as buildings to be put down at "),
+        Piece::Quoted {
+            words: "historical cost",
+            cited: appendix!("A2-5"),
+        },
+        Piece::Said(", so changed. Of companies that anyone can buy a part of, it says that "),
+        Piece::Quoted {
+            words: "Accounting principles require",
+            cited: appendix!("A2-12"),
+        },
+        Piece::Said(" a way of counting in which a sale belongs to "),
+        Piece::Quoted {
+            words: "the period in which the good is sold",
+            cited: appendix!("A2-11"),
+        },
+        Piece::Said(". That they are the rules "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(" are drawn up by is the tool's own reading of what it says they ask for."),
+    ]),
+};
+
 pub(in crate::terms) const LEVERED: Explanation = unexplained("levered");
 pub(in crate::terms) const TOTAL_RETURN: Explanation = unexplained("total_return");
 pub(in crate::terms) const PRICE_APPRECIATION: Explanation = unexplained("price_appreciation");
@@ -434,7 +549,74 @@ pub(in crate::terms) const OPTIONS: Explanation = Explanation {
 };
 
 pub(in crate::terms) const GROWTH_COMPANY: Explanation = unexplained("growth_company");
-pub(in crate::terms) const CASH_FLOW: Explanation = unexplained("cash_flow");
+
+// Appendix 3, printed page A3-2: "Cash flows can be either positive or negative; positive
+// cash flows are called cash inflows and negative cash flows are called cash outflows."
+// Appendix 2, printed page A2-4, of the statement of cash flows: it is "an attempt to
+// explain how much the cash flows during a period were and why the cash balance changed
+// during the period", and its figure adds the flows of each kind to a "Net Change in Cash
+// Balance".
+// The tool's own reading: how it differs from a profit and from the two other cash flows,
+// which is what its entries for those have.
+pub(in crate::terms) const CASH_FLOW: Explanation = Explanation {
+    name: "cash_flow",
+    explanation: Part::Written(&[
+        Piece::Said(
+            "Cash flow is the cash that comes into a business over a period, less the cash that \
+             goes out, so it is above zero when more came in and below zero when more went out. \
+             It is not the same as ",
+        ),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(", which counts a sale when it is made and not when it is paid for. "),
+        Piece::Term {
+            words: "Operating cash flow",
+            of: Term::OperatingCashFlow,
+        },
+        Piece::Said(" takes in only the cash from running the business, and "),
+        Piece::Term {
+            words: "free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(
+            " is that cash less what the company spends on property, equipment and software.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's appendix on the time value of money, which says that "),
+        Piece::Quoted {
+            words: "positive cash flows are called cash inflows and negative cash flows are \
+                    called cash outflows",
+            cited: appendix!(three, "A3-2"),
+        },
+        Piece::Said(". His appendix on financial statements adds up "),
+        Piece::Quoted {
+            words: "the cash flows during a period",
+            cited: appendix!("A2-4"),
+        },
+        Piece::Said(
+            " to find how much more or less cash there is at its end. How it differs from ",
+        ),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(", from "),
+        Piece::Term {
+            words: "operating cash flow",
+            of: Term::OperatingCashFlow,
+        },
+        Piece::Said(" and from "),
+        Piece::Term {
+            words: "free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(" is the tool's own reading, and is what its entries for those say."),
+    ]),
+};
+
 pub(in crate::terms) const PROFITABILITY: Explanation = unexplained("profitability");
 
 // The appendix, printed page A2-2: "The next is the income statement, shown in Figure
@@ -560,6 +742,203 @@ pub(in crate::terms) const OPERATING_EXPENSES: Explanation = Explanation {
 pub(in crate::terms) const PRINCIPAL: Explanation = unexplained("principal");
 pub(in crate::terms) const DEPOSITS: Explanation = unexplained("deposits");
 pub(in crate::terms) const RECESSION: Explanation = unexplained("recession");
-pub(in crate::terms) const CONVERTIBLES: Explanation = unexplained("convertibles");
-pub(in crate::terms) const ESTIMATE_OF_VALUE: Explanation = unexplained("estimate_of_value");
-pub(in crate::terms) const REPORT: Explanation = unexplained("report");
+
+// Chapter 7, printed page 12: "A convertible bond is a bond that can be converted into a
+// predetermined number of shares, at the discretion of the bondholder." Page 13: "The
+// conversion ratio measures the number of shares of stock for which each bond may be
+// exchanged." Appendix 2, printed page A2-11, after the rise in the number of shares when
+// options are used: "The same point can be made about convertible bonds, which are treated
+// as debt until conversion, at which point they become part of equity." Chapter 7, printed
+// page 83: "You are analyzing a convertible preferred stock", whose "preferred stock and
+// equity components" page 84 asks for.
+// The tool's own reading: that the preferred kind is swapped in the same way, that each
+// share is then a smaller part of the company, and how the two differ from an option,
+// whose holder buys at a price fixed beforehand, as the entry for options has it.
+pub(in crate::terms) const CONVERTIBLES: Explanation = Explanation {
+    name: "convertibles",
+    explanation: Part::Written(&[
+        Piece::Said("Convertibles are a company's "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(", or its "),
+        Piece::Term {
+            words: "preferred stock",
+            of: Term::PreferredStock,
+        },
+        Piece::Said(
+            ", of a kind that whoever holds it can choose to swap for a set number of the \
+             company's ordinary ",
+        ),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ". Once it is swapped there are more shares, and each of them is a smaller part of the \
+             company. An ",
+        ),
+        Piece::Term {
+            words: "option",
+            of: Term::Options,
+        },
+        Piece::Said(
+            " is different: whoever uses one pays for the shares then, while the money for a \
+             convertible was handed over at the start.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's book on corporate finance, which says that the kind that is "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(" can be "),
+        Piece::Quoted {
+            words: "converted into a predetermined number of shares, at the discretion of the \
+                    bondholder",
+            cited: chapter!(seven, "12"),
+        },
+        Piece::Beside(&[Term::Share]),
+        Piece::Said(", and is "),
+        Piece::Quoted {
+            words: "treated as debt until conversion",
+            cited: appendix!("A2-11"),
+        },
+        Piece::Beside(&[Term::Debt]),
+        Piece::Said(". It writes of "),
+        Piece::Quoted {
+            words: "a convertible preferred stock",
+            cited: chapter!(seven, "83"),
+        },
+        Piece::Beside(&[Term::PreferredStock]),
+        Piece::Said(
+            " too. That this is swapped in the same way, that each share is then a smaller \
+             part, and how the two differ from an ",
+        ),
+        Piece::Term {
+            words: "option",
+            of: Term::Options,
+        },
+        Piece::Said(", are the tool's own reading."),
+    ]),
+};
+
+// Chapter 12, printed page 1: "In discounted cash flow valuation, we estimate the value of
+// any asset by discounting the expected cash flows on that asset at a rate that reflects
+// their riskiness." Page 3: "The dividend discount model is a special case of equity
+// valuation, where the value of a stock is the present value of expected future dividends."
+// Appendix 2 says "estimate of value" of a thing in the accounts, which is another sense.
+// The tool's own reading: that an estimate is not a price, and that it can be far off,
+// which follows from resting on what is expected.
+pub(in crate::terms) const ESTIMATE_OF_VALUE: Explanation = Explanation {
+    name: "estimate_of_value",
+    explanation: Part::Written(&[
+        Piece::Said("An estimate of value is what a company, or one of its "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ", is worked out to be worth, which need not be the price it sells for. The tool makes \
+             one from the cash a company's business brings in and another from its ",
+        ),
+        Piece::Term {
+            words: "dividends",
+            of: Term::Dividend,
+        },
+        Piece::Said(", and in both, money that comes later is "),
+        Piece::Term {
+            words: "discounted",
+            of: Term::Discounted,
+        },
+        Piece::Said(
+            ", so that it counts for less. Each rests on what is supposed about years still to \
+             come, so it can turn out to be far off.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said("Damodaran's chapter on valuing companies, which says that "),
+        Piece::Quoted {
+            words: "we estimate the value of any asset by discounting the expected cash flows on \
+                    that asset",
+            cited: chapter!(twelve, "1"),
+        },
+        Piece::Beside(&[Term::CashFlow]),
+        Piece::Said(", and has one way to value a company's "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" from "),
+        Piece::Quoted {
+            words: "the present value of expected future dividends",
+            cited: chapter!(twelve, "3"),
+        },
+        Piece::Beside(&[Term::Dividend]),
+        Piece::Said(
+            ". That the price can be another, and that an estimate can turn out to be far off, are \
+             the tool's own reading.",
+        ),
+    ]),
+};
+
+/// Where the project's own record says which of a company's filings are its reports.
+const REPORTS_CITED: &str = "The tool's own accepted record of which filings may set a value, \
+                             docs/adr/which-filings-may-set-a-value.md, \"In plain words\"";
+
+// The record, "In plain words": "A company sends the SEC many filings. Its annual report
+// and its quarterly reports hold its accounts." "Only annual reports, quarterly reports,
+// transition reports (filed when a company changes its year end) and corrections of those
+// may give a company's figures." "So a corrected annual report still replaces the original,
+// and next year's report still corrects last year's figure."
+// The words do not use "annual report" or "filing": each is a narrower or a wider word
+// whose own entry may come to name this one.
+// The tool's own reading: what time a transition report is for.
+pub(in crate::terms) const REPORT: Explanation = Explanation {
+    name: "report",
+    explanation: Part::Written(&[
+        Piece::Said("A report, as the tool uses the word, is a document that gives a company's "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
+        Piece::Said(
+            " to the Securities and Exchange Commission of the United States, for a year, for a ",
+        ),
+        Piece::Term {
+            words: "quarter",
+            of: Term::Quarter,
+        },
+        Piece::Said(
+            ", or for the time in between when the company changes the day its year ends on. A \
+             corrected copy of one is a report too. A later report can give the amounts of an \
+             earlier period again, and some of them may have changed.",
+        ),
+    ]),
+    source: Part::Written(&[
+        Piece::Said(
+            "The tool's own record of which of the documents a company sends to the Commission may \
+             give its figures. Besides the yearly ones it has ",
+        ),
+        Piece::Quoted {
+            words: "quarterly reports, transition reports",
+            cited: REPORTS_CITED,
+        },
+        Piece::Said(" and "),
+        Piece::Quoted {
+            words: "corrections of those",
+            cited: REPORTS_CITED,
+        },
+        Piece::Said(", and it says that "),
+        Piece::Quoted {
+            words: "next year's report still corrects last year's figure",
+            cited: REPORTS_CITED,
+        },
+        Piece::Said(
+            ". What time the report of a company that changes its year is for is the tool's own \
+             reading.",
+        ),
+    ]),
+};
