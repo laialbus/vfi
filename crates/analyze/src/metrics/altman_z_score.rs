@@ -90,6 +90,7 @@ use crate::constants::altman::{
     ALTMAN_ZONE_OF_IGNORANCE_CITED, ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND,
 };
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Stated};
 
 pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
@@ -103,21 +104,48 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                   outstanding, over total liabilities, every balance at the instant the year \
                   closes at. The preferred claim is not counted. A lower score is nearer \
                   distress.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::DiscriminantFunction,
+            Term::Revenue,
+            Term::TotalAssets,
+            Term::WorkingCapital,
+            Term::RetainedEarnings,
+            Term::OperatingIncome,
+            Term::MarketCapitalisation,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::SharesOutstanding,
+            Term::TotalLiabilities,
+            Term::Instant,
+            Term::PreferredClaim,
+            Term::Distress,
+        ],
         // The record's own name for it, "Altman's Z-score".
         plain_name: Part::Written(&[Piece::Said("Altman's Z-score")]),
         measures: Part::Written(&[
             // The copy's page 14, "distress potential", and page 7, "The
             // bankrupt (distressed) group".
+            Piece::Said("One number Altman built to tell companies near "),
+            Piece::Term {
+                words: "distress",
+                of: Term::Distress,
+            },
             Piece::Said(
-                "One number Altman built to tell companies near distress from the rest. The \
-                 distressed companies he built it from had filed for bankruptcy. ",
+                " from the rest. The distressed companies he built it from had filed for \
+                 bankruptcy. ",
             ),
             // The record, "The five ratios, in formula order" and "The score".
-            Piece::Said(
-                "It puts together what a company owns, owes, earns and sells, the profit it has \
-                 kept, and what its shares are worth. ",
-            ),
+            Piece::Said("It puts together what a company owns, owes, earns and sells, the "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" it has kept, and what its "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" are worth. "),
             // The record, "What a metric's catalogue entry says", on the unit.
             Piece::Said(
                 "It is on a scale of its own and is not a percentage, and it can be below 0.",
@@ -125,10 +153,16 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
         ]),
         // The copy's page 14, the sentence `low` quotes, read at its other
         // end.
-        high: Part::Written(&[Piece::Said(
-            "By Altman's account, the higher the score, the less a company's potential for \
-             distress.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said(
+                "By Altman's account, the higher the score, the less a company's potential for ",
+            ),
+            Piece::Term {
+                words: "distress",
+                of: Term::Distress,
+            },
+            Piece::Said("."),
+        ]),
         low: Part::Written(&[
             // The copy's page 14.
             Piece::Said("Altman writes: "),
@@ -137,6 +171,7 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                         discriminant score.",
                 cited: ALTMAN_DIRECTION_CITED,
             },
+            Piece::Beside(&[Term::Distress]),
             // The copy's page 18.
             Piece::Said(" The cut-off he advocates is a score of "),
             Piece::Constant(Stated::Decimal(ALTMAN_ZONE_OF_IGNORANCE_LOWER_BOUND)),
@@ -181,27 +216,67 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
             // The record, "What no check can see", on the sample.
             Piece::Said(
                 ". The tool gives the score to companies of other trades and sizes too, and a \
-                 retailer's sales raise its score for its trade alone. ",
+                 retailer's ",
             ),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(" raise its score for its trade alone. "),
             // The same, on the pair's dates.
+            Piece::Said("The number of "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" is from the last day of the company's year and the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
             Piece::Said(
-                "The number of shares is from the last day of the company's year and the share \
-                 price is from the day chosen for prices, so the score moves with the share \
-                 price. ",
+                " is from the day chosen for prices, so the score moves with the share price. ",
             ),
             // The same, on the preferred claim.
+            Piece::Term {
+                words: "Preferred shares",
+                of: Term::PreferredStock,
+            },
             Piece::Said(
-                "Preferred shares are not counted, so for a company that has them the score is \
-                 lower than Altman's would be. ",
+                " are not counted, so for a company that has them the score is lower than Altman's \
+                 would be. ",
             ),
             // Follows from the definition: which period it reads, and for
             // which company it is blank.
             Piece::Said(
                 "It reads one year alone. There is no score without a share price, for a company \
-                 with no liabilities, or for banks, insurers, investment companies and real \
-                 estate investment trusts, for which the tool does not read every amount it \
-                 needs.",
+                 with no ",
             ),
+            Piece::Term {
+                words: "liabilities",
+                of: Term::TotalLiabilities,
+            },
+            Piece::Said(", or for "),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "real estate investment trusts",
+                of: Term::Reit,
+            },
+            Piece::Said(", for which the tool does not read every amount it needs."),
         ]),
         source: Part::Written(&[
             // The copy's page 9.
@@ -210,6 +285,7 @@ pub(super) const ALTMAN_Z_SCORE: Derivation = Derivation {
                 words: "The final discriminant function",
                 cited: ALTMAN_FUNCTION_CITED,
             },
+            Piece::Beside(&[Term::DiscriminantFunction]),
             ONE_AUTHORS_METHOD,
         ]),
         unit: Unit::DiscriminantScore,
@@ -297,6 +373,7 @@ mod tests {
     use super::ALTMAN_Z_SCORE;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -357,5 +434,33 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &ALTMAN_Z_SCORE.entry;
+        let used = [
+            ("discriminant function", Term::DiscriminantFunction),
+            ("revenue", Term::Revenue),
+            ("total assets", Term::TotalAssets),
+            ("working capital", Term::WorkingCapital),
+            ("retained earnings", Term::RetainedEarnings),
+            ("operating income", Term::OperatingIncome),
+            ("market capitalisation", Term::MarketCapitalisation),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("common shares outstanding", Term::SharesOutstanding),
+            ("total liabilities", Term::TotalLiabilities),
+            ("instant", Term::Instant),
+            ("preferred claim", Term::PreferredClaim),
+            ("distress", Term::Distress),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

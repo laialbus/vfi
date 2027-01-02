@@ -22,6 +22,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::altman::ALTMAN_FUNCTION_CITED;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
 
 /// The year the example is worked over, and the instant it closes at.
@@ -34,30 +35,74 @@ pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
         meaning: "Altman's third ratio, as a fraction of one: operating income for the year, \
                   which is earnings before interest and tax, over total assets at the instant \
                   the year closes at.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::FractionOfOne,
+            Term::OperatingIncome,
+            Term::EarningsBeforeInterestAndTax,
+            Term::TotalAssets,
+            Term::Instant,
+        ],
         // The copy's page 9, X3.
-        plain_name: Part::Written(&[Piece::Said(
-            "Altman's earnings before interest and taxes to total assets",
-        )]),
+        plain_name: Part::Written(&[
+            Piece::Said("Altman's "),
+            Piece::Term {
+                words: "earnings before interest and taxes",
+                of: Term::EarningsBeforeInterestAndTax,
+            },
+            Piece::Said(" to "),
+            Piece::Term {
+                words: "total assets",
+                of: Term::TotalAssets,
+            },
+        ]),
         measures: Part::Written(&[
             // The copy's page 9, X3, and `canonical-concepts` on operating
             // income.
+            Piece::Said("What a company earned in the year from running its business, before "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "taxes",
+                of: Term::IncomeTaxExpense,
+            },
             Piece::Said(
-                "What a company earned in the year from running its business, before interest and \
-                 taxes, compared with everything it owns at the end of that year. It is below 0 \
-                 when running the business made a loss. ",
+                ", compared with everything it owns at the end of that year. It is below 0 when \
+                 running the business made a ",
             ),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(". "),
             // The copy's page 9, "The final discriminant function".
-            Piece::Said("It is one of the ratios in Altman's Z-score. "),
+            Piece::Said("It is one of the ratios in "),
+            Piece::Term {
+                words: "Altman's Z-score",
+                of: Term::AltmanZScore,
+            },
+            Piece::Said(". "),
             Piece::Example(Example {
                 said: &[
-                    Told::Said("An invented company with an operating income of $"),
+                    Told::Said("An invented company with an "),
+                    Told::Term {
+                        words: "operating income",
+                        of: Term::OperatingIncome,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::OperatingIncome,
                         at: INVENTED_YEAR,
                         amount: "120",
                     }),
-                    Told::Said(" and total assets of $"),
+                    Told::Said(" and "),
+                    Told::Term {
+                        words: "total assets",
+                        of: Term::TotalAssets,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::TotalAssets,
                         at: INVENTED_CLOSE,
@@ -75,10 +120,22 @@ pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
         low: LOW_NOT_KNOWN,
         misleads: Part::Written(&[
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                "It leaves out interest and taxes, so a company with a figure above 0 can still \
-                 make a loss. ",
-            ),
+            Piece::Said("It leaves out "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "taxes",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(", so a company with a figure above 0 can still make a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(". "),
             // The record, "What no check can see", on operating income.
             Piece::Said(
                 "The income is read as the company presents it, so an impairment charged in the \
@@ -87,19 +144,46 @@ pub(super) const ALTMAN_EBIT_TO_TOTAL_ASSETS: Derivation = Derivation {
             FITTED_ON_MANUFACTURERS,
             // Follows from the definition: which period it reads, and for
             // which company it is blank.
-            Piece::Said(
-                "It reads one year alone. There is no figure for a company whose total assets are \
-                 zero or less, or for banks, insurers and investment companies, for which the \
-                 tool reads no operating income.",
-            ),
+            Piece::Said("It reads one year alone. There is no figure for a company whose "),
+            Piece::Term {
+                words: "total assets",
+                of: Term::TotalAssets,
+            },
+            Piece::Said(" are zero or less, or for "),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(", for which the tool reads no "),
+            Piece::Term {
+                words: "operating income",
+                of: Term::OperatingIncome,
+            },
+            Piece::Said("."),
         ]),
         source: Part::Written(&[
             // The copy's page 9.
-            Piece::Said("Altman's own later paper on his Z-score, which has it as "),
+            Piece::Said("Altman's own later paper on his "),
+            Piece::Term {
+                words: "Z-score",
+                of: Term::AltmanZScore,
+            },
+            Piece::Said(", which has it as "),
             Piece::Quoted {
                 words: "earnings before interest and taxes/total assets",
                 cited: ALTMAN_FUNCTION_CITED,
             },
+            Piece::Beside(&[Term::EarningsBeforeInterestAndTax, Term::TotalAssets]),
             ONE_AUTHORS_METHOD,
         ]),
         unit: Unit::FractionOfOne,
@@ -133,6 +217,7 @@ mod tests {
     use super::ALTMAN_EBIT_TO_TOTAL_ASSETS;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -169,5 +254,27 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &ALTMAN_EBIT_TO_TOTAL_ASSETS.entry;
+        let used = [
+            ("a fraction of one", Term::FractionOfOne),
+            ("operating income", Term::OperatingIncome),
+            (
+                "earnings before interest and tax",
+                Term::EarningsBeforeInterestAndTax,
+            ),
+            ("total assets", Term::TotalAssets),
+            ("instant", Term::Instant),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

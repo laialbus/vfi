@@ -8,6 +8,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Settings, analyze, catalogue};
 use vfi_contracts::analyze_store::{
@@ -890,4 +891,111 @@ fn the_flows_are_read_from_the_year_alone() {
         rows.push(row(duration("2023-01-01", "2023-12-31"), |_| value(before)));
         assert_eq!(priced(rows), figure("3.2145"), "{before}");
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+const TOTAL_ASSETS: ExplainedBy = ExplainedBy::Concept(Concept::TotalAssets);
+const TOTAL_LIABILITIES: ExplainedBy = ExplainedBy::Concept(Concept::TotalLiabilities);
+const RETAINED: ExplainedBy = ExplainedBy::Concept(Concept::RetainedEarnings);
+const OPERATING_INCOME: ExplainedBy = ExplainedBy::Concept(Concept::OperatingIncome);
+const PREFERRED: ExplainedBy = ExplainedBy::Concept(Concept::PreferredEquity);
+const OUTSTANDING: ExplainedBy = ExplainedBy::Concept(Concept::SharesOutstanding);
+const REVENUE: ExplainedBy = ExplainedBy::Concept(Concept::Revenue);
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+#[test]
+fn the_score_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[],
+            &[
+                ("distress", Term("distress")),
+                ("profit", Term("profit")),
+                ("shares", Term("share")),
+            ],
+            &[("distress", Term("distress"))],
+            &[(PASSAGE, Term("distress"))],
+            &[
+                ("sales", REVENUE),
+                ("shares", Term("share")),
+                ("share price", Term("share_price")),
+                ("Preferred shares", PREFERRED),
+                ("liabilities", TOTAL_LIABILITIES),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("real estate investment trusts", Term("reit")),
+            ],
+            &[(PASSAGE, Term("discriminant_function"))],
+        ],
+        &[
+            Term("distress"),
+            Term("profit"),
+            Term("share"),
+            REVENUE,
+            Term("share_price"),
+            PREFERRED,
+            TOTAL_LIABILITIES,
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("reit"),
+            Term("discriminant_function"),
+            TOTAL_ASSETS,
+            Term("working_capital"),
+            RETAINED,
+            OPERATING_INCOME,
+            Term("market_capitalisation"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            OUTSTANDING,
+            Term("instant"),
+            Term("preferred_claim"),
+        ],
+    );
 }
