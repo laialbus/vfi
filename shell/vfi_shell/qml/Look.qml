@@ -192,6 +192,19 @@ QtObject {
     // these, or one and a half, divide evenly.
     readonly property int moonTurn: 90
     readonly property int moonLarger: 96
+    // The sign of the list of views, a window with its left side filled: as wide
+    // as the moon's disc, so that the two signs of the top line look of one
+    // size, and a little less high, as a window is.
+    readonly property int foldSignWidth: moonDisc
+    readonly property int foldSignHeight: 16
+    // Its lines: as thick as a ray of the sun.
+    readonly property int foldSignLine: sunRayWidth
+    // How round its corners are: a quarter of its height, as a press's are, and
+    // twice its lines, so that they are round on their inner side too.
+    readonly property int foldSignCorner: 4
+    // The side that is filled: a third of the window, so that it is seen to be
+    // the smaller part, and three times a line, so that it is not taken for one.
+    readonly property int foldSignStrip: 6
     // Where between two edges the middle is.
     readonly property real middle: 0.5
     // How far past a scroll track the background under a pointer goes, so that

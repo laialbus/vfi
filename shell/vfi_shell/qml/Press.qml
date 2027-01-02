@@ -14,8 +14,9 @@ import QtQuick
 // a file that wants it on one says so with activeFocusOnTab.
 //
 // One that is signed shows the sign a file puts in it and no words. Its words
-// stand before it while a pointer rests on it or the keyboard is on it. They
-// answer nothing there, so what they lie over can still be pressed.
+// stand on its left, or on its right where a file says so, while a pointer rests
+// on it or the keyboard is on it. They answer nothing there, so what they lie
+// over can still be pressed.
 Item {
     id: press
 
@@ -23,6 +24,7 @@ Item {
     property string words
     property bool chosen: false
     property bool signed: false
+    property bool wordsOnRight: false
     property bool rested: over.hovered && enabled
     // A key held down repeats, and only its first press counts.
     property bool keyHeld: false
@@ -65,6 +67,8 @@ Item {
     implicitWidth: signed ? look.rowHeight : line.width
     implicitHeight: look.rowHeight
     opacity: area.pressed || keyHeld ? look.held : 1
+    // The words lie over a press that is laid out after this one.
+    z: signed && line.visible ? 1 : 0
 
     HoverHandler {
         id: over
@@ -94,7 +98,10 @@ Item {
         id: line
 
         anchors.verticalCenter: parent.verticalCenter
-        anchors.right: press.signed ? parent.left : undefined
+        anchors.left: press.wordsOnRight ? parent.right : undefined
+        anchors.leftMargin: press.look.spaceClose
+        anchors.right:
+            press.signed && !press.wordsOnRight ? parent.left : undefined
         anchors.rightMargin: press.look.spaceClose
         visible: !press.signed || press.rested || press.activeFocus
         spacing: press.look.spaceClose
@@ -107,6 +114,7 @@ Item {
             radius: press.look.roundness
             color: press.look.chosenInk
             opacity: press.chosen ? 1 : 0
+            visible: !press.wordsOnRight
         }
 
         Text {
