@@ -2389,11 +2389,12 @@ class ListTest(unittest.TestCase):
             self.assertFalse(self.view.grabWindow().isNull())
             asked, at = len(self.engine.asked), self.keyed_at()
             title = self.title(_METRICS[0][1]).parentItem().property("keys")
-            for stop in (title, self.found("back"), self.found("again")):
+            for name, stop in (("title", title), ("back", self.found("back")),
+                               ("again", self.found("again"))):
                 self.assertTrue(stop.isVisible())
                 stop.forceActiveFocus()
                 for key in _ARROWS:
-                    with self.subTest(folded=folded, on=stop, key=key):
+                    with self.subTest(folded=folded, on=name, key=key):
                         self.strike((key, _ALONE))
                         self.assertTrue(stop.hasActiveFocus())
                         self.assertEqual(self.keyed_at(), at)
