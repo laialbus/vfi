@@ -113,10 +113,13 @@ const COSTS_AND_PROFIT_MARGINS: Piece = Piece::Quoted {
 };
 
 /// The author's caution on debt, said of price to sales.
-pub(super) const LOWER_FOR_MORE_LEVERED: Piece = Piece::Quoted {
-    words: "will yield lower values for more highly levered firms",
-    cited: PRICE_TO_SALES_RATIO_CITED,
-};
+pub(super) const LOWER_FOR_MORE_LEVERED: Piece = Piece::Shared(&[
+    Piece::Quoted {
+        words: "will yield lower values for more highly levered firms",
+        cited: PRICE_TO_SALES_RATIO_CITED,
+    },
+    Piece::Beside(&[Term::Levered]),
+]);
 
 /// The year an example of the two multiples over a year's flow is worked at,
 /// and the instants it opens and closes at.
@@ -164,7 +167,14 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         meaning: "Market capitalisation, the unadjusted close at the valuation date times the \
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over revenue for the year.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::MarketCapitalisation,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::SharesOutstanding,
+            Term::Instant,
+            Term::Revenue,
+        ],
         // M, here and below, is as `market_capitalisation.rs` has it, and V is
         // the vocabulary's own `meaning` of a concept. M, "The derivations, in
         // formula order", and the chapter, page 2.
@@ -178,10 +188,17 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
         measures: Part::Written(&[
             // M, "Four metrics and one term"; V, `revenue`, as it is read for
             // an operating company; and the form, at 1.
-            Piece::Said(
-                "What all of a company's common shares are worth at the share price, compared \
-                 with its ",
-            ),
+            Piece::Said("What all of a company's "),
+            Piece::Term {
+                words: "common shares",
+                of: Term::Common,
+            },
+            Piece::Said(" are worth at the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(", compared with its "),
             Piece::Term {
                 words: "sales",
                 of: Term::Revenue,
@@ -199,7 +216,12 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
                         at: INVENTED_OPENING,
                         amount: "90",
                     }),
-                    Told::Said(" shares at the start of the year and "),
+                    Told::Said(" "),
+                    Told::Term {
+                        words: "shares",
+                        of: Term::Share,
+                    },
+                    Told::Said(" at the start of the year and "),
                     Told::Shown(Invented::Amount {
                         of: Concept::SharesOutstanding,
                         at: INVENTED_CLOSING,
@@ -244,11 +266,14 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
             },
             Piece::Beside(&[Term::NetMargin]),
             // As `net_margin` says what it measures; then the chapter, page 2.
-            Piece::Said(
-                " Net margin is the part of its sales a company keeps as profit after every \
-                 cost. He also writes that ",
-            ),
+            Piece::Said(" Net margin is the part of its sales a company keeps as "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" after every cost. He also writes that "),
             COSTS_AND_PROFIT_MARGINS,
+            Piece::Beside(&[Term::Margin, Term::Valuation]),
             Piece::Said("."),
             ONE_ACCOUNT_AND_NOT_ADVICE,
         ]),
@@ -266,9 +291,11 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
                         multiples of revenues",
                 cited: LOW_MULTIPLES_OF_REVENUE_CITED,
             },
+            Piece::Beside(&[Term::Multiple]),
             // The chapter, page 2.
             Piece::Said(". Revenues are sales. He also writes that "),
             COSTS_AND_PROFIT_MARGINS,
+            Piece::Beside(&[Term::Profit, Term::Margin, Term::Valuation]),
             Piece::Said("."),
             ONE_ACCOUNT_AND_NOT_ADVICE,
         ]),
@@ -276,19 +303,31 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
             // Follows from the definition: what the figure leaves out. Then the
             // chapter, page 2.
             Piece::Said(
-                "It leaves out every cost, so it does not show whether the company made a \
-                 profit. Damodaran writes: ",
+                "It leaves out every cost, so it does not show whether the company made a ",
             ),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(". Damodaran writes: "),
             Piece::Quoted {
                 words: "Ultimately, a firm has to generate earnings and cash flows for it to have \
                         value.",
                 cited: PRICE_TO_SALES_RATIO_CITED,
             },
+            Piece::Beside(&[Term::Earnings, Term::CashFlow]),
             // M, "What no check can see", "Leverage."; the chapter, page 2.
-            Piece::Said(
-                " A company with more debt reads lower, because the price is of the shares alone \
-                 and the ",
-            ),
+            Piece::Said(" A company with more "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(" reads lower, because the price is of the "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" alone and the "),
             Piece::Term {
                 words: "sales",
                 of: Term::Revenue,
@@ -299,30 +338,56 @@ pub(super) const PRICE_TO_SALES: Derivation = Derivation {
             THE_COUNT_IS_AN_AVERAGE,
             MORE_THAN_ONE_CLASS,
             // M, "By kind", and V, `revenue`, as it is read for a bank.
-            Piece::Said(
-                "A bank's sales are counted after the interest it pays, and a shop's before any \
-                 cost, so the two do not compare. ",
-            ),
+            Piece::Said("A "),
+            Piece::Term {
+                words: "bank",
+                of: Term::Bank,
+            },
+            Piece::Said("'s sales are counted after the "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" it pays, and a shop's before any cost, so the two do not compare. "),
             AN_OLDER_FIGURE,
             // M, "Which periods".
+            Piece::Said("It is worked out for a whole year alone, because a "),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
             Piece::Said(
-                "It is worked out for a whole year alone, because a quarter's sales against the \
-                 same price would give a much higher figure with nothing to mark it. ",
+                "'s sales against the same price would give a much higher figure with nothing to \
+                 mark it. ",
             ),
             // Follows from the definition: for which company it is blank.
-            Piece::Said(
-                "There is no figure where sales were zero or below, or where the filings do not \
-                 give the number of shares at both ends of the year. ",
-            ),
+            Piece::Said("There is no figure where sales were zero or below, or where the "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(" do not give the number of shares at both ends of the year. "),
             BLANK_WITHOUT_A_PRICE,
         ]),
         source: Part::Written(&[
             // The chapter, page 2.
-            Piece::Said("Damodaran's book Investment Valuation, which has it as "),
+            Piece::Said("Damodaran's book Investment "),
+            Piece::Term {
+                words: "Valuation",
+                of: Term::Valuation,
+            },
+            Piece::Said(", which has it as "),
             Piece::Quoted {
                 words: "the multiple of the market value of equity to the revenues of a firm",
                 cited: PRICE_TO_SALES_RATIO_CITED,
             },
+            Piece::Beside(&[
+                Term::Multiple,
+                Term::MarketCapitalisation,
+                Term::Market,
+                Term::Equity,
+                Term::Revenue,
+            ]),
             Piece::Said(". "),
             THE_PRODUCT_IS_THE_TOOLS_READING,
             // M, "Which periods", and "Which instant the count and the common
@@ -390,6 +455,7 @@ mod tests {
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit, ZERO_REVENUE};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -462,5 +528,25 @@ mod tests {
             .filter(|derivation| derivation.entry.name == PRICE_TO_SALES.entry.name)
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PRICE_TO_SALES.entry;
+        let used = [
+            ("Market capitalisation", Term::MarketCapitalisation),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("common shares outstanding", Term::SharesOutstanding),
+            ("instants", Term::Instant),
+            ("revenue", Term::Revenue),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

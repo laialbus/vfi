@@ -322,7 +322,11 @@ fn the_sentences_the_multiples_of_a_price_share_name_their_terms() {
         "price_to_sales",
         "misleads",
         &[
-            ("will yield lower values", "highly levered firms", &[]),
+            (
+                "will yield lower values",
+                "highly levered firms",
+                &[(PASSAGE, Term("levered"))],
+            ),
             (
                 "The number of shares is the average",
                 "and nothing marks it. ",

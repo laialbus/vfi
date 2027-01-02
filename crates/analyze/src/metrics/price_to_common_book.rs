@@ -81,6 +81,7 @@ use super::reading::price::{SHARE_BASIS_DATE_NOT_A_DATE, beside_the_close};
 use super::reading::{read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 /// Where a passage of the chapter stands, by its page.
@@ -113,8 +114,14 @@ const HIGH_RETURN_AND_LOW_RATIO_CITED: &str = cited!("30");
 
 /// `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
 /// "What a return on equity is".
-const A_RETURN_ON_EQUITY_IS: Piece =
-    Piece::Said(" A return on equity is the year's profit for each dollar of the owners' stake.");
+const A_RETURN_ON_EQUITY_IS: Piece = Piece::Shared(&[
+    Piece::Said(" A return on equity is the year's "),
+    Piece::Term {
+        words: "profit",
+        of: Term::Profit,
+    },
+    Piece::Said(" for each dollar of the owners' stake."),
+]);
 
 /// The instant the example is worked at.
 const INVENTED_INSTANT: Dated = Dated::At("2024-12-31");
@@ -133,20 +140,47 @@ pub(super) const NEGATIVE_COMMON_EQUITY_SAID: Sentence = Sentence {
     // Follows from the definition: for which company the figure is blank. It
     // is said so as to hold for a stake averaged over a period and for one at
     // a single day, since both kinds of metric ask this condition.
-    said: Part::Written(&[Piece::Said(
-        "The common shareholders' stake that this figure is measured against was below zero.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "common",
+            of: Term::Common,
+        },
+        Piece::Said(" "),
+        Piece::Term {
+            words: "shareholders",
+            of: Term::Shareholder,
+        },
+        Piece::Said("' stake that this figure is measured against was below zero."),
+    ]),
     // The stake as `ZERO_COMMON_EQUITY_SAID` says it; then "Why one over a
     // negative equity misleads" of
     // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
     // and M, "The `declined` conditions", "its sign is the denominator's".
-    account: Some(Part::Written(&[Piece::Said(
-        "The common shareholders' stake is what a company owns, less what it owes, less the part \
-         that belongs to preferred stock, which ranks ahead of common stock. Here what it owes \
-         and that part came to more than what it owns. Dividing by a number below zero flips the \
-         sign, so the figure's sign would come from the stake and not from what is set against \
-         it.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "common",
+            of: Term::Common,
+        },
+        Piece::Said(" "),
+        Piece::Term {
+            words: "shareholders",
+            of: Term::Shareholder,
+        },
+        Piece::Said(
+            "' stake is what a company owns, less what it owes, less the part that belongs to ",
+        ),
+        Piece::Term {
+            words: "preferred stock",
+            of: Term::PreferredStock,
+        },
+        Piece::Said(
+            ", which ranks ahead of common stock. Here what it owes and that part came to more \
+             than what it owns. Dividing by a number below zero flips the sign, so the figure's \
+             sign would come from the stake and not from what is set against it.",
+        ),
+    ])),
 };
 
 pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
@@ -155,20 +189,62 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
         meaning: "Market capitalisation, the unadjusted close at the valuation date times \
                   common shares outstanding at the instant, over common equity at that instant, \
                   shareholders' equity less preferred equity.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::MarketCapitalisation,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::SharesOutstanding,
+            Term::Instant,
+            Term::Common,
+            Term::ShareholdersEquity,
+            Term::PreferredStock,
+        ],
         // M, here and below, is as `market_capitalisation.rs` has it. M, "The
         // derivations, in formula order", and the chapter, page 2.
-        plain_name: Part::Written(&[Piece::Said("Price to book")]),
+        plain_name: Part::Written(&[
+            Piece::Said("Price to "),
+            Piece::Term {
+                words: "book",
+                of: Term::BookValue,
+            },
+        ]),
         measures: Part::Written(&[
             // M, "Four metrics and one term"; the stake as
             // `ZERO_COMMON_EQUITY_SAID` says it; and the form, at 1 and below.
+            Piece::Said("What all of a company's "),
+            Piece::Term {
+                words: "common shares",
+                of: Term::Common,
+            },
+            Piece::Said(" are worth at the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(", compared with the common "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
             Piece::Said(
-                "What all of a company's common shares are worth at the share price, compared \
-                 with the common shareholders' stake in its own books. That stake is what the \
-                 company owns, less what it owes, less the part that belongs to preferred stock, \
-                 which ranks ahead of common stock. It is called book value. At 1 the two are \
-                 the same. Below 1 the shares are priced at less than the stake. ",
+                "' stake in its own books. That stake is what the company owns, less what it owes, \
+                 less the part that belongs to ",
             ),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(", which ranks ahead of common stock. It is called "),
+            Piece::Term {
+                words: "book value",
+                of: Term::BookValue,
+            },
+            Piece::Said(". At 1 the two are the same. Below 1 the "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" are priced at less than the stake. "),
             // M, "The proof the implementing tasks bring", its worked case.
             Piece::Example(Example {
                 said: &[
@@ -210,18 +286,25 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
         ]),
         high: Part::Written(&[
             // The chapter, page 1.
-            Piece::Said("Damodaran writes that shares "),
+            Piece::Said("Damodaran writes that "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" "),
             Piece::Quoted {
                 words: "selling for more than book value have been targets for overvalued \
                         portfolios",
                 cited: BOOK_VALUE_CITED,
             },
+            Piece::Beside(&[Term::BookValue]),
             // The chapter, page 18.
             Piece::Said(". He also finds it no surprise to see "),
             Piece::Quoted {
                 words: "firms which have high returns on equity selling for well above book value",
                 cited: RETURNS_AND_BOOK_VALUE_CITED,
             },
+            Piece::Beside(&[Term::ReturnOnEquity]),
             Piece::Said("."),
             A_RETURN_ON_EQUITY_IS,
             ONE_ACCOUNT_AND_NOT_ADVICE,
@@ -234,6 +317,12 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
                         been considered good candidates for undervalued portfolios",
                 cited: BOOK_VALUE_CITED,
             },
+            Piece::Beside(&[
+                Term::Stock,
+                Term::BookValue,
+                Term::Equity,
+                Term::Undervaluation,
+            ]),
             // The chapter, page 30.
             Piece::Said(". He also writes that "),
             Piece::Quoted {
@@ -241,13 +330,19 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
                         could be considered undervalued",
                 cited: HIGH_RETURN_AND_LOW_RATIO_CITED,
             },
+            Piece::Beside(&[Term::ReturnOnEquity]),
             Piece::Said("."),
             A_RETURN_ON_EQUITY_IS,
             ONE_ACCOUNT_AND_NOT_ADVICE,
         ]),
         misleads: Part::Written(&[
             // The chapter, pages 1 and 2.
-            Piece::Said("Damodaran says book value is "),
+            Piece::Said("Damodaran says "),
+            Piece::Term {
+                words: "book value",
+                of: Term::BookValue,
+            },
+            Piece::Said(" is "),
             Piece::Quoted {
                 words: "largely determined by accounting conventions",
                 cited: BOOK_VALUE_CITED,
@@ -261,38 +356,90 @@ pub(super) const PRICE_TO_COMMON_BOOK: Derivation = Derivation {
             Piece::Said(". "),
             MORE_THAN_ONE_CLASS,
             // M, "What no check can see", "The count's date."
-            Piece::Said("Shares issued or bought back after the number was taken are not seen. "),
+            Piece::Said("Shares "),
+            Piece::Term {
+                words: "issued",
+                of: Term::Issue,
+            },
+            Piece::Said(" or "),
+            Piece::Term {
+                words: "bought back",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" after the number was taken are not seen. "),
             AN_OLDER_FIGURE,
             // M, "What no check can see", "A quarter's price/book beside a
             // year's."
-            Piece::Said(
-                "It is worked out at the end of a quarter as well as of a year, and nothing \
-                 marks which. ",
-            ),
+            Piece::Said("It is worked out at the end of a "),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
+            Piece::Said(" as well as of a year, and nothing marks which. "),
             // M, "By kind".
+            Piece::Said("Where a company's "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
+            Piece::Said(" say nothing of "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
             Piece::Said(
-                "Where a company's filings say nothing of preferred stock, the tool does not \
-                 read that as none. There is then no figure here, while its price to earnings, \
-                 price to sales and price to free cash flow can still be shown. ",
+                ", the tool does not read that as none. There is then no figure here, while its ",
             ),
+            Piece::Term {
+                words: "price to earnings",
+                of: Term::PriceToEarnings,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "price to sales",
+                of: Term::PriceToSales,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "price to free cash flow",
+                of: Term::PriceToFreeCashFlow,
+            },
+            Piece::Said(" can still be shown. "),
             // Follows from the definition: for which company it is blank.
-            Piece::Said(
-                "There is no figure where the common shareholders' stake was zero or below. ",
-            ),
+            Piece::Said("There is no figure where the common "),
+            Piece::Term {
+                words: "shareholders",
+                of: Term::Shareholder,
+            },
+            Piece::Said("' stake was zero or below. "),
             BLANK_WITHOUT_A_PRICE,
         ]),
         source: Part::Written(&[
             // The chapter, page 2.
-            Piece::Said(
-                "Damodaran's book Investment Valuation, which has a form of the price to book \
-                 ratio ",
-            ),
+            Piece::Said("Damodaran's book Investment "),
+            Piece::Term {
+                words: "Valuation",
+                of: Term::Valuation,
+            },
+            Piece::Said(", which has a form of the price to book ratio "),
             Piece::Quoted {
                 words: "using the total market value of equity and book value of equity, rather \
                         than per share values",
                 cited: PRICE_TO_BOOK_RATIO_CITED,
             },
-            Piece::Said(". Leaving out preferred stock is his too: "),
+            Piece::Beside(&[
+                Term::MarketCapitalisation,
+                Term::Market,
+                Term::Equity,
+                Term::BookValue,
+                Term::Share,
+            ]),
+            Piece::Said(". Leaving out "),
+            Piece::Term {
+                words: "preferred stock",
+                of: Term::PreferredStock,
+            },
+            Piece::Said(" is his too: "),
             Piece::Quoted {
                 words: "You should not include the portion of the equity that is attributable to \
                         preferred stock in computing the book value of equity",
@@ -353,6 +500,7 @@ mod tests {
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -441,5 +589,27 @@ mod tests {
             .filter(|derivation| derivation.entry.name == PRICE_TO_COMMON_BOOK.entry.name)
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PRICE_TO_COMMON_BOOK.entry;
+        let used = [
+            ("Market capitalisation", Term::MarketCapitalisation),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("common shares outstanding", Term::SharesOutstanding),
+            ("instant", Term::Instant),
+            ("common equity", Term::Common),
+            ("shareholders' equity", Term::ShareholdersEquity),
+            ("preferred equity", Term::PreferredStock),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }

@@ -68,6 +68,7 @@ use super::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR, ye
 use super::{Computing, Derivation, Entry, Shape, Unit, declined, read};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 /// Where a passage of the chapter stands, by its page.
@@ -117,17 +118,49 @@ pub(super) const NEGATIVE_EARNINGS_PER_SHARE_DILUTED_SAID: Sentence = Sentence {
     name: NEGATIVE_EARNINGS_PER_SHARE_DILUTED,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said("Earnings for each share were below zero.")]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Earnings",
+            of: Term::Earnings,
+        },
+        Piece::Said(" for each "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(" were below zero."),
+    ]),
     // `docs/adr/returns-over-a-negative-capital-and-retention-at-a-loss.md`,
     // "What you see instead", and M, "The `declined` conditions", "That is a
     // wrong number that looks right." It is said so as to hold for a price, for
     // a payout and what is worked out from one, and for a price Graham's rule
     // sets, since all ask this condition.
-    account: Some(Part::Written(&[Piece::Said(
-        "This figure, or a part of it, rests on what the company earned for each common share. \
-         The company reported a loss for each share, so there are no earnings for the figure to \
-         rest on. Worked out from a loss, it would be a wrong number that looks right.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("This figure, or a part of it, rests on what the company earned for each "),
+        Piece::Term {
+            words: "common share",
+            of: Term::Common,
+        },
+        Piece::Said(". The company reported a "),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" for each "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(", so there are no "),
+        Piece::Term {
+            words: "earnings",
+            of: Term::Earnings,
+        },
+        Piece::Said(
+            " for the figure to rest on. Worked out from a loss, it would be a wrong number that \
+             looks right.",
+        ),
+    ])),
 };
 
 pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
@@ -135,19 +168,40 @@ pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
         name: "price_to_earnings_per_share",
         meaning: "The unadjusted close at the valuation date over diluted earnings per common \
                   share for a year, as the filer reports it.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::Diluted,
+            Term::EarningsPerShare,
+            Term::Earnings,
+            Term::Common,
+            Term::Filer,
+        ],
         // M, here and below, is as `market_capitalisation.rs` has it. M, its
         // title and "The derivations, in formula order".
         plain_name: Part::Written(&[Piece::Said("Price to earnings")]),
         measures: Part::Written(&[
             // M, "Four metrics and one term"; and the form, at 1 and at one
             // year's earnings under a higher price.
+            Piece::Said("The price of one "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
             Piece::Said(
-                "The price of one share on the day chosen for prices, compared with what the \
-                 company earned for that share in a year. At 1, the price is the same as the \
-                 year's earnings. The same earnings at a higher share price give a higher \
-                 figure. ",
+                " on the day chosen for prices, compared with what the company earned for that \
+                 share in a year. At 1, the price is the same as the year's ",
             ),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(". The same earnings at a higher "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" give a higher figure. "),
             // M, "The proof the implementing tasks bring", its worked case.
             Piece::Example(Example {
                 said: &[
@@ -177,30 +231,56 @@ pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
         ]),
         // The chapter, page 12.
         high: Part::Written(&[
-            Piece::Said(
-                "A high figure means a high price for each $1 of earnings. Damodaran writes that ",
-            ),
+            Piece::Said("A high figure means a high price for each $1 of "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(". Damodaran writes that "),
             Piece::Quoted {
                 words: "higher growth, lower risk and higher payout generally result in higher \
                         PE ratios",
                 cited: WHY_PRICE_EARNINGS_RATIOS_DIFFER_CITED,
             },
+            Piece::Beside(&[Term::Payout]),
             // Payout as `dividend_payout_per_share` says it.
-            Piece::Said(
-                ". PE is short for price to earnings, and payout is the part of its profit that a \
-                 company pays out as dividends. He goes on: ",
-            ),
+            Piece::Said(". PE is short for price to earnings, and payout is the part of its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" that a company pays out as "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(". He goes on: "),
             CONTROL_FOR_THESE_DIFFERENCES,
             ONE_ACCOUNT_AND_NOT_ADVICE,
         ]),
         // The same page, the sentence quoted above read at its other end.
         low: Part::Written(&[
-            Piece::Said(
-                "A low figure means a low price for each $1 of earnings. By Damodaran's account, \
-                 slower growth, higher risk or a lower payout generally goes with a lower \
-                 figure. Payout is the part of its profit that a company pays out as dividends. \
-                 He writes: ",
-            ),
+            Piece::Said("A low figure means a low price for each $1 of "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(". By Damodaran's account, slower growth, higher risk or a lower "),
+            Piece::Term {
+                words: "payout",
+                of: Term::Payout,
+            },
+            Piece::Said(" generally goes with a lower figure. Payout is the part of its "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" that a company pays out as "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(". He writes: "),
             CONTROL_FOR_THESE_DIFFERENCES,
             Piece::Said(" The tool does not know which of them lies behind a company's figure."),
             ONE_ACCOUNT_AND_NOT_ADVICE,
@@ -213,51 +293,100 @@ pub(super) const PRICE_TO_EARNINGS_PER_SHARE: Derivation = Derivation {
                 words: "the most widely used and misused of all multiples",
                 cited: PRICE_EARNINGS_RATIO_CITED,
             },
+            Piece::Beside(&[Term::Multiple]),
             Piece::Said(
                 ". A multiple is the price paid for each $1 of something a company reports. ",
             ),
             // M, "Which periods".
-            Piece::Said(
-                "The earnings are those of a year that has ended, and not a forecast of the next. ",
-            ),
+            Piece::Said("The "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" are those of a year that has ended, and not a "),
+            Piece::Term {
+                words: "forecast",
+                of: Term::Forecast,
+            },
+            Piece::Said(" of the next. "),
             AN_OLDER_FIGURE,
             // `docs/adr/common-shareholder-forms.md`, "Retention", "Dilution",
             // and what it says diluted shares count.
-            Piece::Said(
-                "The earnings are diluted, which counts options and convertibles as well as \
-                 shares. That can make the figure higher, and never lower. ",
-            ),
+            Piece::Said("The earnings are "),
+            Piece::Term {
+                words: "diluted",
+                of: Term::Diluted,
+            },
+            Piece::Said(", which counts "),
+            Piece::Term {
+                words: "options",
+                of: Term::Options,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "convertibles",
+                of: Term::Convertibles,
+            },
+            Piece::Said(" as well as "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(". That can make the figure higher, and never lower. "),
             WHAT_EARNINGS_LEAVE_OUT,
             // M, "Which periods": "nothing would mark it".
+            Piece::Said("It is worked out for a whole year alone, because a "),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
             Piece::Said(
-                "It is worked out for a whole year alone, because a quarter's earnings against \
-                 the same price would give a much higher figure with nothing to mark it. ",
+                "'s earnings against the same price would give a much higher figure with nothing \
+                 to mark it. ",
             ),
             // Follows from the definition: for which company it is blank. The
             // chapter, page 43.
-            Piece::Said(
-                "There is no figure where the company earned nothing or made a loss. Damodaran \
-                 writes that it ",
-            ),
+            Piece::Said("There is no figure where the company earned nothing or made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(". Damodaran writes that it "),
             Piece::Quoted {
                 words: "cannot be estimated for firms with negative earnings per share",
                 cited: NEGATIVE_EARNINGS_CITED,
             },
+            Piece::Beside(&[Term::EarningsPerShare]),
             Piece::Said(". "),
             BLANK_WITHOUT_A_PRICE,
         ]),
         source: Part::Written(&[
             // The chapter, page 1.
-            Piece::Said("Damodaran's book Investment Valuation, which has it as "),
+            Piece::Said("Damodaran's book Investment "),
+            Piece::Term {
+                words: "Valuation",
+                of: Term::Valuation,
+            },
+            Piece::Said(", which has it as "),
             Piece::Quoted {
                 words: "the ratio of the market price per share to the earnings per share",
                 cited: PRICE_EARNINGS_RATIO_CITED,
             },
+            Piece::Beside(&[Term::Market, Term::SharePrice, Term::EarningsPerShare]),
             // The same page, and M, "Which periods".
+            Piece::Said(". He names several kinds of "),
+            Piece::Term {
+                words: "earnings",
+                of: Term::Earnings,
+            },
+            Piece::Said(" it can be worked out over. Taking the "),
+            Piece::Term {
+                words: "diluted",
+                of: Term::Diluted,
+            },
             Piece::Said(
-                ". He names several kinds of earnings it can be worked out over. Taking the \
-                 diluted earnings of a year that has ended is the tool's choice. The form is one \
-                 author's account.",
+                " earnings of a year that has ended is the tool's choice. The form is one author's \
+                 account.",
             ),
         ]),
         unit: Unit::Multiple,
@@ -312,6 +441,7 @@ mod tests {
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -381,5 +511,26 @@ mod tests {
             .filter(|derivation| derivation.entry.name == PRICE_TO_EARNINGS_PER_SHARE.entry.name)
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PRICE_TO_EARNINGS_PER_SHARE.entry;
+        let used = [
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("diluted", Term::Diluted),
+            ("earnings per common share", Term::EarningsPerShare),
+            ("earnings", Term::Earnings),
+            ("common share", Term::Common),
+            ("filer", Term::Filer),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
