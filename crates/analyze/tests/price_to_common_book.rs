@@ -11,6 +11,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -903,4 +904,201 @@ fn the_condition_below_zero_is_said_so_as_to_hold_for_every_metric_that_asks_it(
             assert!(!words.contains(of_some_alone), "{words}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[("book", Term("book_value"))],
+            &[
+                ("common shares", Term("common")),
+                ("share price", Term("share_price")),
+                ("shareholders", Term("shareholder")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("book value", Term("book_value")),
+                ("shares", Term("share")),
+            ],
+            &[
+                ("shares", Term("share")),
+                (PASSAGE, Term("book_value")),
+                (PASSAGE, ExplainedBy::Metric("return_on_equity")),
+                ("profit", Term("profit")),
+            ],
+            &[
+                (PASSAGE, Term("stock")),
+                (PASSAGE, Term("book_value")),
+                (PASSAGE, Term("equity")),
+                (PASSAGE, Term("undervaluation")),
+                (PASSAGE, ExplainedBy::Metric("return_on_equity")),
+                ("profit", Term("profit")),
+            ],
+            &[
+                ("book value", Term("book_value")),
+                ("common share", Term("common")),
+                ("shares", Term("share")),
+                ("issued", Term("issue")),
+                ("bought back", Term("buying_back_shares")),
+                ("share price", Term("share_price")),
+                ("quarter", Term("quarter")),
+                ("filings", Term("filing")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                (
+                    "price to earnings",
+                    ExplainedBy::Metric("price_to_earnings_per_share"),
+                ),
+                ("price to sales", ExplainedBy::Metric("price_to_sales")),
+                (
+                    "price to free cash flow",
+                    ExplainedBy::Metric("price_to_free_cash_flow"),
+                ),
+                ("shareholders", Term("shareholder")),
+                ("share price", Term("share_price")),
+                ("shares", Term("share")),
+                ("split", Term("split")),
+                ("filings", Term("filing")),
+                ("currency", Term("currency")),
+            ],
+            &[
+                ("Valuation", Term("valuation")),
+                (PASSAGE, Term("market_capitalisation")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("equity")),
+                (PASSAGE, Term("book_value")),
+                (PASSAGE, Term("share")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("shares", Term("share")),
+                ("share price", Term("share_price")),
+                ("common shares", Term("common")),
+            ],
+        ],
+        &[
+            Term("book_value"),
+            Term("common"),
+            Term("share_price"),
+            Term("shareholder"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("share"),
+            ExplainedBy::Metric("return_on_equity"),
+            Term("profit"),
+            Term("stock"),
+            Term("equity"),
+            Term("undervaluation"),
+            Term("issue"),
+            Term("buying_back_shares"),
+            Term("quarter"),
+            Term("filing"),
+            ExplainedBy::Metric("price_to_earnings_per_share"),
+            ExplainedBy::Metric("price_to_sales"),
+            ExplainedBy::Metric("price_to_free_cash_flow"),
+            Term("split"),
+            Term("currency"),
+            Term("valuation"),
+            Term("market_capitalisation"),
+            Term("market"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            ExplainedBy::Concept(Concept::SharesOutstanding),
+            Term("instant"),
+            ExplainedBy::Concept(Concept::ShareholdersEquity),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_stake_below_zero_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_common_equity",
+        [
+            &[
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+            ],
+            &[
+                ("common", Term("common")),
+                ("shareholders", Term("shareholder")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+            ],
+        ],
+        &[
+            Term("common"),
+            Term("shareholder"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+        ],
+    );
 }

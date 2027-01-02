@@ -11,6 +11,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -960,4 +961,160 @@ fn the_condition_below_zero_is_this_figures_alone_and_speaks_of_free_cash_flow()
     assert_eq!(asking("negative_free_cash_flow"), [NAME]);
     assert_eq!(said, "Free cash flow for the year was below zero.");
     assert!(account.contains("each $1 of free cash flow"), "{account}");
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[],
+            &[
+                ("common shares", Term("common")),
+                ("share price", Term("share_price")),
+                ("free cash flow", Term("free_cash_flow")),
+                ("shares", Term("share")),
+            ],
+            &[("free cash flow", Term("free_cash_flow"))],
+            &[("free cash flow", Term("free_cash_flow"))],
+            &[
+                ("free cash flow", Term("free_cash_flow")),
+                ("debt", Term("debt")),
+                ("shares", Term("share")),
+                ("price to sales", ExplainedBy::Metric("price_to_sales")),
+                (PASSAGE, Term("levered")),
+                ("shares", Term("share")),
+                ("issued", Term("issue")),
+                ("bought shares back", Term("buying_back_shares")),
+                ("split", Term("split")),
+                ("common share", Term("common")),
+                ("shares", Term("share")),
+                ("bank", Term("bank")),
+                ("insurer", Term("insurer")),
+                ("investment company", Term("investment_company")),
+                ("share price", Term("share_price")),
+                ("quarter", Term("quarter")),
+                ("filings", Term("filing")),
+                ("share price", Term("share_price")),
+                ("shares", Term("share")),
+                ("split", Term("split")),
+                ("filings", Term("filing")),
+                ("currency", Term("currency")),
+            ],
+            &[
+                ("shares", Term("share")),
+                ("free cash flow", Term("free_cash_flow")),
+                ("price to sales", ExplainedBy::Metric("price_to_sales")),
+                ("sales", ExplainedBy::Concept(Concept::Revenue)),
+                (PASSAGE, Term("cash_flow")),
+                (PASSAGE, ExplainedBy::Concept(Concept::OperatingCashFlow)),
+                (PASSAGE, Term("statement_of_cash_flows")),
+                (PASSAGE, Term("gaap")),
+                (PASSAGE, ExplainedBy::Concept(Concept::CapitalExpenditure)),
+            ],
+        ],
+        &[
+            Term("common"),
+            Term("share_price"),
+            Term("free_cash_flow"),
+            Term("share"),
+            Term("debt"),
+            ExplainedBy::Metric("price_to_sales"),
+            Term("levered"),
+            Term("issue"),
+            Term("buying_back_shares"),
+            Term("split"),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("quarter"),
+            Term("filing"),
+            Term("currency"),
+            ExplainedBy::Concept(Concept::Revenue),
+            Term("cash_flow"),
+            ExplainedBy::Concept(Concept::OperatingCashFlow),
+            Term("statement_of_cash_flows"),
+            Term("gaap"),
+            ExplainedBy::Concept(Concept::CapitalExpenditure),
+            Term("market_capitalisation"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            ExplainedBy::Concept(Concept::SharesOutstanding),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_free_cash_flow_below_zero_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_free_cash_flow",
+        [
+            &[("Free cash flow", Term("free_cash_flow"))],
+            &[("free cash flow", Term("free_cash_flow"))],
+        ],
+        &[Term("free_cash_flow")],
+    );
 }

@@ -4,33 +4,26 @@
 use super::{Excused, Family};
 use crate::terms::Term;
 
+const OF_WHAT_A_COMPANY_EARNS: &str =
+    "of what a company earns, and neither a dividend's nor one the tool assumes";
+
 pub(super) const FAMILY: Family = Family {
-    not_yet_passed: &[
-        (
-            "metric price_to_earnings_per_share",
-            "measures high low misleads source meaning",
-        ),
-        (
-            "metric price_to_common_book",
-            "measures high low misleads source meaning",
-        ),
-        (
-            "metric price_to_sales",
-            "measures high low misleads source meaning",
-        ),
-        (
-            "metric price_to_free_cash_flow",
-            "measures high low misleads source meaning",
-        ),
-        ("condition negative_common_equity", "said account"),
-        (
-            "condition negative_earnings_per_share_diluted",
-            "said account",
-        ),
-        ("condition negative_free_cash_flow", "said account"),
-        ("condition non_positive_shares_outstanding", "said account"),
-    ],
+    not_yet_passed: &[],
     excused: &[
+        Excused {
+            term: Term::AssumedGrowthRate,
+            form: "growth rates",
+            of: "metric price_to_earnings_per_share",
+            part: "high",
+            reason: OF_WHAT_A_COMPANY_EARNS,
+        },
+        Excused {
+            term: Term::AssumedGrowthRate,
+            form: "growth rates",
+            of: "metric price_to_earnings_per_share",
+            part: "low",
+            reason: OF_WHAT_A_COMPANY_EARNS,
+        },
         Excused {
             term: Term::DividendYield,
             form: "yield",

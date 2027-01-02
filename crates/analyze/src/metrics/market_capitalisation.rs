@@ -44,17 +44,33 @@ pub(super) const NON_POSITIVE_SHARES_OUTSTANDING_SAID: Sentence = Sentence {
     // Follows from the definition: for which company the figure is blank. It
     // is said so as to hold for a count at each end of a year and for one at a
     // single day, since both kinds of metric ask this condition.
-    said: Part::Written(&[Piece::Said(
-        "A number of shares read for this figure was zero or below.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("A number of "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" read for this figure was zero or below."),
+    ]),
     // The record, "Market capitalisation, formed once", its conditions; and
     // `docs/adr/graham-simple-criteria.md`, "Conditions, periods and the
     // share-basis rule", for an amount for each share.
-    account: Some(Part::Written(&[Piece::Said(
-        "This figure, or a part of it, rests on how many common shares the company has. With no \
-         shares, all of them together are worth nothing, and there is nothing to share an amount \
-         among. A number of shares below zero is no count at all.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("This figure, or a part of it, rests on how many "),
+        Piece::Term {
+            words: "common shares",
+            of: Term::Common,
+        },
+        Piece::Said(" the company has. With no "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ", all of them together are worth nothing, and there is nothing to share an amount \
+             among. A number of shares below zero is no count at all.",
+        ),
+    ])),
 };
 
 // Words the four multiples share. M, here and in their files, is

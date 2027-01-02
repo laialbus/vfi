@@ -96,6 +96,7 @@ use super::reading::{Reading, read_at, reads};
 use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Sentence, Told};
 
 /// Free cash flow over the year is below zero. No source states the multiple
@@ -117,7 +118,13 @@ pub(super) const NEGATIVE_FREE_CASH_FLOW_SAID: Sentence = Sentence {
     name: NEGATIVE_FREE_CASH_FLOW,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said("Free cash flow for the year was below zero.")]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(" for the year was below zero."),
+    ]),
     account: Some(Part::Written(&[
         // `docs/adr/discounted-cash-flow-and-margin-of-safety.md`, "Free cash
         // flow, formed once", in the words of `canonical-concepts`; and M,
@@ -125,8 +132,13 @@ pub(super) const NEGATIVE_FREE_CASH_FLOW_SAID: Sentence = Sentence {
         Piece::Said(
             "The company spent more on property, equipment and software than its business brought \
              in. That can happen in a year of heavy investment. This figure is the price paid for \
-             each $1 of free cash flow, and here there was none to pay for. ",
+             each $1 of ",
         ),
+        Piece::Term {
+            words: "free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(", and here there was none to pay for. "),
         // M, the same, "The one reason."
         BELOW_EVERY_REAL_FIGURE,
     ])),
@@ -139,7 +151,16 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
                   average of common shares outstanding at the instants the year opens and closes \
                   at, over free cash flow for the year, operating cash flow less capital \
                   expenditure.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::MarketCapitalisation,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::SharesOutstanding,
+            Term::Instant,
+            Term::FreeCashFlow,
+            Term::OperatingCashFlow,
+            Term::CapitalExpenditure,
+        ],
         // M, here and below, is as `market_capitalisation.rs` has it, and F is
         // `docs/adr/discounted-cash-flow-and-margin-of-safety.md`. M, "The
         // derivations, in formula order".
@@ -148,11 +169,24 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
             // M, "Four metrics and one term"; F, "Free cash flow, formed
             // once", as `dividend_payout_on_free_cash_flow` says it; and the
             // form, at 1.
+            Piece::Said("What all of a company's "),
+            Piece::Term {
+                words: "common shares",
+                of: Term::Common,
+            },
+            Piece::Said(" are worth at the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(", compared with its "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
             Piece::Said(
-                "What all of a company's common shares are worth at the share price, compared \
-                 with its free cash flow in a year. Free cash flow is the cash a company's \
-                 business brings in, less what it spends on property, equipment and software. At \
-                 1 the two are the same. ",
+                " in a year. Free cash flow is the cash a company's business brings in, less what \
+                 it spends on property, equipment and software. At 1 the two are the same. ",
             ),
             // M, "The proof the implementing tasks bring", its worked case.
             Piece::Example(Example {
@@ -163,7 +197,12 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
                         at: INVENTED_OPENING,
                         amount: "90",
                     }),
-                    Told::Said(" shares at the start of the year and "),
+                    Told::Said(" "),
+                    Told::Term {
+                        words: "shares",
+                        of: Term::Share,
+                    },
+                    Told::Said(" at the start of the year and "),
                     Told::Shown(Invented::Amount {
                         of: Concept::SharesOutstanding,
                         at: INVENTED_CLOSING,
@@ -201,7 +240,12 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
         ]),
         high: Part::Written(&[
             // The form.
-            Piece::Said("A high figure means a high price for each $1 of free cash flow. "),
+            Piece::Said("A high figure means a high price for each $1 of "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(". "),
             // The plain-words record's review, its third condition.
             Piece::Said(
                 "Beyond that, the tool does not know how to read a high figure. No source it has \
@@ -210,7 +254,12 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
         ]),
         low: Part::Written(&[
             // The form.
-            Piece::Said("A low figure means a low price for each $1 of free cash flow. "),
+            Piece::Said("A low figure means a low price for each $1 of "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(". "),
             // The plain-words record's review, its third condition.
             Piece::Said(
                 "Beyond that, the tool does not know how to read a low figure. No source it has \
@@ -221,39 +270,77 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
             // F, "What no check can see", "One year's flow as the base."; and
             // M, "The `declined` conditions", "The cost."
             Piece::Said(
-                "It moves with how much a company invests, and not only with its price. A year \
-                 of heavy spending on equipment leaves little free cash flow and a high figure, \
-                 or none, and then there is no figure. ",
+                "It moves with how much a company invests, and not only with its price. A year of \
+                 heavy spending on equipment leaves little ",
             ),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(" and a high figure, or none, and then there is no figure. "),
             // M, "What no check can see", "Leverage."; the chapter
             // `price_to_sales` names, page 2, said there of price to sales.
-            Piece::Said(
-                "A company with more debt reads lower, because the price is of the shares alone \
-                 and the cash is of the whole company. Damodaran writes of price to sales, which \
-                 is built the same way, that it ",
-            ),
+            Piece::Said("A company with more "),
+            Piece::Term {
+                words: "debt",
+                of: Term::Debt,
+            },
+            Piece::Said(" reads lower, because the price is of the "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" alone and the cash is of the whole company. Damodaran writes of "),
+            Piece::Term {
+                words: "price to sales",
+                of: Term::PriceToSales,
+            },
+            Piece::Said(", which is built the same way, that it "),
             LOWER_FOR_MORE_LEVERED,
             Piece::Said(". "),
             THE_COUNT_IS_AN_AVERAGE,
             MORE_THAN_ONE_CLASS,
             // M, "By kind".
+            Piece::Said("For a "),
+            Piece::Term {
+                words: "bank",
+                of: Term::Bank,
+            },
+            Piece::Said(", an "),
+            Piece::Term {
+                words: "insurer",
+                of: Term::Insurer,
+            },
+            Piece::Said(" or an "),
+            Piece::Term {
+                words: "investment company",
+                of: Term::InvestmentCompany,
+            },
             Piece::Said(
-                "For a bank, an insurer or an investment company, the cash that moves through \
-                 its operations is partly its business itself, so the figure does not compare \
-                 with a shop's. The tool still works it out, and does not know which way that \
-                 makes it wrong. ",
+                ", the cash that moves through its operations is partly its business itself, so \
+                 the figure does not compare with a shop's. The tool still works it out, and does \
+                 not know which way that makes it wrong. ",
             ),
             AN_OLDER_FIGURE,
             // M, "Which periods".
+            Piece::Said("It is worked out for a whole year alone, because a "),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
             Piece::Said(
-                "It is worked out for a whole year alone, because a quarter's cash against the \
-                 same price would give a much higher figure with nothing to mark it. ",
+                "'s cash against the same price would give a much higher figure with nothing to \
+                 mark it. ",
             ),
             // Follows from the definition: for which company it is blank. And
             // F, "No term contributes nothing."
+            Piece::Said("There is no figure where free cash flow was zero or below, or where the "),
+            Piece::Term {
+                words: "filings",
+                of: Term::Filing,
+            },
             Piece::Said(
-                "There is no figure where free cash flow was zero or below, or where the filings \
-                 do not say what the company spent on property and equipment, or do not give the \
+                " do not say what the company spent on property and equipment, or do not give the \
                  number of shares at both ends of the year. ",
             ),
             BLANK_WITHOUT_A_PRICE,
@@ -261,10 +348,29 @@ pub(super) const PRICE_TO_FREE_CASH_FLOW: Derivation = Derivation {
         source: Part::Written(&[
             // M, "Price/free cash flow's form is this record's own decision."
             Piece::Said(
-                "No source opened for this figure defines it. The form is the tool's own. It \
-                 sets what the shares are worth against free cash flow, as price to sales sets \
-                 it against sales. ",
+                "No source opened for this figure defines it. The form is the tool's own. It sets \
+                 what the ",
             ),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
+            Piece::Said(" are worth against "),
+            Piece::Term {
+                words: "free cash flow",
+                of: Term::FreeCashFlow,
+            },
+            Piece::Said(", as "),
+            Piece::Term {
+                words: "price to sales",
+                of: Term::PriceToSales,
+            },
+            Piece::Said(" sets it against "),
+            Piece::Term {
+                words: "sales",
+                of: Term::Revenue,
+            },
+            Piece::Said(". "),
             // F, "Free cash flow, formed once", "The source."
             Piece::Said(
                 "What free cash flow is comes from the United States Securities and Exchange \
@@ -332,6 +438,7 @@ mod tests {
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::reading::year::{END_NOT_A_DATE, NOT_A_YEAR, OVERLAPS_ANOTHER_YEAR};
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -418,5 +525,27 @@ mod tests {
             .filter(|derivation| derivation.entry.name == PRICE_TO_FREE_CASH_FLOW.entry.name)
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &PRICE_TO_FREE_CASH_FLOW.entry;
+        let used = [
+            ("Market capitalisation", Term::MarketCapitalisation),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("common shares outstanding", Term::SharesOutstanding),
+            ("instants", Term::Instant),
+            ("free cash flow", Term::FreeCashFlow),
+            ("operating cash flow", Term::OperatingCashFlow),
+            ("capital expenditure", Term::CapitalExpenditure),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
