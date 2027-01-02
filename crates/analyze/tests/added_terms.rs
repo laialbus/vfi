@@ -423,7 +423,7 @@ const PASSED: &[Part] = &[
 const WAITING: &[Part] = &[
     (
         "metric discounted_cash_flow_margin_of_safety plain_name",
-        &[("margin of safety", Term("margin_of_safety"))],
+        &[],
     ),
     (
         "metric discounted_cash_flow_margin_of_safety measures",
@@ -435,16 +435,16 @@ const WAITING: &[Part] = &[
     ),
     (
         "metric discounted_cash_flow_margin_of_safety misleads",
-        &[("margin", Term("margin_of_safety"))],
+        &[
+            ("margin", Term("margin_of_safety")),
+            ("currency", Term("currency")),
+        ],
     ),
     (
         "metric discounted_cash_flow_margin_of_safety source",
         &[("Margin of Safety", Term("margin_of_safety"))],
     ),
-    (
-        "metric dividend_discount_margin_of_safety plain_name",
-        &[("margin of safety", Term("margin_of_safety"))],
-    ),
+    ("metric dividend_discount_margin_of_safety plain_name", &[]),
     (
         "metric dividend_discount_margin_of_safety measures",
         &[("margin of safety", Term("margin_of_safety"))],
@@ -455,7 +455,10 @@ const WAITING: &[Part] = &[
     ),
     (
         "metric dividend_discount_margin_of_safety misleads",
-        &[("margin", Term("margin_of_safety"))],
+        &[
+            ("margin", Term("margin_of_safety")),
+            ("currency", Term("currency")),
+        ],
     ),
     (
         "metric dividend_discount_margin_of_safety source",
@@ -471,7 +474,10 @@ const WAITING: &[Part] = &[
     ),
     (
         "condition non_positive_value_per_share account",
-        &[("margin", Term("margin_of_safety"))],
+        &[
+            ("cash flows", Term("cash_flow")),
+            ("margin", Term("margin_of_safety")),
+        ],
     ),
     ("condition zero_ebitda said", &[("EBITDA", Term("ebitda"))]),
 ];

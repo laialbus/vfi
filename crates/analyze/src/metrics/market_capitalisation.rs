@@ -151,7 +151,12 @@ pub(super) const BLANK_WITHOUT_A_PRICE: Piece = Piece::Shared(&[
         words: "filings",
         of: Term::Filing,
     },
-    Piece::Said(" are in one currency. None of these is a fault of the company."),
+    Piece::Said(" are in one "),
+    Piece::Term {
+        words: "currency",
+        of: Term::Currency,
+    },
+    Piece::Said(". None of these is a fault of the company."),
 ]);
 
 /// M, "Market capitalisation, formed once": "The product is the record's

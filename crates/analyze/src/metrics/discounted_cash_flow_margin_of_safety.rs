@@ -155,24 +155,41 @@ pub(super) const NON_POSITIVE_VALUE_PER_SHARE_SAID: Sentence = Sentence {
     name: NON_POSITIVE_VALUE_PER_SHARE,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The estimate of what one share is worth was zero or below.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The estimate of what one "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(" is worth was zero or below."),
+    ]),
     // F, "The `declined` conditions", "A negative equity value is a figure."
     account: Some(Part::Written(&[
-        Piece::Said(
-            "The company's debt, less its cash, came to as much as the estimate of what its cash \
-             flows are worth, or to more. The ",
-        ),
+        Piece::Said("The company's "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(", less its cash, came to as much as the estimate of what its "),
+        Piece::Term {
+            words: "cash flows",
+            of: Term::CashFlow,
+        },
+        Piece::Said(" are worth, or to more. The "),
         Piece::Term {
             words: "margin",
             of: Term::MarginOfSafety,
         },
         Piece::Said(
             " is a part of the estimate, and there is no part of zero to take. Over an estimate \
-             below zero it would come out above 1. That would look like the widest margin of \
-             all, for the company least able to bear one. The value per share is still shown.",
+             below zero it would come out above 1. That would look like the widest margin of all, \
+             for the company least able to bear one. The value ",
         ),
+        Piece::Term {
+            words: "per share",
+            of: Term::Share,
+        },
+        Piece::Said(" is still shown."),
     ])),
 };
 
@@ -186,17 +203,33 @@ pub(super) const NON_POSITIVE_CLOSE_SAID: Sentence = Sentence {
     // Follows from the definition: for which company the figure is blank. It
     // is said so as to hold for a figure that reads one price and for one that
     // reads the price at the end of earlier years too.
-    said: Part::Written(&[Piece::Said(
-        "A share price read for this figure was zero or below.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("A "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(" read for this figure was zero or below."),
+    ]),
     // F, "The `declined` conditions", "Why a non-positive close declines.": "A
     // close is a price paid." It names no margin, multiple or yield, since
     // every figure that reads a price asks this condition.
-    account: Some(Part::Written(&[Piece::Said(
-        "This figure, or a part of it, rests on a share price. A share price is what was paid \
-         for a share, so one of zero or below is no price to work from. The tool puts no other \
-         price in its place.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("This figure, or a part of it, rests on a "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(". A share price is what was paid for a "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(
+            ", so one of zero or below is no price to work from. The tool puts no other price in \
+             its place.",
+        ),
+    ])),
 };
 
 pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation {
@@ -213,23 +246,45 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                   records the four settings it is computed under: \
                   discounted_cash_flow_discount_rate, discounted_cash_flow_growth_rate, \
                   discounted_cash_flow_years and discounted_cash_flow_terminal_growth_rate.",
-        meaning_terms: &[Term::AssumedGrowthRate],
+        meaning_terms: &[
+            Term::DiscountedCashFlowValue,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::FreeCashFlow,
+            Term::OperatingCashFlow,
+            Term::CapitalExpenditure,
+            Term::Forecast,
+            Term::AssumedGrowthRate,
+            Term::TerminalGrowthRate,
+            Term::Discounted,
+            Term::DiscountRate,
+            Term::NetDebt,
+            Term::Instant,
+            Term::DilutedShares,
+            Term::WeightedAverage,
+            Term::PreferredClaim,
+            Term::NonControllingInterests,
+        ],
         // F, "Two metrics".
-        plain_name: Part::Written(&[
-            Piece::Said("Discounted cash flow "),
-            Piece::Term {
-                words: "margin of safety",
-                of: Term::MarginOfSafety,
-            },
-        ]),
+        plain_name: Part::Written(&[Piece::Said("Discounted cash flow margin of safety")]),
         measures: Part::Written(&[
             // F, "Two metrics" and "The margin of safety".
-            Piece::Said(
-                "How far the share price on the day chosen for prices is below the tool's \
-                 estimate of what one share is worth, as a part of that estimate. The estimate \
-                 is the discounted cash flow value per share, which is made from the cash the \
-                 company's business brings in. ",
-            ),
+            Piece::Said("How far the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(" on the day chosen for prices is below the tool's estimate of what one "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" is worth, as a part of that estimate. The estimate is the "),
+            Piece::Term {
+                words: "discounted cash flow value per share",
+                of: Term::DiscountedCashFlowValue,
+            },
+            Piece::Said(", which is made from the cash the company's business brings in. "),
             WHAT_A_MARGIN_IS,
             // F, "The proof the implementing tasks bring", its margin at a
             // price, over the value's own example.
@@ -243,7 +298,12 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
                     Told::Shown(INVENTED_DEBT),
                     Told::Said(" and holds $"),
                     Told::Shown(INVENTED_CASH_HELD),
-                    Told::Said(" of cash, with no short-term investments. It has "),
+                    Told::Said(" of cash, with no "),
+                    Told::Term {
+                        words: "short-term investments",
+                        of: Term::ShortTermInvestments,
+                    },
+                    Told::Said(". It has "),
                     Told::Shown(INVENTED_SHARES),
                     Told::Said(" shares, at a price of $"),
                     Told::Shown(Invented::Close {
@@ -295,11 +355,12 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
         misleads: Part::Written(&[
             // F, "The flow is free cash flow, and not the flow to the firm":
             // "The margin of safety inherits both."
-            Piece::Said(
-                "It is only as good as the estimate. Everything said under where the discounted \
-                 cash flow value per share misleads holds here too, and where that estimate is \
-                 too high, this ",
-            ),
+            Piece::Said("It is only as good as the estimate. Everything said under where the "),
+            Piece::Term {
+                words: "discounted cash flow value per share",
+                of: Term::DiscountedCashFlowValue,
+            },
+            Piece::Said(" misleads holds here too, and where that estimate is too high, this "),
             Piece::Term {
                 words: "margin",
                 of: Term::MarginOfSafety,
@@ -310,13 +371,29 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
             NOT_BROUGHT_UP_TO_THE_PRICE,
             // F, "What no check can see", "The share count at Y beside a
             // price at T."
-            Piece::Said("Shares issued or bought back after that year are not seen. "),
+            Piece::Term {
+                words: "Shares",
+                of: Term::Share,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "issued",
+                of: Term::Issue,
+            },
+            Piece::Said(" or "),
+            Piece::Term {
+                words: "bought back",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" after that year are not seen. "),
             // The dividend discount record, "Consequences", "Harder", "Two
             // margins".
-            Piece::Said(
-                "The dividend discount margin of safety rests on another estimate, so the two can \
-                 differ for one company. ",
-            ),
+            Piece::Said("The "),
+            Piece::Term {
+                words: "dividend discount margin of safety",
+                of: Term::DividendDiscountMarginOfSafety,
+            },
+            Piece::Said(" rests on another estimate, so the two can differ for one company. "),
             // Follows from the definition: for which company it is blank.
             Piece::Said(
                 "There is no figure where there is no estimate, or where the estimate is zero or \
@@ -328,10 +405,17 @@ pub(super) const DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY: Derivation = Derivation 
         source: Part::Written(&[
             THE_FORM_IS_THE_TOOLS,
             // The value's own source part.
-            Piece::Said(
-                "The estimate follows Damodaran's survey of the ways to value a company, as the \
-                 discounted cash flow value per share says.",
-            ),
+            Piece::Said("The estimate follows Damodaran's survey of the ways to "),
+            Piece::Term {
+                words: "value a company",
+                of: Term::Valuation,
+            },
+            Piece::Said(", as the "),
+            Piece::Term {
+                words: "discounted cash flow value per share",
+                of: Term::DiscountedCashFlowValue,
+            },
+            Piece::Said(" says."),
         ]),
         unit: Unit::FractionOfOne,
         read_as: Some(super::ReadAs::Fraction),
@@ -394,6 +478,7 @@ mod tests {
     use crate::metrics::discounted_cash_flow_value_per_share::DISCOUNTED_CASH_FLOW_VALUE_PER_SHARE;
     use crate::metrics::reading::price::SHARE_BASIS_DATE_NOT_A_DATE;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -452,6 +537,39 @@ mod tests {
             for read in [Concept::PreferredEquity, Concept::SharesOutstanding] {
                 assert!(!entry.inputs.contains(&read), "{} {read:?}", entry.name);
             }
+        }
+    }
+
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DISCOUNTED_CASH_FLOW_MARGIN_OF_SAFETY.entry;
+        let used = [
+            (
+                "discounted cash flow value per share",
+                Term::DiscountedCashFlowValue,
+            ),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("free cash flow", Term::FreeCashFlow),
+            ("operating cash flow", Term::OperatingCashFlow),
+            ("capital expenditure", Term::CapitalExpenditure),
+            ("forecast", Term::Forecast),
+            ("forecast growth rate", Term::AssumedGrowthRate),
+            ("terminal growth rate", Term::TerminalGrowthRate),
+            ("discounted", Term::Discounted),
+            ("discount rate", Term::DiscountRate),
+            ("net debt", Term::NetDebt),
+            ("instants", Term::Instant),
+            ("diluted share", Term::DilutedShares),
+            ("weighted over the year", Term::WeightedAverage),
+            ("preferred claim", Term::PreferredClaim),
+            ("non-controlling interests", Term::NonControllingInterests),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
         }
     }
 }

@@ -5,6 +5,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -586,5 +587,183 @@ fn the_example_shows_the_figure_analyze_gives() {
              before interest and tax. Its return on capital employed is {worked}."
         )),
         "{measures}"
+    );
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[
+                ("Return", Term("return")),
+                ("capital employed", Term("capital_employed")),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("capital employed", Term("capital_employed")),
+                ("capital", Term("capital")),
+                ("debts", Term("debt")),
+                ("return", Term("return")),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+            ],
+            &[
+                ("loss", Term("loss")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("loss", Term("loss")),
+                ("capital", Term("capital")),
+                (
+                    "return on invested capital",
+                    ExplainedBy::Metric("return_on_invested_capital"),
+                ),
+                ("capital", Term("capital")),
+                ("loss", Term("loss")),
+                ("capital", Term("capital")),
+                ("profit", Term("profit")),
+                ("loss", Term("loss")),
+                ("Banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("REITs", Term("reit")),
+                ("investment funds", Term("investment_company")),
+                ("balance sheets", Term("balance_sheet")),
+                ("quarter", Term("quarter")),
+                ("profit", Term("profit")),
+                ("capital", Term("capital")),
+            ],
+            &[],
+        ],
+        &[
+            Term("return"),
+            Term("capital_employed"),
+            Term("profit"),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            Term("capital"),
+            Term("debt"),
+            Term("loss"),
+            ExplainedBy::Metric("return_on_invested_capital"),
+            Term("bank"),
+            Term("insurer"),
+            Term("reit"),
+            Term("investment_company"),
+            Term("balance_sheet"),
+            Term("quarter"),
+            ExplainedBy::Concept(Concept::OperatingIncome),
+            Term("duration"),
+            ExplainedBy::Concept(Concept::TotalAssets),
+            ExplainedBy::Concept(Concept::CurrentLiabilities),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_zero_capital_employed_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_capital_employed",
+        [
+            &[],
+            &[
+                ("capital employed", Term("capital_employed")),
+                ("return", Term("return")),
+                ("profit", Term("profit")),
+                ("capital", Term("capital")),
+            ],
+        ],
+        &[
+            Term("capital_employed"),
+            Term("return"),
+            Term("profit"),
+            Term("capital"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_capital_employed_below_zero_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_capital_employed",
+        [
+            &[],
+            &[
+                ("capital employed", Term("capital_employed")),
+                ("loss", Term("loss")),
+            ],
+        ],
+        &[Term("capital_employed"), Term("loss")],
     );
 }

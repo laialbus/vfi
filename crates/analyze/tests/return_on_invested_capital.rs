@@ -5,6 +5,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -886,5 +887,317 @@ fn the_example_shows_the_figure_analyze_gives() {
              it is $25. Its return on invested capital is {worked}."
         )),
         "{measures}"
+    );
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[],
+            &[
+                ("profit", Term("profit")),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("lenders", Term("lender")),
+                ("debt", Term("debt")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+            ],
+            &[
+                (PASSAGE, Term("return")),
+                (PASSAGE, Term("capital")),
+                (PASSAGE, Term("invested_capital")),
+                (PASSAGE, Term("cost_of_capital")),
+                ("lenders", Term("lender")),
+            ],
+            &[
+                ("loss", Term("loss")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("cost of capital", Term("cost_of_capital")),
+                ("lenders", Term("lender")),
+            ],
+            &[
+                ("accounts", Term("accounts")),
+                (PASSAGE, Term("book_value")),
+                (PASSAGE, Term("equity")),
+                (PASSAGE, Term("return")),
+                (PASSAGE, Term("capital")),
+                (PASSAGE, Term("invested_capital")),
+                (PASSAGE, ExplainedBy::Metric("return_on_equity")),
+                ("profit", Term("profit")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("tax rate", Term("effective_tax_rate")),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("loss", Term("loss")),
+                (
+                    "profit before tax",
+                    ExplainedBy::Concept(Concept::PretaxIncome),
+                ),
+                ("capital", Term("capital")),
+                ("loss", Term("loss")),
+                ("capital", Term("capital")),
+                ("profit", Term("profit")),
+                ("loss", Term("loss")),
+                ("filings", Term("filing")),
+                ("debt", Term("debt")),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("REIT", Term("reit")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+                ("quarter", Term("quarter")),
+                ("profit", Term("profit")),
+                ("capital", Term("capital")),
+            ],
+            &[
+                ("returns", Term("return")),
+                (PASSAGE, Term("earnings_before_interest_and_tax")),
+                (PASSAGE, Term("book_value")),
+                (PASSAGE, Term("debt")),
+                (PASSAGE, Term("equity")),
+                ("profit", Term("profit")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                ("capital", Term("capital")),
+                (PASSAGE, Term("invested_capital")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+            ],
+        ],
+        &[
+            Term("profit"),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            Term("lender"),
+            Term("debt"),
+            ExplainedBy::Concept(Concept::ShortTermInvestments),
+            Term("return"),
+            Term("capital"),
+            Term("invested_capital"),
+            Term("cost_of_capital"),
+            Term("loss"),
+            Term("accounts"),
+            Term("book_value"),
+            Term("equity"),
+            ExplainedBy::Metric("return_on_equity"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("effective_tax_rate"),
+            ExplainedBy::Concept(Concept::PretaxIncome),
+            Term("filing"),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("reit"),
+            Term("quarter"),
+            Term("earnings_before_interest_and_tax"),
+            ExplainedBy::Concept(Concept::OperatingIncome),
+            Term("duration"),
+            ExplainedBy::Concept(Concept::ShareholdersEquity),
+            ExplainedBy::Concept(Concept::ShortTermDebt),
+            ExplainedBy::Concept(Concept::LongTermDebt),
+            Term("instant"),
+            Term("preferred_claim"),
+            Term("netted"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_zero_invested_capital_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "zero_invested_capital",
+        [
+            &[
+                ("debt", Term("debt")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+            ],
+            &[
+                ("debt", Term("debt")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+                ("invested capital", Term("invested_capital")),
+                ("return", Term("return")),
+                ("profit", Term("profit")),
+                ("capital", Term("capital")),
+            ],
+        ],
+        &[
+            Term("debt"),
+            ExplainedBy::Concept(Concept::ShortTermInvestments),
+            Term("invested_capital"),
+            Term("return"),
+            Term("profit"),
+            Term("capital"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_an_invested_capital_below_zero_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_invested_capital",
+        [
+            &[
+                ("debt", Term("debt")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+            ],
+            &[
+                ("debt", Term("debt")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+                ("invested capital", Term("invested_capital")),
+                ("loss", Term("loss")),
+            ],
+        ],
+        &[
+            Term("debt"),
+            ExplainedBy::Concept(Concept::ShortTermInvestments),
+            Term("invested_capital"),
+            Term("loss"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_no_profit_before_tax_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "non_positive_pretax_income",
+        [
+            &[
+                (
+                    "profit before tax",
+                    ExplainedBy::Concept(Concept::PretaxIncome),
+                ),
+                ("tax rate", Term("effective_tax_rate")),
+            ],
+            &[
+                ("tax rate", Term("effective_tax_rate")),
+                ("profit", Term("profit")),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                (
+                    "profit before tax",
+                    ExplainedBy::Concept(Concept::PretaxIncome),
+                ),
+                ("loss", Term("loss")),
+            ],
+        ],
+        &[
+            ExplainedBy::Concept(Concept::PretaxIncome),
+            Term("effective_tax_rate"),
+            Term("profit"),
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            Term("loss"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_tax_rate_out_of_bounds_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "tax_rate_outside_zero_to_one",
+        [
+            &[
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+                (
+                    "profit before tax",
+                    ExplainedBy::Concept(Concept::PretaxIncome),
+                ),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("tax", ExplainedBy::Concept(Concept::IncomeTaxExpense)),
+            ],
+        ],
+        &[
+            ExplainedBy::Concept(Concept::IncomeTaxExpense),
+            ExplainedBy::Concept(Concept::PretaxIncome),
+            Term("profit"),
+        ],
     );
 }

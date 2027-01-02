@@ -39,6 +39,7 @@ use super::return_on_assets::{
 use super::{Computing, Derivation, Entry, Reading, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Example, Invented, Part, Piece, Told};
 
 pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
@@ -48,18 +49,65 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
                   less current liabilities at the instants it opens and closes at: the \
                   profit the business earned before tax for each unit of the long-term \
                   capital it employed while earning it.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::OperatingIncome,
+            Term::Duration,
+            Term::TotalAssets,
+            Term::CurrentLiabilities,
+            Term::Instant,
+            Term::Profit,
+            Term::IncomeTaxExpense,
+            Term::Capital,
+        ],
         // K and R, here and below, are as `capital.rs` has them. K, "The two
         // metrics".
-        plain_name: Part::Written(&[Piece::Said("Return on capital employed")]),
+        plain_name: Part::Written(&[
+            Piece::Term {
+                words: "Return",
+                of: Term::Return,
+            },
+            Piece::Said(" on "),
+            Piece::Term {
+                words: "capital employed",
+                of: Term::CapitalEmployed,
+            },
+        ]),
         measures: Part::Written(&[
             // K, "Capital employed" and "The two metrics".
+            Piece::Said("The year's "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" from the business, before "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "tax",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(", for each dollar of its "),
+            Piece::Term {
+                words: "capital employed",
+                of: Term::CapitalEmployed,
+            },
+            Piece::Said(". That "),
+            Piece::Term {
+                words: "capital",
+                of: Term::Capital,
+            },
             Piece::Said(
-                "The year's profit from the business, before interest and tax, for each dollar of \
-                 its capital employed. That capital is everything the company owns, less its bills \
-                 due within a year. What is left was funded by the owners and by debts that run \
-                 for longer. ",
+                " is everything the company owns, less its bills due within a year. What is left \
+                 was funded by the owners and by ",
             ),
+            Piece::Term {
+                words: "debts",
+                of: Term::Debt,
+            },
+            Piece::Said(" that run for longer. "),
             // K, "The proof the implementing tasks bring", its first case.
             Piece::Example(Example {
                 said: &[
@@ -93,7 +141,12 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
                         at: INVENTED_YEAR,
                         amount: "135",
                     }),
-                    Told::Said(" before interest and tax. Its return on capital employed is "),
+                    Told::Said(" before interest and tax. Its "),
+                    Told::Term {
+                        words: "return",
+                        of: Term::Return,
+                    },
+                    Told::Said(" on capital employed is "),
                     Told::Result,
                     Told::Said("."),
                 ],
@@ -104,29 +157,89 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
         // R's record, "The average, not each balance": "Over a positive
         // divisor the figure's sign is the profit's". And the plain-words
         // record's review, its third condition. So too the low figure.
-        high: Part::Written(&[Piece::Said(
-            "A figure above zero means the business made a profit before interest and tax. Beyond \
-             that, the tool does not know how to read a high figure. No source it has read says.",
-        )]),
-        low: Part::Written(&[Piece::Said(
-            "A figure below zero means the business made a loss before interest and tax. Beyond \
-             that, the tool does not know how to read a low figure. No source it has read says.",
-        )]),
+        high: Part::Written(&[
+            Piece::Said("A figure above zero means the business made a "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" before "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "tax",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a high figure. No source it has \
+                 read says.",
+            ),
+        ]),
+        low: Part::Written(&[
+            Piece::Said("A figure below zero means the business made a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(" before "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "tax",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(
+                ". Beyond that, the tool does not know how to read a low figure. No source it has \
+                 read says.",
+            ),
+        ]),
         misleads: Part::Written(&[
             // Follows from the definition: what the figure leaves out.
-            Piece::Said(
-                "The profit leaves out interest and tax, so a company with a figure above zero can \
-                 still make a loss. ",
-            ),
+            Piece::Said("The "),
+            Piece::Term {
+                words: "profit",
+                of: Term::Profit,
+            },
+            Piece::Said(" leaves out "),
+            Piece::Term {
+                words: "interest",
+                of: Term::InterestExpense,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "tax",
+                of: Term::IncomeTaxExpense,
+            },
+            Piece::Said(", so a company with a figure above zero can still make a "),
+            Piece::Term {
+                words: "loss",
+                of: Term::Loss,
+            },
+            Piece::Said(". "),
             // K, "What no check can see", its item on cash.
+            Piece::Said("The "),
+            Piece::Term {
+                words: "capital",
+                of: Term::Capital,
+            },
             Piece::Said(
-                "The capital counts the company's cash, and the profit leaves out what that cash \
-                 earns. So a profitable company with a lot of cash shows a lower figure. ",
+                " counts the company's cash, and the profit leaves out what that cash earns. So a \
+                 profitable company with a lot of cash shows a lower figure. ",
             ),
             // K, "The two metrics" and "Invested capital".
+            Piece::Said("The "),
+            Piece::Term {
+                words: "return on invested capital",
+                of: Term::ReturnOnInvestedCapital,
+            },
             Piece::Said(
-                "The return on invested capital is another figure: it is after tax, and it leaves \
-                 cash out of the capital. ",
+                " is another figure: it is after tax, and it leaves cash out of the capital. ",
             ),
             // R, "Why one over a negative equity misleads" and "What you see
             // instead".
@@ -138,10 +251,31 @@ pub(super) const RETURN_ON_CAPITAL_EMPLOYED: Derivation = Derivation {
             CAPITAL_JUST_ABOVE_ZERO,
             // K, "By kind"; and "Who is not on the list" of
             // `docs/adr/which-criteria-the-default-composite-weighs.md`.
-            Piece::Said(
-                "Banks, insurers, property trusts (REITs) and investment funds have no figure, \
-                 because their balance sheets do not split what is due within a year. ",
-            ),
+            Piece::Term {
+                words: "Banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(", property trusts ("),
+            Piece::Term {
+                words: "REITs",
+                of: Term::Reit,
+            },
+            Piece::Said(") and "),
+            Piece::Term {
+                words: "investment funds",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" have no figure, because their "),
+            Piece::Term {
+                words: "balance sheets",
+                of: Term::BalanceSheet,
+            },
+            Piece::Said(" do not split what is due within a year. "),
             A_QUARTER_BESIDE_A_YEAR,
             THE_CAPITAL_IS_AN_AVERAGE,
         ]),
@@ -196,6 +330,7 @@ mod tests {
     use super::RETURN_ON_CAPITAL_EMPLOYED;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -228,5 +363,26 @@ mod tests {
                 INPUT_NOT_A_DECIMAL
             ]
         );
+    }
+
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &RETURN_ON_CAPITAL_EMPLOYED.entry;
+        let used = [
+            ("Operating income", Term::OperatingIncome),
+            ("duration", Term::Duration),
+            ("total assets", Term::TotalAssets),
+            ("current liabilities", Term::CurrentLiabilities),
+            ("instants", Term::Instant),
+            ("profit", Term::Profit),
+            ("tax", Term::IncomeTaxExpense),
+            ("capital", Term::Capital),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
