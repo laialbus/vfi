@@ -10,6 +10,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -795,4 +796,200 @@ fn the_condition_of_the_two_rates_is_said_to_be_of_the_settings() {
         let cited = format!("\"{words}\" ({CHAPTER}{page})");
         assert!(account.contains(&cited), "{cited}");
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[],
+            &[
+                ("share", Term("share")),
+                ("dividends", Term("dividend")),
+                ("declared", Term("declared")),
+                ("common share", Term("common")),
+                (
+                    "return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                ("share", Term("share")),
+                ("a fraction of 1", Term("fraction_of_one")),
+            ],
+            &[
+                ("dividend", Term("dividend")),
+                (
+                    "required return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                ("share", Term("share")),
+            ],
+            &[
+                ("dividend", Term("dividend")),
+                (
+                    "required return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                ("share", Term("share")),
+            ],
+            &[
+                ("valuing", Term("valuation")),
+                ("share", Term("share")),
+                (PASSAGE, Term("assumed_growth_rate")),
+                (
+                    "required return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                (PASSAGE, Term("nominal")),
+                (PASSAGE, Term("dividend")),
+                (PASSAGE, Term("payout")),
+                (PASSAGE, Term("stock")),
+                (PASSAGE, Term("estimate_of_value")),
+                ("buying back shares", Term("buying_back_shares")),
+                ("raises", Term("raise")),
+                ("special dividend", Term("special_dividend")),
+                ("split", Term("split")),
+                ("market", Term("market")),
+                ("investment company", Term("investment_company")),
+                ("quarter", Term("quarter")),
+                ("declared", Term("declared")),
+                ("currency", Term("currency")),
+                ("share price", Term("share_price")),
+            ],
+            &[
+                ("Valuation", Term("valuation")),
+                ("dividend discount models", Term("dividend_discount")),
+                (PASSAGE, Term("stock")),
+                (PASSAGE, Term("dividend")),
+                (PASSAGE, Term("cost_of_equity")),
+                (PASSAGE, Term("assumed_growth_rate")),
+                (
+                    "return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                ("share", Term("share")),
+            ],
+        ],
+        &[
+            Term("share"),
+            Term("dividend"),
+            Term("declared"),
+            Term("common"),
+            ExplainedBy::Setting("dividend_discount_required_return"),
+            Term("fraction_of_one"),
+            Term("valuation"),
+            Term("assumed_growth_rate"),
+            Term("nominal"),
+            Term("payout"),
+            Term("stock"),
+            Term("estimate_of_value"),
+            Term("buying_back_shares"),
+            Term("raise"),
+            Term("special_dividend"),
+            Term("split"),
+            Term("market"),
+            Term("investment_company"),
+            Term("quarter"),
+            Term("currency"),
+            Term("share_price"),
+            Term("dividend_discount"),
+            Term("cost_of_equity"),
+            Term("mean"),
+            Term("regular"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_the_two_rates_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        NOT_ABOVE,
+        [
+            &[
+                (
+                    "required return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                ("growth rate", Term("assumed_growth_rate")),
+                ("dividend", Term("dividend")),
+            ],
+            &[
+                ("dividend", Term("dividend")),
+                (
+                    "required return",
+                    ExplainedBy::Setting("dividend_discount_required_return"),
+                ),
+                (PASSAGE, Term("assumed_growth_rate")),
+                (PASSAGE, Term("share")),
+            ],
+        ],
+        &[
+            ExplainedBy::Setting("dividend_discount_required_return"),
+            Term("assumed_growth_rate"),
+            Term("dividend"),
+            Term("share"),
+        ],
+    );
 }
