@@ -100,9 +100,8 @@ def _says(item, name):
     return [found.property("text") for found in _named(item, name)]
 
 
-def _press(view, item):
-    """Presses and lets go in the middle of an item, as a pointer does."""
-    at = item.mapToScene(item.boundingRect().center())
+def _press(view, at):
+    """Presses and lets go at a point of the window, as a pointer does."""
     for kind, held in (
             (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
             (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
@@ -648,12 +647,22 @@ class OverTheEngineTest(unittest.TestCase):
         order = [entry["name"] for entry in self.catalogue["metrics"]
                  if entry["name"] in view_company.HEADINGS[part]]
         row = _named(self.page, "row")[order.index(metric)]
-        table = self.page.findChild(QQuickItem, "table")
+        table, keys = (self.page.findChild(QQuickItem, name)
+                       for name in ("table", "tableKeys"))
+        cell = _named(row, "year")[year]
+        for _ in company["years"]:
+            at = cell.mapRectToItem(table, cell.boundingRect())
+            before = at.left() + 0.5 < self.look.property("companyMeasure")
+            if before or at.right() - 0.5 > table.width():
+                keys.forceActiveFocus()
+                _strike(self.view,
+                        Qt.Key.Key_Left if before else Qt.Key.Key_Right)
+        self.settle()
         table.setProperty("contentY", min(
             row.parentItem().y(), max(
                 0, table.property("contentHeight") - table.height())))
         self.settle()
-        _press(self.view, _named(row, "year")[year])
+        _press(self.view, self.middle_in_sight(cell, table))
         self.settle()
         self.settle()
         (account,) = _named(self.page, "accountBeside")
@@ -678,6 +687,18 @@ class OverTheEngineTest(unittest.TestCase):
                 for reason in outcome["reasons"]]
         self.assertEqual(
             [words[0] for _, words in rows[2:2 + len(said)]], said)
+
+    def middle_in_sight(self, cell, table):
+        """The middle of what is in sight of a cell. The words of an absence
+        can be higher than the table, and how high is the font's to say."""
+        at = cell.mapRectToItem(table, cell.boundingRect())
+        seen = at.intersected(table.boundingRect())
+        self.assertAlmostEqual(seen.width(), at.width(), delta=0.5)
+        self.assertGreaterEqual(
+            seen.height() + 0.5,
+            min(at.height(), self.look.property("rowHeight")))
+        self.assertGreaterEqual(at.top() + 0.5, 0)
+        return table.mapToScene(seen.center())
 
     def test_every_row_and_year_comes_into_sight_by_the_keyboard(self):
         table, keys = (self.page.findChild(QQuickItem, name)
