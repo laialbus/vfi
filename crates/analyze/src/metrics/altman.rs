@@ -74,6 +74,7 @@ use crate::constants::altman::{
     ALTMAN_RETAINED_EARNINGS_COEFFICIENT, ALTMAN_SALES_COEFFICIENT,
     ALTMAN_WORKING_CAPITAL_COEFFICIENT,
 };
+use crate::terms::Term;
 use crate::words::{Part, Piece, Sentence};
 
 /// How a high figure of a ratio is read, where no passage the record quotes
@@ -118,15 +119,27 @@ pub(super) const NEGATIVE_TOTAL_ASSETS_SAID: Sentence = Sentence {
     name: NEGATIVE_TOTAL_ASSETS,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "Total assets are below zero, which is no total to measure against.",
-    )]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Total assets",
+            of: Term::TotalAssets,
+        },
+        Piece::Said(" are below zero, which is no total to measure against."),
+    ]),
     // The record, "The `declined` conditions".
-    account: Some(Part::Written(&[Piece::Said(
-        "What a company owns cannot add up to less than nothing, so a total below zero is no \
-         total. Measured against it, a loss or a shortfall would read as a surplus. The tool \
-         leaves the figure blank instead.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "What a company owns cannot add up to less than nothing, so a total below zero is no \
+             total. Measured against it, a ",
+        ),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(
+            " or a shortfall would read as a surplus. The tool leaves the figure blank instead.",
+        ),
+    ])),
 };
 
 /// Total liabilities at the instant the year closes at are zero, and no ratio
@@ -137,16 +150,33 @@ pub(super) const ZERO_TOTAL_LIABILITIES_SAID: Sentence = Sentence {
     name: ZERO_TOTAL_LIABILITIES,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "Total liabilities are zero, so there is nothing owed to measure against.",
-    )]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Total liabilities",
+            of: Term::TotalLiabilities,
+        },
+        Piece::Said(" are zero, so there is nothing owed to measure against."),
+    ]),
     // The same. For the score, the record, "The score": "No score is formed
     // over fewer than five ratios."
-    account: Some(Part::Written(&[Piece::Said(
-        "The figure compares what a company's shares are worth with what the company owes, and \
-         this company's balance sheet shows nothing owed. The blank is not a low figure. Altman's \
-         Z-score is blank too, because it needs this comparison.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("The figure compares what a company's "),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" are worth with what the company owes, and this company's "),
+        Piece::Term {
+            words: "balance sheet",
+            of: Term::BalanceSheet,
+        },
+        Piece::Said(" shows nothing owed. The blank is not a low figure. "),
+        Piece::Term {
+            words: "Altman's Z-score",
+            of: Term::AltmanZScore,
+        },
+        Piece::Said(" is blank too, because it needs this comparison."),
+    ])),
 };
 
 /// Total liabilities at the instant the year closes at are below zero.
@@ -160,16 +190,30 @@ pub(super) const NEGATIVE_TOTAL_LIABILITIES_SAID: Sentence = Sentence {
     name: NEGATIVE_TOTAL_LIABILITIES,
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "Total liabilities are below zero, which is no total to measure against.",
-    )]),
+    said: Part::Written(&[
+        Piece::Term {
+            words: "Total liabilities",
+            of: Term::TotalLiabilities,
+        },
+        Piece::Said(" are below zero, which is no total to measure against."),
+    ]),
     // The record, "The `declined` conditions", and for the score "The score".
-    account: Some(Part::Written(&[Piece::Said(
-        "What a company owes cannot add up to less than nothing, so a total below zero is no \
-         total. Measured against it, the figure would come out below zero whatever the shares are \
-         worth. The tool leaves it blank instead, and Altman's Z-score with it, because the \
-         score needs this comparison.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "What a company owes cannot add up to less than nothing, so a total below zero is no \
+             total. Measured against it, the figure would come out below zero whatever the ",
+        ),
+        Piece::Term {
+            words: "shares",
+            of: Term::Share,
+        },
+        Piece::Said(" are worth. The tool leaves it blank instead, and "),
+        Piece::Term {
+            words: "Altman's Z-score",
+            of: Term::AltmanZScore,
+        },
+        Piece::Said(" with it, because the score needs this comparison."),
+    ])),
 };
 
 /// The numbers `derivation`'s inputs state at the year `computing` is at, each

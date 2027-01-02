@@ -52,6 +52,7 @@ use super::{Computing, Derivation, Entry, Reading, Shape, Unit};
 use crate::arithmetic::Number;
 use crate::constants::altman::{ALTMAN_FUNCTION_CITED, ALTMAN_MARKET_VALUE_OF_EQUITY_CITED};
 use crate::date::START_NOT_A_DATE;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Told};
 
 /// The year the example is worked over, and the instant it closes at.
@@ -65,18 +66,48 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                   unadjusted close at the valuation date times common shares outstanding at the \
                   instant the year closes at, over total liabilities at that instant. The \
                   preferred claim is not counted.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::FractionOfOne,
+            Term::MarketCapitalisation,
+            Term::UnadjustedClose,
+            Term::ValuationDate,
+            Term::SharesOutstanding,
+            Term::Instant,
+            Term::TotalLiabilities,
+            Term::PreferredClaim,
+        ],
         // The copy's page 9, X4.
-        plain_name: Part::Written(&[Piece::Said(
-            "Altman's market value of equity to total liabilities",
-        )]),
+        plain_name: Part::Written(&[
+            Piece::Said("Altman's "),
+            Piece::Term {
+                words: "market value",
+                of: Term::MarketCapitalisation,
+            },
+            Piece::Said(" of "),
+            Piece::Term {
+                words: "equity",
+                of: Term::Equity,
+            },
+            Piece::Said(" to "),
+            Piece::Term {
+                words: "total liabilities",
+                of: Term::TotalLiabilities,
+            },
+        ]),
         measures: Part::Written(&[
             // The copy's page 9, X4, and the record, "The five ratios, in
             // formula order". The form, at 1.
-            Piece::Said(
-                "What all of a company's common shares are worth at the share price, compared \
-                 with everything it owes. At 1 the two are the same. ",
-            ),
+            Piece::Said("What all of a company's "),
+            Piece::Term {
+                words: "common shares",
+                of: Term::Common,
+            },
+            Piece::Said(" are worth at the "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(", compared with everything it owes. At 1 the two are the same. "),
             // The copy's page 11.
             Piece::Said("Altman writes that it "),
             Piece::Quoted {
@@ -85,9 +116,22 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                         the firm becomes insolvent",
                 cited: ALTMAN_MARKET_VALUE_OF_EQUITY_CITED,
             },
+            Piece::Beside(&[
+                Term::TotalAssets,
+                Term::MarketCapitalisation,
+                Term::Market,
+                Term::Equity,
+                Term::Debt,
+                Term::TotalLiabilities,
+            ]),
             Piece::Said(". "),
             // The copy's page 9, "The final discriminant function".
-            Piece::Said("It is one of the ratios in Altman's Z-score. "),
+            Piece::Said("It is one of the ratios in "),
+            Piece::Term {
+                words: "Altman's Z-score",
+                of: Term::AltmanZScore,
+            },
+            Piece::Said(". "),
             Piece::Example(Example {
                 said: &[
                     Told::Said("An invented company with "),
@@ -96,13 +140,23 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
                         at: INVENTED_CLOSE,
                         amount: "10",
                     }),
-                    Told::Said(" shares at a price of $"),
+                    Told::Said(" "),
+                    Told::Term {
+                        words: "shares",
+                        of: Term::Share,
+                    },
+                    Told::Said(" at a price of $"),
                     Told::Shown(Invented::Close {
                         asked: "2025-06-30",
                         traded: "2025-06-30",
                         close: "60",
                     }),
-                    Told::Said(" and total liabilities of $"),
+                    Told::Said(" and "),
+                    Told::Term {
+                        words: "total liabilities",
+                        of: Term::TotalLiabilities,
+                    },
+                    Told::Said(" of $"),
                     Told::Shown(Invented::Amount {
                         of: Concept::TotalLiabilities,
                         at: INVENTED_CLOSE,
@@ -132,36 +186,78 @@ pub(super) const ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES: Derivation 
         )]),
         misleads: Part::Written(&[
             // The record, "What no check can see", on the pair's dates.
+            Piece::Said("The number of "),
+            Piece::Term {
+                words: "shares",
+                of: Term::Share,
+            },
             Piece::Said(
-                "The number of shares and the amount owed are from the last day of the company's \
-                 year, and the share price is from the day chosen for prices. So the figure moves \
-                 with the share price, and an old year's figure can stand beside a much later \
-                 price. ",
+                " and the amount owed are from the last day of the company's year, and the ",
+            ),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said(
+                " is from the day chosen for prices. So the figure moves with the share price, and \
+                 an old year's figure can stand beside a much later price. ",
             ),
             // The record, "Where the copy and the accepted records do not say
             // one thing", on the preferred claim.
+            Piece::Said("Altman counts "),
+            Piece::Term {
+                words: "preferred shares",
+                of: Term::PreferredStock,
+            },
             Piece::Said(
-                "Altman counts preferred shares too and the tool does not, so for a company that \
-                 has them the figure is lower than his would be. ",
+                " too and the tool does not, so for a company that has them the figure is lower \
+                 than his would be. ",
             ),
             FITTED_ON_MANUFACTURERS,
             // The record, "By kind".
-            Piece::Said(
-                "It is worked out for banks, insurers and investment companies too, and the tool \
-                 cannot say whether it means the same for them. ",
-            ),
+            Piece::Said("It is worked out for "),
+            Piece::Term {
+                words: "banks",
+                of: Term::Bank,
+            },
+            Piece::Said(", "),
+            Piece::Term {
+                words: "insurers",
+                of: Term::Insurer,
+            },
+            Piece::Said(" and "),
+            Piece::Term {
+                words: "investment companies",
+                of: Term::InvestmentCompany,
+            },
+            Piece::Said(" too, and the tool cannot say whether it means the same for them. "),
             // Follows from the definition: for which company it is blank.
-            Piece::Said(
-                "There is no figure without a share price, or for a company with no liabilities.",
-            ),
+            Piece::Said("There is no figure without a share price, or for a company with no "),
+            Piece::Term {
+                words: "liabilities",
+                of: Term::TotalLiabilities,
+            },
+            Piece::Said("."),
         ]),
         source: Part::Written(&[
             // The copy's page 9.
-            Piece::Said("Altman's own later paper on his Z-score, which has it as "),
+            Piece::Said("Altman's own later paper on his "),
+            Piece::Term {
+                words: "Z-score",
+                of: Term::AltmanZScore,
+            },
+            Piece::Said(", which has it as "),
             Piece::Quoted {
                 words: "market value equity/book value of total liabilities",
                 cited: ALTMAN_FUNCTION_CITED,
             },
+            Piece::Beside(&[
+                Term::MarketCapitalisation,
+                Term::Market,
+                Term::Equity,
+                Term::BookValue,
+                Term::TotalLiabilities,
+            ]),
             ONE_AUTHORS_METHOD,
         ]),
         unit: Unit::FractionOfOne,
@@ -212,6 +308,7 @@ mod tests {
     use super::ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES;
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{Reading, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -269,6 +366,28 @@ mod tests {
         }
         for unasked in ["zero_total_assets", "negative_total_assets"] {
             assert!(!entry.conditions.contains(&unasked), "{unasked}");
+        }
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &ALTMAN_MARKET_VALUE_OF_EQUITY_TO_TOTAL_LIABILITIES.entry;
+        let used = [
+            ("a fraction of one", Term::FractionOfOne),
+            ("market capitalisation", Term::MarketCapitalisation),
+            ("unadjusted close", Term::UnadjustedClose),
+            ("valuation date", Term::ValuationDate),
+            ("common shares outstanding", Term::SharesOutstanding),
+            ("instant", Term::Instant),
+            ("total liabilities", Term::TotalLiabilities),
+            ("preferred claim", Term::PreferredClaim),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
         }
     }
 }

@@ -8,6 +8,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Notes, Outcome, Reason, Reasons};
@@ -646,4 +647,240 @@ fn total_assets_below_zero_have_a_sentence_and_an_account() {
     let [said, account] = condition("negative_total_assets");
     assert!(said.contains("Total assets are below zero"), "{said}");
     assert!(account.contains("blank"), "{account}");
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+const TOTAL_ASSETS: ExplainedBy = ExplainedBy::Concept(Concept::TotalAssets);
+const CURRENT_ASSETS: ExplainedBy = ExplainedBy::Concept(Concept::CurrentAssets);
+const CURRENT_LIABILITIES: ExplainedBy = ExplainedBy::Concept(Concept::CurrentLiabilities);
+const RETAINED: ExplainedBy = ExplainedBy::Concept(Concept::RetainedEarnings);
+const OPERATING_INCOME: ExplainedBy = ExplainedBy::Concept(Concept::OperatingIncome);
+const INTEREST: ExplainedBy = ExplainedBy::Concept(Concept::InterestExpense);
+const TAX: ExplainedBy = ExplainedBy::Concept(Concept::IncomeTaxExpense);
+const Z_SCORE: ExplainedBy = ExplainedBy::Metric("altman_z_score");
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn the_first_ratio_names_each_term_it_uses() {
+    names_its_terms(
+        WORKING_CAPITAL,
+        [
+            &[
+                ("working capital", Term("working_capital")),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[
+                ("working capital", Term("working_capital")),
+                ("Altman's Z-score", Z_SCORE),
+                ("current assets", CURRENT_ASSETS),
+                ("current liabilities", CURRENT_LIABILITIES),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[],
+            &[],
+            &[
+                ("total assets", TOTAL_ASSETS),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("real estate investment trusts", Term("reit")),
+                ("current assets", CURRENT_ASSETS),
+                ("current liabilities", CURRENT_LIABILITIES),
+            ],
+            &[
+                ("Z-score", Z_SCORE),
+                (PASSAGE, Term("working_capital")),
+                (PASSAGE, TOTAL_ASSETS),
+            ],
+        ],
+        &[
+            Term("working_capital"),
+            TOTAL_ASSETS,
+            Z_SCORE,
+            CURRENT_ASSETS,
+            CURRENT_LIABILITIES,
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("reit"),
+            Term("fraction_of_one"),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_second_ratio_names_each_term_it_uses() {
+    names_its_terms(
+        RETAINED_EARNINGS,
+        [
+            &[
+                ("retained earnings", RETAINED),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[
+                ("profit", Term("profit")),
+                ("losses", Term("loss")),
+                ("Altman's Z-score", Z_SCORE),
+                ("retained earnings", RETAINED),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[],
+            &[],
+            &[
+                ("retained earnings", RETAINED),
+                (PASSAGE, Term("stock")),
+                (PASSAGE, Term("dividend")),
+                (PASSAGE, Term("declared")),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[
+                ("Z-score", Z_SCORE),
+                (PASSAGE, RETAINED),
+                (PASSAGE, TOTAL_ASSETS),
+            ],
+        ],
+        &[
+            RETAINED,
+            TOTAL_ASSETS,
+            Term("profit"),
+            Term("loss"),
+            Z_SCORE,
+            Term("stock"),
+            Term("dividend"),
+            Term("declared"),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("fraction_of_one"),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_third_ratio_names_each_term_it_uses() {
+    names_its_terms(
+        EBIT,
+        [
+            &[
+                (
+                    "earnings before interest and taxes",
+                    Term("earnings_before_interest_and_tax"),
+                ),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[
+                ("interest", INTEREST),
+                ("taxes", TAX),
+                ("loss", Term("loss")),
+                ("Altman's Z-score", Z_SCORE),
+                ("operating income", OPERATING_INCOME),
+                ("total assets", TOTAL_ASSETS),
+            ],
+            &[],
+            &[],
+            &[
+                ("interest", INTEREST),
+                ("taxes", TAX),
+                ("loss", Term("loss")),
+                ("total assets", TOTAL_ASSETS),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("operating income", OPERATING_INCOME),
+            ],
+            &[
+                ("Z-score", Z_SCORE),
+                (PASSAGE, Term("earnings_before_interest_and_tax")),
+                (PASSAGE, TOTAL_ASSETS),
+            ],
+        ],
+        &[
+            Term("earnings_before_interest_and_tax"),
+            TOTAL_ASSETS,
+            INTEREST,
+            TAX,
+            Term("loss"),
+            Z_SCORE,
+            OPERATING_INCOME,
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("fraction_of_one"),
+            Term("instant"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_on_total_assets_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_total_assets",
+        [&[("Total assets", TOTAL_ASSETS)], &[("loss", Term("loss"))]],
+        &[TOTAL_ASSETS, Term("loss")],
+    );
 }

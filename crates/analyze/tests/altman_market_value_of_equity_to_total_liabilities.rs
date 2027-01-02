@@ -9,6 +9,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -799,4 +800,170 @@ fn total_liabilities_of_zero_and_below_have_a_sentence_and_an_account_each() {
         assert!(account.contains("blank"), "{account}");
         assert!(account.contains("Altman's Z-score"), "{account}");
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+const TOTAL_ASSETS: ExplainedBy = ExplainedBy::Concept(Concept::TotalAssets);
+const TOTAL_LIABILITIES: ExplainedBy = ExplainedBy::Concept(Concept::TotalLiabilities);
+const PREFERRED: ExplainedBy = ExplainedBy::Concept(Concept::PreferredEquity);
+const OUTSTANDING: ExplainedBy = ExplainedBy::Concept(Concept::SharesOutstanding);
+const Z_SCORE: ExplainedBy = ExplainedBy::Metric("altman_z_score");
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[
+                ("market value", Term("market_capitalisation")),
+                ("equity", Term("equity")),
+                ("total liabilities", TOTAL_LIABILITIES),
+            ],
+            &[
+                ("common shares", Term("common")),
+                ("share price", Term("share_price")),
+                (PASSAGE, TOTAL_ASSETS),
+                (PASSAGE, Term("market_capitalisation")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("equity")),
+                (PASSAGE, Term("debt")),
+                (PASSAGE, TOTAL_LIABILITIES),
+                ("Altman's Z-score", Z_SCORE),
+                ("shares", Term("share")),
+                ("total liabilities", TOTAL_LIABILITIES),
+            ],
+            &[],
+            &[],
+            &[
+                ("shares", Term("share")),
+                ("share price", Term("share_price")),
+                ("preferred shares", PREFERRED),
+                ("banks", Term("bank")),
+                ("insurers", Term("insurer")),
+                ("investment companies", Term("investment_company")),
+                ("liabilities", TOTAL_LIABILITIES),
+            ],
+            &[
+                ("Z-score", Z_SCORE),
+                (PASSAGE, Term("market_capitalisation")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("equity")),
+                (PASSAGE, Term("book_value")),
+                (PASSAGE, TOTAL_LIABILITIES),
+            ],
+        ],
+        &[
+            Term("market_capitalisation"),
+            Term("equity"),
+            TOTAL_LIABILITIES,
+            Term("common"),
+            Term("share_price"),
+            TOTAL_ASSETS,
+            Term("market"),
+            Term("debt"),
+            Z_SCORE,
+            Term("share"),
+            PREFERRED,
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            Term("book_value"),
+            Term("fraction_of_one"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            OUTSTANDING,
+            Term("instant"),
+            Term("preferred_claim"),
+        ],
+    );
+}
+
+#[test]
+fn the_conditions_on_total_liabilities_name_each_term_they_use() {
+    a_condition_names_its_terms(
+        "zero_total_liabilities",
+        [
+            &[("Total liabilities", TOTAL_LIABILITIES)],
+            &[
+                ("shares", Term("share")),
+                ("balance sheet", Term("balance_sheet")),
+                ("Altman's Z-score", Z_SCORE),
+            ],
+        ],
+        &[
+            TOTAL_LIABILITIES,
+            Term("share"),
+            Term("balance_sheet"),
+            Z_SCORE,
+        ],
+    );
+    a_condition_names_its_terms(
+        "negative_total_liabilities",
+        [
+            &[("Total liabilities", TOTAL_LIABILITIES)],
+            &[("shares", Term("share")), ("Altman's Z-score", Z_SCORE)],
+        ],
+        &[TOTAL_LIABILITIES, Term("share"), Z_SCORE],
+    );
 }
