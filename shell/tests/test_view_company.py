@@ -3575,13 +3575,19 @@ class PickedFigureTest(_PageTest):
         for off in (20, 60, 90):
             self.table.setProperty("contentX", most - off)
             self.settle()
-            partly = self.cell("net_margin", _LAST)
+            partly = self.cell("gross_margin", _LAST)
             self.assertLess(partly.opacity(), 1)
+            self.assertGreater(partly.opacity(), 0)
+            at = partly.mapRectToItem(self.table, partly.boundingRect())
+            self.assertTrue(
+                self.table.boundingRect().contains(at.center()))
             with self.subTest(off=off):
                 self.assert_answers_nothing(partly)
 
     def test_a_drag_or_a_scroll_picks_nothing(self):
-        for company, cik in ((_PICKED, _LONG), (_COMPANIES[_ONE][-1], _ONE)):
+        # The one of a single year moves nowhere sideways, and a drag there is
+        # let go over the figure it began on.
+        for company, cik in ((_COMPANIES[_ONE][-1], _ONE), (_PICKED, _LONG)):
             self.open_picked(_SCORES, company, cik)
             for across, down in ((60, 0), (-60, 0), (0, 16), (0, -16)):
                 with self.subTest(cik=cik, across=across, down=down):
@@ -3714,7 +3720,10 @@ class PickedFigureTest(_PageTest):
                     self.put_away()
                     self.assertEqual(self.stood(), stood)
                 # And where the names were folded while it was read.
+                _press(self.view, cell)
+                self.settle()
                 self.fold()
+                self.put_away()
                 self.fold(False)
                 self.settle()
                 self.assertEqual(self.stood(), stood)
