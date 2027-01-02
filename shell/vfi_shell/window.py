@@ -54,7 +54,9 @@ def load(ranked: view_list.View | None = None,
         company: The company's model, where the caller has one that can ask
             for a company. A row picked in the list is handed to it.
         account: The account's model, where the caller has one that can be
-            told a figure. Without it the view says that none was picked.
+            told a figure. A figure picked on the company's page is told to
+            it. Without it the view says that none was picked, and no figure
+            can be.
 
     Returns:
         The view. Its status and errors say whether the file loaded.
@@ -70,6 +72,8 @@ def load(ranked: view_list.View | None = None,
         account = view_account.View()
     account.setParent(view)
     ranked.handedOn.connect(company.pick)
+    company.figurePicked.connect(account.tell)
+    company.figuresGone.connect(account.forget)
     view.setInitialProperties({
         "foldWords": FOLD_WORDS,
         "unfoldWords": UNFOLD_WORDS,

@@ -270,6 +270,7 @@ class WordsTest(unittest.TestCase):
         self.assertEqual(words.name, view_account.NAME)
         self.assertEqual(words.says, view_account.SAYS)
         self.assertIs(words.told, False)
+        self.assertIs(words.explains, False)
         self.assertEqual(words.figure, "")
         self.assertEqual(
             [words.about, words.outcomeRows, words.parts, words.terms],
@@ -731,6 +732,17 @@ class _InAMode:
         self.assertEqual(_says(self.account, "name"), ["Invented bare figure"])
         self.assertEqual(_seen(self.account, "figure"), [])
         self.assertEqual([row[0] for row in self.rows()], _PARTS)
+
+    def test_a_figure_forgotten_leaves_the_view_as_it_opened(self):
+        self.assertIs(self.model.explains, True)
+        self.tell("invented_margin", _absent(_NO_AMOUNT), _YEAR, _COMPANY)
+
+        self.model.forget()
+        self.settle()
+
+        self.assertEqual(
+            [text.property("text") for text in _texts(self.account)
+             if text.isVisible()], [view_account.NAME, view_account.SAYS])
 
     def test_another_figure_told_is_read_from_its_top(self):
         self.tell("invented_longest", _absent(_NO_AMOUNT))

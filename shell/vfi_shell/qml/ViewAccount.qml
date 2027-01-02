@@ -3,6 +3,7 @@ import QtQuick
 // A figure's account. What each thing is stands to the left, and what is said
 // of it to the right, in a column no wider than the look's measure. Everything
 // is one text under another, and the whole of it moves up and down together.
+// Where it is narrow, what each thing is stands over what is said of it.
 //
 // The only lengths worked out are where things stand.
 Item {
@@ -10,6 +11,9 @@ Item {
 
     required property Look look
     required property var view
+    property bool narrow: false
+    // The room that what each thing is takes from the words beside it.
+    readonly property real labelsRoom: narrow ? 0 : look.columnName
 
     // Another figure told is read from its top.
     readonly property var parts: view.parts
@@ -124,25 +128,29 @@ Item {
 
         required property Look look
         required property var handed
+        required property real labelsRoom
         required property real wordsWidth
         required property string quotedFromWords
 
         objectName: "entry"
         width: parent.width
-        height: Math.max(label.height, said.height)
+        height: Math.max(label.height, said.y + said.height)
 
         Label {
             id: label
 
             look: entry.look
-            width: look.columnName - look.spaceApart
+            width: entry.labelsRoom > 0
+                ? entry.labelsRoom - look.spaceApart : entry.wordsWidth
             text: entry.handed.label
         }
 
         Column {
             id: said
 
-            x: entry.look.columnName
+            x: entry.labelsRoom
+            y: entry.labelsRoom > 0 || entry.handed.label.length === 0
+                ? 0 : label.height
             width: entry.wordsWidth
             spacing: entry.look.spaceClose
 
@@ -165,6 +173,7 @@ Item {
         id: entries
 
         required property Look look
+        required property real labelsRoom
         required property real wordsWidth
         required property string quotedFromWords
 
@@ -173,6 +182,7 @@ Item {
 
             look: entries.look
             handed: modelData
+            labelsRoom: entries.labelsRoom
             wordsWidth: entries.wordsWidth
             quotedFromWords: entries.quotedFromWords
         }
@@ -182,7 +192,7 @@ Item {
         id: sheet
 
         readonly property real wordsWidth: Math.min(
-            account.look.measure, width - account.look.columnName)
+            account.look.measure, width - account.labelsRoom)
 
         objectName: "sheet"
         anchors.top: parent.top
@@ -198,7 +208,8 @@ Item {
             id: whole
 
             width: sheet.width
-            topPadding: account.look.spaceApart
+            topPadding: account.narrow
+                ? account.look.spaceClose : account.look.spaceApart
             bottomPadding: account.look.spaceApart
             spacing: account.look.spaceNear + account.look.spaceClose
 
@@ -226,6 +237,7 @@ Item {
             Entries {
                 model: account.view.about
                 look: account.look
+                labelsRoom: account.labelsRoom
                 wordsWidth: sheet.wordsWidth
                 quotedFromWords: account.view.quotedFromWords
             }
@@ -239,19 +251,28 @@ Item {
                     height: beneath.y + beneath.height
 
                     Label {
-                        anchors.baseline: figure.baseline
+                        id: label
+
+                        y: account.narrow
+                            ? 0 : figure.baselineOffset - baselineOffset
                         look: account.look
-                        width: look.columnName - look.spaceApart
+                        width: account.narrow
+                            ? sheet.wordsWidth
+                            : account.labelsRoom - look.spaceApart
                         text: account.view.figureLabel
                     }
 
                     // A field that takes no typing, so that the figure can be
-                    // selected and copied. It is as wide as the figure asks.
+                    // selected and copied. It is as wide as the figure asks,
+                    // and where there is less room the figure runs on beneath.
                     TextInput {
                         id: figure
 
                         objectName: "figure"
-                        x: account.look.columnName
+                        x: account.labelsRoom
+                        y: account.narrow ? label.height : 0
+                        width: Math.min(implicitWidth, sheet.width - x)
+                        wrapMode: TextInput.WrapAnywhere
                         readOnly: true
                         selectByMouse: true
                         text: account.view.figure
@@ -282,6 +303,7 @@ Item {
             Entries {
                 model: account.view.outcomeRows
                 look: account.look
+                labelsRoom: account.labelsRoom
                 wordsWidth: sheet.wordsWidth
                 quotedFromWords: account.view.quotedFromWords
             }
@@ -289,6 +311,7 @@ Item {
             Entries {
                 model: account.view.parts
                 look: account.look
+                labelsRoom: account.labelsRoom
                 wordsWidth: sheet.wordsWidth
                 quotedFromWords: account.view.quotedFromWords
             }
@@ -312,6 +335,7 @@ Item {
             Entries {
                 model: account.view.terms
                 look: account.look
+                labelsRoom: account.labelsRoom
                 wordsWidth: sheet.wordsWidth
                 quotedFromWords: account.view.quotedFromWords
             }
@@ -326,7 +350,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.right: parent.right
         anchors.rightMargin: account.look.spaceApart
-        anchors.topMargin: account.look.spaceApart
+        anchors.topMargin: whole.topPadding
         anchors.bottomMargin: account.look.spaceApart
         look: account.look
         over: sheet

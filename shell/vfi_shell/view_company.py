@@ -173,6 +173,8 @@ AND = " and "
 NO_CURRENCY = "No currency is held."
 PART_NO_CURRENCY = "{says}, and for a part no currency is held"
 
+PUT_AWAY = "Put this account away"
+
 CLOSES = "Year closing on"
 SLIDES = "Slide sideways for more years"
 
@@ -206,13 +208,13 @@ def _absent(words: list) -> dict:
 
 def _cell(outcome: dict | None) -> dict:
     """What stands for one figure at one year: the characters handed and
-    their signs, or words."""
+    their signs, or words. Whatever the engine gave has an account."""
     if outcome is None:
         return _absent([NOT_HELD])
     if outcome["state"] != "value":
-        return _absent([
+        return {"hasAccount": True, **_absent([
             _whole(reason["said"]) or view_list.REASON_NOT_WRITTEN
-            for reason in outcome["reasons"]])
+            for reason in outcome["reasons"]])}
     figure = outcome["figure"]
     notes = [{
         "otherSign": note["shape"] == "other_sign",
@@ -220,6 +222,7 @@ def _cell(outcome: dict | None) -> dict:
         "says": _whole(note["said"]) or view_list.NOTE_NOT_WRITTEN,
     } for note in outcome["notes"]]
     return {
+        "hasAccount": True,
         "absent": False,
         "text": figure["shorter"],
         "rounded": figure["states_another_number"],
@@ -362,6 +365,7 @@ def _rows(company: dict, metrics: list) -> dict:
     return {
         part: [
             {"name": _plain_name(metric["name"], metric["plain_name"]),
+             "metric": metric["name"],
              "cells": [_cell(year[metric["stated_at"]].get(metric["name"]))
                        for year in years],
              **({"drawn": _drawing(series[metric["name"]]["drawn"])}
@@ -416,6 +420,12 @@ class View(QObject):
     yearsChanged = Signal()
     rowsChanged = Signal()
     stepsChanged = Signal()
+    explainingChanged = Signal()
+    # A figure picked: its metric's name, the outcome as the engine gave it,
+    # the day its year closes on and the company's name.
+    figurePicked = Signal(str, object, str, str)
+    # The company a figure was picked of is shown no longer.
+    figuresGone = Signal()
 
     def __init__(self, parent=None, catalogue=None, ask=None, notice=""):
         """Holds no company until one is picked.
@@ -441,6 +451,7 @@ class View(QObject):
         self._engine_words = ""
         self._company = None
         self._part = STATEMENTS
+        self._explaining = False
         self._years = []
         self._rows = {part: [] for part in PARTS}
 
@@ -453,6 +464,8 @@ class View(QObject):
         self._start()
 
     def _start(self) -> None:
+        self.putAway()
+        self.figuresGone.emit()
         self._company = None
         self._engine_words = ""
         if self._ask is None:
@@ -500,11 +513,48 @@ class View(QObject):
 
     @Slot(str)
     def turnTo(self, part: str) -> None:
-        """Shows one of the five parts."""
+        """Shows one of the five parts. The figure explained is not under
+        another, so its account is put away."""
         if part != self._part:
+            self.putAway()
             self._part = part
             self.rowsChanged.emit()
             self.stateChanged.emit()
+
+    @Slot(str, str)
+    def explain(self, metric: str, closes: str) -> None:
+        """Hands on a figure to be explained beside the others: what the
+        engine gave for a metric at the year that closes on a day."""
+        (year,) = [year for year in self._company["years"]
+                   if year["closes_at"]["at"] == closes]
+        (stated_at,) = [entry["stated_at"]
+                        for entry in self._catalogue["metrics"]
+                        if entry["name"] == metric]
+        (period,) = [period for period in (year["year"], year["closes_at"])
+                     if period["shape"] == stated_at]
+        self.figurePicked.emit(
+            metric, _held_at(self._company, period)[metric], closes,
+            self._picked["company"]["name"].get("text", ""))
+        if not self._explaining:
+            self._explaining = True
+            self.explainingChanged.emit()
+
+    @Slot()
+    def putAway(self) -> None:
+        """Shows the figures with no account beside them."""
+        if self._explaining:
+            self._explaining = False
+            self.explainingChanged.emit()
+
+    @Property(bool, notify=explainingChanged)
+    def explaining(self) -> bool:
+        """Whether the account of a figure stands beside the figures."""
+        return self._explaining
+
+    @Property(str, constant=True)
+    def putAwayWords(self) -> str:
+        """What the press that puts the account away says it will do."""
+        return PUT_AWAY
 
     @Property(int, notify=stepsChanged)
     def steps(self) -> int:
