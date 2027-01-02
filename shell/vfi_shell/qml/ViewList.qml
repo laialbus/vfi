@@ -23,6 +23,7 @@ Item {
             all.push(rowKeys);
         return all;
     }
+    readonly property Item rows: rowKeys
 
     // Whether a key was held down still as the keyboard went astray. Such a
     // key does not press what the keyboard comes to.

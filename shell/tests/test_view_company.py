@@ -111,6 +111,13 @@ _BALANCES = (
 _PER_SHARE = ("earnings_per_share_diluted", "dividends_declared_per_share")
 _SHARES = ("diluted_shares_weighted_average", "shares_outstanding")
 
+# The most of a year, all of it being one, that comes into sight or goes as the
+# table moves by a pixel, where the years are of one width.
+_A_STEP_OF_SEEING = 0.012
+# Less than is seen, in pixels: Qt keeps where a thing drawn smaller stands in
+# few digits.
+_NOTHING = 1e-3
+
 # How far a colour as drawn may be from the one worked out, in each part, and
 # how far past a round corner, in pixels, the drawing softens its edge.
 _A_STEP_OF_COLOUR = 2
@@ -1238,6 +1245,8 @@ class _PageTest(unittest.TestCase):
     # the window is shown, and the page takes its height from the window's, so
     # no later word of the window's size changes what a test stands on.
     WINDOWS_TALL = 1
+    # Its width, where it is not the one it opens at.
+    WINDOWS_WIDE = None
 
     maxDiff = None
 
@@ -1268,7 +1277,8 @@ class _PageTest(unittest.TestCase):
         self.look = self.view.rootObject().findChild(QObject, "look")
         self.assertTrue(self.look.setProperty("mode", self.MODE.value))
         self.view.resize(
-            self.view.width(), self.WINDOWS_TALL * self.view.height())
+            self.WINDOWS_WIDE or self.view.width(),
+            self.WINDOWS_TALL * self.view.height())
         self.ranked.show(_listed())
         self.page = self.found("viewCompany")
         self.table = self.found("table")
@@ -1363,6 +1373,120 @@ class _PageTest(unittest.TestCase):
     def dates_in_sight(self):
         return [title for title in self.titles()
                 if title.parentItem().opacity() == 1]
+
+    def fold(self, away=True):
+        """Folds the names of the views away, or back into sight, and waits
+        until the room the years have changes no more."""
+        _press(self.view, self.found("fold"))
+        to = 0 if away else self.look.property("namesRoom")
+        self.turn_until(
+            lambda: self.found("side").width() == to,
+            "the names never came to rest")
+
+    def assert_years_go_by_degrees(self):
+        """Leads the table from its first place to its last, a pixel at a time.
+        At each, every text and every shape of a year seen at all stands within
+        what is left of that year's own place in the room, and so neither past
+        an edge nor over another year's. Gives the largest step that how much
+        of a year is seen takes."""
+        self.found("figures").setProperty("atLast", False)
+        begins, ends = self.across(self.found("yearsBed"))
+        room = ends - begins
+        heads = [title.parentItem() for title in self.titles()]
+        places = [(head.x(), head.x() + head.width()) for head in heads]
+        columns = list(zip(*(
+            _named(row, name) for row in self.rows()
+            for name in ("year", "plot") if _named(row, name))))
+        texts = [[title, *(text for item in items for text in _texts(item)
+                           if text.property("text"))]
+                 for title, items in zip(self.titles(), columns, strict=True)]
+        shapes = [[shape for item in items for shape in _shapes(item)]
+                  for items in columns]
+        # Where the keys lead the table: each year at the one edge, or the
+        # other.
+        stops = [at for left, right in places for at in (left, right - room)]
+        ways = []
+        for left, right in places:
+            past = [at - left for at in stops if at - left >= 1]
+            over = [right - room - at for at in stops
+                    if right - room - at >= 1]
+            ways.append((min([right - left, *past]),
+                         min([right - left, *over])))
+        most = self.table.property("contentWidth") - self.table.width()
+        largest, partly, before = 0, set(), None
+        for at in [*range(int(most) + 1), most]:
+            self.table.setProperty("contentX", at)
+            now = []
+            for number, (head, (left, right)) in enumerate(
+                    zip(heads, places)):
+                seen = head.opacity()
+                now.append(seen)
+                for item in columns[number]:
+                    self.assertEqual(item.opacity(), seen)
+                if right - left > room:
+                    self.assertEqual(seen, 1)
+                    self.assertEqual(
+                        self.across(head), (begins + left - at,
+                                            begins + right - at))
+                    continue
+                whole = left >= at and right <= at + room
+                if whole:
+                    self.assertEqual(seen, 1)
+                elif any(abs(at - stop) < _NOTHING for stop in stops):
+                    self.assertAlmostEqual(seen, 0)
+                if before:
+                    step = abs(seen - before[number])
+                    largest = max(largest, step)
+                    self.assertLessEqual(
+                        step, 2 / min(ways[number]) + _NOTHING)
+                if not seen:
+                    continue
+                if not whole:
+                    partly.add(number)
+                    self.assertLess(seen, 1)
+                edges = (max(begins, begins + left - at),
+                         min(ends, begins + right - at))
+                for item in columns[number]:
+                    self.assertAlmostEqual(
+                        self.across(item)[0], edges[0], delta=_NOTHING)
+                    self.assertAlmostEqual(
+                        self.across(item)[1], edges[1], delta=_NOTHING)
+                for item in texts[number] + shapes[number]:
+                    from_, to = self.across(item)
+                    if from_ < edges[0] - _NOTHING or to > edges[1] + _NOTHING:
+                        self.fail(
+                            f"{item.objectName()} at {at}: {from_} to {to} is "
+                            f"past {edges}")
+                # A column of a drawing is as tall as it ever is.
+                for shape in shapes[number]:
+                    self.assertAlmostEqual(
+                        shape.mapRectToScene(shape.boundingRect()).height(),
+                        shape.height(), delta=_NOTHING)
+            before = now
+        # Every year that the room does not hold at each place was met so.
+        self.assertEqual(partly, {
+            number for number, (left, right) in enumerate(places)
+            if right - left <= room
+            and (left <= most - 1 or right >= room + 1)})
+        return largest
+
+    def assert_unlike_years_are_never_cut(self, wider_than_the_room):
+        self.open(_WIDE)
+        for folded in (False, True):
+            if folded:
+                self.fold()
+            for part in view_company.PARTS:
+                self.go_to(part)
+                with self.subTest(part=part, folded=folded):
+                    self.assertGreater(self.assert_years_go_by_degrees(), 0)
+                    widths = {title.parentItem().width()
+                              for title in self.titles()}
+                    self.assertGreater(len(widths), 1)
+                    if not folded:
+                        self.assertIs(
+                            max(widths) > self.found("yearsBed").width(),
+                            wider_than_the_room)
+        self.assertEqual(self.said_by_the_qml(), [])
 
     def facts(self):
         said = []
@@ -2063,35 +2187,91 @@ class CompanyTest(_PageTest):
             self.engine.steps, [self.look.property("trendSteps")] * 2)
         self.assertEqual(self.look.property("trendSteps"), _STEPS)
 
-    def test_no_year_is_shown_in_part(self):
-        for part in (_TRENDS, _STATEMENTS):
-            with self.subTest(part=part):
-                self.assert_no_year_is_shown_in_part(part)
+    def test_a_year_goes_from_sight_by_degrees_and_is_never_cut(self):
+        for cik, closes in ((_LONG, _EIGHTEEN), (_CHANGED, _FIVE)):
+            self.open(cik)
+            for folded in (False, True):
+                if folded:
+                    self.fold()
+                for part in view_company.PARTS:
+                    self.go_to(part)
+                    with self.subTest(cik=cik, part=part, folded=folded):
+                        largest = self.assert_years_go_by_degrees()
+                        self.assertLessEqual(largest, _A_STEP_OF_SEEING)
+                        # Folded, the room holds all five of the few.
+                        self.assertIs(
+                            largest > 0, closes is _EIGHTEEN or not folded)
+            self.fold(away=False)
+        self.assertEqual(self.said_by_the_qml(), [])
 
-    def assert_no_year_is_shown_in_part(self, part):
-        self.open(part=part)
+    def test_years_of_unlike_widths_are_never_cut(self):
+        self.assert_unlike_years_are_never_cut(wider_than_the_room=False)
+
+    def test_how_a_year_goes_tells_nothing_of_its_figures(self):
+        gone = []
+        for cik in (_PRICE, _DRAWN):
+            self.open(cik)
+            self.found("figures").setProperty("atLast", False)
+            heads = [title.parentItem() for title in self.titles()]
+            places = []
+            for at in range(int(heads[0].width())):
+                self.table.setProperty("contentX", at)
+                places.append([(head.opacity(), self.across(head))
+                               for head in heads])
+            gone.append(places)
+        self.assertEqual(gone[0], gone[1])
+
+    def test_a_year_partly_gone_is_drawn_clear_of_the_edges(self):
+        """The picture itself: a year at each edge is drawn, paler than it is
+        whole, and nothing of it touches the edge."""
+        self.open(part=_SCORES)
         self.found("figures").setProperty("atLast", False)
-        begins, ends = self.across(self.found("yearsBed"))
-        for at in (0, 0.3, 0.77, 1):
-            self.table.setProperty("contentX", at * (
-                self.table.property("contentWidth") - self.table.width()))
-            self.assertFalse(self.view.grabWindow().isNull())
-            self.assertGreater(len(self.dates_in_sight()), 1)
-            for row in self.rows():
-                for year, title in zip(
-                        _named(row, "year"), self.titles(), strict=True):
-                    left, right = self.across(year)
-                    whole = left >= begins and right <= ends
-                    self.assertEqual(year.opacity(), 1 if whole else 0)
-                    self.assertEqual(
-                        title.parentItem().opacity(), year.opacity())
-                # A drawing moves with its years, and none of it is cut.
-                plots = _named(row, "plot")
-                self.assertEqual(
-                    len(plots), len(self.titles()) if part == _TRENDS else 0)
-                for plot, year in zip(plots, _named(row, "year")):
-                    self.assertEqual(self.across(plot), self.across(year))
-                    self.assertEqual(plot.opacity(), year.opacity())
+        begins, ends = map(round, self.across(self.found("yearsBed")))
+        ground = self.look.property("ground")
+        width = round(self.titles()[0].parentItem().width())
+        cells = [(number, cell) for row in self.rows()
+                 for number, cell in enumerate(_named(row, "year"))]
+        drawn = set()
+        for share in (0.1, 0.3, 0.5, 0.7):
+            self.table.setProperty("contentX", width + round(share * width))
+            image = self.view.grabWindow()
+            for number, cell in cells:
+                if not 0 < cell.opacity() < 1:
+                    continue
+                at = cell.mapRectToScene(cell.boundingRect()).toAlignedRect()
+                # Less the rule between two rows.
+                inked = [x for x in range(at.left(), at.right() + 1)
+                         if any(image.pixelColor(x, y) != ground
+                                for y in range(at.top() + 1, at.bottom() - 2))]
+                if inked:
+                    drawn.add((share, number == 1))
+                    self.assertGreater(min(inked), begins)
+                    self.assertLess(max(inked), ends - 1)
+        self.assertLessEqual({(0.1, True), (0.3, True), (0.7, False)}, drawn)
+
+    def test_what_is_on_a_row_s_line_stays_on_it_as_a_year_goes(self):
+        self.open()
+        self.found("figures").setProperty("atLast", False)
+        (closes,) = _named(self.found("dates"), "closes")
+        met = 0
+        for part in view_company.PARTS:
+            self.go_to(part)
+            for at in range(0, 200, 20):
+                self.table.setProperty("contentX", at)
+                for title in self.titles():
+                    self.assertAlmostEqual(
+                        self.line_of(title), self.line_of(closes),
+                        delta=_HALF_A_PIXEL)
+                for row in self.rows():
+                    (name,) = _named(row, "measure")
+                    for cell in _named(row, "year"):
+                        met += 0 < cell.opacity() < 1
+                        first = (_named(cell, "figure")
+                                 + _named(cell, "because"))[0]
+                        self.assertAlmostEqual(
+                            self.line_of(first), self.line_of(name),
+                            delta=_HALF_A_PIXEL)
+        self.assertGreater(met, 0)
 
     def test_the_years_in_sight_share_out_the_room_there_is(self):
         self.open()
@@ -2385,6 +2565,21 @@ class CompanyTest(_PageTest):
 
 class CompanyInTheDarkTest(CompanyTest):
     """The page in the dark mode: every test above, run again."""
+
+    MODE = Qt.ColorScheme.Dark
+
+
+class NarrowWindowTest(_PageTest):
+    """The page in a window so narrow that the widest years are wider than the
+    room they move in. Such a year is always shown, as it stands."""
+
+    WINDOWS_WIDE = 900
+
+    def test_a_year_wider_than_the_room_is_shown_and_no_other_is_cut(self):
+        self.assert_unlike_years_are_never_cut(wider_than_the_room=True)
+
+
+class NarrowWindowInTheDarkTest(NarrowWindowTest):
 
     MODE = Qt.ColorScheme.Dark
 
