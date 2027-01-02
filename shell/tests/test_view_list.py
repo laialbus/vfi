@@ -25,6 +25,7 @@ from PySide6.QtGui import (
     QKeyEvent,
     QKeySequence,
     QMouseEvent,
+    QWheelEvent,
 )
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
@@ -64,6 +65,7 @@ _STOPS_AT_MOST = 20
 # are Home and End with Control, and on a Mac those two alone, or an arrow with
 # Command. So the tests ask Qt for them, and send Home and End alone as well.
 _ALONE = Qt.KeyboardModifier.NoModifier
+_ARROWS = (Qt.Key.Key_Down, Qt.Key.Key_Up)
 
 
 def _given(standard, *named):
@@ -2170,6 +2172,249 @@ class ListTest(unittest.TestCase):
                         self.assertGreater(now, was + 1)
                     else:
                         self.assertLess(now, was - 1)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def open_on_no_stop(self, listed=None, folded=False, typed="",
+                        shorter_by=0, **how):
+        """Opens a list with the keyboard where the window opens with it, the
+        names of the views in sight or folded away, in a window that is active.
+        A wait closes the window, so none comes after."""
+        self.open(listed, tall=False, **how)
+        self.view.show()
+        self.view.resize(self.view.width(), self.view.height() - shorter_by)
+        self.model.narrow(typed)
+        self.fold_to(folded)
+        self.assertIsNotNone(self.app.focusWindow())
+        self.assert_on_no_stop()
+
+    def fold_to(self, folded):
+        frame = self.view.rootObject()
+        self.assertTrue(frame.setProperty("folded", folded))
+        room = 0 if folded else self.look.property("namesRoom")
+        since = QElapsedTimer()
+        since.start()
+        while self.found("side").width() != room:
+            self.assertLess(since.elapsed(), _GIVE_UP_AFTER_MS)
+            self.app.processEvents()
+        self.app.processEvents()
+        self.assertFalse(self.view.grabWindow().isNull())
+
+    def assert_on_no_stop(self):
+        self.assertTrue(self.view.rootObject().hasActiveFocus())
+        self.assertEqual(_underlined(self.view.rootObject()), [])
+
+    def assert_arrows_go_on(self, companies):
+        """Each arrow from here leads one company on, or one back."""
+        places = sorted(companies)
+        at = places.index(self.keyed_at())
+        for key, step in ((Qt.Key.Key_Down, 1), (Qt.Key.Key_Up, -1)):
+            at = max(0, min(len(places) - 1, at + step))
+            self.strike((key, _ALONE))
+            self.assertEqual(self.keyed_at(), places[at])
+            self.assert_row_keyed(companies[places[at]])
+
+    def test_an_arrow_on_no_stop_leads_to_the_first_company(self):
+        handed = []
+        # A Mac's arrows count as keys of the number pad.
+        for folded, held in ((False, Qt.KeyboardModifier.KeypadModifier),
+                             (True, _ALONE)):
+            for name, listed, typed in (
+                    ("with headings", _small(), ""),
+                    ("a heading first", _with_high_rows(1), ""),
+                    ("as long as the corpus", _at_the_corpus_s_size(), ""),
+                    ("narrowed, headings first", _small(), "company 4"),
+                    ("of one", _only(), "")):
+                for key in _ARROWS:
+                    with self.subTest(name, folded=folded, key=key):
+                        self.open_on_no_stop(listed, folded, typed)
+                        self.model.handedOn.connect(handed.append)
+                        companies = self.places_of_companies()
+                        self.strike((key, held))
+                        self.assertEqual(self.keyed_at(), min(companies))
+                        self.assert_row_keyed(companies[min(companies)])
+                        self.assertEqual(self.rows.property("first"), 0)
+                        self.assert_arrows_go_on(companies)
+                        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(handed, [])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_an_arrow_held_down_on_no_stop_goes_on_from_the_first_row(self):
+        for folded in (False, True):
+            with self.subTest(folded=folded):
+                self.open_on_no_stop(_at_the_corpus_s_size(), folded)
+                for at, repeats in enumerate((False, True, True, True), 1):
+                    _key(self.view, QEvent.Type.KeyPress, Qt.Key.Key_Down,
+                         repeats=repeats)
+                    self.assert_row_keyed(f"Invented Company {at}")
+
+    def test_an_arrow_on_no_stop_leads_to_where_a_pointer_scrolled(self):
+        for folded in (False, True):
+            for name, listed, shorter_by in (
+                    ("as long as the corpus", _at_the_corpus_s_size(), 0),
+                    ("with headings", _small(), 250),
+                    ("high rows", _with_high_rows(4), 100)):
+                for key in _ARROWS:
+                    for share in (0.5, 0.999):
+                        with self.subTest(name, folded=folded, key=key,
+                                          share=share):
+                            self.open_on_no_stop(
+                                listed, folded, shorter_by=shorter_by)
+                            self.assert_led_to_sight(key, share)
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_led_to_sight(self, key, share):
+        """Scrolled by its track, and led sideways, the list keeps no keyboard;
+        then an arrow leads to the first company wholly in sight."""
+        track = self.found("track")
+        at = track.mapToScene(QPointF(1, share * track.height()))
+        for kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove,
+                     QEvent.Type.MouseButtonRelease):
+            _pointer(self.view, kind, at, _HELD)
+        self.assertTrue(self.rows.setProperty(
+            "contentX", self.rows.property("contentWidth")
+            - self.rows.width()))
+        self.assertFalse(self.view.grabWindow().isNull())
+        self.assert_on_no_stop()
+        companies = self.places_of_companies()
+        down = self.rows.property("contentY")
+        self.assertGreater(down, 0)
+        self.assertNotIn(self.keyed_at(), self.places_in_sight())
+        first = [place for place in self.places_in_sight(whole=True)
+                 if place in companies][0]
+        self.strike((key, _ALONE))
+        self.assertEqual(self.keyed_at(), first)
+        self.assert_row_keyed(companies[first])
+        self.assertAlmostEqual(self.rows.property("contentY"), down)
+        self.assert_arrows_go_on(companies)
+
+    def test_an_arrow_on_no_stop_leads_to_the_row_left_while_in_sight(self):
+        for folded in (False, True):
+            for key in _ARROWS:
+                with self.subTest(folded=folded, key=key):
+                    self.open_on_no_stop(_at_the_corpus_s_size(), folded)
+                    # Part of the first row has gone by.
+                    self.assertTrue(self.rows.setProperty(
+                        "contentY", self.look.property("rowHeight") / 2))
+                    self.assertFalse(self.view.grabWindow().isNull())
+                    self.strike((key, _ALONE))
+                    self.assert_row_keyed("Invented Company 1")
+                    self.assertEqual(self.rows.property("first"), 0)
+
+    def test_a_pointer_on_the_rows_hands_them_no_keyboard(self):
+        for folded in (False, True):
+            with self.subTest(folded=folded):
+                self.open_on_no_stop(_at_the_corpus_s_size(), folded)
+                for row in self.companies_shown()[:3]:
+                    _rest(self.view, row)
+                    self.assert_on_no_stop()
+                at = self.rows.mapToScene(self.rows.boundingRect().center())
+                QCoreApplication.sendEvent(self.view, QWheelEvent(
+                    at, QPointF(self.view.mapToGlobal(at.toPoint())),
+                    QPoint(0, -200), QPoint(0, -240), _FREE, _ALONE,
+                    Qt.ScrollPhase.NoScrollPhase, False))
+                since = QElapsedTimer()
+                since.start()
+                while (self.rows.property("contentY") == 0
+                       or self.rows.property("moving")):
+                    self.assertLess(since.elapsed(), _GIVE_UP_AFTER_MS)
+                    self.app.processEvents()
+                self.assertFalse(self.view.grabWindow().isNull())
+                self.assert_on_no_stop()
+                self.strike((Qt.Key.Key_Down, _ALONE))
+                self.assertIn(
+                    self.keyed_at(), self.places_in_sight(whole=True))
+                self.assert_row_keyed(self.keyed())
+
+    def test_no_other_key_on_no_stop_leads_to_the_rows(self):
+        shift, control = (Qt.KeyboardModifier.ShiftModifier,
+                          Qt.KeyboardModifier.ControlModifier)
+        for folded in (False, True):
+            self.open_on_no_stop(_at_the_corpus_s_size(), folded)
+            at = self.keyed_at()
+            for key in (*self.FAR, *((arrow, held) for arrow in _ARROWS
+                                     for held in (shift, control)),
+                        *((key, _ALONE) for key in (
+                            Qt.Key.Key_Left, Qt.Key.Key_Right,
+                            Qt.Key.Key_Space, Qt.Key.Key_Return,
+                            Qt.Key.Key_Enter, Qt.Key.Key_Escape,
+                            Qt.Key.Key_J))):
+                with self.subTest(folded=folded, key=key):
+                    self.strike(key)
+                    self.assert_on_no_stop()
+                    self.assertEqual(self.keyed_at(), at)
+                    self.assertEqual(self.rows.property("contentY"), 0)
+            for way in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+                self.view.rootObject().forceActiveFocus()
+                _strike(self.view, way)
+                self.assertTrue(self.found("fold").hasActiveFocus())
+            self.assertEqual((self.engine.asked, self.model.pickedCik),
+                             ([], ""))
+
+    def test_an_arrow_in_the_field_is_the_field_s(self):
+        for folded in (False, True):
+            self.open_on_no_stop(_at_the_corpus_s_size(), folded)
+            typed = self.found("typed")
+            typed.setProperty("text", "invented")
+            self.app.processEvents()
+            self.assertTrue(self.rows.setProperty("contentY", 200))
+            typed.forceActiveFocus()
+            at = self.keyed_at()
+            typed.setProperty("cursorPosition", 4)
+            for key, cursor in (
+                    (Qt.Key.Key_Left, 3), (Qt.Key.Key_Left, 2),
+                    (Qt.Key.Key_Right, 3), (Qt.Key.Key_Down, None),
+                    (Qt.Key.Key_Up, None)):
+                with self.subTest(folded=folded, key=key):
+                    self.strike((key, _ALONE))
+                    if cursor is not None:
+                        self.assertEqual(
+                            typed.property("cursorPosition"), cursor)
+                    self.assertTrue(typed.hasActiveFocus())
+                    self.assertEqual(self.keyed(), "invented")
+                    self.assertEqual(self.keyed_at(), at)
+                    self.assertEqual(self.rows.property("contentY"), 200)
+
+    def test_an_arrow_on_a_title_or_a_press_of_the_list_does_nothing(self):
+        for folded in (False, True):
+            self.open_on_no_stop(_small(), folded, shorter_by=250)
+            # A list by one title that failed to be made again has them all.
+            self.model.rankBy(_METRICS[0][0])
+            for ended in (self.one_measure(),
+                          {"state": "failed", "words": "invented words"}):
+                self.engine.jobs[-1].ended = ended
+                self.model.poll()
+                self.app.processEvents()
+                if ended["state"] == "done":
+                    self.model.ask_for(_request())
+            self.assertFalse(self.view.grabWindow().isNull())
+            asked, at = len(self.engine.asked), self.keyed_at()
+            title = self.title(_METRICS[0][1]).parentItem().property("keys")
+            for name, stop in (("title", title), ("back", self.found("back")),
+                               ("again", self.found("again"))):
+                self.assertTrue(stop.isVisible())
+                stop.forceActiveFocus()
+                for key in _ARROWS:
+                    with self.subTest(folded=folded, on=name, key=key):
+                        self.strike((key, _ALONE))
+                        self.assertTrue(stop.hasActiveFocus())
+                        self.assertEqual(self.keyed_at(), at)
+                        self.assertEqual(self.rows.property("contentY"), 0)
+            self.assertEqual(len(self.engine.asked), asked)
+
+    def test_an_arrow_on_no_stop_does_nothing_where_no_company_is(self):
+        for folded in (False, True):
+            for name, listed, typed in (
+                    ("headings alone", _small(), "no company has this"),
+                    ("no row", _listed({"kind": "scored", "companies": []}),
+                     "")):
+                self.open_on_no_stop(listed, folded, typed)
+                for key in _ARROWS:
+                    with self.subTest(name, folded=folded, key=key):
+                        self.strike((key, _ALONE))
+                        self.assert_on_no_stop()
+                        self.assertEqual(self.keyed_at(), -1)
+                _strike(self.view, Qt.Key.Key_Tab)
+                self.assertTrue(self.found("fold").hasActiveFocus())
         self.assertEqual(self.said_by_the_qml(), [])
 
     def test_tab_leads_to_a_row_in_sight_where_a_pointer_scrolled_away(self):

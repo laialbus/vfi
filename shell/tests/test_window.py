@@ -8,6 +8,7 @@ from PySide6.QtCore import (
     Property,
     QCoreApplication,
     QDir,
+    QElapsedTimer,
     QEvent,
     QFile,
     QObject,
@@ -804,6 +805,105 @@ class FoldTest(_FrameCase):
         self.turn_until(
             lambda: self.places_shown() == ["listPlace"], "listPlace")
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def lead_to(self, place, folded):
+        """Turns the loop until one place alone is shown and the names are in
+        sight or folded away, and leaves the window active: a loop that is
+        ended closes it, and no arrow leads in one that is closed."""
+        width = 0 if folded else self.look.property("namesRoom")
+        self.view.show()
+        self.app.processEvents()
+        since = QElapsedTimer()
+        since.start()
+        while (self.side.width() != width
+               or self.places_shown() != [place]):
+            self.assertLess(since.elapsed(), _GIVE_UP_AFTER_MS)
+            self.app.processEvents()
+        self.assertFalse(self.view.grabWindow().isNull())
+        self.assertIsNotNone(self.app.focusWindow())
+
+    def shown_by_a_pointer(self, to, folded):
+        """Shows a view by a press of its name, then folds the names away or
+        leaves them, by a pointer too."""
+        if self.frame.property("folded"):
+            _press(self.view, self.fold)
+            (stays,) = self.places_shown()
+            self.lead_to(stays, False)
+        _press(self.view, self.found(to))
+        if folded:
+            _press(self.view, self.fold)
+        (place,) = [place for name, place, _, _ in _VIEWS if name == to]
+        self.lead_to(place, folded)
+
+    def assert_on_no_stop(self):
+        self.assertTrue(self.frame.hasActiveFocus())
+        self.assertEqual(_underlined(self.frame), [])
+
+    def test_an_arrow_leads_to_the_rows_once_the_list_s_name_is_pressed(self):
+        for folded in (False, True):
+            for before in ("toList", "toUpdate", "toCompany"):
+                for key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    with self.subTest(folded=folded, before=before, key=key):
+                        self.frame.forceActiveFocus()
+                        self.shown_by_a_pointer(before, False)
+                        self.shown_by_a_pointer("toList", folded)
+                        self.assert_on_no_stop()
+                        _strike(self.view, key)
+                        self.assertTrue(self.found("rowKeys").hasActiveFocus())
+                        self.assertEqual(
+                            _underlined(self.frame), ["Invented Company 0"])
+                        _strike(self.view, Qt.Key.Key_Down)
+                        self.assertEqual(
+                            _underlined(self.frame), ["Invented Company 1"])
+                        _strike(self.view, Qt.Key.Key_Up)
+                        self.assertEqual(
+                            _underlined(self.frame), ["Invented Company 0"])
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_an_arrow_on_no_stop_does_nothing_in_another_view(self):
+        rows = self.found("rows")
+        for folded in (False, True):
+            for to, place, _, _ in _VIEWS[1:]:
+                self.frame.forceActiveFocus()
+                self.shown_by_a_pointer(to, folded)
+                stood = rows.property("currentIndex"), rows.property("contentY")
+                for key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    with self.subTest(folded=folded, view=to, key=key):
+                        _strike(self.view, key)
+                        self.assert_on_no_stop()
+                        self.assertEqual(
+                            (rows.property("currentIndex"),
+                             rows.property("contentY")), stood)
+                        self.assertEqual(self.places_shown(), [place])
+                for way in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+                    self.frame.forceActiveFocus()
+                    _strike(self.view, way)
+                    self.assertTrue(self.fold.hasActiveFocus())
+        # Nor from the press on, while the list is still going from sight.
+        self.frame.forceActiveFocus()
+        self.shown_by_a_pointer("toList", False)
+        _press(self.view, self.found("toUpdate"))
+        self.assertTrue(rows.isVisible())
+        _strike(self.view, Qt.Key.Key_Down)
+        self.assert_on_no_stop()
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_an_arrow_on_a_stop_of_the_frame_does_nothing(self):
+        rows = self.found("rows")
+        for folded in (False, True):
+            self.shown_by_a_pointer("toList", folded)
+            names = [] if folded else [to for to, _, _, _ in _VIEWS]
+            for name in ("fold", "toOtherMode", *names):
+                self.found(name).forceActiveFocus()
+                for key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    with self.subTest(folded=folded, on=name, key=key):
+                        _strike(self.view, key)
+                        self.assertTrue(self.found(name).hasActiveFocus())
+                        self.assertEqual(rows.property("currentIndex"), 0)
+                        self.assertEqual(self.places_shown(), ["listPlace"])
+                        self.assertIs(self.frame.property("folded"), folded)
+                        self.assertEqual(
+                            self.look.property("mode"), self.MODE.value)
 
     def test_folding_leads_the_keyboard_from_a_name_to_the_fold(self):
         for to, _, _, _ in _VIEWS:

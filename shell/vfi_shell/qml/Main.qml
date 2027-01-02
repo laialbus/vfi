@@ -58,6 +58,16 @@ Rectangle {
         (at < 0 ? fold : stops[(at + stops.length - 1) % stops.length])
             .forceActiveFocus(Qt.BacktabFocusReason)
 
+    // A person who opens the list and presses an arrow is led to its rows, to
+    // the one Tab leads to. Once the keyboard is on a stop, an arrow is that
+    // stop's, and a key held down goes on from there.
+    Shortcut {
+        objectName: "toRows"
+        enabled: frame.at < 0 && frame.stops.includes(ranked.rows)
+        sequences: ["Up", "Down"]
+        onActivated: ranked.rows.forceActiveFocus(Qt.ShortcutFocusReason)
+    }
+
     // An item out of sight would keep the keyboard, and answer it. A key that
     // is held down still does not press what the keyboard comes to.
     onShownChanged: {
