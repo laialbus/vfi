@@ -87,6 +87,10 @@ const COMMISSION: Copy = (
     "Securities and Exchange Commission, ",
     "Question 102.07, May 17, 2016, https://www.sec.gov/corpfin/non-gaap-financial-measures",
 );
+const RECORD: Copy = (
+    "The tool's own accepted record of which filings may set a value, ",
+    "docs/adr/which-filings-may-set-a-value.md",
+);
 
 struct Expected {
     name: &'static str,
@@ -832,6 +836,161 @@ const EXPECTED: &[Expected] = &[
             ExplainedBy::Term("share"),
             ExplainedBy::Concept(Concept::SharesOutstanding),
         ],
+    },
+    Expected {
+        name: "gaap",
+        explanation: "GAAP stands for generally accepted accounting principles, which are the \
+          rules that a company's accounts are drawn up by in the United States. They say, for \
+          example, that a sale counts when it is made and not when it is paid for, and that a \
+          building is put down at what it cost, changed since for improvements and for age.",
+        source: "Damodaran's appendix on financial statements, which has <Generally accepted \
+          accounting principles (GAAPs) in the United States> ask for things such as buildings to \
+          be put down at <historical cost>, so changed. Of companies that anyone can buy a part \
+          of, it says that <Accounting principles require> a way of counting in which a sale \
+          belongs to <the period in which the good is sold>. That they are the rules accounts are \
+          drawn up by is the tool's own reading of what it says they ask for.",
+        places: &[
+            (APPENDIX, "printed page A2-5"),
+            (APPENDIX, "printed page A2-5"),
+            (APPENDIX, "printed page A2-12"),
+            (APPENDIX, "printed page A2-11"),
+        ],
+        named: &[ExplainedBy::Term("accounts")],
+    },
+    Expected {
+        name: "statement_of_cash_flows",
+        explanation: "The statement of cash flows is the part of a company's accounts that shows \
+          the cash that came in and the cash that went out over a period, such as a year. It keeps \
+          apart the cash from running the business, which is the operating cash flow, the cash \
+          from buying and selling things such as buildings and other companies, and the cash \
+          put in by owners and by those who lend to it, or paid back to them. Added together, \
+          these say why the company ended the period with more cash, or less, than it began with.",
+        source: "Damodaran's appendix on financial statements, which says that it gives the \
+          <sources and uses of cash> from <operating, investing, and financing activities> and \
+          explains <why the cash balance changed during the period>. That the first of these is \
+          what the tool calls operating cash flow is its own reading.",
+        places: &[
+            (APPENDIX, "printed page A2-3"),
+            (APPENDIX, "printed page A2-3"),
+            (APPENDIX, "printed page A2-4"),
+        ],
+        named: &[
+            ExplainedBy::Term("accounts"),
+            ExplainedBy::Concept(Concept::OperatingCashFlow),
+        ],
+    },
+    Expected {
+        name: "cash_flow",
+        explanation: "Cash flow is the cash that comes into a business over a period, less the \
+          cash that goes out, so it is above zero when more came in and below zero when more went \
+          out. It is not the same as profit, which counts a sale when it is made and not when it \
+          is paid for. Operating cash flow takes in only the cash from running the business, and \
+          free cash flow is that cash less what the company spends on property, equipment and \
+          software.",
+        source: "Damodaran's appendix on the time value of money, which says that <positive cash \
+          flows are called cash inflows and negative cash flows are called cash outflows>. His \
+          appendix on financial statements adds up <the cash flows during a period> to find how \
+          much more or less cash there is at its end. How it differs from profit, from operating \
+          cash flow and from free cash flow is the tool's own reading, and is what its entries for \
+          those say.",
+        places: &[
+            (APPENDIX_THREE, "printed page A3-2"),
+            (APPENDIX, "printed page A2-4"),
+        ],
+        named: &[
+            ExplainedBy::Term("profit"),
+            ExplainedBy::Concept(Concept::OperatingCashFlow),
+            ExplainedBy::Term("free_cash_flow"),
+        ],
+    },
+    Expected {
+        name: "return",
+        explanation: "A return is what money put into something earns, measured against how much \
+          was put in. It can be what a company makes on the money in its business, what a \
+          shareholder gets from dividends and from a rise in the price of the shares, or what \
+          someone is paid for lending. It is below zero when money is lost.",
+        source: "Damodaran's table of financial ratios, which counts both a rise in the price and \
+          <dividends or cash flow generated by an investment>, set against what was put in <at the \
+          start of the period>, and has one fall below zero when money is lost. His appendix on \
+          financial statements writes of <the returns being made> on what a company has put its \
+          money into. That what is paid for lending is one too is the tool's own reading.",
+        places: &[
+            (TABLE_READ_LAST, "row \"Annual Returns\""),
+            (TABLE_READ_LAST, "row \"Annual Returns\""),
+            (APPENDIX, "printed page A2-1"),
+        ],
+        named: &[
+            ExplainedBy::Term("shareholder"),
+            ExplainedBy::Term("dividend"),
+            ExplainedBy::Term("share"),
+            ExplainedBy::Term("cash_flow"),
+        ],
+    },
+    Expected {
+        name: "convertibles",
+        explanation: "Convertibles are a company's debt, or its preferred stock, of a kind that \
+          whoever holds it can choose to swap for a set number of the company's ordinary shares. \
+          Once it is swapped there are more shares, and each of them is a smaller part of the \
+          company. An option is different: whoever uses one pays for the shares then, while the \
+          money for a convertible was handed over at the start.",
+        source: "Damodaran's book on corporate finance, which says that the kind that is debt can \
+          be <converted into a predetermined number of shares, at the discretion of the \
+          bondholder>, and is <treated as debt until conversion>. It writes of <a \
+          convertible preferred stock> too. That this is swapped in the same way, that each share is then a \
+          smaller part, and how the two differ from an option, are the tool's own reading.",
+        places: &[
+            (CHAPTER_SEVEN, "printed page 12"),
+            (APPENDIX, "printed page A2-11"),
+            (CHAPTER_SEVEN, "printed page 83"),
+        ],
+        named: &[
+            ExplainedBy::Term("debt"),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            ExplainedBy::Term("share"),
+            ExplainedBy::Term("options"),
+        ],
+    },
+    Expected {
+        name: "estimate_of_value",
+        explanation: "An estimate of value is what a company, or one of its shares, is worked out \
+          to be worth, which need not be the price it sells for. The tool makes one from the cash \
+          a company's business brings in and another from its dividends, and in both, money that \
+          comes later is discounted, so that it counts for less. Each rests on what is supposed \
+          about years still to come, so it can turn out to be far off.",
+        source: "Damodaran's chapter on valuing companies, which says that <we estimate the value \
+          of any asset by discounting the expected cash flows on that asset>, and has one way to \
+          value a company's shares from <the present value of expected future dividends>. That the \
+          price can be another, and that an estimate can turn out to be far off, are the tool's \
+          own reading.",
+        places: &[
+            (CHAPTER_TWELVE, "printed page 1"),
+            (CHAPTER_TWELVE, "printed page 3"),
+        ],
+        named: &[
+            ExplainedBy::Term("share"),
+            ExplainedBy::Term("dividend"),
+            ExplainedBy::Term("discounted"),
+            ExplainedBy::Term("cash_flow"),
+        ],
+    },
+    Expected {
+        name: "report",
+        explanation: "A report, as the tool uses the word, is a document that gives a company's \
+          accounts to the Securities and Exchange Commission of the United States, for a year, for \
+          a quarter, or for the time in between when the company changes the day its year ends on. \
+          A corrected copy of one is a report too. A later report can give the amounts of an \
+          earlier period again, and some of them may have changed.",
+        source: "The tool's own record of which of the documents a company sends to the Commission \
+          may give its figures. Besides the yearly ones it has <quarterly reports, transition \
+          reports> and <corrections of those>, and it says that <next year's report still corrects \
+          last year's figure>. What time the report of a company that changes its year is for is \
+          the tool's own reading.",
+        places: &[
+            (RECORD, "\"In plain words\""),
+            (RECORD, "\"In plain words\""),
+            (RECORD, "\"In plain words\""),
+        ],
+        named: &[ExplainedBy::Term("accounts"), ExplainedBy::Term("quarter")],
     },
 ];
 
