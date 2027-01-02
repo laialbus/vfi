@@ -10,6 +10,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{
@@ -733,4 +734,172 @@ fn the_condition_at_a_loss_is_said_so_as_to_hold_for_every_metric_that_asks_it()
             assert!(!words.contains(of_some_alone), "{words}");
         }
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[],
+            &[
+                ("share", Term("share")),
+                ("earnings", Term("earnings")),
+                ("share price", Term("share_price")),
+            ],
+            &[
+                ("earnings", Term("earnings")),
+                (PASSAGE, Term("payout")),
+                ("profit", Term("profit")),
+                ("dividends", Term("dividend")),
+            ],
+            &[
+                ("earnings", Term("earnings")),
+                ("payout", Term("payout")),
+                ("profit", Term("profit")),
+                ("dividends", Term("dividend")),
+            ],
+            &[
+                (PASSAGE, Term("multiple")),
+                ("earnings", Term("earnings")),
+                ("forecast", Term("forecast")),
+                ("share price", Term("share_price")),
+                ("diluted", Term("diluted")),
+                ("options", Term("options")),
+                ("convertibles", Term("convertibles")),
+                ("shares", Term("share")),
+                ("earnings", Term("earnings")),
+                (
+                    "business the company has discontinued",
+                    Term("discontinued_business"),
+                ),
+                ("quarter", Term("quarter")),
+                ("loss", Term("loss")),
+                (PASSAGE, Term("earnings_per_share")),
+                ("share price", Term("share_price")),
+                ("shares", Term("share")),
+                ("split", Term("split")),
+                ("filings", Term("filing")),
+                ("currency", Term("currency")),
+            ],
+            &[
+                ("Valuation", Term("valuation")),
+                (PASSAGE, Term("market")),
+                (PASSAGE, Term("share_price")),
+                (PASSAGE, Term("earnings_per_share")),
+                ("earnings", Term("earnings")),
+                ("diluted", Term("diluted")),
+            ],
+        ],
+        &[
+            Term("share"),
+            Term("earnings"),
+            Term("share_price"),
+            Term("payout"),
+            Term("profit"),
+            Term("dividend"),
+            Term("multiple"),
+            Term("forecast"),
+            Term("diluted"),
+            Term("options"),
+            Term("convertibles"),
+            Term("discontinued_business"),
+            Term("quarter"),
+            Term("loss"),
+            Term("earnings_per_share"),
+            Term("split"),
+            Term("filing"),
+            Term("currency"),
+            Term("valuation"),
+            Term("market"),
+            Term("unadjusted_close"),
+            Term("valuation_date"),
+            Term("common"),
+            Term("filer"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_at_a_loss_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "negative_earnings_per_share_diluted",
+        [
+            &[("Earnings", Term("earnings")), ("share", Term("share"))],
+            &[
+                ("common share", Term("common")),
+                ("loss", Term("loss")),
+                ("share", Term("share")),
+                ("earnings", Term("earnings")),
+            ],
+        ],
+        &[
+            Term("earnings"),
+            Term("share"),
+            Term("common"),
+            Term("loss"),
+        ],
+    );
 }
