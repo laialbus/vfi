@@ -282,6 +282,7 @@ Rectangle {
                 anchors.fill: parent
                 look: theLook
                 view: frame.viewCompany
+                account: frame.viewAccount
             }
         }
 

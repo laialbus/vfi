@@ -1,14 +1,17 @@
 import QtQuick
 
 // One company's page: its head, the five parts it opens to, and beneath them
-// the figures of the part shown. Every text is one the model was handed or its
-// own words. The kinds of text are the list's, so that the two views read
-// alike.
+// the figures of the part shown. Where a figure is picked, its account stands
+// beside them, and the figures give it the room. Every text is one the model
+// was handed or its own words. The kinds of text are the list's, so that the
+// two views read alike.
 Item {
     id: page
 
     required property Look look
     required property var view
+    // What explains a figure that is picked.
+    required property var account
     // What the keyboard is led through, in the order it is read, for the frame
     // to pass over what is not in sight.
     readonly property list<Item> stops: {
@@ -17,7 +20,7 @@ Item {
             if (part.words)
                 all.push(part);
         }
-        all.push(again, figures.keys);
+        all.push(again, figures.keys, putAway);
         return all;
     }
 
@@ -213,12 +216,56 @@ Item {
         anchors.top: above.bottom
         anchors.bottom: foot.top
         anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.right: figures.givesRoom ? beside.left : parent.right
         anchors.topMargin: page.look.spaceNear
         look: page.look
         view: page.view
+        explains: page.account.explains
         visible: page.view.rows.length > 0
         onVisibleChanged: page.strayed()
+    }
+
+    // The account takes what two things of the look take together, or what the
+    // figures leave of the page.
+    Item {
+        id: beside
+
+        objectName: "beside"
+        anchors.top: figures.top
+        anchors.bottom: figures.bottom
+        anchors.right: parent.right
+        width: Math.max(
+            page.look.companyMeasure,
+            Math.min(page.look.fieldWidth + page.look.companyYear,
+                     page.width - figures.least))
+        visible: figures.givesRoom
+
+        Press {
+            id: putAway
+
+            objectName: "putAway"
+            anchors.left: parent.left
+            anchors.leftMargin: page.look.spaceNear
+            look: page.look
+            words: page.view.putAwayWords
+            onPressed: page.view.putAway()
+            onVisibleChanged: page.strayed()
+        }
+
+        Loader {
+            anchors.top: putAway.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: putAway.left
+            anchors.right: parent.right
+            active: beside.visible
+
+            sourceComponent: ViewAccount {
+                objectName: "accountBeside"
+                look: page.look
+                view: page.account
+                narrow: true
+            }
+        }
     }
 
     // What the mark of a rounded form means, said once for the whole page.

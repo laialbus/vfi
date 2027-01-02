@@ -5,8 +5,16 @@ run ends, and hands each one over whole. What each is, by its place, is the
 table at the head of `crates/boundary/src/stand_in_corpus.rs`. Nothing here
 asks a network for anything or opens a store of anyone's, and no sentence of
 the engine's is pinned, so that this holds with a part written and without.
+
+Run by the tests' runner, this file opens nothing a person must watch. Started
+by a person, from `shell/` and with the engine's module built, it opens the
+window on the page of an invented company, where a figure can be picked. A
+company's place may be given:
+
+    .venv/bin/python -m tests.test_view_company_over_the_engine
 """
 
+import sys
 import time
 import unittest
 
@@ -21,10 +29,10 @@ from PySide6.QtCore import (
     QTimer,
     qInstallMessageHandler,
 )
-from PySide6.QtGui import QGuiApplication, QKeyEvent
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
-from vfi_shell import view_company, view_list, window
+from vfi_shell import view_account, view_company, view_list, window
 
 _SETTLE_MS = 50
 _GIVE_UP_AFTER_S = 60
@@ -37,6 +45,28 @@ _MOST_TO_READ_ONE = 10
 # of them that hold a year.
 _PLACES = range(17, 29)
 _OF_NO_YEAR = (17, 18, 23)
+
+# Under Trends it has a figure, and an absence with its reason, in one row.
+_TO_OPEN = 19
+
+# The company that has a figure of each metric at each of its years, and under
+# each part one to pick, which no two of its years have alike, and another.
+_OF_EVERY_FIGURE = 24
+_TO_PICK = {
+    view_company.TRENDS: ("net_margin", "current_ratio"),
+    "Scores": ("altman_z_score", "altman_ebit_to_total_assets"),
+    "Valuation": ("price_to_sales", "price_to_common_book"),
+    "Dividend safety": ("dividend_coverage", "dividend_growth_rate"),
+}
+# An absence of the engine's own for each part, by its company and its metric.
+# The stand-in makes none under Scores or Dividend safety, so one from another
+# part is lent to a metric there, as the engine worded it.
+_ABSENCES = {
+    view_company.TRENDS: (21, "return_on_assets"),
+    "Scores": (21, "net_margin"),
+    "Valuation": (22, "price_to_earnings_per_share"),
+    "Dividend safety": (21, "gross_margin"),
+}
 
 _SHARES = ("diluted_shares_weighted_average", "shares_outstanding")
 
@@ -68,6 +98,29 @@ def _named(item, name):
 
 def _says(item, name):
     return [found.property("text") for found in _named(item, name)]
+
+
+def _press(view, at):
+    """Presses and lets go at a point of the window, as a pointer does."""
+    for kind, held in (
+            (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+            (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QCoreApplication.sendEvent(view, QMouseEvent(
+            kind, at, QPointF(view.mapToGlobal(at.toPoint())),
+            Qt.MouseButton.LeftButton, held, Qt.KeyboardModifier.NoModifier))
+
+
+class _Ended:
+    """A job that has ended with what it is given."""
+
+    def __init__(self, ended):
+        self._ended = ended
+
+    def is_finished(self):
+        return True
+
+    def take(self):
+        return self._ended
 
 
 def _strike(view, key):
@@ -138,8 +191,13 @@ class OverTheEngineTest(unittest.TestCase):
     def setUp(self):
         self.messages.clear()
         self.ranked = view_list.View(catalogue=self.catalogue)
-        self.model = view_company.View(catalogue=self.catalogue, ask=self.ask)
-        self.view = window.load(self.ranked, self.model)
+        self.open(self.ask)
+
+    def open(self, ask):
+        self.model = view_company.View(catalogue=self.catalogue, ask=ask)
+        self.view = window.load(
+            self.ranked, self.model,
+            view_account.View(catalogue=self.catalogue))
         self.assertEqual(self.view.status(), QQuickView.Status.Ready)
         self.view.show()
         frame = self.view.rootObject()
@@ -530,6 +588,118 @@ class OverTheEngineTest(unittest.TestCase):
                 words == view_company.NOT_HELD, outcome is None)
         return True
 
+    def outcome(self, company, metric, year):
+        """What the engine gave for a metric at one of a company's years, found
+        by the test's own way."""
+        (stated_at,) = [entry["stated_at"]
+                        for entry in self.catalogue["metrics"]
+                        if entry["name"] == metric]
+        held = company["years"][year]
+        period = held["closes_at" if stated_at == "instant" else "year"]
+        (outcome,) = [
+            outcome for at in company["results"] if at["period"] == period
+            for outcome in at["metrics"] if outcome["metric"] == metric]
+        return outcome
+
+    def test_a_figure_or_an_absence_picked_is_explained_as_handed(self):
+        company = self.company(_cik(_OF_EVERY_FIGURE))
+        last = len(company["years"]) - 1
+        for part, (figure, absent) in _TO_PICK.items():
+            # The years on either side have another, so none is taken for it.
+            written = [
+                self.outcome(company, figure, year)["figure"]["written"]
+                for year in (last - 2, last - 1, last)]
+            self.assertEqual(len(set(written)), len(written), part)
+            place, metric = _ABSENCES[part]
+            lent = self.outcome(self.company(_cik(place)), metric, 0)
+            self.assertEqual(lent["state"], "absent")
+            outcome = self.outcome(company, absent, last)
+            outcome.clear()
+            outcome.update(lent, metric=absent)
+        self.open(lambda cik, steps: _Ended(company))
+        self.model.pick({"company": company})
+        self.wait()
+        for part, (figure, absent) in _TO_PICK.items():
+            for metric, year in ((figure, last - 1), (absent, last)):
+                with self.subTest(part=part, metric=metric):
+                    self.assert_picked_is_explained(
+                        company, part, metric, year)
+
+    def test_an_absence_is_explained_where_the_engine_gave_it(self):
+        met = 0
+        for part, (place, metric) in _ABSENCES.items():
+            if metric in view_company.HEADINGS[part]:
+                company = self.company(_cik(place))
+                self.model.pick({"company": company})
+                self.wait()
+                with self.subTest(place=place, metric=metric):
+                    self.assert_picked_is_explained(company, part, metric, 0)
+                met += 1
+        self.assertGreater(met, 1)
+
+    def assert_picked_is_explained(self, company, part, metric, year):
+        """Scrolls a figure into sight and presses it, and holds that the
+        account beside it is of this metric, this year and this company, and
+        has the whole figure or each reason."""
+        self.model.putAway()
+        self.model.turnTo(part)
+        self.settle()
+        order = [entry["name"] for entry in self.catalogue["metrics"]
+                 if entry["name"] in view_company.HEADINGS[part]]
+        row = _named(self.page, "row")[order.index(metric)]
+        table, keys = (self.page.findChild(QQuickItem, name)
+                       for name in ("table", "tableKeys"))
+        cell = _named(row, "year")[year]
+        for _ in company["years"]:
+            at = cell.mapRectToItem(table, cell.boundingRect())
+            before = at.left() + 0.5 < self.look.property("companyMeasure")
+            if before or at.right() - 0.5 > table.width():
+                keys.forceActiveFocus()
+                _strike(self.view,
+                        Qt.Key.Key_Left if before else Qt.Key.Key_Right)
+        self.settle()
+        table.setProperty("contentY", min(
+            row.parentItem().y(), max(
+                0, table.property("contentHeight") - table.height())))
+        self.settle()
+        _press(self.view, self.middle_in_sight(cell, table))
+        self.settle()
+        self.settle()
+        (account,) = _named(self.page, "accountBeside")
+        outcome = self.outcome(company, metric, year)
+        (entry,) = [entry for entry in self.catalogue["metrics"]
+                    if entry["name"] == metric]
+        self.assertEqual(_says(account, "name"), [_whole(
+            entry["plain_name"],
+            view_list.NAME_NOT_WRITTEN.format(name=metric))])
+        rows = [(*_says(row, "label"), _says(row, "words"))
+                for row in _named(account, "entry")]
+        self.assertEqual(rows[:2], [
+            (view_account.COMPANY, [company["name"]["text"]]),
+            (view_company.CLOSES,
+             [company["years"][year]["closes_at"]["at"]])])
+        if outcome["state"] == "value":
+            self.assertEqual(
+                _says(account, "figure"), [outcome["figure"]["written"]])
+            return
+        self.assertEqual(_says(account, "figure"), [])
+        said = [_whole(reason["said"], view_list.REASON_NOT_WRITTEN)
+                for reason in outcome["reasons"]]
+        self.assertEqual(
+            [words[0] for _, words in rows[2:2 + len(said)]], said)
+
+    def middle_in_sight(self, cell, table):
+        """The middle of what is in sight of a cell. The words of an absence
+        can be higher than the table, and how high is the font's to say."""
+        at = cell.mapRectToItem(table, cell.boundingRect())
+        seen = at.intersected(table.boundingRect())
+        self.assertAlmostEqual(seen.width(), at.width(), delta=0.5)
+        self.assertGreaterEqual(
+            seen.height() + 0.5,
+            min(at.height(), self.look.property("rowHeight")))
+        self.assertGreaterEqual(at.top() + 0.5, 0)
+        return table.mapToScene(seen.center())
+
     def test_every_row_and_year_comes_into_sight_by_the_keyboard(self):
         table, keys = (self.page.findChild(QQuickItem, name)
                        for name in ("table", "tableKeys"))
@@ -630,5 +800,34 @@ class OverTheEngineTest(unittest.TestCase):
         self.assertEqual(_named(self.page, "row"), [])
 
 
+def main() -> int:
+    """Opens the window on the page of an invented company.
+
+    Returns:
+        The exit status: the event loop's, or 1 where the QML did not load.
+    """
+    app = QGuiApplication(sys.argv)
+    catalogue = _ended(vfi_boundary.catalogue())
+    folder = QTemporaryDir()
+    kept = _ended(vfi_boundary.stand_in_corpus(folder.path(), _COMPANIES))
+
+    def ask(cik, steps):
+        return vfi_boundary.company(
+            kept["store"], kept["journal"], cik, _DIGITS, steps)
+
+    company = view_company.View(catalogue=catalogue, ask=ask)
+    view = window.load(
+        company=company, account=view_account.View(catalogue=catalogue))
+    if view.status() != QQuickView.Status.Ready:
+        return 1
+    frame = view.rootObject()
+    (place,) = sys.argv[1:] or [_TO_OPEN]
+    company.pick({"company": _ended(ask(_cik(int(place)), company.steps))})
+    company.turnTo(view_company.TRENDS)
+    frame.setProperty("shown", frame.findChild(QQuickItem, "companyPlace"))
+    view.show()
+    return app.exec()
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sys.exit(main())

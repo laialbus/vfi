@@ -12,6 +12,11 @@ import QtQuick
 // read with its first digits cut away. The columns of a drawing grow narrower
 // and no shorter.
 //
+// A year's figure of a row, or the words of its absence, can be picked with a
+// pointer while the year is whole in sight. The one explained stays in sight as
+// the room changes, until a person moves the table, and once its account is put
+// away the table stands where it stood.
+//
 // The only lengths worked out are where things stand. No text of a figure is
 // read. A column of a drawing is as tall as the steps handed, on the side of
 // the zero line handed.
@@ -23,6 +28,8 @@ Item {
 
     required property Look look
     required property var view
+    // Whether what a figure is picked for can be shown.
+    property bool explains: false
 
     readonly property var years: view.years
     readonly property string part: view.part
@@ -41,12 +48,85 @@ Item {
     property bool atLast: true
     // What the keyboard is led to.
     readonly property Item keys: byKeys
+    // The least room that shows the year held whole beside the names.
+    readonly property real least:
+        look.companyMeasure
+        + (columns.count > held.year && held.year >= 0
+            ? columns.itemAt(held.year)?.asks ?? 0 : look.companyYear)
+        + look.trackAround + look.trackWidth + look.spaceClose
+
+    // Where the table stands, by what is in sight and not by a length, since
+    // the years and the rows take other lengths in another room.
+    component Standing: QtObject {
+        property bool atLast: false
+        // A year by its place, none where below zero, and how far past the
+        // edge of the room it ends.
+        property int year: -1
+        property real past: 0
+        // A row by its place, and how far down from the top in sight it begins.
+        property int row: -1
+        property real down: 0
+    }
+
+    // Where the table is held, until a person moves it.
+    Standing {
+        id: held
+    }
+
+    // Where a person last had it, for when the account is put away.
+    Standing {
+        id: before
+    }
+
+    // Whether the figures give the account its room. It changes only once it is
+    // noted where the table stood.
+    property bool givesRoom: false
+    readonly property bool explaining: view.explaining
+
+    // What a person moved since it was held is noted where it stands.
+    signal noted()
+
+    onNoted: {
+        if (held.year < 0) {
+            before.atLast = atLast;
+            for (let at = 0; at < columns.count; ++at) {
+                const head = columns.itemAt(at);
+                if (at > 0 && head.x >= table.contentX + room)
+                    break;
+                before.year = at;
+                before.past = head.x + head.width - room - table.contentX;
+            }
+        }
+        if (held.row < 0) {
+            for (let at = 0; at < entries.count; ++at) {
+                const entry = entries.itemAt(at);
+                before.row = at;
+                before.down = entry.y - table.contentY;
+                if (entry.y + entry.height > table.contentY)
+                    break;
+            }
+        }
+    }
+    onExplainingChanged: {
+        if (!explaining) {
+            noted();
+            held.past = before.past;
+            held.year = before.atLast ? -1 : before.year;
+            held.down = before.down;
+            held.row = before.row;
+            atLast = before.atLast;
+        }
+        givesRoom = explaining;
+    }
 
     onYearsChanged: {
+        held.year = -1;
+        held.row = -1;
         atLast = true;
         byKeys.row = 0;
     }
     onPartChanged: {
+        held.row = -1;
         table.contentY = 0;
         byKeys.row = 0;
     }
@@ -147,12 +227,63 @@ Item {
         // Where the text of a figure on that line ends, down the row.
         required property real under
         required property string besideWords
+        // Whether it can be picked, where it stands.
+        required property bool answers
+
+        signal picked()
 
         objectName: "year"
         height: Math.max(
             look.rowHeight,
             words.height > 0
                 ? words.y + words.height + look.spaceNear : 0)
+
+        HoverHandler {
+            id: over
+
+            enabled: year.answers
+        }
+
+        // Made while it is shown alone, so that the table moves lightly. It is
+        // clear of the line above the figures and of the one below.
+        Loader {
+            anchors.fill: parent
+            anchors.topMargin: year.look.rule
+            anchors.bottomMargin: year.look.rule
+            active: over.hovered && year.answers
+
+            sourceComponent: Press {
+                enabled: false
+                look: year.look
+                rested: true
+            }
+        }
+
+        // A drag that the table cannot follow is no press either.
+        MouseArea {
+            property real fromX: 0
+            property real fromY: 0
+            property bool dragged: false
+
+            objectName: "pick"
+            anchors.fill: parent
+            enabled: year.answers
+            cursorShape: Qt.PointingHandCursor
+            onPressed: {
+                fromX = mouseX;
+                fromY = mouseY;
+                dragged = false;
+            }
+            onPositionChanged: {
+                if (Math.max(Math.abs(mouseX - fromX), Math.abs(mouseY - fromY))
+                        >= drag.threshold)
+                    dragged = true;
+            }
+            onClicked: {
+                if (!dragged)
+                    year.picked();
+            }
+        }
 
         ViewList.Cell {
             id: cell
@@ -385,12 +516,15 @@ Item {
                             xScale: head.size
                         }
 
-                        look: figures.look
-                        says: modelData
-                        width: Math.max(
-                            figures.yearWidth,
+                        // The least it takes, whatever the room.
+                        readonly property real asks: Math.max(
+                            look.companyYear,
                             widest.implicitWidth + look.signRoom
                             + look.spaceNear)
+
+                        look: figures.look
+                        says: modelData
+                        width: Math.max(figures.yearWidth, asks)
                         opacity: seen
                         transform: Scale {
                             origin.x: head.held
@@ -438,8 +572,11 @@ Item {
         contentHeight: rows.height
         onHeightChanged: byKeys.sought()
         onContentHeightChanged: byKeys.sought()
-        onMovingHorizontallyChanged:
-            figures.atLast = !movingHorizontally && atXEnd
+        onMovingHorizontallyChanged: {
+            held.year = -1;
+            figures.atLast = !movingHorizontally && atXEnd;
+        }
+        onMovingVerticallyChanged: held.row = -1
 
         // The rows stand still sideways, and the years within them move.
         Column {
@@ -602,10 +739,34 @@ Item {
                                         line: figures.line
                                         under: first.y + first.height
                                         besideWords: figures.view.besideWords
+                                        // Less than a pixel is not seen to be
+                                        // gone.
+                                        answers: figures.explains
+                                            && (modelData.hasAccount ?? false)
+                                            && (column?.out ?? 1) < 1
                                         handed: modelData
                                         width: column?.width ?? 0
                                         opacity: column?.seen ?? 0
                                         transform: column?.ofCells ?? []
+                                        // The one picked first comes to stand
+                                        // at the edge nearest its account, and
+                                        // each after it where it stood.
+                                        onPicked: {
+                                            figures.noted();
+                                            held.past = figures.givesRoom
+                                                ? column.x + column.width
+                                                  - figures.room
+                                                  - table.contentX
+                                                : 0;
+                                            held.year = index;
+                                            held.down =
+                                                entry.y - table.contentY;
+                                            held.row = entry.index;
+                                            figures.atLast = false;
+                                            figures.view.explain(
+                                                entry.modelData.metric,
+                                                figures.years[index]);
+                                        }
                                     }
                                 }
                             }
@@ -669,6 +830,7 @@ Item {
             }
         }
         onReached: {
+            held.row = -1;
             const entry = entries.itemAt(row);
             if (entry && entry.height > table.height)
                 table.contentY = Math.max(
@@ -677,7 +839,8 @@ Item {
                 sought();
         }
         onSought: {
-            const entry = activeFocus ? entries.itemAt(row) : null;
+            const entry = activeFocus && held.row < 0
+                ? entries.itemAt(row) : null;
             if (!entry)
                 return;
             const begins = entry.y;
@@ -687,6 +850,7 @@ Item {
                 Math.min(table.contentY, Math.max(begins, ends)));
         }
         onMoved: {
+            held.row = -1;
             if (byPage)
                 met();
             const entry = entries.itemAt(row);
@@ -748,6 +912,7 @@ Item {
                 }
             }
             if (to !== from) {
+                held.year = -1;
                 figures.atLast = false;
                 table.contentX = to;
                 figures.atLast = table.atXEnd;
@@ -831,6 +996,50 @@ Item {
         restoreMode: Binding.RestoreNone
     }
 
+    // The year held, with the one explained kept whole in sight. One wider than
+    // the room shows the end that its figure stands at.
+    Binding {
+        target: table
+        property: "contentX"
+        value: {
+            const head = columns.count > held.year
+                ? columns.itemAt(held.year) : null;
+            if (!head)
+                return 0;
+            const ends = head.x + head.width - figures.room;
+            const at = figures.givesRoom
+                ? Math.max(ends, Math.min(head.x, ends - held.past))
+                : ends - held.past;
+            return Math.max(
+                0, Math.min(table.contentWidth - table.width, at));
+        }
+        when: held.year >= 0 && columns.count > held.year
+        restoreMode: Binding.RestoreNone
+    }
+
+    // The row held, with the one explained kept in sight, or its name where it
+    // is higher than what is.
+    Binding {
+        target: table
+        property: "contentY"
+        value: {
+            const entry = entries.count > held.row
+                ? entries.itemAt(held.row) : null;
+            if (!entry)
+                return 0;
+            const least = entry.y - table.height
+                + Math.min(entry.height,
+                           Math.max(table.height, entry.nameEnds));
+            const at = figures.givesRoom
+                ? Math.max(least, Math.min(entry.y, entry.y - held.down))
+                : entry.y - held.down;
+            return Math.max(
+                0, Math.min(table.contentHeight - table.height, at));
+        }
+        when: held.row >= 0 && entries.count > held.row
+        restoreMode: Binding.RestoreNone
+    }
+
     Track {
         id: track
 
@@ -842,6 +1051,15 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: figures.look.spaceClose
         anchors.bottomMargin: figures.look.spaceClose
+    }
+
+    // A press on the track moves the rows. It is seen here and left to it.
+    Item {
+        anchors.fill: track
+
+        PointHandler {
+            onActiveChanged: held.row = -1
+        }
     }
 
     // Where the years in sight stand among them all, and a way to move
@@ -936,7 +1154,10 @@ Item {
                     0, Math.min(1, (mouseX - middle.x) / thumb.travel))
 
                 anchors.fill: parent
-                onPressed: figures.atLast = false
+                onPressed: {
+                    held.year = -1;
+                    figures.atLast = false;
+                }
                 onReleased: figures.atLast = table.atXEnd
             }
 

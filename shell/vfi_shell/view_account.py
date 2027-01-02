@@ -11,7 +11,7 @@ What it shows is view 3 of
 docs/adr/what-each-view-shows-and-how-it-is-laid-out.md.
 """
 
-from PySide6.QtCore import Property, QObject, Signal
+from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from vfi_shell import view_company, view_list
 
@@ -190,6 +190,13 @@ class View(QObject):
         self._parts = []
         self._terms = []
 
+    @Slot()
+    def forget(self) -> None:
+        """Explains no figure, until another is told."""
+        self._forget()
+        self.toldChanged.emit()
+
+    @Slot(str, object, str, str)
     def tell(self, metric: str, outcome: dict | None = None, year: str = "",
              company: str = "") -> None:
         """Shows the account of a figure.
@@ -245,6 +252,11 @@ class View(QObject):
     def says(self) -> str:
         """That no figure was told."""
         return SAYS
+
+    @Property(bool, constant=True)
+    def explains(self) -> bool:
+        """Whether a figure can be told."""
+        return self._catalogue is not None
 
     @Property(bool, notify=toldChanged)
     def told(self) -> bool:

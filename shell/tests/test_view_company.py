@@ -40,7 +40,7 @@ from PySide6.QtGui import (
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 
-from vfi_shell import view_company, view_list, window
+from vfi_shell import view_account, view_company, view_list, window
 
 _SETTLE_MS = 100
 _LOOK_EVERY_MS = 10
@@ -172,8 +172,26 @@ def _catalogue(written=True, metrics=None, concepts=None):
     }
 
 
+# What a rounded form leaves out of the figure as written.
+_CUT_OFF = "0417"
+
+
+def _explaining():
+    """A catalogue that a figure's account can be made of too."""
+    catalogue = _catalogue()
+    return {
+        **catalogue, "terms": [], "settings": [], "conditions": [],
+        "metrics": [
+            {**metric, "meaning": f"Invented form of {metric['name']}.",
+             **{part: _written(f"Invented: {part} of {metric['name']}. " * 9)
+                for part in view_account.PARTS},
+             "terms_named": []} for metric in catalogue["metrics"]],
+        "reasons": [{"name": "invented", "account": _written(
+            "Invented: the longer account of a reason."), "shapes": []}]}
+
+
 def _figure(shorter, rounded=False):
-    return {"written": "invented", "shorter": shorter,
+    return {"written": shorter + _CUT_OFF * rounded, "shorter": shorter,
             "states_another_number": rounded}
 
 
@@ -1228,13 +1246,29 @@ class ModelTest(unittest.TestCase):
             self.assertEqual(
                 view.years, [f"{year}-12-31" for year in _FIVE])
 
+    def test_a_figure_picked_is_handed_on_as_the_engine_gave_it(self):
+        view = self.open()
+        handed = []
+        view.figurePicked.connect(lambda *told: handed.append(told))
+        for name in _METRICS:
+            for year in (_LAST - 2, _LAST):
+                outcome = _handed(_COMPANIES[_LONG][-1], name, _EIGHTEEN[year])
+                view.explain(name, f"{_EIGHTEEN[year]}-12-31")
+                self.assertEqual(handed.pop(), (
+                    name, outcome, f"{_EIGHTEEN[year]}-12-31",
+                    _COMPANIES[_LONG][0]))
+                self.assertIs(view.explaining, True)
+        view.putAway()
+        self.assertIs(view.explaining, False)
+        self.assertEqual(handed, [])
+
     def test_dividend_safety_is_its_measures_and_no_verdict(self):
         view = self.open(_PRICE)
         view.turnTo(_DIVIDENDS)
         self.assertEqual(len(view.rows), 13)
         self.assertEqual(view.says, "")
         for row in view.rows:
-            self.assertEqual(set(row), {"name", "cells"})
+            self.assertEqual(set(row), {"name", "metric", "cells"})
 
 
 class _PageTest(unittest.TestCase):
@@ -1270,7 +1304,8 @@ class _PageTest(unittest.TestCase):
         self.ranked = view_list.View(catalogue=_catalogue())
         self.model = view_company.View(
             catalogue=_catalogue(), ask=self.engine.ask, notice=_NOTICE)
-        self.view = window.load(self.ranked, self.model)
+        self.account = self.explainer()
+        self.view = window.load(self.ranked, self.model, self.account)
         errors = [error.toString() for error in self.view.errors()]
         self.assertEqual(errors, [], "\n".join(errors))
         self.assertEqual(self.view.status(), QQuickView.Status.Ready)
@@ -1284,6 +1319,10 @@ class _PageTest(unittest.TestCase):
         self.table = self.found("table")
         self.view.show()
         self.settle()
+
+    def explainer(self):
+        """What a figure picked is explained by, where there is one."""
+        return None
 
     def settle(self):
         """Turns the event loop, then draws: a view lays out as it draws."""
@@ -1487,6 +1526,112 @@ class _PageTest(unittest.TestCase):
                             max(widths) > self.found("yearsBed").width(),
                             wider_than_the_room)
         self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_round(self, shape, colour):
+        """A shape has the look's round corners: each shows what is behind the
+        shape, and between them it is drawn in its colour."""
+        self.assertEqual(
+            shape.property("radius"), self.look.property("roundness"))
+        at = shape.mapRectToScene(shape.boundingRect()).toAlignedRect()
+        image = self.view.grabWindow()
+        ground = self.look.property("ground")
+        for x in (at.left(), at.right()):
+            for y in (at.top(), at.bottom()):
+                self.assertTrue(_nearer(
+                    image.pixelColor(x, y), ground, colour), (x, y))
+        # An edge that falls between two pixels is seen in one of them.
+        self.assertTrue(any(
+            _nearer(image.pixelColor(at.center().x(), y), colour, ground)
+            for y in (at.bottom(), at.bottom() - 1)))
+
+    def assert_background(self, sign, was, before, within):
+        """The one thing drawn for a pointer is a background in the look's
+        tint with round corners: no line stands on its edge, each corner shows
+        what is behind it, and no text is there to be cut."""
+        now = self.view.grabWindow()
+        (background,) = [shape for shape in _shapes(self.view.contentItem())
+                         if shape not in before]
+        tint = self.look.property("restedTint")
+        alpha = self.look.property("restedAlpha")
+        self.assertEqual(background.property("color"), tint)
+        self.assertEqual(background.opacity(), alpha)
+        radius = background.property("radius")
+        self.assertGreater(radius, 0)
+        shape = sign.toAlignedRect()
+        # Where the ground alone was, the outermost line of it is the tint laid
+        # over the ground, as all of it is, but for its corners.
+        ground = self.look.property("ground")
+        laid = 0
+        keeps = int(radius) + 1
+        # A side that falls between two pixels is read in from its soft edge.
+        whole = shape.adjusted(*(
+            step * (side != round(side)) for step, side in zip(
+                (1, 1, -1, -1), sign.getCoords())))
+        across = range(whole.left() + keeps, whole.right() - keeps)
+        down = range(whole.top() + keeps, whole.bottom() - keeps)
+        for x, y in (*((x, y) for x in across
+                       for y in (whole.top(), whole.bottom())),
+                     *((x, y) for y in down
+                       for x in (whole.left(), whole.right()))):
+            if (not within.contains(QPointF(x, y))
+                    or not now.rect().contains(QPoint(x, y))
+                    or was.pixelColor(x, y) != ground):
+                continue
+            laid += 1
+            for part, under, over in zip(
+                    now.pixelColor(x, y).getRgb(), ground.getRgb(),
+                    tint.getRgb()):
+                self.assertAlmostEqual(
+                    part, over * alpha + under * (1 - alpha),
+                    delta=_A_STEP_OF_COLOUR, msg=(x, y))
+        self.assertGreater(laid, 0)
+        cut = set()
+        for x_from, x_step in ((shape.left(), 1), (shape.right(), -1)):
+            for y_from, y_step in ((shape.top(), 1), (shape.bottom(), -1)):
+                for along in range(int(radius)):
+                    for up in range(int(radius)):
+                        off = ((radius - along - 0.5) ** 2
+                               + (radius - up - 0.5) ** 2) ** 0.5
+                        at = QPoint(
+                            x_from + along * x_step, y_from + up * y_step)
+                        if (off > radius + _PAST_A_CORNER
+                                and within.contains(QPointF(at))
+                                and now.rect().contains(at)):
+                            cut.add((x_from, y_from))
+                            self.assertEqual(
+                                now.pixelColor(at), ground, at)
+        # A thing half out of sight shows the corners of the other half.
+        self.assertGreaterEqual(len(cut), 2)
+
+    def assert_answers(self, thing, stands=None, within=None):
+        """A thing shows the one sign in sight while a pointer rests on it, and
+        is drawn as it was once the pointer leaves. Its texts stay put. What
+        is out of sight of the item it stands within shows none."""
+        def texts():
+            return [(text.property("text"),
+                     text.mapRectToScene(text.boundingRect()).getRect())
+                    for text in _under(self.view.contentItem())
+                    if text.inherits("QQuickText") and text.isVisible()]
+
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        was, stood = self.view.grabWindow(), texts()
+        before = _shapes(self.view.contentItem())
+        within = within or self.view.contentItem()
+        within = within.mapRectToScene(within.boundingRect())
+
+        _rest(self.view, stands or thing)
+
+        (sign,) = _signs(self.view.contentItem())
+        where = thing.mapRectToScene(thing.boundingRect()).intersected(within)
+        self.assertTrue(
+            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
+        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
+        self.assert_background(sign, was, before, within)
+        self.assertEqual(texts(), stood)
+        _leave(self.view)
+        self.assertEqual(_signs(self.view.contentItem()), [])
+        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
 
     def facts(self):
         said = []
@@ -1769,112 +1914,6 @@ class CompanyTest(_PageTest):
         self.assertIs(self.table.property("atXEnd"), True)
         self.assertEqual(self.said_by_the_qml(), [])
 
-    def assert_round(self, shape, colour):
-        """A shape has the look's round corners: each shows what is behind the
-        shape, and between them it is drawn in its colour."""
-        self.assertEqual(
-            shape.property("radius"), self.look.property("roundness"))
-        at = shape.mapRectToScene(shape.boundingRect()).toAlignedRect()
-        image = self.view.grabWindow()
-        ground = self.look.property("ground")
-        for x in (at.left(), at.right()):
-            for y in (at.top(), at.bottom()):
-                self.assertTrue(_nearer(
-                    image.pixelColor(x, y), ground, colour), (x, y))
-        # An edge that falls between two pixels is seen in one of them.
-        self.assertTrue(any(
-            _nearer(image.pixelColor(at.center().x(), y), colour, ground)
-            for y in (at.bottom(), at.bottom() - 1)))
-
-    def assert_background(self, sign, was, before, within):
-        """The one thing drawn for a pointer is a background in the look's
-        tint with round corners: no line stands on its edge, each corner shows
-        what is behind it, and no text is there to be cut."""
-        now = self.view.grabWindow()
-        (background,) = [shape for shape in _shapes(self.view.contentItem())
-                         if shape not in before]
-        tint = self.look.property("restedTint")
-        alpha = self.look.property("restedAlpha")
-        self.assertEqual(background.property("color"), tint)
-        self.assertEqual(background.opacity(), alpha)
-        radius = background.property("radius")
-        self.assertGreater(radius, 0)
-        shape = sign.toAlignedRect()
-        # Where the ground alone was, the outermost line of it is the tint laid
-        # over the ground, as all of it is, but for its corners.
-        ground = self.look.property("ground")
-        laid = 0
-        keeps = int(radius) + 1
-        # A side that falls between two pixels is read in from its soft edge.
-        whole = shape.adjusted(*(
-            step * (side != round(side)) for step, side in zip(
-                (1, 1, -1, -1), sign.getCoords())))
-        across = range(whole.left() + keeps, whole.right() - keeps)
-        down = range(whole.top() + keeps, whole.bottom() - keeps)
-        for x, y in (*((x, y) for x in across
-                       for y in (whole.top(), whole.bottom())),
-                     *((x, y) for y in down
-                       for x in (whole.left(), whole.right()))):
-            if (not within.contains(QPointF(x, y))
-                    or not now.rect().contains(QPoint(x, y))
-                    or was.pixelColor(x, y) != ground):
-                continue
-            laid += 1
-            for part, under, over in zip(
-                    now.pixelColor(x, y).getRgb(), ground.getRgb(),
-                    tint.getRgb()):
-                self.assertAlmostEqual(
-                    part, over * alpha + under * (1 - alpha),
-                    delta=_A_STEP_OF_COLOUR, msg=(x, y))
-        self.assertGreater(laid, 0)
-        cut = set()
-        for x_from, x_step in ((shape.left(), 1), (shape.right(), -1)):
-            for y_from, y_step in ((shape.top(), 1), (shape.bottom(), -1)):
-                for along in range(int(radius)):
-                    for up in range(int(radius)):
-                        off = ((radius - along - 0.5) ** 2
-                               + (radius - up - 0.5) ** 2) ** 0.5
-                        at = QPoint(
-                            x_from + along * x_step, y_from + up * y_step)
-                        if (off > radius + _PAST_A_CORNER
-                                and within.contains(QPointF(at))
-                                and now.rect().contains(at)):
-                            cut.add((x_from, y_from))
-                            self.assertEqual(
-                                now.pixelColor(at), ground, at)
-        # A thing half out of sight shows the corners of the other half.
-        self.assertGreaterEqual(len(cut), 2)
-
-    def assert_answers(self, thing, stands=None, within=None):
-        """A thing shows the one sign in sight while a pointer rests on it, and
-        is drawn as it was once the pointer leaves. Its texts stay put. What
-        is out of sight of the item it stands within shows none."""
-        def texts():
-            return [(text.property("text"),
-                     text.mapRectToScene(text.boundingRect()).getRect())
-                    for text in _under(self.view.contentItem())
-                    if text.inherits("QQuickText") and text.isVisible()]
-
-        _leave(self.view)
-        self.assertEqual(_signs(self.view.contentItem()), [])
-        was, stood = self.view.grabWindow(), texts()
-        before = _shapes(self.view.contentItem())
-        within = within or self.view.contentItem()
-        within = within.mapRectToScene(within.boundingRect())
-
-        _rest(self.view, stands or thing)
-
-        (sign,) = _signs(self.view.contentItem())
-        where = thing.mapRectToScene(thing.boundingRect()).intersected(within)
-        self.assertTrue(
-            sign.adjusted(-1, -1, 1, 1).contains(where), (sign, where))
-        self.assertFalse(self.view.grabWindow() == was, "nothing is drawn")
-        self.assert_background(sign, was, before, within)
-        self.assertEqual(texts(), stood)
-        _leave(self.view)
-        self.assertEqual(_signs(self.view.contentItem()), [])
-        self.assertTrue(self.view.grabWindow() == was, "a sign was left")
-
     def test_what_can_be_pressed_on_the_page_answers_a_pointer(self):
         self.open()
         parts = _named(self.found("parts"), "part")
@@ -1906,7 +1945,8 @@ class CompanyTest(_PageTest):
             _rest(self.view, bed.mapToScene(
                 QPointF(share * bed.width(), bed.height() / 2)))
             self.assertEqual(self.table.property("contentX"), years)
-        # Nothing is picked by a row, a date or a figure here.
+        # With no account to show, nothing is picked by a row, a date or a
+        # figure.
         begins, _ = self.across(self.found("figures"))
         for name in ("measure", "title", "figure"):
             in_sight = [item for item in _named(self.found("figures"), name)
@@ -3315,6 +3355,512 @@ class KeyboardInTheDarkTest(KeyboardTest):
     MODE = Qt.ColorScheme.Dark
 
 
+# Under each part a figure and an absence can be picked under, one of each in
+# the company of eighteen years, by its metric and its year's place.
+_TO_PICK = {
+    _TRENDS: (("net_margin", _LAST), ("interest_coverage", _LAST)),
+    _SCORES: (("altman_z_score", _LAST - 2), ("piotroski_f_score", _LAST)),
+    _VALUATION: (("graham_earnings_buying_point", _LAST),
+                 ("price_to_sales", _LAST - 1)),
+    _DIVIDENDS: (("dividend_coverage", _LAST - 3),
+                 ("dividend_growth_rate", _LAST)),
+}
+# An invented price is asked for nowhere, so that figure is given one.
+_PICKED = _company(_LONG, _EIGHTEEN, {
+    **_INSTEAD, ("altman_z_score", _LAST - 2): _value("2.18", True)},
+    lines=_LINES)
+
+
+class PickedFigureTest(_PageTest):
+    """A figure picked by a pointer, in the light mode and in a window as high
+    as it opens."""
+
+    def explainer(self):
+        return view_account.View(catalogue=_explaining())
+
+    def open_picked(self, part=_TRENDS, company=_PICKED, cik=_LONG):
+        self.pick(cik)
+        self.end(company)
+        self.go_to(part)
+
+    def cell(self, name, year):
+        (row,) = [row for row in self.rows()
+                  if _says(row, "measure") == [_plain(name)]]
+        return _named(row, "year")[year]
+
+    def bring(self, name, year):
+        """Scrolls a figure into sight, its year whole and its row at the top,
+        as a person does."""
+        cell = self.cell(name, year)
+        row = cell.parentItem().parentItem().parentItem().parentItem()
+        self.found("figures").setProperty("atLast", False)
+        if not self.stands(cell):
+            column = self.titles()[year].parentItem()
+            self.table.setProperty("contentX", max(
+                0, column.x() + column.width()
+                - self.found("yearsBed").width()))
+            most = self.table.property("contentHeight") - self.table.height()
+            self.table.setProperty("contentY", min(row.y(), max(0, most)))
+            self.settle()
+        self.assertTrue(self.stands(cell), (name, year))
+        return cell
+
+    def stands(self, cell):
+        """Whether what is pressed of a cell is in sight in the table."""
+        at = cell.mapRectToItem(self.table, cell.boundingRect())
+        names = self.look.property("companyMeasure")
+        return (at.left() > names - _HALF_A_PIXEL
+                and at.right() < self.table.width() + _HALF_A_PIXEL
+                and at.top() >= 0
+                and at.bottom() < self.table.height() + _HALF_A_PIXEL)
+
+    def pick_figure(self, name, year):
+        cell = self.bring(name, year)
+        _press(self.view, cell)
+        self.settle()
+        self.settle()
+        return cell
+
+    def beside(self):
+        """The account beside the figures, or None where none is in sight."""
+        return next(iter(_named(self.page, "accountBeside")), None)
+
+    def put_away(self):
+        _press(self.view, _named(self.page, "putAway")[0])
+        self.settle()
+        self.settle()
+
+    def assert_explains(self, account, name, year, company=_PICKED,
+                        named=_COMPANIES[_LONG][0]):
+        """An account is of this metric, year and company, and shows what the
+        record holds of them, found by the test's own way."""
+        outcome = _handed(company, name, _EIGHTEEN[year])
+        entries = [(*_says(entry, "label"), _says(entry, "words"))
+                   for entry in _named(account, "entry")]
+        self.assertEqual(_says(account, "name"), [_plain(name)])
+        self.assertEqual(entries[:2], [
+            (view_account.COMPANY, [named]),
+            (view_company.CLOSES, [f"{_EIGHTEEN[year]}-12-31"])])
+        if outcome["state"] == "value":
+            self.assertEqual(
+                _says(account, "figure"), [outcome["figure"]["written"]])
+            return
+        self.assertEqual(_says(account, "figure"), [])
+        reasons = [words[0] for _, words in
+                   entries[2:2 + len(outcome["reasons"])]]
+        self.assertEqual(
+            reasons, [view_company._whole(reason["said"])
+                      or view_list.REASON_NOT_WRITTEN
+                      for reason in outcome["reasons"]])
+
+    def assert_in_sight_beside(self, name, year):
+        """The figure picked, its row's name and its date stand whole in sight
+        beside the account, and no text of either is cut or meets another."""
+        cell = self.cell(name, year)
+        row = cell
+        while row.objectName() != "row":
+            row = row.parentItem()
+        begins, ends = self.across(self.found("yearsBed"))
+        table = self.table.mapRectToScene(self.table.boundingRect())
+        panel = self.beside()
+        self.assertGreaterEqual(self.across(panel)[0], table.right())
+        self.assertLessEqual(self.across(panel)[1], self.view.width())
+        (named,) = _named(row, "measure")
+        date = self.titles()[year]
+        self.assertEqual(date.parentItem().opacity(), 1)
+        for text in (named, date, *_texts(cell)):
+            at = text.mapRectToScene(text.boundingRect())
+            self.assertLessEqual(at.right(), ends + _HALF_A_PIXEL)
+            if text is not named:
+                self.assertGreaterEqual(at.left(), begins - _HALF_A_PIXEL)
+            if text is not date:
+                self.assertGreaterEqual(at.top(), table.top() - _HALF_A_PIXEL)
+                self.assertLessEqual(
+                    at.bottom(), table.bottom() + _HALF_A_PIXEL)
+        rooms = []
+        for text in (*_texts(row), *_texts(panel),
+                     *_named(panel, "figure"), *_named(self.page, "putAway")):
+            if text.inherits("QQuickText"):
+                self.assertFalse(text.property("truncated"))
+                self.assertLessEqual(
+                    text.property("contentWidth"),
+                    text.width() + _HALF_A_PIXEL)
+            # A year out of the room is not drawn.
+            at = text.mapRectToScene(text.boundingRect())
+            if text in _texts(row) and text is not named and (
+                    at.left() < begins or at.right() > ends):
+                continue
+            rooms.append(at.adjusted(_HALF_A_PIXEL, _HALF_A_PIXEL,
+                                     -_HALF_A_PIXEL, -_HALF_A_PIXEL))
+        for at, room in enumerate(rooms):
+            for other in rooms[at + 1:]:
+                self.assertFalse(room.intersects(other), (room, other))
+
+    def test_a_figure_or_an_absence_picked_has_its_account_beside_it(self):
+        self.open_picked()
+        for folded in (False, True):
+            if folded:
+                self.fold()
+            for part, picks in _TO_PICK.items():
+                self.go_to(part)
+                for (name, year), state in zip(picks, ("value", "absent")):
+                    with self.subTest(name=name, folded=folded):
+                        self.assertEqual(_handed(
+                            _PICKED, name, _EIGHTEEN[year])["state"], state)
+
+                        self.pick_figure(name, year)
+
+                        self.assert_explains(self.beside(), name, year)
+                        self.assert_in_sight_beside(name, year)
+                        self.assertTrue(self.found("companyPlace").isVisible())
+                        # The view of its own holds the same.
+                        self.assertEqual(self.found("viewAccount").property(
+                            "view"), self.account)
+                        self.put_away()
+                        self.assertIsNone(self.beside())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_the_view_of_its_own_shows_the_same_figure(self):
+        self.open_picked()
+        self.pick_figure("net_margin", _LAST)
+
+        _press(self.view, self.found("toAccount"))
+        self.turn_to("accountPlace", "companyPlace")
+
+        self.assert_explains(self.found("viewAccount"), "net_margin", _LAST)
+
+    def test_the_figure_stays_in_sight_as_the_names_fold(self):
+        self.open_picked()
+        for year in (_LAST, _LAST - 9, 0):
+            self.pick_figure("current_ratio", year)
+            for folded in (True, False):
+                self.fold(folded)
+                self.settle()
+                with self.subTest(year=year, folded=folded):
+                    self.assert_in_sight_beside("current_ratio", year)
+            self.put_away()
+
+    def test_what_can_be_picked_answers_a_pointer_and_nothing_else_does(self):
+        self.open_picked()
+        for name, year in _TO_PICK[_TRENDS]:
+            self.assert_answers(self.bring(name, year), within=self.table)
+        # A year nothing is held for, a name and a date.
+        unheld = self.bring("gross_margin", _LAST - 1)
+        self.assertEqual(_says(unheld, "because"), [view_company.NOT_HELD])
+        (row,) = [row for row in self.rows()
+                  if _says(row, "measure") == ["Gross margin"]]
+        self.assert_answers_nothing(
+            unheld, _named(row, "measure")[0], self.dates_in_sight()[0])
+        self.go_to(_STATEMENTS)
+        self.assert_answers_nothing(
+            *(cell for cell in _named(self.rows()[0], "year")
+              if self.stands(cell)))
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def assert_answers_nothing(self, *things):
+        self.assertGreater(len(things), 0)
+        for thing in things:
+            _rest(self.view, thing)
+            self.settle()
+            self.assertEqual(_signs(self.view.contentItem()), [])
+            _press(self.view, thing)
+            self.settle()
+            self.assertIsNone(self.beside())
+            self.assertIs(self.account.told, False)
+
+    def test_a_year_partly_gone_answers_nothing(self):
+        self.open_picked()
+        self.found("figures").setProperty("atLast", False)
+        most = self.table.property("contentWidth") - self.table.width()
+        for off in (20, 60, 90):
+            self.table.setProperty("contentX", most - off)
+            self.settle()
+            partly = self.cell("gross_margin", _LAST)
+            self.assertLess(partly.opacity(), 1)
+            self.assertGreater(partly.opacity(), 0)
+            at = partly.mapRectToItem(self.table, partly.boundingRect())
+            self.assertTrue(
+                self.table.boundingRect().contains(at.center()))
+            with self.subTest(off=off):
+                self.assert_answers_nothing(partly)
+
+    def test_a_drag_or_a_scroll_picks_nothing(self):
+        # The one of a single year moves nowhere sideways, and a drag there is
+        # let go over the figure it began on.
+        for company, cik in ((_COMPANIES[_ONE][-1], _ONE), (_PICKED, _LONG)):
+            self.open_picked(_SCORES, company, cik)
+            for across, down in ((60, 0), (-60, 0), (0, 16), (0, -16)):
+                with self.subTest(cik=cik, across=across, down=down):
+                    cell = next(
+                        cell for row in self.rows()
+                        for cell in _named(row, "year")
+                        if self.stands(cell) and cell.opacity() == 1)
+                    at = cell.mapToScene(cell.boundingRect().center())
+                    _pointer(self.view, QEvent.Type.MouseButtonPress, at,
+                             _HELD)
+                    for step in range(1, 5):
+                        _pointer(self.view, QEvent.Type.MouseMove, at + QPointF(
+                            across, down) * step / 4, _HELD)
+                    _pointer(self.view, QEvent.Type.MouseButtonRelease,
+                             at + QPointF(across, down), _FREE)
+                    self.turn_until(
+                        lambda: not self.table.property("moving"), "moving")
+                    self.assertIsNone(self.beside())
+            at = self.table.mapToScene(self.table.boundingRect().center())
+            QCoreApplication.sendEvent(self.view, QWheelEvent(
+                at, QPointF(self.view.mapToGlobal(at.toPoint())),
+                QPoint(0, 0), QPoint(0, -240), _FREE,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.NoScrollPhase, False))
+            self.settle()
+            self.assertIsNone(self.beside())
+        self.assertIs(self.account.told, False)
+
+    def sheet(self):
+        return _named(self.beside(), "sheet")[0]
+
+    def test_another_figure_picked_is_shown_from_its_top_where_it_stood(self):
+        self.open_picked()
+        self.fold()
+        self.pick_figure("net_margin", _LAST)
+        self.assertTrue(self.sheet().setProperty("contentY", 90.0))
+        self.settle()
+        was = self.table.property("contentX"), self.table.property("contentY")
+
+        self.pick_figure("net_margin", _LAST - 1)
+
+        self.assert_explains(self.beside(), "net_margin", _LAST - 1)
+        self.assertEqual(self.sheet().property("contentY"), 0)
+        # Qt sets the table on a whole pixel under a press.
+        for name, stood in zip(("contentX", "contentY"), was):
+            self.assertAlmostEqual(
+                self.table.property(name), stood, delta=_HALF_A_PIXEL)
+
+    def test_the_account_is_read_to_its_foot_with_a_pointer(self):
+        self.open_picked()
+        for folded in (False, True):
+            if folded:
+                self.fold()
+            self.pick_figure("net_margin", _LAST)
+            sheet = self.sheet()
+            last = _texts(self.beside())[-1]
+            self.assertGreater(
+                sheet.property("contentHeight"), sheet.height())
+            (track,) = _named(self.beside(), "track")
+            foot = track.mapToScene(
+                QPointF(track.width() / 2, track.height() - 1))
+            _pointer(self.view, QEvent.Type.MouseButtonPress, foot, _HELD)
+            _pointer(self.view, QEvent.Type.MouseButtonRelease, foot, _FREE)
+            self.settle()
+            self.assert_within(last, sheet)
+            sheet.setProperty("contentY", 0)
+            at = sheet.mapToScene(sheet.boundingRect().center())
+            for turn in range(8):
+                turned = QWheelEvent(
+                    at, QPointF(self.view.mapToGlobal(at.toPoint())),
+                    QPoint(0, 0), QPoint(0, -1200), _FREE,
+                    Qt.KeyboardModifier.NoModifier,
+                    Qt.ScrollPhase.NoScrollPhase, False)
+                turned.setTimestamp((1 + turn) * 500)
+                QCoreApplication.sendEvent(self.view, turned)
+                self.turn_until(
+                    lambda: not sheet.property("moving"), "moving")
+            self.assert_within(last, sheet)
+            self.put_away()
+
+    def assert_within(self, item, sheet):
+        at = item.mapRectToItem(sheet, item.boundingRect())
+        self.assertGreaterEqual(at.top(), 0)
+        self.assertLessEqual(at.bottom(), sheet.height())
+
+    def stood(self):
+        """Each year and row in sight, and where it stands."""
+        whole = self.table.boundingRect()
+        return (
+            [(title.property("text"), round(self.across(title)[1], 3))
+             for title in self.dates_in_sight()],
+            [(text, round(row.mapToItem(self.table, QPointF(0, 0)).y(), 3))
+             for row in self.rows() for text in _says(row, "measure")
+             if whole.intersects(
+                 row.mapRectToItem(self.table, row.boundingRect()))],
+            self.found("figures").property("atLast"))
+
+    def test_put_away_it_gives_the_figures_their_room_where_they_stood(self):
+        self.open_picked()
+        self.assertTrue(self.stood()[-1])
+        at_last = self.stood()
+        # As it opened, with a year that is not the last picked.
+        for name, year in (("gross_margin", _LAST), ("gross_margin", 15)):
+            _press(self.view, self.cell(name, year))
+            self.settle()
+            self.settle()
+            self.assertIsNotNone(self.beside())
+            self.assertNotEqual(self.stood(), at_last)
+            self.put_away()
+            self.assertEqual(self.stood(), at_last)
+        for across, down in ((0, 0), (437, 611), (1800, 5000)):
+            with self.subTest(across=across, down=down):
+                # A person moves it, and it is led on from there.
+                self.scroll()
+                self.found("figures").setProperty("atLast", False)
+                self.table.setProperty("contentX", across)
+                self.table.setProperty("contentY", min(
+                    down, self.table.property("contentHeight")
+                    - self.table.height()))
+                self.settle()
+                stood = self.stood()
+                for cell in [cell for row in self.rows()
+                             for cell in _named(row, "year")
+                             if self.stands(cell) and cell.opacity() == 1
+                             and not _says(cell, "because")][:3]:
+                    _press(self.view, cell)
+                    self.settle()
+                    self.settle()
+                    self.assertIsNotNone(self.beside())
+                    self.put_away()
+                    self.assertEqual(self.stood(), stood)
+                # And where the names were folded while it was read.
+                _press(self.view, cell)
+                self.settle()
+                self.fold()
+                self.put_away()
+                self.fold(False)
+                self.settle()
+                self.assertEqual(self.stood(), stood)
+
+    def scroll(self, across=10, down=10):
+        """Moves the table a little by a wheel, both ways."""
+        at = self.table.mapToScene(self.table.boundingRect().center())
+        for turned in (QPoint(across, 0), QPoint(0, down),
+                       QPoint(-across, 0), QPoint(0, -down)):
+            QCoreApplication.sendEvent(self.view, QWheelEvent(
+                at, QPointF(self.view.mapToGlobal(at.toPoint())),
+                turned, turned * 2, _FREE, Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.NoScrollPhase, False))
+            self.turn_until(
+                lambda: not self.table.property("moving"), "moving")
+
+    def test_moved_while_it_is_read_the_table_stays_where_it_was_moved(self):
+        self.open_picked()
+        self.pick_figure("net_margin", _LAST)
+        self.scroll()
+        self.found("figures").setProperty("atLast", False)
+        column = self.titles()[7].parentItem()
+        self.table.setProperty("contentX", column.x())
+        self.table.setProperty("contentY", 300)
+        self.settle()
+        (dates, rows, _) = self.stood()
+        self.assertEqual([date for date, _ in dates], ["1991-12-31"])
+
+        self.put_away()
+
+        now_dates, now_rows, at_last = self.stood()
+        self.assertEqual(now_dates[-1][0], "1991-12-31")
+        self.assertEqual(now_rows[0], rows[0])
+        self.assertFalse(at_last)
+
+    def test_the_press_that_puts_it_away_is_a_stop_and_leaves_the_keyboard(
+            self):
+        for part, key in zip(_TO_PICK, _PRESSES + _PRESSES[:1]):
+            with self.subTest(part=part, key=key):
+                self.open_picked(part)
+                self.pick_figure(*_TO_PICK[part][0])
+                self.found("tableKeys").forceActiveFocus()
+                _strike(self.view, Qt.Key.Key_Tab)
+                (away,) = _named(self.page, "putAway")
+                self.assertTrue(away.hasActiveFocus())
+                self.assertEqual(
+                    _underlined(self.view.contentItem()),
+                    [view_company.PUT_AWAY])
+                _strike(self.view, Qt.Key.Key_Tab)
+                self.assertTrue(self.found("fold").hasActiveFocus())
+                _strike(self.view, Qt.Key.Key_Backtab)
+                self.assertTrue(away.hasActiveFocus())
+
+                _key(self.view, QEvent.Type.KeyPress, key)
+                self.settle()
+
+                self.assertIsNone(self.beside())
+                on = self.view.activeFocusItem()
+                self.assertTrue(on.isVisible())
+                self.assertEqual(on.property("words"), part)
+                # Held down still, the key presses nothing more.
+                _key(self.view, QEvent.Type.KeyPress, key, True)
+                _key(self.view, QEvent.Type.KeyRelease, key)
+                self.assertEqual(self.model.part, part)
+                self.found("tableKeys").forceActiveFocus()
+                _strike(self.view, Qt.Key.Key_Tab)
+                self.assertTrue(self.found("fold").hasActiveFocus())
+
+    def test_it_never_stands_beside_another_company_s_figures(self):
+        self.open_picked()
+        self.pick_figure("net_margin", _LAST)
+
+        self.model.pick({"company": _filer(_PRICE)})
+        self.assertIsNone(self.beside())
+        self.assertIs(self.account.told, False)
+        self.end(_COMPANIES[_PRICE][-1])
+        self.assertIsNone(self.beside())
+        self.assertIs(self.account.told, False)
+        # Opened as any other is, on its last year and its first row.
+        self.assertTrue(self.found("figures").property("atLast"))
+        self.assertTrue(self.table.property("atXEnd"))
+        self.assertEqual(self.table.property("contentY"), 0)
+
+        # And where the same one is asked for again.
+        self.pick_figure("net_margin", 4)
+        self.assertEqual(
+            _says(self.beside(), "figure"),
+            [_handed(_COMPANIES[_PRICE][-1], "net_margin", "2001")
+             ["figure"]["written"]])
+        self.model.askAgain()
+        self.assertIsNone(self.beside())
+        self.assertIs(self.account.told, False)
+        self.end(_COMPANIES[_PRICE][-1])
+        self.assertIsNone(self.beside())
+        self.assertEqual(self.said_by_the_qml(), [])
+
+    def test_another_part_of_the_page_puts_it_away_and_begins_at_its_top(self):
+        self.open_picked()
+        years = self.stood()[0]
+        self.pick_figure("current_ratio", _LAST)
+
+        self.go_to(_DIVIDENDS)
+        self.settle()
+
+        self.assertIsNone(self.beside())
+        self.assertEqual(self.table.property("contentY"), 0)
+        self.assertEqual(self.stood()[0], years)
+
+    def test_the_longest_figure_is_shown_whole_beside_its_year(self):
+        self.open_picked(_TRENDS, _COMPANIES[_WIDE][-1], _WIDE)
+        for folded in (False, True):
+            if folded:
+                self.fold()
+            for name, year in (("gross_margin", 0), ("current_ratio", 2)):
+                with self.subTest(name=name, folded=folded):
+                    self.pick_figure(name, year)
+                    (figure,) = _named(self.beside(), "figure")
+                    self.assertEqual(
+                        figure.property("text"), _handed(
+                            _COMPANIES[_WIDE][-1], name, _FIVE[year])
+                        ["figure"]["written"])
+                    self.assertLessEqual(
+                        figure.property("contentWidth"), figure.width())
+                    self.assertGreaterEqual(
+                        figure.height(), figure.property("contentHeight"))
+                    self.assertLessEqual(
+                        self.across(figure)[1],
+                        self.across(_named(self.beside(), "track")[0])[0])
+                    self.assert_in_sight_beside(name, year)
+                    self.put_away()
+
+
+class PickedFigureInTheDarkTest(PickedFigureTest):
+
+    MODE = Qt.ColorScheme.Dark
+
+
 class NoCompanyTest(unittest.TestCase):
 
     def test_handed_nothing_it_says_that_no_company_was_picked(self):
@@ -3346,10 +3892,12 @@ def main() -> int:
         The exit status: the event loop's, or 1 where the QML did not load.
     """
     app = QGuiApplication(sys.argv)
-    catalogue = _catalogue()
+    catalogue = _explaining()
     ranked = view_list.View(catalogue=catalogue, notice=_NOTICE)
-    view = window.load(ranked, view_company.View(
-        catalogue=catalogue, ask=_Clocked, notice=_NOTICE))
+    view = window.load(
+        ranked,
+        view_company.View(catalogue=catalogue, ask=_Clocked, notice=_NOTICE),
+        view_account.View(catalogue=catalogue))
     if view.status() != QQuickView.Status.Ready:
         return 1
     ranked.show(_listed())
