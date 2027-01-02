@@ -48,9 +48,8 @@ _COLOUR_MAKERS = ("rgba", "hsla", "hsva", "color", "darker", "lighter",
 
 
 # The files that lay the ground's own colour down again: inside a field's
-# outline, under the words a signed press says beside itself, and in the
-# proposal on the page of samples.
-_LAYS_A_GROUND = ("Field.qml", "Press.qml", "Samples.qml")
+# outline, and under the words a signed press says beside itself.
+_LAYS_A_GROUND = ("Field.qml", "Press.qml")
 
 # The one property of the look that may be set, whole: which mode, bound to
 # what the system states.
@@ -726,15 +725,9 @@ class LookTest(unittest.TestCase):
                         kind = words[1]
                     if name in words:
                         read.setdefault((file, kind), []).append(words)
-            # The one shared part, and the proposal on the page of samples.
             self.assertEqual(
                 {where: len(lines) for where, lines in read.items()},
-                {(_PRESS, "Answer"): 1, ("Samples.qml", "Glass"): 2}, name)
-        # No other screen shows the proposal.
-        self.assertEqual(
-            [file for file, text in self.files.items()
-             if any("Glass" in _names(line) for line in _code(text))],
-            ["Samples.qml"])
+                {(_PRESS, "Answer"): 1}, name)
 
     def test_one_file_says_how_round_a_corner_is(self):
         self.assertGreater(self.look.property("roundness"), 0)
@@ -767,8 +760,8 @@ class LookTest(unittest.TestCase):
             "Track.qml": 2, "CompanyFigures.qml": 2,
             # The bed, the handle and the mark of the row picked.
             "ViewList.qml": 3,
-            # The mark, the bar's bed and handle, and the proposal's three.
-            "Samples.qml": 6})
+            # The mark, and the bar's bed and handle.
+            "Samples.qml": 3})
 
     def test_the_sizes_of_the_sign_keep_its_parts_round_and_apart(self):
         size = self.look.property

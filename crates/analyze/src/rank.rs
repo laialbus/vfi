@@ -41,6 +41,7 @@ use crate::constants::ranking::{
 };
 use crate::date::Date;
 use crate::metrics;
+use crate::terms::Term;
 use crate::words::{
     Entries, Fault, Filling, HELD, Of, Part, Parts, Piece, Place, Sentence, Stated, Words,
     carried_in, metrics_in, said_in, told,
@@ -467,7 +468,12 @@ const VALUATION_DATE_NOT_A_DATE: Sentence = Sentence {
     name: "valuation_date_not_a_date",
     carries: &[Place::ValuationDate],
     said: Part::Written(&[
-        Piece::Said("The day for share prices is given as “"),
+        Piece::Said("The day for "),
+        Piece::Term {
+            words: "share prices",
+            of: Term::SharePrice,
+        },
+        Piece::Said(" is given as “"),
         Piece::Place(Place::ValuationDate),
         Piece::Said("”, which the tool cannot read as a date."),
     ]),
@@ -537,13 +543,23 @@ const WEIGHT_NOT_ABOVE_ZERO: Sentence = Sentence {
     // below, or outside the grammar".
     said: Part::Written(&[
         Piece::Place(Place::Metric),
-        Piece::Said(" is given a weight of “"),
+        Piece::Said(" is given a "),
+        Piece::Term {
+            words: "weight",
+            of: Term::Weight,
+        },
+        Piece::Said(" of “"),
         Piece::Place(Place::Weight),
         Piece::Said("”, and a weight has to be a number above zero that the tool can read."),
     ]),
     account: Some(Part::Written(&[
         // K, "What a score says".
-        Piece::Said("Each measure counts in the score as much as it is weighted. "),
+        Piece::Said("Each measure counts in the score as much as it is "),
+        Piece::Term {
+            words: "weighted",
+            of: Term::Weight,
+        },
+        Piece::Said(". "),
         // The same line of the section's list, its reasons.
         Piece::Said(
             "At a weight of zero a measure would count for nothing, and a company with no \
@@ -625,9 +641,12 @@ const NO_VALUATION_DATE: Sentence = Sentence {
     // criterion also names one valuation date."
     said: Part::Written(&[
         Piece::Place(Place::Metric),
-        Piece::Said(
-            " needs a share price, and the list ranks on it and names no day for share prices.",
-        ),
+        Piece::Said(" needs a "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(", and the list ranks on it and names no day for share prices."),
     ]),
     account: Some(ONE_DAY_FOR_PRICES),
 };
@@ -852,10 +871,17 @@ pub struct Placed {
 }
 
 /// The paper's own words on ranking its figures before it scores them.
-const RANKS_FIRST: Piece = Piece::Quoted {
-    words: "we convert each variable into ranks and standardize to obtain a z-score",
-    cited: QUALITY_MINUS_JUNK_RANKS_CITED,
-};
+const RANKS_FIRST: Piece = Piece::Shared(&[
+    Piece::Quoted {
+        words: "we convert each variable into ranks and standardize to obtain a z-score",
+        cited: QUALITY_MINUS_JUNK_RANKS_CITED,
+    },
+    Piece::Beside(&[
+        Term::AccountingVariable,
+        Term::Standardize,
+        Term::StandardizedScore,
+    ]),
+]);
 
 /// What a reader is told of [`Scored::score`].
 ///
@@ -881,16 +907,32 @@ const SCORE: Parts = Parts {
         ),
         // K, the rest of the passage.
         Piece::Said(
-            "The overall score is the average of those counts, with each measure counted as \
-             much as you weighted it. The figures come from each company's most recent annual \
-             report.",
+            "The overall score is the average of those counts, with each measure counted as much \
+             as you ",
         ),
+        Piece::Term {
+            words: "weighted",
+            of: Term::Weight,
+        },
+        Piece::Said(" it. The figures come from each company's most recent "),
+        Piece::Term {
+            words: "annual report",
+            of: Term::AnnualReport,
+        },
+        Piece::Said("."),
     ]),
     // K, "Reading a high and a low score", its first sentence.
-    high: Part::Written(&[Piece::Said(
-        "A high score means the company beat most of the other companies in the list on the \
-         measures you weighted most.",
-    )]),
+    high: Part::Written(&[
+        Piece::Said(
+            "A high score means the company beat most of the other companies in the list on the \
+             measures you ",
+        ),
+        Piece::Term {
+            words: "weighted",
+            of: Term::Weight,
+        },
+        Piece::Said(" most."),
+    ]),
     // K, the same passage, its second sentence.
     low: Part::Written(&[Piece::Said(
         "A low score means most of the other companies in the list beat it.",
@@ -898,11 +940,14 @@ const SCORE: Parts = Parts {
     misleads: Part::Written(&[
         // K, "What it does not say".
         Piece::Said(
-            "A score does not say a company is good, only that it looks better than the \
-             others in this list on these measures. The best of a weak group still looks \
-             good. It is not a forecast, and it is not advice to buy or sell. The tool never \
-             gives that. ",
+            "A score does not say a company is good, only that it looks better than the others in \
+             this list on these measures. The best of a weak group still looks good. It is not a ",
         ),
+        Piece::Term {
+            words: "forecast",
+            of: Term::Forecast,
+        },
+        Piece::Said(", and it is not advice to buy or sell. The tool never gives that. "),
         // K, "Reading a high and a low score", from its third sentence, the
         // count of companies said without its number.
         Piece::Said(
@@ -912,24 +957,81 @@ const SCORE: Parts = Parts {
         ),
         // K, "Why a weight is a judgement", each size said without its
         // number.
+        Piece::Said("Giving "),
+        Piece::Term {
+            words: "debt",
+            of: Term::Debt,
+        },
+        Piece::Said(" more "),
+        Piece::Term {
+            words: "weight",
+            of: Term::Weight,
+        },
+        Piece::Said(" than "),
+        Piece::Term {
+            words: "profit",
+            of: Term::Profit,
+        },
+        Piece::Said(" says that debt matters more to you. No fact in a company's "),
+        Piece::Term {
+            words: "accounts",
+            of: Term::Accounts,
+        },
         Piece::Said(
-            "Giving debt more weight than profit says that debt matters more to you. No fact \
-             in a company's accounts says that. Careful people can weight differently and \
-             each be reasonable. The tool does what you choose and records it with the \
-             result. ",
+            " says that. Careful people can weight differently and each be reasonable. The tool \
+             does what you choose and records it with the result. ",
         ),
         // K, "Where a ranking misleads", its six items in order.
         Piece::Said(
-            "A ranking only compares. Add or remove one company and every other score can \
-             move. It hides distance. A company just ahead and one far ahead count the same. \
-             One year can be unusual. A one-off sale or loss moves that year's figures. \
-             Industries differ. A shop and a utility have different normal debt and \
-             liquidity. A ranking across industries rewards the industry as much as the \
-             company. You can screen to one kind of company first. Left out is not bad. A \
-             company listed apart, such as a bank on a measure banks do not have, has not \
-             been measured. It has not failed. Some figures read the wrong way. A company \
-             with debts larger than everything it owns shows a negative debt-to-equity \
-             figure. That looks like no debt at all. Such a figure is listed apart, never \
+            "A ranking only compares. Add or remove one company and every other score can move. It \
+             hides distance. A company just ahead and one far ahead count the same. One year can \
+             be unusual. A ",
+        ),
+        Piece::Term {
+            words: "one-off sale or loss",
+            of: Term::OneTimeGain,
+        },
+        Piece::Said(" moves that year's figures. "),
+        Piece::Term {
+            words: "Industries",
+            of: Term::Industry,
+        },
+        Piece::Said(" differ. A shop and a "),
+        Piece::Term {
+            words: "utility",
+            of: Term::Utility,
+        },
+        Piece::Said(" have different normal debt and "),
+        Piece::Term {
+            words: "liquidity",
+            of: Term::Liquidity,
+        },
+        Piece::Said(
+            ". A ranking across industries rewards the industry as much as the company. You can ",
+        ),
+        Piece::Term {
+            words: "screen",
+            of: Term::Screen,
+        },
+        Piece::Said(
+            " to one kind of company first. Left out is not bad. A company listed apart, such as \
+             a ",
+        ),
+        Piece::Term {
+            words: "bank",
+            of: Term::Bank,
+        },
+        Piece::Said(
+            " on a measure banks do not have, has not been measured. It has not failed. Some \
+             figures read the wrong way. A company with debts larger than everything it owns shows \
+             a negative ",
+        ),
+        Piece::Term {
+            words: "debt-to-equity",
+            of: Term::DebtToEquity,
+        },
+        Piece::Said(
+            " figure. That looks like no debt at all. Such a figure is listed apart, never \
              ranked. ",
         ),
         // "How figures of different units become one score": the one case
@@ -952,9 +1054,14 @@ const SCORE: Parts = Parts {
         Piece::Said(", which ranks its figures before it scores them: "),
         RANKS_FIRST,
         Piece::Said(
-            ". The tool takes each measure's rank as the share of the other companies beaten, \
-             and averages the shares by the weights you set.",
+            ". The tool takes each measure's rank as the share of the other companies beaten, and \
+             averages the shares by the ",
         ),
+        Piece::Term {
+            words: "weights",
+            of: Term::Weight,
+        },
+        Piece::Said(" you set."),
     ]),
 };
 
@@ -1096,10 +1203,17 @@ const NO_YEAR: Sentence = Sentence {
     )]),
     // "Which row each company is read at", and for a year passed over what
     // follows from the definition: which period is read.
-    account: Some(Part::Written(&[Piece::Said(
-        "A company is read at its latest year. Quarters and parts of years are never read, \
-         and a year that overlaps another year the company reported is passed over.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("A company is read at its latest year. "),
+        Piece::Term {
+            words: "Quarters",
+            of: Term::Quarter,
+        },
+        Piece::Said(
+            " and parts of years are never read, and a year that overlaps another year the company \
+             reported is passed over.",
+        ),
+    ])),
 };
 
 const OUT_OF_DATE: Sentence = Sentence {
@@ -1109,7 +1223,12 @@ const OUT_OF_DATE: Sentence = Sentence {
     // item's heading, with the year end "Which row each company is read at"
     // lists the company with.
     said: Part::Written(&[
-        Piece::Said("The company's latest annual report is too old: its latest year ended on "),
+        Piece::Said("The company's latest "),
+        Piece::Term {
+            words: "annual report",
+            of: Term::AnnualReport,
+        },
+        Piece::Said(" is too old: its latest year ended on "),
         Piece::Place(Place::YearEnd),
         Piece::Said("."),
     ]),
@@ -1119,14 +1238,21 @@ const OUT_OF_DATE: Sentence = Sentence {
         // and the second is the last a calendar year has.
         Piece::Said("From the first day of "),
         Piece::Constant(Stated::Month(ALIGNMENT_MONTH)),
-        Piece::Said(
-            ", a company whose latest year ended before the previous calendar year is left \
-             out. Before ",
-        ),
+        Piece::Said(", a company whose latest year ended before the previous "),
+        Piece::Term {
+            words: "calendar year",
+            of: Term::CalendarYear,
+        },
+        Piece::Said(" is left out. Before "),
         Piece::Constant(Stated::Month(ALIGNMENT_MONTH)),
         Piece::Said(", the cut-off is a year earlier, since a "),
         Piece::Constant(Stated::Month(MONTHS)),
-        Piece::Said(" year's report may not be in yet. "),
+        Piece::Said(" year's "),
+        Piece::Term {
+            words: "report",
+            of: Term::Report,
+        },
+        Piece::Said(" may not be in yet. "),
         // The constant's own citation.
         Piece::Said("The month comes from "),
         Piece::Said(QUALITY_MINUS_JUNK_SAID),
@@ -1136,6 +1262,11 @@ const OUT_OF_DATE: Sentence = Sentence {
                     anywhere in calendar year t-1 to June of calendar year t.",
             cited: QUALITY_MINUS_JUNK_ALIGNMENT_CITED,
         },
+        Piece::Beside(&[
+            Term::AccountingVariable,
+            Term::FiscalYear,
+            Term::CalendarYear,
+        ]),
         // C, the line that closes the list.
         Piece::Said(" Being left out says nothing about whether a company is good or bad."),
     ])),
@@ -1158,10 +1289,12 @@ const STRUCK: Sentence = Sentence {
              tool does not average the measures that are left, which would be a guess. ",
         ),
         // K, "Where a ranking misleads", its fifth item.
-        Piece::Said(
-            "Left out is not bad. A company listed apart, such as a bank on a measure banks \
-             do not have, has not been measured. It has not failed.",
-        ),
+        Piece::Said("Left out is not bad. A company listed apart, such as a "),
+        Piece::Term {
+            words: "bank",
+            of: Term::Bank,
+        },
+        Piece::Said(" on a measure banks do not have, has not been measured. It has not failed."),
     ])),
 };
 
@@ -1179,10 +1312,14 @@ const ABSENT: Sentence = Sentence {
         // "A missing figure", "What the user is told, by reason", its first
         // two.
         Piece::Said(
-            "An absence has its own reasons, such as a measure that does not apply to a \
-             company of this kind, or an amount the tool could not read from the company's \
-             filings. ",
+            "An absence has its own reasons, such as a measure that does not apply to a company of \
+             this kind, or an amount the tool could not read from the company's ",
         ),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(". "),
         // C, "Who is not on the list, and why that is not a verdict", its
         // third item.
         Piece::Said("The tool leaves a company out rather than guess a number."),
@@ -1230,9 +1367,12 @@ const OUTSIDE_RANGE: Sentence = Sentence {
         // K, the same item's heading.
         Piece::Said("Some figures read the wrong way. "),
         // "Which metrics a ranking or a screen can use".
-        Piece::Said(
-            "Outside its range a figure neither matches a screen's bound nor gets a place. ",
-        ),
+        Piece::Said("Outside its range a figure neither matches a "),
+        Piece::Term {
+            words: "screen",
+            of: Term::Screen,
+        },
+        Piece::Said("'s bound nor gets a place. "),
         // K, the item's last sentence.
         Piece::Said("Such a figure is listed apart, never ranked."),
     ])),
@@ -1258,10 +1398,12 @@ const OTHER_VALUATION_DATE: Sentence = Sentence {
     // "A missing figure": "priced at a valuation date other than the one
     // named".
     said: Part::Written(&[
-        Piece::Said(
-            "The figure needs a share price, and this company's was looked up for another \
-             day, ",
-        ),
+        Piece::Said("The figure needs a "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(", and this company's was looked up for another day, "),
         Piece::Place(Place::ValuationDate),
         Piece::Said("."),
     ]),
@@ -1281,9 +1423,14 @@ const NEVER_PRICED: Sentence = Sentence {
     name: "never_priced",
     carries: &[],
     // Follows from the definition: for which company the figure is blank.
-    said: Part::Written(&[Piece::Said(
-        "The figure needs a share price, and none has been looked up for this company.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The figure needs a "),
+        Piece::Term {
+            words: "share price",
+            of: Term::SharePrice,
+        },
+        Piece::Said(", and none has been looked up for this company."),
+    ]),
     // "A missing figure": "ranks the valued shortlist, since \"**Screening
     // makes no price call.**\"".
     account: Some(Part::Written(&[Piece::Said(

@@ -10,6 +10,7 @@
 use std::cmp::Ordering;
 
 use crate::arithmetic::Number;
+use crate::terms::Term;
 use crate::words::{Part, Piece, Place, Sentence};
 
 /// What a ranking or a screen may do with a metric.
@@ -51,10 +52,21 @@ const ANY: Sentence = Sentence {
     // The table's rows marked "yes", which state no range.
     said: Part::Written(&[Piece::Said("The figure is used at any value.")]),
     // Enforcement, "Every metric placed", its gap.
-    account: Some(Part::Written(&[Piece::Said(
-        "Being used at any value is no promise that every value reads the right way. A margin \
-         over a revenue below zero reads the wrong way, and nothing marks it.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "Being used at any value is no promise that every value reads the right way. A ",
+        ),
+        Piece::Term {
+            words: "margin",
+            of: Term::Margin,
+        },
+        Piece::Said(" over a "),
+        Piece::Term {
+            words: "revenue",
+            of: Term::Revenue,
+        },
+        Piece::Said(" below zero reads the wrong way, and nothing marks it."),
+    ])),
 };
 
 const AT_ZERO_OR_ABOVE: Sentence = Sentence {
@@ -66,10 +78,17 @@ const AT_ZERO_OR_ABOVE: Sentence = Sentence {
         // The same row's reason.
         Piece::Said("Below zero the figure reads the wrong way. "),
         // K, "Where a ranking misleads", its sixth item.
-        Piece::Said(
-            "A company with debts larger than everything it owns shows a negative \
-             debt-to-equity figure. That looks like no debt at all.",
-        ),
+        Piece::Said("A company with "),
+        Piece::Term {
+            words: "debts",
+            of: Term::Debt,
+        },
+        Piece::Said(" larger than everything it owns shows a negative "),
+        Piece::Term {
+            words: "debt-to-equity",
+            of: Term::DebtToEquity,
+        },
+        Piece::Said(" figure. That looks like no debt at all."),
     ])),
 };
 
@@ -79,12 +98,37 @@ const ABOVE_ZERO: Sentence = Sentence {
     // The table's row "yes, above zero".
     said: Part::Written(&[Piece::Said("The figure is used only above zero.")]),
     // The same row's reason, its silence said as what the tool read.
-    account: Some(Part::Written(&[Piece::Said(
-        "At zero or below the figure reads the wrong way. Below zero is a dividend paid out of \
-         a loss or out of a negative free cash flow. Zero is a company that paid nothing, or \
-         one whose dividend the tool read as zero because its filings were silent on it. A \
-         list that rewards a low payout would rank such a company well.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("At zero or below the figure reads the wrong way. Below zero is a "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" paid out of a "),
+        Piece::Term {
+            words: "loss",
+            of: Term::Loss,
+        },
+        Piece::Said(" or out of a negative "),
+        Piece::Term {
+            words: "free cash flow",
+            of: Term::FreeCashFlow,
+        },
+        Piece::Said(
+            ". Zero is a company that paid nothing, or one whose dividend the tool read as zero \
+             because its ",
+        ),
+        Piece::Term {
+            words: "filings",
+            of: Term::Filing,
+        },
+        Piece::Said(" were silent on it. A list that rewards a low "),
+        Piece::Term {
+            words: "payout",
+            of: Term::Payout,
+        },
+        Piece::Said(" would rank such a company well."),
+    ])),
 };
 
 const RANKED: Sentence = Sentence {
@@ -104,10 +148,17 @@ const PRICED: Sentence = Sentence {
     // The table's rows "yes, with a price", with "What a user hands in, and
     // what comes back": "A ranking with a price criterion also names one
     // valuation date."
-    said: Part::Written(&[Piece::Said(
-        "It can be used to rank companies and in a condition, and a list that ranks on it \
-         names one day for share prices.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said(
+            "It can be used to rank companies and in a condition, and a list that ranks on it \
+             names one day for ",
+        ),
+        Piece::Term {
+            words: "share prices",
+            of: Term::SharePrice,
+        },
+        Piece::Said("."),
+    ]),
     account: None,
 };
 
@@ -119,11 +170,17 @@ const SCREENED: Sentence = Sentence {
         "It can be used in a condition, and not to rank companies.",
     )]),
     // The same row's reason, its count of places said without its number.
-    account: Some(Part::Written(&[Piece::Said(
-        "It is a yes or a no. Ranked on it, every company with a yes would share one place \
-         and every company with a no another, so its weight would only decide how far every \
-         yes jumps.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said(
+            "It is a yes or a no. Ranked on it, every company with a yes would share one place and \
+             every company with a no another, so its ",
+        ),
+        Piece::Term {
+            words: "weight",
+            of: Term::Weight,
+        },
+        Piece::Said(" would only decide how far every yes jumps."),
+    ])),
 };
 
 const NO: Sentence = Sentence {
@@ -134,10 +191,19 @@ const NO: Sentence = Sentence {
         "It can be used neither to rank companies nor in a condition.",
     )]),
     // The same row's reason.
-    account: Some(Part::Written(&[Piece::Said(
-        "It is an amount for each share. Such an amount compares how many shares companies \
-         have and which currencies they report in, not the companies.",
-    )])),
+    account: Some(Part::Written(&[
+        Piece::Said("It is an amount for each "),
+        Piece::Term {
+            words: "share",
+            of: Term::Share,
+        },
+        Piece::Said(". Such an amount compares how many shares companies have and which "),
+        Piece::Term {
+            words: "currencies",
+            of: Term::Currency,
+        },
+        Piece::Said(" they report in, not the companies."),
+    ])),
 };
 
 impl Range {

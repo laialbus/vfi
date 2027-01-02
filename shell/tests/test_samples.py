@@ -101,8 +101,7 @@ SAMPLES = {
     "lightOrDark": "Show this invented page in the other mode, light or dark",
     "resting": {
         "heading": "Where a pointer rests, over invented things",
-        "stand": ["At rest", "Under a pointer",
-                  "A proposal: the same with a lighter edge inside"],
+        "stand": ["At rest", "Under a pointer"],
         "view": "An invented view that is open",
         "press": "An invented thing to press",
         "title": "An invented measure to rank by",
@@ -485,10 +484,7 @@ class SamplesTest(unittest.TestCase):
                  SAMPLES["resting"]["heading"]]
         for stands in SAMPLES["resting"]["stand"]:
             texts += [stands, *(
-                SAMPLES["resting"][kind] for kind in _RESTING_KINDS
-                # The proposal leaves the field out.
-                if (stands, kind) != (SAMPLES["resting"]["stand"][-1],
-                                      "hint"))]
+                SAMPLES["resting"][kind] for kind in _RESTING_KINDS)]
         texts += SAMPLES["type"].values()
         titles = SAMPLES["rows"]["titles"]
         for group in SAMPLES["rows"]["groups"]:
@@ -748,20 +744,18 @@ class SamplesTest(unittest.TestCase):
         ground = now.copy()
         ground.fill(self.look.property("ground"))
         near = self.look.property("spaceClose") / 2
-        for stands, name in zip(
-                _named(self.page, "kinds")[1:], ("answer", "glass"),
-                strict=True):
-            (thing,) = _named(stands, "aTitle")
-            (label,) = [text for text in _texts(thing) if text.isVisible()]
-            words = label.mapRectToScene(label.boundingRect())
-            (sign,) = [
-                at for at in (
-                    found.mapRectToScene(found.boundingRect())
-                    for found in _named(stands, name) if found.isVisible())
-                if at.intersects(words)]
-            self.assert_rooms(
-                words, (sign.left(), sign.top(), sign.right(), sign.bottom()),
-                _drawn(ground, now, sign.adjusted(-near, -near, near, near)))
+        (_, stands) = _named(self.page, "kinds")
+        (thing,) = _named(stands, "aTitle")
+        (label,) = [text for text in _texts(thing) if text.isVisible()]
+        words = label.mapRectToScene(label.boundingRect())
+        (sign,) = [
+            at for at in (
+                found.mapRectToScene(found.boundingRect())
+                for found in _named(stands, "answer") if found.isVisible())
+            if at.intersects(words)]
+        self.assert_rooms(
+            words, (sign.left(), sign.top(), sign.right(), sign.bottom()),
+            _drawn(ground, now, sign.adjusted(-near, -near, near, near)))
 
         # Over the sample rows, under a pointer.
         (sheet,) = _named(self.page, "sheet")
@@ -788,22 +782,18 @@ class SamplesTest(unittest.TestCase):
 
     def test_each_kind_is_shown_at_rest_and_under_a_pointer_side_by_side(self):
         kinds = _named(self.page, "kinds")
+        self.assertEqual(len(kinds), 2)
         self.assertEqual(len(kinds), len(SAMPLES["resting"]["stand"]))
         names = ("aView", "aPress", "aTitle", "aRow", "aField", "aBar",
                  "aTrack")
-        for which, (stands, rests, panes) in enumerate(zip(
-                kinds, (0, len(names), 0), (0, 0, len(names) - 1),
-                strict=True)):
+        for which, (stands, rests) in enumerate(zip(
+                kinds, (0, len(names)), strict=True)):
             shown = [sign for sign in _named(stands, "answer")
                      if sign.isVisible() and sign.childItems()]
             self.assertEqual(len(shown), rests)
-            self.assertEqual(
-                len([pane for pane in _named(stands, "glass")
-                     if pane.isVisible()]), panes)
             for name in names:
                 (thing,) = _named(stands, name)
-                self.assertIs(
-                    thing.isVisible(), (name, panes > 0) != ("aField", True))
+                self.assertTrue(thing.isVisible())
                 # None of them answers a pointer or a press.
                 self.assertFalse(thing.isEnabled())
                 (same,) = _named(kinds[0], name)
