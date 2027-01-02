@@ -192,39 +192,6 @@ Rectangle {
         }
     }
 
-    // A proposal, and no part of the look: the same background with a soft
-    // lighter edge inside it, as the rim of a pane of glass. The edge is the
-    // ground's own colour, which is lighter than the background in both modes.
-    component Glass: Item {
-        id: glass
-
-        required property Look look
-
-        objectName: "glass"
-
-        Rectangle {
-            anchors.fill: parent
-            radius: glass.look.roundness
-            color: glass.look.restedTint
-            opacity: glass.look.restedAlpha
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: glass.look.rule
-            radius: glass.look.roundness - anchors.margins
-            color: glass.look.ground
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: glass.look.rule + glass.look.rule
-            radius: glass.look.roundness - anchors.margins
-            color: glass.look.restedTint
-            opacity: glass.look.restedAlpha
-        }
-    }
-
     // One of each kind of thing that answers a pointer, held as it is at rest
     // or as it is under one. None of them can be pressed or typed into.
     component Kinds: Column {
@@ -233,9 +200,6 @@ Rectangle {
         required property Look look
         required property var handed
         property bool rests: false
-        // Whether the background is the one proposed.
-        property bool proposed: false
-        readonly property bool built: rests && !proposed
 
         enabled: false
         width: look.fieldWidth
@@ -246,21 +210,12 @@ Rectangle {
             width: parent.width
             height: kinds.look.rowHeight
 
-            Glass {
-                anchors.fill: view
-                anchors.rightMargin: -kinds.look.spaceClose
-                look: kinds.look
-                visible: kinds.proposed
-            }
-
             Press {
-                id: view
-
                 objectName: "aView"
                 look: kinds.look
                 words: kinds.handed.view
                 chosen: true
-                rested: kinds.built
+                rested: kinds.rests
             }
         }
 
@@ -269,20 +224,11 @@ Rectangle {
             width: parent.width
             height: kinds.look.rowHeight
 
-            Glass {
-                anchors.fill: button
-                anchors.rightMargin: -kinds.look.spaceClose
-                look: kinds.look
-                visible: kinds.proposed
-            }
-
             Press {
-                id: button
-
                 objectName: "aPress"
                 look: kinds.look
                 words: kinds.handed.press
-                rested: kinds.built
+                rested: kinds.rests
             }
         }
 
@@ -291,20 +237,12 @@ Rectangle {
             width: parent.width
             height: kinds.look.rowHeight
 
-            Glass {
-                anchors.fill: picks
-                look: kinds.look
-                visible: kinds.proposed
-            }
-
             Press {
-                id: picks
-
                 objectName: "aTitle"
                 width: label.width + kinds.look.spaceNear
                 height: label.height + kinds.look.spaceNear
                 look: kinds.look
-                rested: kinds.built
+                rested: kinds.rests
 
                 Text {
                     id: label
@@ -326,20 +264,12 @@ Rectangle {
             width: parent.width
             height: kinds.look.rowHeight
 
-            Glass {
-                anchors.fill: row
-                look: kinds.look
-                visible: kinds.proposed
-            }
-
             Press {
-                id: row
-
                 objectName: "aRow"
                 width: parent.width
                 height: parent.height - kinds.look.rule
                 look: kinds.look
-                rested: kinds.built
+                rested: kinds.rests
             }
 
             Rectangle {
@@ -385,8 +315,6 @@ Rectangle {
             }
         }
 
-        // The proposal leaves a field out: its outline is filled, and would
-        // cover what stands behind it.
         Item {
             objectName: "cell"
             width: parent.width
@@ -394,10 +322,9 @@ Rectangle {
 
             Field {
                 objectName: "aField"
-                visible: !kinds.proposed
                 look: kinds.look
-                hint: visible ? kinds.handed.hint : ""
-                rested: kinds.built
+                hint: kinds.handed.hint
+                rested: kinds.rests
             }
         }
 
@@ -407,16 +334,7 @@ Rectangle {
             width: parent.width
             height: kinds.look.rowHeight
 
-            Glass {
-                anchors.fill: along
-                anchors.margins: -kinds.look.trackAround
-                look: kinds.look
-                visible: kinds.proposed
-            }
-
             Item {
-                id: along
-
                 objectName: "aBar"
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
@@ -426,7 +344,7 @@ Rectangle {
                     anchors.fill: parent
                     anchors.margins: -kinds.look.trackAround
                     look: kinds.look
-                    rested: kinds.built
+                    rested: kinds.rests
                 }
 
                 Rectangle {
@@ -453,13 +371,6 @@ Rectangle {
             width: parent.width
             height: kinds.look.trendPlotHeight
 
-            Glass {
-                anchors.fill: track
-                anchors.margins: -kinds.look.trackAround
-                look: kinds.look
-                visible: kinds.proposed
-            }
-
             Flickable {
                 id: led
 
@@ -468,14 +379,12 @@ Rectangle {
             }
 
             Track {
-                id: track
-
                 objectName: "aTrack"
                 x: kinds.look.trackAround
                 height: parent.height
                 look: kinds.look
                 over: led
-                rested: kinds.built
+                rested: kinds.rests
             }
         }
     }
@@ -610,7 +519,6 @@ Rectangle {
                                 look: theLook
                                 handed: resting.handed
                                 rests: stands.index > 0
-                                proposed: stands.index > 1
                             }
                         }
                     }
