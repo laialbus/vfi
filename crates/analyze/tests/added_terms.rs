@@ -31,7 +31,7 @@ const OPERATING_INCOME: ExplainedBy = ExplainedBy::Concept(Concept::OperatingInc
 const REVENUE: ExplainedBy = ExplainedBy::Concept(Concept::Revenue);
 
 /// Each entry the owner added, by its name and the term as it is read.
-const ADDED: [(&str, &str); 46] = [
+const ADDED: [(&str, &str); 49] = [
     ("currency", "currency"),
     ("exchange_rate", "exchange rate"),
     ("price_source", "price source"),
@@ -78,6 +78,9 @@ const ADDED: [(&str, &str); 46] = [
     ("principal", "principal"),
     ("deposits", "deposits"),
     ("recession", "recession"),
+    ("convertibles", "convertibles"),
+    ("estimate_of_value", "estimate of value"),
+    ("report", "report"),
 ];
 
 /// What each part that has had its pass names, whole.
@@ -226,6 +229,14 @@ const PASSED: &[Part] = &[
         &[
             ("price source", Term("price_source")),
             ("split", Term("split")),
+        ],
+    ),
+    (
+        "reason basis_unproven split_within account",
+        &[
+            ("shares", Term("share")),
+            ("split", Term("split")),
+            ("report", Term("report")),
         ],
     ),
     (
@@ -582,8 +593,6 @@ fn each_term_the_owner_added_has_an_entry_and_the_words_left_out_have_none() {
     for left_out in [
         "buying point",
         "monetary policy",
-        "estimate of value",
-        "report",
         "factor costs",
         "portfolio formation",
         "financial expenses",

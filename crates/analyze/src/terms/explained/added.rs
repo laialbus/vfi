@@ -560,3 +560,6 @@ pub(in crate::terms) const OPERATING_EXPENSES: Explanation = Explanation {
 pub(in crate::terms) const PRINCIPAL: Explanation = unexplained("principal");
 pub(in crate::terms) const DEPOSITS: Explanation = unexplained("deposits");
 pub(in crate::terms) const RECESSION: Explanation = unexplained("recession");
+pub(in crate::terms) const CONVERTIBLES: Explanation = unexplained("convertibles");
+pub(in crate::terms) const ESTIMATE_OF_VALUE: Explanation = unexplained("estimate_of_value");
+pub(in crate::terms) const REPORT: Explanation = unexplained("report");

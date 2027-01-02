@@ -261,9 +261,9 @@ fn a_line_per_share_says_that_a_sudden_halving_may_be_a_split() {
         "In a drawing of an amount per [share] over the years, each bar is the amount for one \
          share. A company can [split] its shares, for example by turning each share into two. If \
          the [dividend] on each share is then halved, nobody is paid less, because each owner has \
-         twice as many shares. [Earnings per share] and an estimate of value per share halve in \
+         twice as many shares. [Earnings per share] and an [estimate of value] per share halve in \
          the same way when the same whole is divided among twice as many shares. Years from \
-         before the split may still be counted in the old, larger shares, where no later report \
+         before the split may still be counted in the old, larger shares, where no later [report] \
          gives them again in the new ones. The bars can then drop by half. That looks like a \
          [cut] in the dividend, or a fall in [earnings] or in value, and is none. An estimate \
          that averages several years can drop in smaller steps instead. The tool cannot see a \
@@ -277,7 +277,9 @@ fn a_line_per_share_says_that_a_sudden_halving_may_be_a_split() {
             "cut",
             "dividend",
             "earnings",
-            "earnings_per_share"
+            "earnings_per_share",
+            "estimate_of_value",
+            "report"
         ]
         .map(ExplainedBy::Term)
     );

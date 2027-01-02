@@ -417,6 +417,11 @@ terms! {
     Principal: here(added::PRINCIPAL), ["principal"];
     Deposits: here(added::DEPOSITS), ["deposits", "deposit"];
     Recession: here(added::RECESSION), ["recession", "recessions"];
+    Convertibles: here(added::CONVERTIBLES), ["convertibles", "convertible"];
+    EstimateOfValue: here(added::ESTIMATE_OF_VALUE), ["estimate of value", "estimates of value"];
+    // "Reports" is no form: it is what a company does, and the noun's plural
+    // stands only in "annual reports".
+    Report: here(added::REPORT), ["report"];
 
     // The other figures of the tool that a part of another entry names.
     GrossMargin: metric("gross_margin"), ["gross margin"];

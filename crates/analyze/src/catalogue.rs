@@ -446,9 +446,14 @@ const MAY_BE_A_SPLIT: Sentence = Sentence {
             words: "Earnings per share",
             of: Term::EarningsPerShare,
         },
+        Piece::Said(" and an "),
+        Piece::Term {
+            words: "estimate of value",
+            of: Term::EstimateOfValue,
+        },
         Piece::Said(
-            " and an estimate of value per share halve in the same way when the same whole is \
-             divided among twice as many shares. ",
+            " per share halve in the same way when the same whole is divided among twice as many \
+             shares. ",
         ),
         // D: "A split at year S restates the years the filings after S still
         // quote, and the older ones keep the old basis." S, the owner's
@@ -456,8 +461,15 @@ const MAY_BE_A_SPLIT: Sentence = Sentence {
         // shares. The bars then drop by half and look like a cut."
         Piece::Said(
             "Years from before the split may still be counted in the old, larger shares, where \
-             no later report gives them again in the new ones. The bars can then drop by half. \
-             That looks like a ",
+             no later ",
+        ),
+        Piece::Term {
+            words: "report",
+            of: Term::Report,
+        },
+        Piece::Said(
+            " gives them again in the new ones. The bars can then drop by half. That looks like \
+             a ",
         ),
         Piece::Term {
             words: "cut",

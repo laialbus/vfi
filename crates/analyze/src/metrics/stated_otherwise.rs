@@ -22,9 +22,19 @@ use vfi_contracts::canonical_concepts::{Concept, Resolution, Row, SetBy};
 
 use crate::arithmetic::Number;
 use crate::catalogue;
+use crate::terms::Term;
 use crate::words::{
     Entries, Fault, Filling, HELD, Of, Part, Piece, Place, Sentence, Words, period_in, said_in,
     told,
+};
+
+/// How each account opens, up to the report.
+const ONE_AMOUNT_IN_THE_SAME: Piece =
+    Piece::Said("For one of the amounts this figure is worked out from, the same ");
+
+const REPORT: Piece = Piece::Term {
+    words: "report",
+    of: Term::Report,
 };
 
 /// Which of the two amounts is used, as an account says it.
@@ -58,10 +68,9 @@ const STATED_OTHERWISE: Sentence = Sentence {
     ]),
     account: Some(Part::Written(&[
         // The record, Decision, 1 and 2.
-        Piece::Said(
-            "For one of the amounts this figure is worked out from, the same report also gives a \
-             second amount, which is a different number.",
-        ),
+        ONE_AMOUNT_IN_THE_SAME,
+        REPORT,
+        Piece::Said(" also gives a second amount, which is a different number."),
         WHICH_IS_USED,
         WHAT_IT_MAY_MEAN,
     ])),
@@ -75,16 +84,19 @@ const OTHER_SIGN: Sentence = Sentence {
         Piece::Place(Place::Concept),
         Piece::Said(", for "),
         Piece::Place(Place::Period),
+        Piece::Said(": the "),
+        REPORT,
         Piece::Said(
-            ": the report this amount was read from also gives a second one, and one of the two \
-             is above zero and the other below.",
+            " this amount was read from also gives a second one, and one of the two is above \
+             zero and the other below.",
         ),
     ]),
     account: Some(Part::Written(&[
         // The same.
+        ONE_AMOUNT_IN_THE_SAME,
+        REPORT,
         Piece::Said(
-            "For one of the amounts this figure is worked out from, the same report also gives a \
-             second amount, and one of the two is above zero and the other below.",
+            " also gives a second amount, and one of the two is above zero and the other below.",
         ),
         WHICH_IS_USED,
         WHAT_IT_MAY_MEAN,
@@ -101,17 +113,20 @@ const OTHER_SIZE: Sentence = Sentence {
         Piece::Place(Place::Concept),
         Piece::Said(", for "),
         Piece::Place(Place::Period),
+        Piece::Said(": the "),
+        REPORT,
         Piece::Said(
-            ": the report this amount was read from also gives a second one. The two are \
-             different numbers, but not one above zero and the other below.",
+            " this amount was read from also gives a second one. The two are different numbers, \
+             but not one above zero and the other below.",
         ),
     ]),
     account: Some(Part::Written(&[
         // The same.
+        ONE_AMOUNT_IN_THE_SAME,
+        REPORT,
         Piece::Said(
-            "For one of the amounts this figure is worked out from, the same report also gives a \
-             second amount. The two are different numbers, but not one above zero and the other \
-             below.",
+            " also gives a second amount. The two are different numbers, but not one above zero \
+             and the other below.",
         ),
         WHICH_IS_USED,
         WHAT_IT_MAY_MEAN,
