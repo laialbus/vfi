@@ -5,6 +5,7 @@
 
 mod support;
 
+use vfi_analyze::catalogue::ExplainedBy::{self, Term};
 use vfi_analyze::catalogue::{Run, Words};
 use vfi_analyze::{Figure, Settings, analyze, catalogue, shorter};
 use vfi_contracts::analyze_store::{HandOver, Names, Notes, Outcome, Reason, Reasons};
@@ -799,4 +800,266 @@ fn each_condition_is_said_so_as_to_hold_for_the_value_and_the_margin_over_it() {
         assert_eq!(said, sentence);
         assert!(!account.contains("margin"), "{account}");
     }
+}
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+/// Each term `words` names, by the words that name it and the entry it leads
+/// to, in order. A term beside a passage stands as named by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    let Words::Written(runs) = words else {
+        return Vec::new();
+    };
+    runs.iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// Holds what each of the six parts of `name` names, and every entry the
+/// metric leads to: after those of its parts stand those its `meaning` alone
+/// uses.
+fn names_its_terms(name: &str, parts: [&[(&str, ExplainedBy)]; 6], every: &[ExplainedBy]) {
+    let metric = catalogue()
+        .metrics
+        .into_iter()
+        .find(|metric| metric.name == name)
+        .expect("the catalogue holds the metric");
+    let held = [
+        ("plain_name", &metric.plain_name),
+        ("measures", &metric.measures),
+        ("high", &metric.high),
+        ("low", &metric.low),
+        ("misleads", &metric.misleads),
+        ("source", &metric.source),
+    ];
+    for ((part, words), expected) in held.into_iter().zip(parts) {
+        assert_eq!(named(words), expected, "{name}, {part}");
+    }
+    assert_eq!(metric.terms_named, every, "{name}");
+}
+
+fn a_condition_names_its_terms(
+    name: &str,
+    [said, account]: [&[(&str, ExplainedBy)]; 2],
+    every: &[ExplainedBy],
+) {
+    let condition = catalogue()
+        .conditions
+        .into_iter()
+        .find(|condition| condition.name == name)
+        .expect("the catalogue holds the condition");
+    let told = condition.account.as_ref().expect("the account is written");
+    assert_eq!(named(&condition.said), said, "{name}");
+    assert_eq!(named(told), account, "{name}, its account");
+    assert_eq!(condition.terms_named, every, "{name}");
+}
+
+#[test]
+fn it_names_each_term_it_uses() {
+    names_its_terms(
+        NAME,
+        [
+            &[],
+            &[
+                ("share", Term("share")),
+                ("free cash flow", Term("free_cash_flow")),
+                (
+                    "discount rate",
+                    ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+                ),
+                ("debt", Term("debt")),
+                ("share", Term("share")),
+                (
+                    "short-term investments",
+                    ExplainedBy::Concept(Concept::ShortTermInvestments),
+                ),
+                ("forecast", Term("forecast")),
+                ("a fraction of 1", Term("fraction_of_one")),
+            ],
+            &[
+                ("free cash flow", Term("free_cash_flow")),
+                (
+                    "discount rate",
+                    ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+                ),
+                ("debt", Term("debt")),
+                ("shares", Term("share")),
+                ("share", Term("share")),
+            ],
+            &[
+                ("free cash flow", Term("free_cash_flow")),
+                (
+                    "discount rate",
+                    ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+                ),
+                ("debt", Term("debt")),
+                ("shares", Term("share")),
+                ("cash flows", Term("cash_flow")),
+                ("share", Term("share")),
+            ],
+            &[
+                ("valuing", Term("valuation")),
+                (PASSAGE, Term("assumed_growth_rate")),
+                (
+                    "growth rate",
+                    ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate"),
+                ),
+                ("forecast", Term("forecast")),
+                (
+                    "discount rate",
+                    ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+                ),
+                ("plant", Term("plant")),
+                ("Interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("debt", Term("debt")),
+                (
+                    "preferred stock",
+                    ExplainedBy::Concept(Concept::PreferredEquity),
+                ),
+                ("common stock", Term("common")),
+                ("bank", Term("bank")),
+                ("insurer", Term("insurer")),
+                ("investment company", Term("investment_company")),
+                (PASSAGE, ExplainedBy::Concept(Concept::CapitalExpenditure)),
+                (PASSAGE, Term("working_capital")),
+                (PASSAGE, Term("investment_bank")),
+                ("quarter", Term("quarter")),
+                ("free cash flow", Term("free_cash_flow")),
+                ("filings", Term("filing")),
+                ("shares", Term("share")),
+                ("currency", Term("currency")),
+                ("share price", Term("share_price")),
+            ],
+            &[
+                ("value a company", Term("valuation")),
+                (PASSAGE, Term("flow")),
+                ("shares", Term("share")),
+                (PASSAGE, Term("equity")),
+                ("lenders", Term("lender")),
+                (PASSAGE, Term("debt")),
+                (PASSAGE, Term("cash_flow")),
+                ("interest", ExplainedBy::Concept(Concept::InterestExpense)),
+                ("free cash flow", Term("free_cash_flow")),
+                (PASSAGE, Term("cash_flow")),
+                (PASSAGE, ExplainedBy::Concept(Concept::OperatingCashFlow)),
+                (PASSAGE, Term("statement_of_cash_flows")),
+                (PASSAGE, Term("gaap")),
+                (PASSAGE, ExplainedBy::Concept(Concept::CapitalExpenditure)),
+            ],
+        ],
+        &[
+            Term("share"),
+            Term("free_cash_flow"),
+            ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+            Term("debt"),
+            ExplainedBy::Concept(Concept::ShortTermInvestments),
+            Term("forecast"),
+            Term("fraction_of_one"),
+            Term("cash_flow"),
+            Term("valuation"),
+            Term("assumed_growth_rate"),
+            ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate"),
+            Term("plant"),
+            ExplainedBy::Concept(Concept::InterestExpense),
+            ExplainedBy::Concept(Concept::PreferredEquity),
+            Term("common"),
+            Term("bank"),
+            Term("insurer"),
+            Term("investment_company"),
+            ExplainedBy::Concept(Concept::CapitalExpenditure),
+            Term("working_capital"),
+            Term("investment_bank"),
+            Term("quarter"),
+            Term("filing"),
+            Term("currency"),
+            Term("share_price"),
+            Term("flow"),
+            Term("equity"),
+            Term("lender"),
+            ExplainedBy::Concept(Concept::OperatingCashFlow),
+            Term("statement_of_cash_flows"),
+            Term("gaap"),
+            Term("equity_value"),
+            ExplainedBy::Concept(Concept::DilutedSharesWeightedAverage),
+            Term("discounted"),
+            Term("net_debt"),
+            Term("instant"),
+            Term("weighted_average"),
+            Term("preferred_claim"),
+            Term("non_controlling_interests"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_a_free_cash_flow_of_zero_or_below_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "non_positive_free_cash_flow",
+        [
+            &[("Free cash flow", Term("free_cash_flow"))],
+            &[("Free cash flow", Term("free_cash_flow"))],
+        ],
+        &[Term("free_cash_flow")],
+    );
+}
+
+#[test]
+fn the_condition_of_the_two_rates_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "discount_rate_not_above_terminal_growth",
+        [
+            &[
+                (
+                    "discount rate",
+                    ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+                ),
+                (
+                    "growth rate",
+                    ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate"),
+                ),
+                ("forecast", Term("forecast")),
+            ],
+            &[
+                (
+                    "discount rate",
+                    ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+                ),
+                (
+                    "growth rate",
+                    ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate"),
+                ),
+            ],
+        ],
+        &[
+            ExplainedBy::Setting("discounted_cash_flow_discount_rate"),
+            ExplainedBy::Setting("discounted_cash_flow_terminal_growth_rate"),
+            Term("forecast"),
+        ],
+    );
+}
+
+#[test]
+fn the_condition_of_diluted_shares_of_zero_or_below_names_each_term_it_uses() {
+    a_condition_names_its_terms(
+        "non_positive_diluted_shares",
+        [
+            &[("shares", Term("share"))],
+            &[
+                ("shares", Term("share")),
+                ("options", Term("options")),
+                ("convertibles", Term("convertibles")),
+            ],
+        ],
+        &[Term("share"), Term("options"), Term("convertibles")],
+    );
 }

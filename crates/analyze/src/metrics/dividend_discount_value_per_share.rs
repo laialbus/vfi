@@ -113,6 +113,7 @@ use super::{Computing, Derivation, Entry, Shape, Unit, declined};
 use crate::arithmetic::Number;
 use crate::date::START_NOT_A_DATE;
 use crate::settings::sources::survey_cited;
+use crate::terms::Term;
 use crate::words::{Dated, Example, Invented, Part, Piece, Sentence, Told};
 
 /// Where a passage of the chapter stands, by its page.
@@ -162,29 +163,57 @@ pub(super) const REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE_SAID: Sentence = Sentence
     name: REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE,
     carries: &[],
     // D, "The `declined` conditions", when it holds.
-    said: Part::Written(&[Piece::Said(
-        "The required return is not above the growth rate set for the dividend.",
-    )]),
+    said: Part::Written(&[
+        Piece::Said("The "),
+        Piece::Term {
+            words: "required return",
+            of: Term::RequiredReturn,
+        },
+        Piece::Said(" is not above the "),
+        Piece::Term {
+            words: "growth rate",
+            of: Term::AssumedGrowthRate,
+        },
+        Piece::Said(" set for the "),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said("."),
+    ]),
     account: Some(Part::Written(&[
         // D, "The derivation, in formula order", "Undefined where r is not
         // above g."; and "The settings".
         Piece::Said(
             "Both rates are settings, so this says nothing of the company. The estimate supposes \
-             a dividend that grows for ever, and the required return is what makes a dividend \
-             that comes later count for less. Damodaran calls the required return the discount \
-             rate here, and writes that ",
+             a ",
+        ),
+        Piece::Term {
+            words: "dividend",
+            of: Term::Dividend,
+        },
+        Piece::Said(" that grows for ever, and the "),
+        Piece::Term {
+            words: "required return",
+            of: Term::RequiredReturn,
+        },
+        Piece::Said(
+            " is what makes a dividend that comes later count for less. Damodaran calls the \
+             required return the discount rate here, and writes that ",
         ),
         // Page 3.
         Piece::Quoted {
             words: "as the growth rate converges on the discount rate, the value goes to infinity",
             cited: dividend_discount_models_cited!("3"),
         },
+        Piece::Beside(&[Term::AssumedGrowthRate]),
         // Page 4.
         Piece::Said(". Past that point, he writes, "),
         Piece::Quoted {
             words: "the value per share becomes negative",
             cited: dividend_discount_models_cited!("4"),
         },
+        Piece::Beside(&[Term::Share]),
         Piece::Said(
             ". Neither is an estimate of anything. There is a figure again once the required \
              return is above the growth rate.",
@@ -199,19 +228,51 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                   share, regular and special together, over the dividend_discount_base_years \
                   years ending at this year, grown once at dividend_discount_growth_rate, over \
                   dividend_discount_required_return less that rate.",
-        meaning_terms: &[],
+        meaning_terms: &[
+            Term::Common,
+            Term::Mean,
+            Term::Dividend,
+            Term::Declared,
+            Term::Regular,
+            Term::SpecialDividend,
+            Term::AssumedGrowthRate,
+            Term::RequiredReturn,
+        ],
         // D, its title and "Two metrics".
         plain_name: Part::Written(&[Piece::Said("Dividend discount value per share")]),
         measures: Part::Written(&[
             // D, "The derivation, in formula order", "The base dividend" and
             // "The settings".
+            Piece::Said("An estimate of what one "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" is worth, made from the "),
+            Piece::Term {
+                words: "dividends",
+                of: Term::Dividend,
+            },
+            Piece::Said(" "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
+            Piece::Said(" on it. It takes the average dividend declared on one "),
+            Piece::Term {
+                words: "common share",
+                of: Term::Common,
+            },
             Piece::Said(
-                "An estimate of what one share is worth, made from the dividends declared on it. \
-                 It takes the average dividend declared on one common share over several years, \
-                 and supposes that it goes on for ever, growing each year at one rate chosen in \
-                 the settings. A dividend that comes later counts for less, by the yearly return \
-                 an owner of the share is taken to require. ",
+                " over several years, and supposes that it goes on for ever, growing each year at \
+                 one rate chosen in the settings. A dividend that comes later counts for less, by \
+                 the yearly ",
             ),
+            Piece::Term {
+                words: "return",
+                of: Term::RequiredReturn,
+            },
+            Piece::Said(" an owner of the share is taken to require. "),
             AN_ESTIMATE_AND_NO_PRICE,
             // D, "The proof the implementing tasks bring", its first case,
             // with the mean of its years declared in each.
@@ -236,38 +297,70 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
             Piece::Preset("dividend_discount_growth_rate"),
             Piece::Said(" a year and a required return of "),
             Piece::Preset("dividend_discount_required_return"),
-            Piece::Said(" a year. Each rate is a fraction of 1."),
+            Piece::Said(" a year. Each rate is "),
+            Piece::Term {
+                words: "a fraction of 1",
+                of: Term::FractionOfOne,
+            },
+            Piece::Said("."),
         ]),
         high: Part::Written(&[
             // The form.
-            Piece::Said(
-                "A larger dividend, faster growth or a lower required return each make the \
-                 figure higher. ",
-            ),
+            Piece::Said("A larger "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(", faster growth or a lower "),
+            Piece::Term {
+                words: "required return",
+                of: Term::RequiredReturn,
+            },
+            Piece::Said(" each make the figure higher. "),
             AN_ESTIMATE_AND_NO_PRICE,
             HIGH_NOT_KNOWN,
         ]),
         low: Part::Written(&[
             // The form.
-            Piece::Said(
-                "A smaller dividend, slower growth or a higher required return each make the \
-                 figure lower. ",
-            ),
+            Piece::Said("A smaller "),
+            Piece::Term {
+                words: "dividend",
+                of: Term::Dividend,
+            },
+            Piece::Said(", slower growth or a higher "),
+            Piece::Term {
+                words: "required return",
+                of: Term::RequiredReturn,
+            },
+            Piece::Said(" each make the figure lower. "),
             AN_ESTIMATE_AND_NO_PRICE,
             LOW_NOT_KNOWN,
         ]),
         misleads: Part::Written(&[
             // Page 3.
-            Piece::Said("Damodaran writes that this way of valuing a share is "),
+            Piece::Said("Damodaran writes that this way of "),
+            Piece::Term {
+                words: "valuing",
+                of: Term::Valuation,
+            },
+            Piece::Said(" a "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
+            Piece::Said(" is "),
             Piece::Quoted {
                 words: "extremely sensitive to the inputs for the growth rate",
                 cited: dividend_discount_models_cited!("3"),
             },
+            Piece::Beside(&[Term::AssumedGrowthRate]),
             // D, "Nothing caps the value."
-            Piece::Said(
-                ". The closer the growth rate comes to the required return, the larger the \
-                 figure, and nothing limits how large. ",
-            ),
+            Piece::Said(". The closer the growth rate comes to the "),
+            Piece::Term {
+                words: "required return",
+                of: Term::RequiredReturn,
+            },
+            Piece::Said(", the larger the figure, and nothing limits how large. "),
             // Page 4.
             Piece::Said("He writes that it "),
             Piece::Quoted {
@@ -276,6 +369,7 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                         dividend payout policies that they intend to continue into the future",
                 cited: dividend_discount_models_cited!("4"),
             },
+            Piece::Beside(&[Term::Nominal, Term::Dividend, Term::Payout]),
             // Page 5.
             Piece::Said(". He also writes that it "),
             Piece::Quoted {
@@ -283,83 +377,151 @@ pub(super) const DIVIDEND_DISCOUNT_VALUE_PER_SHARE: Derivation = Derivation {
                         pay out less than they can afford and accumulate cash in the process",
                 cited: dividend_discount_models_cited!("5"),
             },
+            Piece::Beside(&[Term::Stock]),
             // The survey, page 14.
             Piece::Said(". For a company that pays out far more than it has, he writes, it "),
             Piece::Quoted {
                 words: "can generate value estimates that are too optimistic",
                 cited: survey_cited!("14"),
             },
+            Piece::Beside(&[Term::EstimateOfValue]),
             // D, "What no check can see", "A filer outside the form."
-            Piece::Said(
-                ". Nothing here says which kind a company is. Cash spent on buying back shares \
-                 is not counted. ",
-            ),
+            Piece::Said(". Nothing here says which kind a company is. Cash spent on "),
+            Piece::Term {
+                words: "buying back shares",
+                of: Term::BuyingBackShares,
+            },
+            Piece::Said(" is not counted. "),
             // D, "What no check can see", "A grower under the presets."; and
             // "What it costs a grower."
+            Piece::Said("A company that "),
+            Piece::Term {
+                words: "raises",
+                of: Term::Raise,
+            },
             Piece::Said(
-                "A company that raises its dividend reads low. The average of past years is below \
-                 its latest dividend, and at the rates the tool starts with the dividend is taken \
-                 to grow no faster than prices in general. ",
+                " its dividend reads low. The average of past years is below its latest dividend, \
+                 and at the rates the tool starts with the dividend is taken to grow no faster \
+                 than prices in general. ",
             ),
             // D, "What the mean does with an excess."; and "What a year inside
             // the window gives", "A zero."
+            Piece::Said("A "),
+            Piece::Term {
+                words: "special dividend",
+                of: Term::SpecialDividend,
+            },
             Piece::Said(
-                "A special dividend, one a company does not mean to repeat, is spread over the \
-                 years averaged and not removed, so it raises the figure in every year whose \
-                 average holds it. A year with no dividend among those averaged lowers it. ",
+                ", one a company does not mean to repeat, is spread over the years averaged and \
+                 not removed, so it raises the figure in every year whose average holds it. A year \
+                 with no dividend among those averaged lowers it. ",
             ),
             // D, "What no check can see", "A split inside the window."
+            Piece::Said("If the shares were "),
+            Piece::Term {
+                words: "split",
+                of: Term::Split,
+            },
             Piece::Said(
-                "If the shares were split within the years averaged, dividends from before the \
-                 split can be averaged with dividends from after it. The figure is then wrong, \
-                 most often too high, and nothing marks it. ",
+                " within the years averaged, dividends from before the split can be averaged with \
+                 dividends from after it. The figure is then wrong, most often too high, and \
+                 nothing marks it. ",
             ),
             // D, "The presets and their reasons", "What it is not."
-            Piece::Said(
-                "The required return the tool starts with is the whole market's, and not one \
-                 worked out for this company. ",
-            ),
+            Piece::Said("The required return the tool starts with is the whole "),
+            Piece::Term {
+                words: "market",
+                of: Term::Market,
+            },
+            Piece::Said("'s, and not one worked out for this company. "),
             // D, "By kind".
+            Piece::Said("For an "),
+            Piece::Term {
+                words: "investment company",
+                of: Term::InvestmentCompany,
+            },
             Piece::Said(
-                "For an investment company the tool still works the figure out, but no source it \
-                 has read speaks of one, and it does not know which way the figure is wrong. ",
+                " the tool still works the figure out, but no source it has read speaks of one, \
+                 and it does not know which way the figure is wrong. ",
             ),
             // D, "What no check can see", "The value at Y beside a price at
             // T."; and "Which periods".
             Piece::Said(
                 "It is an estimate as of the end of its year, and is not brought up to today. It \
-                 is worked out for a whole year alone, because a quarter's dividend would be \
-                 taken for a year's. ",
+                 is worked out for a whole year alone, because a ",
             ),
+            Piece::Term {
+                words: "quarter",
+                of: Term::Quarter,
+            },
+            Piece::Said("'s dividend would be taken for a year's. "),
             // Follows from the definition: for which company it is blank.
+            Piece::Said("There is no figure where the company "),
+            Piece::Term {
+                words: "declared",
+                of: Term::Declared,
+            },
             Piece::Said(
-                "There is no figure where the company declared no dividend in that year, or where \
-                 the required return is not above the growth rate. There is none either where the \
-                 tool has too few years to average, could not read the dividend of one of \
-                 them, read one below zero, or read them in more than one currency. It needs no share price.",
+                " no dividend in that year, or where the required return is not above the growth \
+                 rate. There is none either where the tool has too few years to average, could not \
+                 read the dividend of one of them, read one below zero, or read them in more than \
+                 one ",
             ),
+            Piece::Term {
+                words: "currency",
+                of: Term::Currency,
+            },
+            Piece::Said(". It needs no "),
+            Piece::Term {
+                words: "share price",
+                of: Term::SharePrice,
+            },
+            Piece::Said("."),
         ]),
         source: Part::Written(&[
             // Page 2.
-            Piece::Said(
-                "Damodaran's book Investment Valuation, its chapter on dividend discount models. \
-                 The one used here ",
-            ),
+            Piece::Said("Damodaran's book Investment "),
+            Piece::Term {
+                words: "Valuation",
+                of: Term::Valuation,
+            },
+            Piece::Said(", its chapter on "),
+            Piece::Term {
+                words: "dividend discount models",
+                of: Term::DividendDiscount,
+            },
+            Piece::Said(". The one used here "),
             Piece::Quoted {
                 words: "relates the value of a stock to its expected dividends in the next time \
                         period, the cost of equity and the expected growth rate in dividends",
                 cited: dividend_discount_models_cited!("2"),
             },
+            Piece::Beside(&[
+                Term::Stock,
+                Term::Dividend,
+                Term::CostOfEquity,
+                Term::AssumedGrowthRate,
+            ]),
             // The same page, "Required rate of return for equity investors";
             // D, "The base dividend", "No source fixes this base.", "A zero at
             // Y is a condition, and not a figure of zero."; and D, "Sources",
             // "The origins".
+            Piece::Said(". The cost of equity is the "),
+            Piece::Term {
+                words: "return",
+                of: Term::RequiredReturn,
+            },
+            Piece::Said(" a "),
+            Piece::Term {
+                words: "share",
+                of: Term::Share,
+            },
             Piece::Said(
-                ". The cost of equity is the return a share's owners require. Starting from the \
-                 average of several years is the tool's own choice, and so is showing no figure \
-                 for a year with no dividend. The model is older than his book. The tool's record \
-                 of it names books by Gordon and by Williams, and neither has been read for this \
-                 tool. The form is one author's account.",
+                "'s owners require. Starting from the average of several years is the tool's own \
+                 choice, and so is showing no figure for a year with no dividend. The model is \
+                 older than his book. The tool's record of it names books by Gordon and by \
+                 Williams, and neither has been read for this tool. The form is one author's \
+                 account.",
             ),
         ]),
         unit: Unit::CurrencyPerShare,
@@ -447,6 +609,7 @@ mod tests {
     use super::{DIVIDEND_DISCOUNT_VALUE_PER_SHARE, REQUIRED_RETURN_NOT_ABOVE_GROWTH_RATE};
     use crate::arithmetic::INPUT_NOT_A_DECIMAL;
     use crate::metrics::{DERIVATIONS, Shape, Unit};
+    use crate::terms::Term;
 
     #[test]
     fn the_entry_states_the_metric_once() {
@@ -502,5 +665,27 @@ mod tests {
             })
             .count();
         assert_eq!(named, 1);
+    }
+
+    /// Each stands in the meaning, in the order given.
+    #[test]
+    fn the_meaning_names_each_term_it_uses_and_no_other() {
+        let entry = &DIVIDEND_DISCOUNT_VALUE_PER_SHARE.entry;
+        let used = [
+            ("common share", Term::Common),
+            ("the mean", Term::Mean),
+            ("dividends", Term::Dividend),
+            ("declared", Term::Declared),
+            ("regular", Term::Regular),
+            ("special", Term::SpecialDividend),
+            ("dividend_discount_growth_rate", Term::AssumedGrowthRate),
+            ("dividend_discount_required_return", Term::RequiredReturn),
+        ];
+        assert_eq!(entry.meaning_terms, used.map(|(_, term)| term));
+        let mut from = 0;
+        for (words, _) in used {
+            let at = entry.meaning[from..].find(words).expect(words);
+            from += at;
+        }
     }
 }
