@@ -7,7 +7,8 @@ mod support;
 use std::num::NonZeroU32;
 
 use vfi_analyze::catalogue::{
-    self, Explained, Place, Run, Shaped, Told, Words, apart_said, refusal_named, refusal_said,
+    self, Explained, ExplainedBy, Place, Run, Shaped, Told, Words, apart_said, refusal_named,
+    refusal_said,
 };
 use vfi_analyze::rank::{
     Answer, Apart, Better, Bound, Cell, Company, Condition, Criterion, Filer, Found, Only, Order,
@@ -2950,6 +2951,236 @@ fn told_named<'a>(told: &'a [Told], name: &str) -> &'a Told {
     told.iter()
         .find(|told| told.name == name)
         .unwrap_or_else(|| panic!("the catalogue holds no sentence {name}"))
+}
+
+/// A term as a part names it: the words that name it, and the entry it leads
+/// to.
+type Named = (&'static str, ExplainedBy);
+
+/// Stands for a passage quoted, beside which its terms are named.
+const PASSAGE: &str = "a passage quoted";
+
+const ANNUAL_REPORT: Named = ("annual report", ExplainedBy::Term("annual_report"));
+const BANK: Named = ("bank", ExplainedBy::Term("bank"));
+const FILINGS: Named = ("filings", ExplainedBy::Term("filing"));
+const DEBT_TO_EQUITY_LED: Named = ("debt-to-equity", ExplainedBy::Metric(DEBT_TO_EQUITY));
+const SCREEN: Named = ("screen", ExplainedBy::Term("screen"));
+const SHARE_PRICE: Named = ("share price", ExplainedBy::Term("share_price"));
+const SHARE_PRICES: Named = ("share prices", ExplainedBy::Term("share_price"));
+const WEIGHT: Named = ("weight", ExplainedBy::Term("weight"));
+const WEIGHTED: Named = ("weighted", ExplainedBy::Term("weight"));
+
+/// What the paper's words on ranking before scoring name beside them.
+const RANKS_FIRST: [Named; 3] = [
+    (PASSAGE, ExplainedBy::Term("accounting_variable")),
+    (PASSAGE, ExplainedBy::Term("standardize")),
+    (PASSAGE, ExplainedBy::Term("standardized_score")),
+];
+
+/// Each term `words` names, in order. A term beside a passage stands as named
+/// by the passage.
+fn named(words: &Words) -> Vec<(&str, ExplainedBy)> {
+    runs(words)
+        .iter()
+        .flat_map(|run| match run {
+            Run::Said(_) | Run::Place(_) => Vec::new(),
+            Run::Term {
+                words,
+                explained_by,
+            } => vec![(&**words, *explained_by)],
+            Run::Quoted { terms_named, .. } => {
+                terms_named.iter().map(|entry| (PASSAGE, *entry)).collect()
+            }
+        })
+        .collect()
+}
+
+/// The entries `named` leads to, each once, in the order they first stand.
+fn each_once<'a>(named: impl IntoIterator<Item = &'a Named>) -> Vec<ExplainedBy> {
+    let mut once = Vec::new();
+    for (_, entry) in named {
+        if !once.contains(entry) {
+            once.push(*entry);
+        }
+    }
+    once
+}
+
+/// Holds what each of the six parts names, and every entry they lead to
+/// together.
+fn the_six_name(explained: &Explained, expected: [&[Named]; 6]) {
+    let parts = [
+        "plain_name",
+        "measures",
+        "high",
+        "low",
+        "misleads",
+        "source",
+    ];
+    for ((part, words), expected) in parts.into_iter().zip(six(explained)).zip(expected) {
+        assert_eq!(named(words), expected, "{part}");
+    }
+    assert_eq!(
+        explained.terms_named,
+        each_once(expected.into_iter().flatten())
+    );
+}
+
+/// Holds what each sentence of `told` and its account name, for those
+/// `expected` lists by name, and that every other names none.
+fn the_sentences_name(told: &[&Told], expected: &[(&str, &[Named], &[Named])]) {
+    for (name, ..) in expected {
+        let held = told.iter().filter(|told| told.name == *name).count();
+        assert_eq!(held, 1, "{name}");
+    }
+    for told in told {
+        let (said, account) = expected
+            .iter()
+            .find(|(name, ..)| *name == told.name)
+            .map_or((&[][..], &[][..]), |(_, said, account)| (*said, *account));
+        assert_eq!(named(&told.said), said, "{}", told.name);
+        let in_account = told.account.as_ref().map(named).unwrap_or_default();
+        assert_eq!(in_account, account, "{}, its account", told.name);
+        let every = each_once(said.iter().chain(account));
+        assert_eq!(told.terms_named, every, "{}", told.name);
+    }
+}
+
+fn each_told(shaped: &[Shaped]) -> Vec<&Told> {
+    shaped
+        .iter()
+        .flat_map(|shaped| std::iter::once(&shaped.told).chain(&shaped.shapes))
+        .collect()
+}
+
+#[test]
+fn the_score_names_each_term_it_uses() {
+    let source = [
+        &RANKS_FIRST[..],
+        &[("weights", ExplainedBy::Term("weight"))],
+    ]
+    .concat();
+    the_six_name(
+        &catalogue::catalogue().ranking.score,
+        [
+            &[],
+            &[WEIGHTED, ANNUAL_REPORT],
+            &[WEIGHTED],
+            &[],
+            &[
+                ("forecast", ExplainedBy::Term("forecast")),
+                ("debt", ExplainedBy::Term("debt")),
+                WEIGHT,
+                ("profit", ExplainedBy::Term("profit")),
+                ("accounts", ExplainedBy::Term("accounts")),
+                ("one-off sale or loss", ExplainedBy::Term("one_time_gain")),
+                ("Industries", ExplainedBy::Term("industry")),
+                ("utility", ExplainedBy::Term("utility")),
+                ("liquidity", ExplainedBy::Term("liquidity")),
+                SCREEN,
+                BANK,
+                DEBT_TO_EQUITY_LED,
+            ],
+            &source,
+        ],
+    );
+}
+
+#[test]
+fn the_share_names_each_term_it_uses_and_no_share_of_stock() {
+    the_six_name(
+        &catalogue::catalogue().ranking.share,
+        [&[], &[], &[], &[], &[], &RANKS_FIRST],
+    );
+}
+
+#[test]
+fn each_reason_a_company_is_listed_apart_names_each_term_it_uses() {
+    the_sentences_name(
+        &each_told(&catalogue::catalogue().ranking.apart),
+        &[
+            (
+                "no_year",
+                &[],
+                &[("Quarters", ExplainedBy::Term("quarter"))],
+            ),
+            (
+                "out_of_date",
+                &[ANNUAL_REPORT],
+                &[
+                    ("calendar year", ExplainedBy::Term("calendar_year")),
+                    ("report", ExplainedBy::Term("report")),
+                    (PASSAGE, ExplainedBy::Term("accounting_variable")),
+                    (PASSAGE, ExplainedBy::Term("fiscal_year")),
+                    (PASSAGE, ExplainedBy::Term("calendar_year")),
+                ],
+            ),
+            ("struck", &[], &[BANK]),
+            ("absent", &[], &[FILINGS]),
+            ("outside_range", &[], &[SCREEN]),
+            ("other_valuation_date", &[SHARE_PRICE], &[]),
+            ("never_priced", &[SHARE_PRICE], &[]),
+        ],
+    );
+}
+
+#[test]
+fn each_range_names_each_term_it_uses() {
+    the_sentences_name(
+        &catalogue::catalogue()
+            .ranking
+            .ranges
+            .iter()
+            .collect::<Vec<_>>(),
+        &[
+            (
+                "any",
+                &[],
+                &[
+                    ("margin", ExplainedBy::Term("margin")),
+                    ("revenue", ExplainedBy::Concept(Concept::Revenue)),
+                ],
+            ),
+            (
+                "at_zero_or_above",
+                &[],
+                &[("debts", ExplainedBy::Term("debt")), DEBT_TO_EQUITY_LED],
+            ),
+            (
+                "above_zero",
+                &[],
+                &[
+                    ("dividend", ExplainedBy::Term("dividend")),
+                    ("loss", ExplainedBy::Term("loss")),
+                    ("free cash flow", ExplainedBy::Term("free_cash_flow")),
+                    FILINGS,
+                    ("payout", ExplainedBy::Term("payout")),
+                ],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn each_refusal_and_each_use_names_each_term_it_uses() {
+    the_sentences_name(
+        &each_told(&catalogue::catalogue().ranking.refusals),
+        &[
+            ("valuation_date_not_a_date", &[SHARE_PRICES], &[]),
+            ("priced", &[SHARE_PRICES], &[]),
+            ("screened", &[], &[WEIGHT]),
+            (
+                "no",
+                &[],
+                &[
+                    ("share", ExplainedBy::Term("share")),
+                    ("currencies", ExplainedBy::Term("currency")),
+                ],
+            ),
+            ("weight_not_above_zero", &[WEIGHT], &[WEIGHTED]),
+            ("no_valuation_date", &[SHARE_PRICE], &[]),
+        ],
+    );
 }
 
 #[test]
